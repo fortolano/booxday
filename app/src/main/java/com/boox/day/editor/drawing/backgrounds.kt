@@ -374,17 +374,18 @@ fun drawBg(
         canvas.save()
         canvas.clipRect(scaleRect(it, scale))
     }
+    val effectiveAuthorWidth = authorCanvasWidth ?: page?.pageFromDb?.authorCanvasWidth
     when (backgroundType) {
         is BackgroundType.Image -> {
-            drawBackgroundImages(context, canvas, background, scroll, page, scale, authorCanvasWidth = authorCanvasWidth)
+            drawBackgroundImages(context, canvas, background, scroll, page, scale, authorCanvasWidth = effectiveAuthorWidth)
         }
 
         is BackgroundType.ImageRepeating -> {
-            drawBackgroundImages(context, canvas, background, scroll, page, scale, true, authorCanvasWidth = authorCanvasWidth)
+            drawBackgroundImages(context, canvas, background, scroll, page, scale, true, authorCanvasWidth = effectiveAuthorWidth)
         }
 
         is BackgroundType.CoverImage -> {
-            drawBackgroundImages(context, canvas, background, Offset.Zero, page, scale, authorCanvasWidth = authorCanvasWidth)
+            drawBackgroundImages(context, canvas, background, Offset.Zero, page, scale, authorCanvasWidth = effectiveAuthorWidth)
             drawTitleBox(canvas)
         }
 
@@ -392,7 +393,7 @@ fun drawBg(
             if (page == null) return
             val pageNumber = page.currentPageNumber
             if (0 <= pageNumber && pageNumber < getPdfPageCount(background)) drawPdfPage(
-                canvas, background, pageNumber, scroll, page, scale, authorCanvasWidth = authorCanvasWidth
+                canvas, background, pageNumber, scroll, page, scale, authorCanvasWidth = effectiveAuthorWidth
             )
             else {
                 backgroundsLog.w("Page number $pageNumber is out of bounds")
@@ -401,7 +402,7 @@ fun drawBg(
         }
 
         is BackgroundType.Pdf -> {
-            drawPdfPage(canvas, background, backgroundType.page, scroll, page, scale, authorCanvasWidth = authorCanvasWidth)
+            drawPdfPage(canvas, background, backgroundType.page, scroll, page, scale, authorCanvasWidth = effectiveAuthorWidth)
         }
 
         is BackgroundType.Native -> {

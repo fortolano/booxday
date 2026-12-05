@@ -385,7 +385,10 @@ class CompactExportEngine(
             // White background
             canvas.drawColor(Color.WHITE)
             val corner = Offset(block.page.left.toFloat(), block.top.toFloat())
-            drawBg(context, canvas, row.getBackgroundType(), row.background, corner, showMargin = false)
+            drawBg(
+                context, canvas, row.getBackgroundType(), row.background,
+                corner, showMargin = false, authorCanvasWidth = row.authorCanvasWidth
+            )
             MemoPageRenderer.drawMemoPage(context, canvas, content, corner)
         } catch (e: Throwable) {
             bitmap.recycle()
@@ -524,7 +527,10 @@ class CompactExportEngine(
             canvas.translate(x, y)
             canvas.scale(scale, scale)
             canvas.clipRect(0, 0, width, height)
-            drawBg(context, canvas, row.getBackgroundType().resolveForExport(null), row.background, corner, scale, showMargin = false)
+            drawBg(
+                context, canvas, row.getBackgroundType().resolveForExport(null), row.background,
+                corner, scale, showMargin = false, authorCanvasWidth = row.authorCanvasWidth
+            )
             MemoPageRenderer.drawMemoPage(context, canvas, content, corner)
         } finally {
             canvas.restore()

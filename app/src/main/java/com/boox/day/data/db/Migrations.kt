@@ -883,3 +883,69 @@ val MIGRATION_34_35 = object : Migration(34, 35) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_boox_note_links_needsAttention` ON `boox_note_links` (`needsAttention`)")
     }
 }
+
+/**
+ * v36 (Dec 2026, Multi-Device Sync Phase 1):
+ * - Page: nullable authorCanvasWidth / authorCanvasHeight / authorDpi so image/PDF backgrounds and
+ *   cross-screen memos preserve original authoring geometry.
+ * - task: nullable indexed syncTaskId decoupling logical tasks from transient visual slot rows.
+ * - Device-local sync tables: sync_outbox_op, sync_entity_meta, sync_tombstone, sync_peer_cursor,
+ *   sync_blob_state + non-Room sync_apply_guard table and AFTER DELETE triggers.
+ */
+val MIGRATION_35_36 = object : Migration(35, 36) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `Page` ADD COLUMN `authorCanvasWidth` INTEGER DEFAULT NULL")
+        db.execSQL("ALTER TABLE `Page` ADD COLUMN `authorCanvasHeight` INTEGER DEFAULT NULL")
+        db.execSQL("ALTER TABLE `Page` ADD COLUMN `authorDpi` INTEGER DEFAULT NULL")
+
+        db.execSQL("ALTER TABLE `task` ADD COLUMN `syncTaskId` TEXT DEFAULT NULL")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_task_syncTaskId` ON `task` (`syncTaskId`)")
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sync_outbox_op` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`opId` TEXT NOT NULL, `opType` TEXT NOT NULL, `entityType` TEXT NOT NULL, " +
+                "`entityId` TEXT NOT NULL, `hlc` TEXT NOT NULL, `payloadJson` TEXT NOT NULL, " +
+                "`blobSha256` TEXT, `createdAt` INTEGER NOT NULL, `batchSeq` INTEGER)"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_outbox_op_entityType_entityId` ON `sync_outbox_op` (`entityType`, `entityId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_outbox_op_createdAt` ON `sync_outbox_op` (`createdAt`)")
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sync_entity_meta` (" +
+                "`entityType` TEXT NOT NULL, `entityId` TEXT NOT NULL, `lastHlc` TEXT NOT NULL, " +
+                "`fieldHlcsJson` TEXT, `contentHash` TEXT NOT NULL, `originDeviceId` TEXT NOT NULL, " +
+                "`extraMetaJson` TEXT, PRIMARY KEY(`entityType`, `entityId`))"
+        )
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sync_tombstone` (" +
+                "`entityType` TEXT NOT NULL, `entityId` TEXT NOT NULL, `deletedHlc` TEXT NOT NULL, " +
+                "`deletedAt` INTEGER NOT NULL, PRIMARY KEY(`entityType`, `entityId`))"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_tombstone_deletedAt` ON `sync_tombstone` (`deletedAt`)")
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sync_peer_cursor` (" +
+                "`peerDeviceId` TEXT NOT NULL, `displayName` TEXT NOT NULL, `model` TEXT NOT NULL, " +
+                "`lastAppliedSeq` INTEGER NOT NULL, `appliedSnapshotEpoch` INTEGER NOT NULL, " +
+                "`lastSeenAt` INTEGER NOT NULL, `screenWidthPx` INTEGER NOT NULL, " +
+                "`screenHeightPx` INTEGER NOT NULL, PRIMARY KEY(`peerDeviceId`))"
+        )
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sync_blob_state` (" +
+                "`sha256` TEXT NOT NULL, `kind` TEXT NOT NULL, `localPath` TEXT NOT NULL, " +
+                "`sizeBytes` INTEGER NOT NULL, `mimeType` TEXT NOT NULL, `uploaded` INTEGER NOT NULL, " +
+                "`verifiedAt` INTEGER NOT NULL, PRIMARY KEY(`sha256`))"
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_sync_blob_state_localPath` ON `sync_blob_state` (`localPath`)")
+
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `sync_apply_guard` (" +
+                "`id` INTEGER NOT NULL, `active` INTEGER NOT NULL, `captureEnabled` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+        )
+
+        DeviceSyncSchema.createTriggers(db)
+    }
+}

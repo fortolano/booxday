@@ -75,7 +75,9 @@ import kotlinx.coroutines.flow.asSharedFlow
         Index(value = ["templateId"]),
         Index(value = ["dueDay"]),  // For due date queries (overdue, due today, etc.)
         // One occurrence per recurring template per day (v27; NULLs don't collide)
-        Index(value = ["dayDate", "templateId"], unique = true)
+        Index(value = ["dayDate", "templateId"], unique = true),
+        // Multi-Device Sync logical task identity decoupled from transient slot row (v36)
+        Index(value = ["syncTaskId"])
     ]
 )
 data class Task(
@@ -129,6 +131,10 @@ data class Task(
     // null = the shared default reminder time from settings.
     @androidx.room.ColumnInfo(defaultValue = "NULL")
     val reminderMinuteOfDay: Int? = null,
+
+    // Stable logical ID for Multi-Device Sync (v36): NULL for empty slots, UUIDv4 or "rec:<templateId>:<dayDate>"
+    @androidx.room.ColumnInfo(defaultValue = "NULL")
+    val syncTaskId: String? = null,
 
     // Timestamps
     val createdAt: Date = Date(),
@@ -410,12 +416,36 @@ interface TaskDao {
         // Task sync (Oct 2026): the task is gone, so its synced copy goes too. Moves take the link
         // off the row first (moveSyncLink), so this clears only rows whose task is really gone.
         retireSyncLink(taskId)
+        recordDeviceSyncTaskCleared(taskId, updatedAt.time)
         clearTaskMetadataRow(taskId, updatedAt)
     }
 
     /** Use [clearTaskMetadata]. */
-    @Query("UPDATE task SET isCompleted = 0, priority = '', typedText = NULL, convertedText = NULL, recognizedText = NULL, parentTaskId = NULL, dueDate = NULL, dueDay = NULL, reminderMinuteOfDay = NULL, estimatedMinutes = NULL, migrationCount = 0, originalDate = NULL, lastMigratedAt = NULL, templateId = NULL, updatedAt = :updatedAt WHERE id = :taskId")
+    @Query("UPDATE task SET isCompleted = 0, priority = '', typedText = NULL, convertedText = NULL, recognizedText = NULL, parentTaskId = NULL, dueDate = NULL, dueDay = NULL, reminderMinuteOfDay = NULL, estimatedMinutes = NULL, migrationCount = 0, originalDate = NULL, lastMigratedAt = NULL, templateId = NULL, syncTaskId = NULL, updatedAt = :updatedAt WHERE id = :taskId")
     fun clearTaskMetadataRow(taskId: String, updatedAt: Date = Date())
+
+    @Query("SELECT * FROM task WHERE syncTaskId = :syncTaskId LIMIT 1")
+    fun getBySyncTaskId(syncTaskId: String): Task?
+
+    @Query("UPDATE task SET syncTaskId = :syncTaskId WHERE id = :taskId")
+    fun setSyncTaskId(taskId: String, syncTaskId: String?)
+
+    @Transaction
+    fun recordDeviceSyncTaskCleared(taskId: String, now: Long) {
+        val syncId = getById(taskId)?.syncTaskId ?: return
+        if (isDeviceSyncCaptureActive() != 1) return
+        deletePendingTaskTombstone(syncId)
+        insertPendingTaskTombstone(syncId, now)
+    }
+
+    @Query("SELECT CASE WHEN EXISTS(SELECT 1 FROM sync_apply_guard WHERE id = 1 AND active = 0 AND captureEnabled = 1) THEN 1 ELSE 0 END")
+    fun isDeviceSyncCaptureActive(): Int
+
+    @Query("DELETE FROM sync_tombstone WHERE entityType = 'TASK' AND entityId = :syncTaskId")
+    fun deletePendingTaskTombstone(syncTaskId: String)
+
+    @Query("INSERT INTO sync_tombstone (entityType, entityId, deletedHlc, deletedAt) VALUES ('TASK', :syncTaskId, '', :now)")
+    fun insertPendingTaskTombstone(syncTaskId: String, now: Long)
 
     // ── Task sync links (v30, TaskSync.kt) ──────────────────────────────────────────────────
     // A row is a slot, not a task: the link to the service's copy moves with the content
@@ -1022,6 +1052,11 @@ class TaskRepository(internal val context: Context) {
         // Task sync (Oct 2026): the synced copy is this task's, so its link moves with it, before
         // the caller clears the source row (which would otherwise delete the copy)
         taskDao.moveSyncLink(source.id, targetTaskId)
+        // Multi-device sync (v36): move logical task ID with content before source row is cleared
+        if (releaseSource && source.syncTaskId != null && source.id != targetTaskId) {
+            taskDao.setSyncTaskId(source.id, null)
+        }
+        taskDao.setSyncTaskId(targetTaskId, source.syncTaskId)
         taskDao.setCompleted(targetTaskId, source.isCompleted)
         taskDao.setPriority(targetTaskId, priority)
         taskDao.setTypedText(targetTaskId, source.typedText)
@@ -2844,6 +2879,10 @@ class TaskRepository(internal val context: Context) {
         if (fresh.dueDay != null) cancelTaskNotification(fresh.id)
         // Task sync: the new parent row is the original task, so its synced copy goes with it
         taskDao.moveSyncLink(fresh.id, targetTaskId)
+        if (fresh.syncTaskId != null && fresh.id != targetTaskId) {
+            taskDao.setSyncTaskId(fresh.id, null)
+            taskDao.setSyncTaskId(targetTaskId, fresh.syncTaskId)
+        }
         taskDao.clearTaskMetadata(fresh.id)
         invalidateTaskCache(fresh.dayDate)
     }
@@ -5605,6 +5644,11 @@ class TaskRepository(internal val context: Context) {
                 for (link in syncLinks) {
                     taskDao.dropSyncLink(link.taskId)
                     taskDao.dropQueuedSyncUpsert(link.taskId)  // the watcher queues what still differs
+                }
+                // Multi-device sync (v36): detach moved logical IDs before wipe so sort never tombstones moved tasks
+                val movedSourceIds = items.mapTo(HashSet()) { it.sourceTask.id }
+                for (movedId in movedSourceIds) {
+                    taskDao.setSyncTaskId(movedId, null)
                 }
 
                 // 3. WIPE Phase: clear ink + metadata of every involved slot

@@ -37,6 +37,9 @@ data class Page(
     @ColumnInfo(defaultValue = "native") val backgroundType: String = "native", // image, imageRepeating, coverImage, native
     @ColumnInfo(index = true) val parentFolderId: String? = null,
     @ColumnInfo(index = true) val linkedEventId: String? = null, // Google Calendar event ID for event-linked memos
+    @ColumnInfo(defaultValue = "NULL") val authorCanvasWidth: Int? = null,
+    @ColumnInfo(defaultValue = "NULL") val authorCanvasHeight: Int? = null,
+    @ColumnInfo(defaultValue = "NULL") val authorDpi: Int? = null,
     val createdAt: Date = Date(), val updatedAt: Date = Date()
 )
 
@@ -116,6 +119,9 @@ interface PageDao {
 
     @Query("UPDATE page SET updatedAt = :updatedAt WHERE id = :pageId")
     fun updateUpdatedAt(pageId: String, updatedAt: Date = Date())
+
+    @Query("UPDATE page SET authorCanvasWidth = :width, authorCanvasHeight = :height, authorDpi = :dpi WHERE id = :pageId")
+    fun updateAuthorDimensions(pageId: String, width: Int, height: Int, dpi: Int)
 }
 
 class PageRepository(context: Context) {

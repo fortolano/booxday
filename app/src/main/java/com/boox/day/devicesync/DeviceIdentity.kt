@@ -1,0 +1,299 @@
+package com.boox.day.devicesync
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import android.util.Log
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.util.UUID
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
+import javax.crypto.SecretKey
+
+/** Supported Multi-Device Sync v1 transports (Owner Decision D3). */
+enum class SyncProviderId(val wireKey: String, val displayName: String) {
+    GOOGLE_DRIVE("GOOGLE_DRIVE", "Google Drive"),
+    ONEDRIVE("ONEDRIVE", "OneDrive"),
+    WEBDAV("WEBDAV", "WebDAV / Nextcloud");
+
+    companion object {
+        fun fromKey(key: String?): SyncProviderId? = values().firstOrNull { it.wireKey == key }
+    }
+}
+
+/** Explicit pause reasons requiring user attention before automatic sync resumes. */
+enum class SyncPausedReason(val key: String) {
+    NONE("NONE"),
+    TRASHED_FOLDER("TRASHED_FOLDER"),
+    MASS_DELETE_GUARD("MASS_DELETE_GUARD"),
+    AUTH_EXPIRED("AUTH_EXPIRED"),
+    POST_RESTORE("POST_RESTORE");
+
+    companion object {
+        fun fromKey(key: String?): SyncPausedReason = values().firstOrNull { it.key == key } ?: NONE
+    }
+}
+
+data class DeviceIdentityState(
+    val deviceId: String,
+    val deviceName: String,
+    val wasClonedReset: Boolean
+)
+
+/**
+ * Device-local Multi-Device Sync preferences and Keystore-bound device identity (§5.3).
+ *
+ * Stored in `SharedPreferences("device_sync")` (excluded from Android Auto Backup and OEM device
+ * transfer in both `backup_rules.xml` and `data_extraction_rules.xml`). Additionally binds
+ * `device_id` with an Android Keystore HMAC-SHA256 key (`booxday_device_sync_bind_v1`, never
+ * exported or transferred) so if an OEM backup ever clones `device_sync.xml` to a second tablet,
+ * verification fails and BooxDay automatically mints a fresh `device_id` with `last_uploaded_seq = 0`.
+ */
+class DeviceIdentityStore internal constructor(
+    private val prefs: SharedPreferences,
+    private val hmacSigner: HmacSigner,
+    private val defaultModelName: () -> String = ::defaultDeviceLabel,
+    private val uuidGenerator: () -> String = { UUID.randomUUID().toString() }
+) {
+    internal fun interface HmacSigner {
+        fun sign(data: ByteArray): ByteArray?
+    }
+
+    /**
+     * Returns this device's verified identity. If missing or cloned from another device (HMAC
+     * mismatch), mints a fresh `device_id` and resets `last_uploaded_seq = 0` to protect the
+     * single-writer invariant on `Sync/ops/<deviceId>/`.
+     */
+    fun ensureIdentity(): DeviceIdentityState {
+        val existingId = prefs.getString(KEY_DEVICE_ID, null)?.trim()?.takeIf { it.isNotEmpty() }
+        val existingHmac = prefs.getString(KEY_KEYSTORE_BINDING_HMAC, null)?.trim()?.takeIf { it.isNotEmpty() }
+        val existingName = prefs.getString(KEY_DEVICE_NAME, null)?.trim()?.takeIf { it.isNotEmpty() }
+            ?: defaultModelName()
+
+        if (existingId != null && existingHmac != null) {
+            val expected = computeBindingHmac(existingId)
+            if (expected != null && MessageDigest.isEqual(
+                    expected.toByteArray(Charsets.UTF_8),
+                    existingHmac.toByteArray(Charsets.UTF_8)
+                )
+            ) {
+                return DeviceIdentityState(existingId, existingName, wasClonedReset = false)
+            }
+            // Keystore binding mismatch => prefs were cloned from another device or keystore was wiped!
+            Log.w(TAG, "Device identity binding mismatch detected; minting fresh deviceId and resetting seq")
+            return mintFreshIdentity(existingName, wasClonedReset = true)
+        }
+
+        // Fresh install or missing binding => mint new identity
+        val cloned = existingId != null && existingHmac == null
+        return mintFreshIdentity(existingName, wasClonedReset = cloned)
+    }
+
+    private fun mintFreshIdentity(deviceName: String, wasClonedReset: Boolean): DeviceIdentityState {
+        val freshId = uuidGenerator()
+        val hmac = computeBindingHmac(freshId)
+        prefs.edit().apply {
+            putString(KEY_DEVICE_ID, freshId)
+            putString(KEY_DEVICE_NAME, deviceName)
+            if (hmac != null) putString(KEY_KEYSTORE_BINDING_HMAC, hmac)
+            else remove(KEY_KEYSTORE_BINDING_HMAC)
+            putLong(KEY_LAST_UPLOADED_SEQ, 0L)
+            remove(KEY_SYNC_ROOT_ID)
+            commit()
+        }
+        return DeviceIdentityState(freshId, deviceName, wasClonedReset = wasClonedReset)
+    }
+
+    private fun computeBindingHmac(deviceId: String): String? {
+        val digest = runCatching { hmacSigner.sign("booxday-sync-id:$deviceId".toByteArray(Charsets.UTF_8)) }.getOrNull()
+            ?: return null
+        return Base64.encodeToString(digest, Base64.NO_WRAP)
+    }
+
+    var deviceName: String
+        get() = prefs.getString(KEY_DEVICE_NAME, null)?.trim()?.takeIf { it.isNotEmpty() } ?: defaultModelName()
+        set(value) {
+            val cleaned = value.trim().ifEmpty { defaultModelName() }
+            prefs.edit().putString(KEY_DEVICE_NAME, cleaned).apply()
+        }
+
+    var syncEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SYNC_ENABLED, false)
+        set(value) { prefs.edit().putBoolean(KEY_SYNC_ENABLED, value).apply() }
+
+    var syncTransport: SyncProviderId?
+        get() = SyncProviderId.fromKey(prefs.getString(KEY_SYNC_TRANSPORT, null))
+        set(value) {
+            prefs.edit().apply {
+                if (value != null) putString(KEY_SYNC_TRANSPORT, value.wireKey)
+                else remove(KEY_SYNC_TRANSPORT)
+                apply()
+            }
+        }
+
+    var syncAccountEmail: String?
+        get() = prefs.getString(KEY_SYNC_ACCOUNT_EMAIL, null)?.takeIf { it.isNotBlank() }
+        set(value) { prefs.edit().putString(KEY_SYNC_ACCOUNT_EMAIL, value).apply() }
+
+    var syncMsalAccountId: String?
+        get() = prefs.getString(KEY_SYNC_MSAL_ACCOUNT_ID, null)?.takeIf { it.isNotBlank() }
+        set(value) { prefs.edit().putString(KEY_SYNC_MSAL_ACCOUNT_ID, value).apply() }
+
+    var syncWebDavUrl: String?
+        get() = prefs.getString(KEY_SYNC_WEBDAV_URL, null)?.takeIf { it.isNotBlank() }
+        set(value) { prefs.edit().putString(KEY_SYNC_WEBDAV_URL, value).apply() }
+
+    var syncWebDavUsername: String?
+        get() = prefs.getString(KEY_SYNC_WEBDAV_USERNAME, null)?.takeIf { it.isNotBlank() }
+        set(value) { prefs.edit().putString(KEY_SYNC_WEBDAV_USERNAME, value).apply() }
+
+    var syncWebDavCertSha256: String?
+        get() = prefs.getString(KEY_SYNC_WEBDAV_CERT_SHA256, null)?.takeIf { it.isNotBlank() }
+        set(value) { prefs.edit().putString(KEY_SYNC_WEBDAV_CERT_SHA256, value).apply() }
+
+    var syncSpaceId: String?
+        get() = prefs.getString(KEY_SYNC_SPACE_ID, null)?.takeIf { it.isNotBlank() }
+        set(value) { prefs.edit().putString(KEY_SYNC_SPACE_ID, value).apply() }
+
+    var syncRootId: String?
+        get() = prefs.getString(KEY_SYNC_ROOT_ID, null)?.takeIf { it.isNotBlank() }
+        set(value) { prefs.edit().putString(KEY_SYNC_ROOT_ID, value).apply() }
+
+    var lastUploadedSeq: Long
+        get() = prefs.getLong(KEY_LAST_UPLOADED_SEQ, 0L)
+        set(value) { prefs.edit().putLong(KEY_LAST_UPLOADED_SEQ, value).apply() }
+
+    var lastHlc: String?
+        get() = prefs.getString(KEY_LAST_HLC, null)?.takeIf { it.isNotBlank() }
+        set(value) { prefs.edit().putString(KEY_LAST_HLC, value).apply() }
+
+    var lastSyncAt: Long
+        get() = prefs.getLong(KEY_LAST_SYNC_AT, 0L)
+        set(value) { prefs.edit().putLong(KEY_LAST_SYNC_AT, value).apply() }
+
+    var lastSyncError: String?
+        get() = prefs.getString(KEY_LAST_SYNC_ERROR, null)?.takeIf { it.isNotBlank() }
+        set(value) { prefs.edit().putString(KEY_LAST_SYNC_ERROR, value).apply() }
+
+    var consecutiveFailures: Int
+        get() = prefs.getInt(KEY_CONSECUTIVE_FAILURES, 0)
+        set(value) { prefs.edit().putInt(KEY_CONSECUTIVE_FAILURES, value).apply() }
+
+    var pausedReason: SyncPausedReason
+        get() = SyncPausedReason.fromKey(prefs.getString(KEY_PAUSED_REASON, null))
+        set(value) { prefs.edit().putString(KEY_PAUSED_REASON, value.key).apply() }
+
+    /** Sync interval in hours: 1, 4, or 0 (Manual + on open). */
+    var syncIntervalHours: Int
+        get() = prefs.getInt(KEY_SYNC_INTERVAL_HOURS, DEFAULT_INTERVAL_HOURS)
+        set(value) { prefs.edit().putInt(KEY_SYNC_INTERVAL_HOURS, value).apply() }
+
+    var postRestorePending: Boolean
+        get() = prefs.getBoolean(KEY_POST_RESTORE_PENDING, false)
+        set(value) { prefs.edit().putBoolean(KEY_POST_RESTORE_PENDING, value).apply() }
+
+    var lastCompactionAt: Long
+        get() = prefs.getLong(KEY_LAST_COMPACTION_AT, 0L)
+        set(value) { prefs.edit().putLong(KEY_LAST_COMPACTION_AT, value).apply() }
+
+    var pendingMassDeleteCount: Int
+        get() = prefs.getInt(KEY_PENDING_MASS_DELETE_COUNT, 0)
+        set(value) { prefs.edit().putInt(KEY_PENDING_MASS_DELETE_COUNT, value).apply() }
+
+    fun recordSyncSuccess(nowMs: Long = System.currentTimeMillis()) {
+        prefs.edit()
+            .putLong(KEY_LAST_SYNC_AT, nowMs)
+            .remove(KEY_LAST_SYNC_ERROR)
+            .putInt(KEY_CONSECUTIVE_FAILURES, 0)
+            .apply()
+    }
+
+    fun recordSyncFailure(reason: String, pause: SyncPausedReason = SyncPausedReason.NONE) {
+        val nextFailures = consecutiveFailures + 1
+        prefs.edit()
+            .putString(KEY_LAST_SYNC_ERROR, reason.take(240))
+            .putInt(KEY_CONSECUTIVE_FAILURES, nextFailures)
+            .apply {
+                if (pause != SyncPausedReason.NONE) {
+                    putString(KEY_PAUSED_REASON, pause.key)
+                }
+            }
+            .apply()
+    }
+
+    fun clearSyncConnection(keepDeviceIdentity: Boolean = true) {
+        val id = prefs.getString(KEY_DEVICE_ID, null)
+        val name = prefs.getString(KEY_DEVICE_NAME, null)
+        val hmac = prefs.getString(KEY_KEYSTORE_BINDING_HMAC, null)
+        prefs.edit().clear().apply {
+            if (keepDeviceIdentity && id != null) {
+                putString(KEY_DEVICE_ID, id)
+                if (name != null) putString(KEY_DEVICE_NAME, name)
+                if (hmac != null) putString(KEY_KEYSTORE_BINDING_HMAC, hmac)
+            }
+            commit()
+        }
+    }
+
+    companion object {
+        private const val TAG = "DeviceIdentityStore"
+        const val PREFS_NAME = "device_sync"
+        const val WEBDAV_SECRET_ACCOUNT_ID = "sync_webdav"
+        const val DEFAULT_INTERVAL_HOURS = 1
+        private const val KEY_ALIAS = "booxday_device_sync_bind_v1"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val HMAC_ALGO = "HmacSHA256"
+
+        private const val KEY_DEVICE_ID = "device_id"
+        private const val KEY_DEVICE_NAME = "device_name"
+        private const val KEY_KEYSTORE_BINDING_HMAC = "keystore_binding_hmac"
+        private const val KEY_SYNC_ENABLED = "sync_enabled"
+        private const val KEY_SYNC_TRANSPORT = "sync_transport"
+        private const val KEY_SYNC_ACCOUNT_EMAIL = "sync_account_email"
+        private const val KEY_SYNC_MSAL_ACCOUNT_ID = "sync_msal_account_id"
+        private const val KEY_SYNC_WEBDAV_URL = "sync_webdav_url"
+        private const val KEY_SYNC_WEBDAV_USERNAME = "sync_webdav_username"
+        private const val KEY_SYNC_WEBDAV_CERT_SHA256 = "sync_webdav_cert_sha256"
+        private const val KEY_SYNC_SPACE_ID = "sync_space_id"
+        private const val KEY_SYNC_ROOT_ID = "sync_root_id"
+        private const val KEY_LAST_UPLOADED_SEQ = "last_uploaded_seq"
+        private const val KEY_LAST_HLC = "last_hlc"
+        private const val KEY_LAST_SYNC_AT = "last_sync_at"
+        private const val KEY_LAST_SYNC_ERROR = "last_sync_error"
+        private const val KEY_CONSECUTIVE_FAILURES = "consecutive_failures"
+        private const val KEY_PAUSED_REASON = "paused_reason"
+        private const val KEY_SYNC_INTERVAL_HOURS = "sync_interval_hours"
+        private const val KEY_POST_RESTORE_PENDING = "post_restore_pending"
+        private const val KEY_LAST_COMPACTION_AT = "last_compaction_at"
+        private const val KEY_PENDING_MASS_DELETE_COUNT = "pending_mass_delete_count"
+
+        fun get(context: Context): DeviceIdentityStore = DeviceIdentityStore(
+            prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+            hmacSigner = HmacSigner(::signWithAndroidKeystore)
+        )
+
+        private fun defaultDeviceLabel(): String {
+            val model = Build.MODEL?.trim().orEmpty()
+            return if (model.isNotEmpty()) model else "BOOX Tablet"
+        }
+
+        private fun signWithAndroidKeystore(data: ByteArray): ByteArray? = try {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            val key = (ks.getKey(KEY_ALIAS, null) as? SecretKey) ?: run {
+                val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, ANDROID_KEYSTORE)
+                generator.init(
+                    KeyGenParameterSpec.Builder(KEY_ALIAS, KeyProperties.PURPOSE_SIGN).build()
+                )
+                generator.generateKey()
+            }
+            Mac.getInstance(HMAC_ALGO).apply { init(key) }.doFinal(data)
+        } catch (e: Exception) {
+            Log.w(TAG, "Keystore HMAC unavailable: ${e.javaClass.simpleName}")
+            null
+        }
+    }
+}

@@ -129,8 +129,9 @@ class Migration29To30Test {
 
     private fun openMigrated(): AppDatabase =
         Room.databaseBuilder(context, AppDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35)
+            .addMigrations(MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36)
             .addCallback(TaskSyncSchema.CALLBACK)
+            .addCallback(DeviceSyncSchema.CALLBACK)
             .allowMainThreadQueries()
             .build()
             .also {
