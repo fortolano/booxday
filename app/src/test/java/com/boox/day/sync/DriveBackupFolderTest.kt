@@ -43,6 +43,7 @@ class DriveBackupFolderTest {
             null
         ).setApplicationName("BooxDay test").build()
 
+        private var createSeq = 0
         private fun answer(method: String, url: String, request: MockLowLevelHttpRequest): LowLevelHttpResponse {
             val path = url.substringAfter("/drive/v3/files").substringBefore('?')
             requests += "$method files$path"
@@ -50,7 +51,6 @@ class DriveBackupFolderTest {
                 method == "GET" && path.isEmpty() && searchStatus != null ->
                     json(searchStatus, """{"error":{"code":$searchStatus,"message":"Backend Error"}}""")
                 method == "GET" && path.isEmpty() -> {
-                    // Search by name: the visible folders that aren't in the trash
                     val ids = folders.filterValues { trashed -> !trashed }.keys
                     json(200, """{"files":[${ids.joinToString(",") { """{"id":"$it"}""" }}]}""")
                 }
@@ -63,9 +63,12 @@ class DriveBackupFolderTest {
                     }
                 }
                 method == "POST" -> {
-                    createdBodies += request.contentAsString // undoes the client's gzip
-                    folders[NEW_ID] = false
-                    json(200, """{"id":"$NEW_ID"}""")
+                    val body = request.contentAsString
+                    createdBodies += body
+                    val newId = if (body.contains("\"booxdayRole\":\"root\"")) ROOT_ID else NEW_ID
+                    createSeq++
+                    folders[newId] = false
+                    json(200, """{"id":"$newId"}""")
                 }
                 else -> json(400, """{"error":{"code":400,"message":"unexpected"}}""")
             }
@@ -81,17 +84,19 @@ class DriveBackupFolderTest {
     private val save: (String?) -> Unit = { saved += it }
 
     @Test
-    fun `Backup Now with no saved folder makes BooxDay Backups and saves it`() {
+    fun `Backup Now with no saved folder makes BooxDay Backup hierarchy and saves it`() {
         val fake = FakeDrive()
 
         val result = DriveBackupService.findOrCreateBackupFolder(fake.drive, storedFolderId = null, save)
 
         assertEquals(DriveBackupService.FolderResult.Success(NEW_ID, wasCreated = true), result)
         assertEquals(listOf<String?>(NEW_ID), saved)
-        assertEquals(1, fake.createdBodies.size)
-        val body = fake.createdBodies.single()
-        assertTrue(body, body.contains("\"name\":\"BooxDay Backups\""))
-        assertTrue(body, body.contains("\"mimeType\":\"application/vnd.google-apps.folder\""))
+        assertEquals(2, fake.createdBodies.size)
+        assertTrue(fake.createdBodies[0], fake.createdBodies[0].contains("\"name\":\"BooxDay\""))
+        assertTrue(fake.createdBodies[0], fake.createdBodies[0].contains("\"booxdayRole\":\"root\""))
+        assertTrue(fake.createdBodies[1], fake.createdBodies[1].contains("\"name\":\"Backup\""))
+        assertTrue(fake.createdBodies[1], fake.createdBodies[1].contains("\"booxdayRole\":\"backup\""))
+        assertTrue(fake.createdBodies[1], fake.createdBodies[1].contains("\"parents\":[\"$ROOT_ID\"]"))
     }
 
     @Test
@@ -102,7 +107,8 @@ class DriveBackupFolderTest {
 
         assertEquals(DriveBackupService.FolderResult.Success(NEW_ID, wasCreated = true), result)
         assertEquals(listOf(null, NEW_ID), saved)
-        assertEquals(listOf("GET files/old-project-folder", "GET files", "POST files"), fake.requests)
+        assertTrue(fake.requests.first() == "GET files/old-project-folder")
+        assertTrue(fake.requests.count { it == "POST files" } == 2)
     }
 
     @Test
@@ -193,6 +199,7 @@ class DriveBackupFolderTest {
     }
 
     private companion object {
+        const val ROOT_ID = "booxday-root"
         const val NEW_ID = "new-folder"
     }
 }

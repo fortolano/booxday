@@ -1,6 +1,7 @@
 package com.boox.day.sync
 
 import android.content.Context
+import com.boox.day.devicesync.transport.DriveFolderRoles
 import com.google.api.client.googleapis.json.GoogleJsonResponseException
 import com.google.api.client.http.FileContent
 import com.google.api.client.http.javanet.NetHttpTransport
@@ -186,41 +187,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             if (drive == null) {
                 return@withContext ListResult.Error("Not signed in to Google")
             }
-
-            // No folder yet means no backups yet, not an error (Oct 2026)
-            val folderId = findBackupFolder(drive, authManager.getBackupFolderId(), authManager::setBackupFolderId)
-                ?: return@withContext ListResult.Success(emptyList())
-
-            Log.i(TAG, "Listing backups in folder: $folderId")
-
-            // Query for both new ZIP backup archives and legacy JSON backups (excluding SQLite _meta.json sidecars)
-            val query = "'$folderId' in parents and (mimeType='application/zip' or mimeType='application/json') and trashed=false"
-            val listedFiles = listAllFiles(
-                drive = drive,
-                query = query,
-                fields = "files(id, name, createdTime, size)",
-                orderBy = "createdTime desc",
-                pageSize = 100
-            )
-
-            val backups = listedFiles.mapNotNull { file ->
-                try {
-                    val fileName = file.name ?: return@mapNotNull null
-                    if (fileName.endsWith("_meta.json", ignoreCase = true)) return@mapNotNull null
-                    BackupInfo(
-                        fileId = file.id,
-                        fileName = fileName,
-                        createdTime = file.createdTime?.value ?: 0L,
-                        sizeBytes = file.getSize() ?: 0L
-                    )
-                } catch (e: Exception) {
-                    Log.w(TAG, "Skipping invalid backup entry: ${file.name}")
-                    null
-                }
-            }
-
-            Log.i(TAG, "Found ${backups.size} backup(s)")
-            ListResult.Success(backups)
+            listBackupsFromDrive(drive, authManager.getBackupFolderId(), authManager::setBackupFolderId)
         } catch (e: Exception) {
             Log.e(TAG, "List backups failed: ${e.message}", e)
             ListResult.Error(e.message ?: "Unknown error listing backups")
@@ -357,32 +324,23 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 return@withContext false
             }
 
-            // First, try stored folder ID for fast check
-            var folderId = authManager.getBackupFolderId()
-
-            // If no stored folder ID, search for folder by name
-            if (folderId == null) {
-                folderId = findExistingFolder(drive)
-                if (folderId != null) {
-                    authManager.setBackupFolderId(folderId)
-                }
-            }
-
-            if (folderId == null) {
+            val folderIds = findAllReadableBackupFolders(drive, authManager.getBackupFolderId(), authManager::setBackupFolderId)
+            if (folderIds.isEmpty()) {
                 Log.d(TAG, "hasExistingBackups: No backup folder found")
                 return@withContext false
             }
 
-            // Quick check: query for any file in the folder (pageSize=1 for speed)
-            val query = "'$folderId' in parents and trashed=false"
-            val result = drive.files().list()
-                .setQ(query)
-                .setSpaces("drive")
-                .setFields("files(id)")
-                .setPageSize(1)
-                .execute()
-
-            val hasBackups = !result.files.isNullOrEmpty()
+            // Quick check across BooxDay/Backup and legacy "BooxDay Backups"
+            val hasBackups = folderIds.any { folderId ->
+                val query = "'$folderId' in parents and trashed=false"
+                val result = drive.files().list()
+                    .setQ(query)
+                    .setSpaces("drive")
+                    .setFields("files(id)")
+                    .setPageSize(1)
+                    .execute()
+                !result.files.isNullOrEmpty()
+            }
             Log.i(TAG, "hasExistingBackups: $hasBackups")
             hasBackups
         } catch (e: Exception) {
@@ -403,54 +361,34 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 return@withContext null
             }
 
-            // First, try stored folder ID
-            var folderId = authManager.getBackupFolderId()
-
-            // If no stored folder ID, search for folder by name
-            if (folderId == null) {
-                folderId = findExistingFolder(drive)
-                if (folderId != null) {
-                    authManager.setBackupFolderId(folderId)
-                }
-            }
-
-            if (folderId == null) {
+            val folderIds = findAllReadableBackupFolders(drive, authManager.getBackupFolderId(), authManager::setBackupFolderId)
+            if (folderIds.isEmpty()) {
                 return@withContext null
             }
 
-            // Check for full database backups first (metadata files)
-            val fullBackupQuery = "'$folderId' in parents and name contains '_meta.json' and trashed=false"
-            val fullBackupResult = drive.files().list()
-                .setQ(fullBackupQuery)
-                .setSpaces("drive")
-                .setFields("files(id, name, createdTime, size)")
-                .setOrderBy("createdTime desc")
-                .setPageSize(1)
-                .execute()
+            val allFullMetaFiles = mutableListOf<File>()
+            val allJsonOrZipFiles = mutableListOf<File>()
+            for (folderId in folderIds) {
+                allFullMetaFiles += listAllFiles(
+                    drive = drive,
+                    query = "'$folderId' in parents and name contains '_meta.json' and trashed=false",
+                    fields = "files(id, name, createdTime, size)",
+                    orderBy = "createdTime desc",
+                    pageSize = 100
+                )
+                allJsonOrZipFiles += listAllFiles(
+                    drive = drive,
+                    query = "'$folderId' in parents and (mimeType='application/zip' or mimeType='application/json') and not name contains '_meta.json' and trashed=false",
+                    fields = "files(id, name, createdTime, size)",
+                    orderBy = "createdTime desc",
+                    pageSize = 100
+                )
+            }
 
-            val newestFullBackup = fullBackupResult.files?.firstOrNull()
-
-            // Check for JSON backups
-            val jsonBackupQuery = "'$folderId' in parents and mimeType='application/json' and not name contains '_meta.json' and trashed=false"
-            val jsonBackupFiles = listAllFiles(
-                drive = drive,
-                query = jsonBackupQuery,
-                fields = "files(id, name, createdTime, size)",
-                orderBy = "createdTime desc",
-                pageSize = 100
-            )
-
-            val newestJsonBackup = jsonBackupFiles.firstOrNull()
-            val jsonBackupCount = jsonBackupFiles.size
-
-            // Count full backups
-            val fullBackupCountQuery = "'$folderId' in parents and name contains '_meta.json' and trashed=false"
-            val fullBackupCount = listAllFiles(
-                drive = drive,
-                query = fullBackupCountQuery,
-                fields = "files(id)",
-                pageSize = 100
-            ).size
+            val newestFullBackup = allFullMetaFiles.maxByOrNull { it.createdTime?.value ?: 0L }
+            val newestJsonBackup = allJsonOrZipFiles.maxByOrNull { it.createdTime?.value ?: 0L }
+            val jsonBackupCount = allJsonOrZipFiles.distinctBy { it.id }.size
+            val fullBackupCount = allFullMetaFiles.distinctBy { it.id }.size
 
             // No backups at all
             if (newestFullBackup == null && newestJsonBackup == null) {
@@ -515,22 +453,21 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 return@withContext Result.failure(Exception("Not signed in to Google"))
             }
 
-            val folderId = authManager.getBackupFolderId()
-            if (folderId == null) {
-                // No folder = no backups to delete
+            val folderIds = findAllReadableBackupFolders(drive, authManager.getBackupFolderId(), authManager::setBackupFolderId)
+            if (folderIds.isEmpty()) {
                 return@withContext Result.success(0)
             }
 
-            Log.i(TAG, "Deleting all backups in folder: $folderId")
+            Log.i(TAG, "Deleting all backups across ${folderIds.size} backup folder(s)")
 
-            // List all files in the backup folder (paginated)
-            val query = "'$folderId' in parents and trashed=false"
-            val files = listAllFiles(
-                drive = drive,
-                query = query,
-                fields = "files(id, name)",
-                pageSize = 100
-            )
+            val files = folderIds.flatMap { folderId ->
+                listAllFiles(
+                    drive = drive,
+                    query = "'$folderId' in parents and trashed=false",
+                    fields = "files(id, name)",
+                    pageSize = 100
+                )
+            }.distinctBy { it.id }
             var deletedCount = 0
 
             for (file in files) {
@@ -662,31 +599,29 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 return@withContext Result.failure(Exception("Not signed in to Google"))
             }
 
-            val folderId = authManager.getBackupFolderId()
-            if (folderId == null) {
+            val folderIds = findAllReadableBackupFolders(drive, authManager.getBackupFolderId(), authManager::setBackupFolderId)
+            if (folderIds.isEmpty()) {
                 return@withContext Result.success(emptyList())
             }
 
-            Log.i(TAG, "Listing full backups in folder: $folderId")
+            val metaFiles = folderIds.flatMap { folderId ->
+                listAllFiles(
+                    drive = drive,
+                    query = "'$folderId' in parents and name contains '_meta.json' and trashed=false",
+                    fields = "files(id, name, createdTime, size)",
+                    orderBy = "createdTime desc",
+                    pageSize = 100
+                )
+            }.distinctBy { it.id }.sortedByDescending { it.createdTime?.value ?: 0L }
 
-            // Query for metadata files (paginated)
-            val metaQuery = "'$folderId' in parents and name contains '_meta.json' and trashed=false"
-            val metaFiles = listAllFiles(
-                drive = drive,
-                query = metaQuery,
-                fields = "files(id, name, createdTime, size)",
-                orderBy = "createdTime desc",
-                pageSize = 100
-            )
-
-            // Query for database files (paginated)
-            val dbQuery = "'$folderId' in parents and name contains '_db.sqlite3' and trashed=false"
-            val dbFileList = listAllFiles(
-                drive = drive,
-                query = dbQuery,
-                fields = "files(id, name, createdTime, size)",
-                pageSize = 100
-            )
+            val dbFileList = folderIds.flatMap { folderId ->
+                listAllFiles(
+                    drive = drive,
+                    query = "'$folderId' in parents and name contains '_db.sqlite3' and trashed=false",
+                    fields = "files(id, name, createdTime, size)",
+                    pageSize = 100
+                )
+            }.distinctBy { it.id }
 
             // Map database files by their base name
             val dbFiles = dbFileList.associateBy { file ->
@@ -784,8 +719,10 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
 
     companion object {
         private const val TAG = "DriveBackupService"
-        private const val BACKUP_FOLDER_NAME = "BooxDay Backups"
-        private const val FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
+        private const val LEGACY_BACKUP_FOLDER_NAME = DriveFolderRoles.LEGACY_BACKUP_NAME
+        private const val ROOT_FOLDER_NAME = DriveFolderRoles.ROOT_NAME
+        private const val BACKUP_SUBFOLDER_NAME = DriveFolderRoles.BACKUP_NAME
+        private const val FOLDER_MIME_TYPE = DriveFolderRoles.FOLDER_MIME_TYPE
         private const val MIME_TYPE_SQLITE = "application/x-sqlite3"
 
         /**
@@ -817,102 +754,187 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
         }
 
         /**
-         * The backup folder, made if there is none: the saved one if Drive still has it, else one
-         * found by name. Saves what it uses through [saveFolderId].
+         * Dual-reads backups from BOTH the unified `BooxDay/Backup/` folder and the legacy
+         * `"BooxDay Backups"` folder so existing users never lose visibility of older backups (D1).
+         */
+        internal fun listBackupsFromDrive(
+            drive: Drive,
+            storedFolderId: String?,
+            saveFolderId: (String?) -> Unit
+        ): ListResult {
+            val folderIds = findAllReadableBackupFolders(drive, storedFolderId, saveFolderId)
+            if (folderIds.isEmpty()) return ListResult.Success(emptyList())
+
+            val seenIds = HashSet<String>()
+            val backups = mutableListOf<BackupInfo>()
+            for (folderId in folderIds) {
+                val query = "'$folderId' in parents and (mimeType='application/zip' or mimeType='application/json') and trashed=false"
+                val listedFiles = listAllFiles(
+                    drive = drive,
+                    query = query,
+                    fields = "files(id, name, createdTime, size)",
+                    orderBy = "createdTime desc",
+                    pageSize = 100
+                )
+                for (file in listedFiles) {
+                    val fileId = file.id ?: continue
+                    if (!seenIds.add(fileId)) continue
+                    val fileName = file.name ?: continue
+                    if (fileName.endsWith("_meta.json", ignoreCase = true)) continue
+                    backups += BackupInfo(
+                        fileId = fileId,
+                        fileName = fileName,
+                        createdTime = file.createdTime?.value ?: 0L,
+                        sizeBytes = file.getSize() ?: 0L
+                    )
+                }
+            }
+            backups.sortByDescending { it.createdTime }
+            Log.i(TAG, "Found ${backups.size} backup(s) across ${folderIds.size} folder(s)")
+            return ListResult.Success(backups)
+        }
+
+        /**
+         * Returns all non-trashed backup folders visible to BooxDay: the unified `BooxDay/Backup/`
+         * folder plus any legacy `"BooxDay Backups"` folder. Never creates folders.
+         */
+        internal fun findAllReadableBackupFolders(
+            drive: Drive,
+            storedFolderId: String?,
+            saveFolderId: (String?) -> Unit
+        ): List<String> {
+            val result = LinkedHashSet<String>()
+            findBackupFolder(drive, storedFolderId, saveFolderId)?.let { result += it }
+            findLegacyBackupFolder(drive)?.let { result += it }
+            return result.toList()
+        }
+
+        /**
+         * The backup folder for writing new backups (`BooxDay/Backup/`, tagged `booxdayRole=backup`),
+         * created under `BooxDay/` (`booxdayRole=root`) if absent. Saves what it uses through [saveFolderId].
          */
         internal fun findOrCreateBackupFolder(
             drive: Drive,
             storedFolderId: String?,
             saveFolderId: (String?) -> Unit
         ): FolderResult {
-            findBackupFolder(drive, storedFolderId, saveFolderId)?.let {
+            findTaggedOrValidBackupFolder(drive, storedFolderId, saveFolderId)?.let {
                 return FolderResult.Success(it, wasCreated = false)
             }
-            val newFolderId = createBackupFolder(drive)
+            val newFolderId = createUnifiedBackupFolder(drive)
                 ?: return FolderResult.Error("Failed to create backup folder")
-            Log.i(TAG, "Created new backup folder: $newFolderId")
+            Log.i(TAG, "Created new BooxDay/Backup folder: $newFolderId")
             saveFolderId(newFolderId)
             return FolderResult.Success(newFolderId, wasCreated = true)
         }
 
         /**
-         * The saved backup folder if Drive still has it, else one found by name, else null.
-         * A saved ID Drive doesn't know is dropped: drive.file only sees files made by the same
-         * Google Cloud project, so an ID saved before BooxDay's move to its own project (27 Oct
-         * 2026) answers 404.
+         * The saved backup folder if Drive still has it, else the tagged `BooxDay/Backup` folder,
+         * else legacy `"BooxDay Backups"`, else null. Never creates a folder.
          */
         internal fun findBackupFolder(
             drive: Drive,
             storedFolderId: String?,
             saveFolderId: (String?) -> Unit
         ): String? {
+            findTaggedOrValidBackupFolder(drive, storedFolderId, saveFolderId)?.let { return it }
+            val legacyId = findLegacyBackupFolder(drive) ?: return null
+            Log.i(TAG, "Found legacy backup folder: $legacyId")
+            saveFolderId(legacyId)
+            return legacyId
+        }
+
+        private fun findTaggedOrValidBackupFolder(
+            drive: Drive,
+            storedFolderId: String?,
+            saveFolderId: (String?) -> Unit
+        ): String? {
             if (storedFolderId != null) {
-                if (verifyFolderExists(drive, storedFolderId)) {
-                    Log.i(TAG, "Using existing backup folder: $storedFolderId")
-                    return storedFolderId
+                val verified = verifyFolder(drive, storedFolderId)
+                if (verified != null && verified.trashed != true) {
+                    val isLegacyOnly = verified.name == LEGACY_BACKUP_FOLDER_NAME &&
+                        verified.appProperties?.get(DriveFolderRoles.KEY_ROLE) != DriveFolderRoles.ROLE_BACKUP
+                    if (!isLegacyOnly) {
+                        Log.i(TAG, "Using existing backup folder: $storedFolderId")
+                        return storedFolderId
+                    }
+                } else {
+                    Log.w(TAG, "Stored folder ID no longer valid, looking for the folder again")
+                    saveFolderId(null)
                 }
-                Log.w(TAG, "Stored folder ID no longer valid, looking for the folder again")
-                saveFolderId(null)
             }
 
-            val existingFolderId = findExistingFolder(drive) ?: return null
-            Log.i(TAG, "Found existing backup folder: $existingFolderId")
-            saveFolderId(existingFolderId)
-            return existingFolderId
+            val taggedBackupId = findTaggedFolder(drive, DriveFolderRoles.ROLE_BACKUP) ?: return null
+            Log.i(TAG, "Found unified BooxDay/Backup folder: $taggedBackupId")
+            saveFolderId(taggedBackupId)
+            return taggedBackupId
         }
 
         /**
-         * True if the folder is there and not in the trash, false if Drive answers 404. Other
-         * errors (no network, sign-in) are thrown, so a good saved ID isn't dropped over them.
+         * Returns the Drive file metadata if present, or null on 404. Other errors are thrown.
          */
-        private fun verifyFolderExists(drive: Drive, folderId: String): Boolean {
+        private fun verifyFolder(drive: Drive, folderId: String): File? {
             return try {
-                val file = drive.files().get(folderId)
-                    .setFields("id, name, trashed")
+                drive.files().get(folderId)
+                    .setFields("id, name, trashed, appProperties")
                     .execute()
-                file != null && file.trashed != true
             } catch (e: GoogleJsonResponseException) {
                 if (e.statusCode != 404) throw e
                 Log.w(TAG, "Folder verification failed: ${e.message}")
-                false
+                null
             }
         }
 
-        /**
-         * Search for an existing backup folder by name: its ID, or null when Drive says there is
-         * none. A failed search is thrown (Nov 2026): it read as "no folder", so the restore list
-         * and the sign-in's "any backups?" said there were none, and an upload made a second folder.
-         */
-        private fun findExistingFolder(drive: Drive): String? {
-            val query = "mimeType='$FOLDER_MIME_TYPE' and name='$BACKUP_FOLDER_NAME' and trashed=false"
+        private fun findTaggedFolder(drive: Drive, role: String): String? {
+            val safeRole = DriveFolderRoles.escapeQueryLiteral(role)
+            val query = "mimeType='$FOLDER_MIME_TYPE' and " +
+                "appProperties has { key='${DriveFolderRoles.KEY_ROLE}' and value='$safeRole' } and trashed=false"
+            val result = drive.files().list()
+                .setQ(query)
+                .setSpaces("drive")
+                .setFields("files(id, name, createdTime)")
+                .setPageSize(10)
+                .execute()
+            return result.files
+                ?.sortedWith(compareBy<File>({ it.createdTime?.value ?: Long.MAX_VALUE }, { it.id.orEmpty() }))
+                ?.firstOrNull()?.id
+        }
+
+        private fun findLegacyBackupFolder(drive: Drive): String? {
+            val query = "mimeType='$FOLDER_MIME_TYPE' and name='$LEGACY_BACKUP_FOLDER_NAME' and trashed=false"
             val result = drive.files().list()
                 .setQ(query)
                 .setSpaces("drive")
                 .setFields("files(id, name)")
                 .setPageSize(1)
                 .execute()
-
             return result.files?.firstOrNull()?.id
         }
 
         /**
-         * Create a new backup folder in Google Drive.
+         * Creates `My Drive/BooxDay/Backup/` (sharing `BooxDay/` root tagged `booxdayRole=root` with Sync).
          */
-        private fun createBackupFolder(drive: Drive): String? {
+        private fun createUnifiedBackupFolder(drive: Drive): String? {
             return try {
-                val folderMetadata = File().apply {
-                    name = BACKUP_FOLDER_NAME
+                val rootId = findTaggedFolder(drive, DriveFolderRoles.ROLE_ROOT) ?: run {
+                    val rootMeta = File().apply {
+                        name = ROOT_FOLDER_NAME
+                        mimeType = FOLDER_MIME_TYPE
+                        appProperties = mapOf(DriveFolderRoles.KEY_ROLE to DriveFolderRoles.ROLE_ROOT)
+                    }
+                    drive.files().create(rootMeta).setFields("id").execute()?.id
+                } ?: return null
+
+                val backupMeta = File().apply {
+                    name = BACKUP_SUBFOLDER_NAME
                     mimeType = FOLDER_MIME_TYPE
+                    parents = listOf(rootId)
                     description = "Backup folder for BooxDay app data"
+                    appProperties = mapOf(DriveFolderRoles.KEY_ROLE to DriveFolderRoles.ROLE_BACKUP)
                 }
-
-                val folder = drive.files().create(folderMetadata)
-                    .setFields("id")
-                    .execute()
-
-                folder?.id
+                drive.files().create(backupMeta).setFields("id").execute()?.id
             } catch (e: Exception) {
-                Log.e(TAG, "Error creating folder: ${e.message}", e)
+                Log.e(TAG, "Error creating BooxDay/Backup folder: ${e.message}", e)
                 null
             }
         }
