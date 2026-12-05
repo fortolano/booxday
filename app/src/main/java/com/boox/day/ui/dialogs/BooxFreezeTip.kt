@@ -27,8 +27,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.layout.Box
+import com.boox.day.BuildConfig
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.AppDatabase
+import com.boox.day.devicesync.DeviceIdentityStore
 import com.boox.day.notifications.NotificationPermissionHelper
 import com.boox.day.sync.BackgroundSyncWorker
 import com.boox.day.sync.GoogleAuthManager
@@ -63,8 +65,10 @@ object BooxFreezeTip {
      */
     internal fun shouldShow(
         isBoox: Boolean, alreadyShown: Boolean, welcomePending: Boolean,
-        remindersOn: Boolean, backgroundSyncOn: Boolean, taskSyncOn: Boolean
-    ): Boolean = isBoox && !alreadyShown && !welcomePending && (remindersOn || backgroundSyncOn || taskSyncOn)
+        remindersOn: Boolean, backgroundSyncOn: Boolean, taskSyncOn: Boolean,
+        multiDeviceSyncOn: Boolean = false
+    ): Boolean = isBoox && !alreadyShown && !welcomePending &&
+        (remindersOn || backgroundSyncOn || taskSyncOn || multiDeviceSyncOn)
 
     internal suspend fun showIfDue(context: Context) {
         delay(START_DELAY_MS)
@@ -80,7 +84,8 @@ object BooxFreezeTip {
                 welcomePending = settings.showWelcome,
                 remindersOn = settings.taskNotificationsEnabled || settings.eventNotificationsEnabled,
                 backgroundSyncOn = BackgroundSyncWorker.intervalHours(auth.isSyncEnabled(), hasAccounts, auth.getSyncFrequency()) != null,
-                taskSyncOn = TaskSync.isOn(app)
+                taskSyncOn = TaskSync.isOn(app),
+                multiDeviceSyncOn = BuildConfig.MULTI_DEVICE_SYNC_ENABLED && DeviceIdentityStore.get(app).syncEnabled
             )
         }
         if (due) isOpen = true
@@ -93,7 +98,8 @@ object BooxFreezeTip {
 
     private fun otherPopupOpen(): Boolean =
         com.boox.day.update.AppUpdateGate.isOpen || com.boox.day.diagnostics.CrashReportGate.isOpen ||
-            com.boox.day.ui.CalendarAiNotice.isOpen || com.boox.day.ui.AiKeyGate.isOpen || SupportPopup.isOpen
+            com.boox.day.ui.CalendarAiNotice.isOpen || com.boox.day.ui.AiKeyGate.isOpen ||
+            SupportPopup.isOpen || MultiDeviceSyncUiGate.isOpen
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }

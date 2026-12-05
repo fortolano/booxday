@@ -299,6 +299,9 @@ class MainActivity : ComponentActivity() {
         // In-app updates: continue after the "Install unknown apps" screen; daily check
         com.boox.day.update.AppUpdateGate.onResume(this)
 
+        // Multi-Device Sync: flush deferred live canvas reloads and trigger quiet pull/push if due
+        com.boox.day.devicesync.DeviceSyncRuntime.onActivityResumed(this)
+
         // NOTIFICATION FIX: Detect permission changes from Android Settings
         // When user grants POST_NOTIFICATIONS outside the app (via system settings),
         // the permission launcher callback doesn't fire. We need to detect this on resume.
@@ -397,6 +400,8 @@ class MainActivity : ComponentActivity() {
         PageDataManager.flushAllPendingPersists()
         // The tablet is often put to sleep right after: bring the sleep-screen agenda up to date
         com.boox.day.sleepscreen.SleepAgenda.onAppBackground(this)
+        // Enqueue one-time WorkManager flush so pending multi-device sync edits upload before freeze
+        com.boox.day.devicesync.DeviceSyncRuntime.onActivityStopped(this)
     }
 
     override fun onPause() {

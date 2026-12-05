@@ -56,6 +56,8 @@ import com.boox.day.ui.dialogs.BooxNotesSettingsDialog
 import com.boox.day.ui.dialogs.CalendarAiNoticeHost
 import com.boox.day.ui.dialogs.DataBackupDialog
 import com.boox.day.ui.dialogs.HelpDialog
+import com.boox.day.ui.dialogs.MultiDeviceSyncDialog
+import com.boox.day.ui.dialogs.MultiDeviceSyncUiGate
 import com.boox.day.ui.dialogs.PreferencesDialog
 import com.boox.day.ui.dialogs.SearchDialog
 import com.boox.day.ui.dialogs.VoiceSettingsDialog
@@ -151,6 +153,22 @@ internal fun SettingsDialogsHost(
         aiSettingsOpen = state.showAiSettingsState.value,
         onOpenAiSettings = { state.showAiSettingsState.value = true }
     )
+
+    // Auto-open Multi-Device Sync recovery choice after a manual backup restore restart (AC-11)
+    LaunchedEffect(Unit) {
+        if (com.boox.day.BuildConfig.MULTI_DEVICE_SYNC_ENABLED) {
+            val postRestore = withContext(Dispatchers.IO) {
+                com.boox.day.devicesync.DeviceIdentityStore.get(context).postRestorePending
+            }
+            if (postRestore) {
+                MultiDeviceSyncUiGate.open()
+            }
+        }
+    }
+
+    overlayRegistry.Overlay("multi_device_sync", MultiDeviceSyncUiGate.isOpen) {
+        MultiDeviceSyncDialog(onDismiss = { MultiDeviceSyncUiGate.close() })
+    }
 
     overlayRegistry.Overlay("help", state.showHelpState.value) {
         HelpDialog(onDismiss = { state.showHelpState.value = false })

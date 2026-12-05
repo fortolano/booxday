@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Mic
@@ -52,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.BuildConfig
+import com.boox.day.ui.dialogs.MultiDeviceSyncUiGate
 import com.boox.day.ui.dialogs.SupportPopup
 import com.boox.day.R
 import com.boox.day.ui.attention.SettingsAttention
@@ -256,8 +259,19 @@ internal fun SettingsMenuContent(
 
         MenuDivider()
 
-        // DATA SECTION (P4-A: merged BOOX Notes & Search row)
+        // DATA SECTION (P4-A: merged BOOX Notes & Search row; Multi-Device Sync gated by BuildConfig)
         SectionHeader("Data")
+        if (BuildConfig.MULTI_DEVICE_SYNC_ENABLED) {
+            SettingsMenuItemWithIcon(
+                label = "Multi-Device Sync",
+                icon = Icons.Default.Devices,
+                reason = attention.reasonFor(SettingsPlace.MULTI_DEVICE_SYNC),
+                onClick = {
+                    MultiDeviceSyncUiGate.open()
+                    onClose()
+                }
+            )
+        }
         SettingsMenuItemWithIcon("Data & Backup", Icons.Default.CloudSync) { onDataBackup() }
         SettingsMenuItemWithIcon(
             label = "BOOX Notes & Search",

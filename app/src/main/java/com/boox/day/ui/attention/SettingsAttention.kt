@@ -19,8 +19,8 @@ import com.boox.day.notifications.NotificationChannelManager
 import com.boox.day.notifications.NotificationPermissionHelper
 import com.boox.day.security.UserOpenRouterKey
 
-/** The Settings menu entries that can need the user (Oct 2026, plan B3; Task Sync added P4-A). */
-enum class SettingsPlace { PREFERENCES, TASK_SYNC, CALENDAR_ACCOUNTS, AI_SETTINGS, BOOX_NOTES }
+/** The Settings menu entries that can need the user (Oct 2026, plan B3; Task Sync added P4-A; Multi-Device Sync added Dec 2026). */
+enum class SettingsPlace { PREFERENCES, TASK_SYNC, CALENDAR_ACCOUNTS, AI_SETTINGS, MULTI_DEVICE_SYNC, BOOX_NOTES }
 
 /** Something that stops a feature the user turned on, and where to fix it. */
 data class AttentionItem(val place: SettingsPlace, val reason: String)
@@ -68,7 +68,9 @@ data class AttentionInputs(
     val booxNotesAccess: Boolean,
     val accountsToReconnect: Int,
     /** Task sync needs the user (sign in again, deletes to approve): why; null when it doesn't. */
-    val taskSyncNeeds: String? = null
+    val taskSyncNeeds: String? = null,
+    /** Multi-Device Sync needs the user (auth expired, trashed folder, mass-delete/post-restore pause, or >=3 failures). */
+    val multiDeviceSyncNeeds: String? = null
 )
 
 object SettingsAttentionRules {
@@ -95,6 +97,7 @@ object SettingsAttentionRules {
             if (booxNotesUsed && !booxNotesAccess) {
                 add(AttentionItem(SettingsPlace.BOOX_NOTES, "Boox Notes lost its file access"))
             }
+            multiDeviceSyncNeeds?.let { add(AttentionItem(SettingsPlace.MULTI_DEVICE_SYNC, it)) }
         }
     }
 }
@@ -116,9 +119,10 @@ fun rememberSettingsAttention(accountsToReconnect: Int): SettingsAttention {
     val settings = GlobalAppSettings.current
     val hasKey = UserOpenRouterKey.hasKey
     val failingPicks = AiPickStatus.failures.size
-    // Task Sync's needs change with its runs, also while BooxDay stays in front
+    // Task Sync's and Multi-Device Sync's needs change with their runs, also while BooxDay stays in front
     val taskSyncStatus by com.boox.day.tasksync.TaskSync.statusChanges.collectAsState()
-    return remember(settings, hasKey, failingPicks, accountsToReconnect, resumes, taskSyncStatus) {
+    val deviceSyncStatus by com.boox.day.devicesync.DeviceSyncRuntime.statusChanges.collectAsState()
+    return remember(settings, hasKey, failingPicks, accountsToReconnect, resumes, taskSyncStatus, deviceSyncStatus) {
         SettingsAttention(SettingsAttentionRules.items(inputsFor(context, accountsToReconnect, hasKey, failingPicks)))
     }
 }
@@ -143,6 +147,7 @@ private fun inputsFor(context: Context, accountsToReconnect: Int, hasKey: Boolea
         booxNotesUsed = settings.booxNotesEnabled && settings.setupChecklist.booxNotesConfigured,
         booxNotesAccess = !settings.booxNotesEnabled || BooxNotesAccess.has(context),
         accountsToReconnect = accountsToReconnect,
-        taskSyncNeeds = com.boox.day.tasksync.TaskSync.attentionReason(context)
+        taskSyncNeeds = com.boox.day.tasksync.TaskSync.attentionReason(context),
+        multiDeviceSyncNeeds = com.boox.day.devicesync.DeviceSyncRuntime.attentionReason(context)
     )
 }

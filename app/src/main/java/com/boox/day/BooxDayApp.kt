@@ -106,6 +106,8 @@ class BooxDayApp : Application() {
         runSafeStartupStep("Background sync schedule") { scheduleBackgroundSync() }
         // Task sync's change watcher, only when the user turned task sync on (tasksync/TaskSync)
         runSafeStartupStep("Task sync") { com.boox.day.tasksync.TaskSync.startIfOn(this, applicationScope) }
+        // Multi-Device Sync watcher, startup sync, and periodic worker (gated by BuildConfig.MULTI_DEVICE_SYNC_ENABLED)
+        runSafeStartupStep("Multi-device sync") { com.boox.day.devicesync.DeviceSyncRuntime.startIfOn(this, applicationScope) }
         // Event reminders share one queued job; the jobs older versions queued per event go (Nov 2026)
         runSafeStartupStep("Event reminders") { com.boox.day.notifications.EventReminderChain.onAppStart(this, applicationScope) }
         // Today's agenda on the BOOX sleep screen, when turned on (sleepscreen/SleepAgenda)
