@@ -35,6 +35,7 @@ import com.boox.day.data.db.isUndecodable
 import com.boox.day.data.ensureBackgroundsFolder
 import com.boox.day.editor.ui.TASKS_CONTROL_COLUMN_WIDTH
 import com.boox.day.editor.utils.tasksTopOffset
+import com.boox.day.ocr.model.UnifiedOcrStatus
 import com.boox.day.ui.convertDpToPixel
 import com.boox.day.sync.BackupArchive
 import com.boox.day.tasks.TaskPagination
@@ -117,6 +118,7 @@ class DeviceSyncScanner(
     private val hlc: HybridLogicalClock,
     private val geometryProvider: () -> LocalDeviceGeometry = { LocalDeviceGeometry.fromDevice(context) },
     private val isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) },
+    private val includeOcrReuse: Boolean = true,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     data class ScanResult(
@@ -826,6 +828,42 @@ class DeviceSyncScanner(
                     DeviceSyncEntityType.SETTINGS, PortableSettingsCodec.KEY_MEMO_ACTION_ITEMS,
                     DeviceSyncOpType.SETTINGS_PATCH, json.encodeToString(patch), hash
                 )
+            }
+        }
+
+        // 15. Optional MEMO / TASK OCR reuse (strictly excludes BOOX_NOTE; prevents duplicate OpenRouter OCR bills)
+        if (includeOcrReuse) {
+            val ocrTextsById = db.unifiedOcrDao().getAllTexts().associateBy { it.id }
+            for (ocrPage in db.unifiedOcrDao().getAllPages()) {
+                if (ocrPage.sourceType != "MEMO" && ocrPage.sourceType != "TASK") continue
+                if (ocrPage.status != UnifiedOcrStatus.SUCCESS.name) continue
+                val textRow = ocrTextsById[ocrPage.id] ?: continue
+                val payload = OcrPagePayload(
+                    id = ocrPage.id,
+                    sourceType = ocrPage.sourceType,
+                    sourceId = ocrPage.sourceId,
+                    pageId = ocrPage.pageId,
+                    sourceCreatedAt = ocrPage.sourceCreatedAt,
+                    sourceModifiedAt = ocrPage.sourceModifiedAt,
+                    ocrVersion = ocrPage.ocrVersion,
+                    ocrAt = ocrPage.ocrAt,
+                    textHash = ocrPage.textHash,
+                    text = textRow.text,
+                    textNormalized = textRow.textNormalized,
+                    synopsis = textRow.synopsis,
+                    wordCount = textRow.wordCount,
+                    confidence = textRow.confidence,
+                    language = textRow.language,
+                    updatedAt = textRow.updatedAt
+                )
+                val payloadJson = json.encodeToString(payload)
+                val hash = sha256Hex(payloadJson)
+                if (existingMeta[DeviceSyncEntityType.OCR to ocrPage.id]?.contentHash != hash) {
+                    emitOp(
+                        DeviceSyncEntityType.OCR, ocrPage.id, DeviceSyncOpType.OCR_UPSERT,
+                        payloadJson, hash
+                    )
+                }
             }
         }
 

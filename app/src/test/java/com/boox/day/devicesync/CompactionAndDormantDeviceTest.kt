@@ -1,0 +1,174 @@
+package com.boox.day.devicesync
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.boox.day.data.db.AppDatabase
+import com.boox.day.data.db.DeviceSyncSchema
+import com.boox.day.data.db.Page
+import com.boox.day.data.db.Stroke
+import com.boox.day.data.db.StrokePoint
+import com.boox.day.data.db.TaskSyncSchema
+import com.boox.day.editor.utils.Pen
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Verifies AC-10 (Compaction & Dormant-Device Recovery):
+ * - Compacts >150 (configurable in test) op files into `Sync/snapshots/epoch_*.json.gz`
+ * - Safely prunes ONLY own acked ops (never another peer's ops)
+ * - A dormant 3rd device offline > 90 days recovers via the snapshot AND preserves its own offline edits!
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class CompactionAndDormantDeviceTest {
+
+    private lateinit var context: Context
+    private val openDbs = mutableListOf<AppDatabase>()
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+    }
+
+    @After
+    fun tearDown() {
+        openDbs.forEach { it.close() }
+        openDbs.clear()
+    }
+
+    private inner class Node(
+        val id: String,
+        val cloud: FakeSyncTransport,
+        val wall: AtomicLong
+    ) {
+        val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .addCallback(TaskSyncSchema.CALLBACK)
+            .addCallback(DeviceSyncSchema.CALLBACK)
+            .build()
+            .also {
+                openDbs += it
+                DeviceSyncSchema.setCaptureEnabled(it, true)
+            }
+
+        val store = DeviceIdentityStore(
+            context.getSharedPreferences("compact_${id}_${UUID.randomUUID()}", Context.MODE_PRIVATE),
+            DeviceIdentityStore.HmacSigner { "$id:".toByteArray() + it },
+            uuidGenerator = { id }
+        ).apply { ensureIdentity(); deviceName = id; syncEnabled = true }
+
+        val hlc = HybridLogicalClock(id, wallClock = { wall.get() })
+        val scanner = DeviceSyncScanner(context, db, id, hlc, isDayReflowed = { false }, clock = { wall.get() })
+        val applier = DeviceSyncApplier(context, db, id, hlc, serializeWrites = false, clock = { wall.get() })
+        val reloader = LiveCanvasReloader(context, db, emitForceUpdate = {}, notifyTaskDayChanged = {}, onAfterUiRefresh = {})
+        val compaction = CompactionManager(
+            context = context,
+            db = db,
+            identityStore = store,
+            hlc = hlc,
+            minOpFilesToCompact = 5,
+            minIntervalBetweenCompactionsMs = 0L,
+            clock = { wall.get() }
+        )
+        val engine = DeviceSyncEngine(
+            context = context,
+            db = db,
+            identityStore = store,
+            transport = cloud,
+            hlc = hlc,
+            scanner = scanner,
+            applier = applier,
+            reloader = reloader,
+            clock = { wall.get() }
+        )
+    }
+
+    private fun stroke(id: String, pageId: String) = Stroke(
+        id = id, size = 4f, pen = Pen.BALLPEN,
+        top = 10f, bottom = 50f, left = 10f, right = 100f,
+        points = listOf(StrokePoint(10f, 10f), StrokePoint(100f, 50f)),
+        pageId = pageId
+    )
+
+    @Test
+    fun ac10_compactionPrunesOnlyOwnAckedOps_andDormantDeviceRecoversWithoutLosingOfflineEdits() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val wall = AtomicLong(1_765_000_000_000L)
+        val devA = Node("dev-a", cloud, wall)
+        val devB = Node("dev-b", cloud, wall)
+        val dormantC = Node("dev-c", cloud, wall)
+
+        // All 3 devices initially sync page-0
+        devA.db.pageDao().create(Page(id = "page-0"))
+        assertTrue(devA.engine.syncNow() is SyncRunResult.Success)
+        assertTrue(devB.engine.syncNow() is SyncRunResult.Success)
+        assertTrue(dormantC.engine.syncNow() is SyncRunResult.Success)
+
+        // Device C goes OFFLINE for 100 days (> 90-day active window), making an offline edit on its own page!
+        dormantC.db.pageDao().create(Page(id = "page-dormant-c"))
+        dormantC.db.strokeDao().create(stroke("stroke-from-dormant-c", "page-dormant-c"))
+
+        // Advance time by 100 days while A and B exchange 6 op batches
+        val hundredDaysMs = 100L * 24 * 60 * 60 * 1000
+        wall.addAndGet(hundredDaysMs)
+        for (i in 1..6) {
+            wall.addAndGet(1_000L)
+            devA.db.pageDao().create(Page(id = "page-a-$i"))
+            devA.db.strokeDao().create(stroke("stroke-a-$i", "page-a-$i"))
+            assertTrue(devA.engine.syncNow() is SyncRunResult.Success)
+            assertTrue(devB.engine.syncNow() is SyncRunResult.Success)
+        }
+        // Device B also writes 1 op batch of its own
+        devB.db.pageDao().create(Page(id = "page-b-1"))
+        assertTrue(devB.engine.syncNow() is SyncRunResult.Success)
+        assertTrue(devA.engine.syncNow() is SyncRunResult.Success)
+
+        val opsBeforeCompactionA = cloud.opFileCountForDevice("dev-a")
+        val opsBeforeCompactionB = cloud.opFileCountForDevice("dev-b")
+        assertTrue("Expected >= 6 op files from A", opsBeforeCompactionA >= 6)
+        assertEquals(1, opsBeforeCompactionB)
+
+        // Trigger compaction on Device A:
+        // - Active peer B has acked all of A's ops; dormant C (>90d) does not block pruning!
+        // - MUST prune A's own acked ops AND MUST NOT delete B's op file!
+        val manifest = cloud.readManifest()!!.content
+        val descriptors = cloud.listDeviceDescriptors().map { SyncBatchCodec.decodeDeviceDescriptor(it.jsonBytes) }
+        val res = devA.compaction.compactIfNeeded(cloud, manifest, descriptors)
+        assertTrue("Expected Compacted, got $res", res is CompactionResult.Compacted)
+        res as CompactionResult.Compacted
+        assertEquals(1L, res.epoch)
+        assertEquals(opsBeforeCompactionA, res.prunedOwnOpFiles)
+        assertEquals("A's own compacted ops should be pruned", 0, cloud.opFileCountForDevice("dev-a"))
+        assertEquals("Single-writer rule: A MUST NOT delete B's op files!", 1, cloud.opFileCountForDevice("dev-b"))
+        assertEquals(1, cloud.snapshotCount())
+
+        // Now Dormant Device C wakes up after 100 days offline and syncs!
+        wall.addAndGet(5_000L)
+        val wakeResult = dormantC.engine.syncNow() as SyncRunResult.Success
+        assertEquals("Dormant C must recover via epoch 1 snapshot", 1L, wakeResult.appliedSnapshotEpoch)
+
+        // Dormant C has ALL of A's 6 pages, B's page, AND its own offline page/stroke!
+        for (i in 1..6) {
+            assertNotNull("Dormant C missing page-a-$i from snapshot", dormantC.db.pageDao().getById("page-a-$i"))
+        }
+        assertNotNull("Dormant C missing page-b-1", dormantC.db.pageDao().getById("page-b-1"))
+        assertNotNull("Dormant C lost its own offline page!", dormantC.db.pageDao().getById("page-dormant-c"))
+        assertEquals(1, dormantC.db.strokeDao().getAllForPage("page-dormant-c").size)
+
+        // Device A syncs and receives Dormant C's offline edit!
+        assertTrue(devA.engine.syncNow() is SyncRunResult.Success)
+        assertNotNull("Device A should receive Dormant C's offline page", devA.db.pageDao().getById("page-dormant-c"))
+    }
+}

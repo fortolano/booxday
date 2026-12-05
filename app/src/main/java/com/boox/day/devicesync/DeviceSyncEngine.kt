@@ -419,6 +419,12 @@ class DeviceSyncEngine(
             return true
         }
 
+        // Explicit restore snapshot published by another device (AC-11 Choice 3)
+        val maxLocalEpoch = cursors.values.maxOfOrNull { it.appliedSnapshotEpoch } ?: 0L
+        if (manifest.restoreEpoch > 0L && manifest.latestSnapshotEpoch > maxLocalEpoch) {
+            return true
+        }
+
         // Dormant device check: if any peer's earliest remaining op file skips past our cursor, we need the snapshot!
         for (peer in peerDescriptors) {
             if (peer.deviceId == localDeviceId || !peer.active) continue

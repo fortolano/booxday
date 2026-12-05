@@ -6,7 +6,9 @@ import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.Attachment
 import com.boox.day.data.db.DayPage
 import com.boox.day.data.db.TaskDueDates
+import com.boox.day.data.db.DeviceSyncSchema
 import com.boox.day.data.db.Folder
+import com.boox.day.devicesync.PostRestoreSyncGate
 import com.boox.day.data.db.Image
 import com.boox.day.data.db.Kv
 import com.boox.day.data.db.LocalCalendar
@@ -312,39 +314,56 @@ class ImportService(
             val counts = db.withTransaction {
                 val sql = db.openHelper.writableDatabase
                 sql.execSQL("PRAGMA defer_foreign_keys = ON")
-                // Task sync: restored tasks get only the links in the file. Emptied before any task
-                // row goes, so the row-deleted trigger queues no remote deletes; the outbox described
-                // the old rows; the device's pull cursors are newer than the restored tasks.
-                if ("tasks" in check.present || "taskSyncLinks" in check.present) {
-                    val taskSync = db.taskSyncDao()
-                    taskSync.clearLinks()
-                    taskSync.clearOutbox()
-                    taskSync.resetPullCursors()
-                }
-                if (clearExisting) {
-                    for (section in CLEAR_ORDER) {
-                        if (section in check.present) {
-                            sql.execSQL("DELETE FROM `${SECTION_TABLES.getValue(section)}`")
+                // Suppress Multi-Device Sync delete triggers during restore and drop stale local sync state (AC-11)
+                DeviceSyncSchema.createTriggers(sql)
+                DeviceSyncSchema.setRemoteApplyActive(sql, true)
+                try {
+                    val deviceSyncDao = db.deviceSyncDao()
+                    deviceSyncDao.clearOutbox()
+                    deviceSyncDao.clearAllMeta()
+                    deviceSyncDao.clearAllTombstones()
+                    deviceSyncDao.clearAllPeerCursors()
+                    deviceSyncDao.clearAllBlobStates()
+
+                    // Task sync: restored tasks get only the links in the file. Emptied before any task
+                    // row goes, so the row-deleted trigger queues no remote deletes; the outbox described
+                    // the old rows; the device's pull cursors are newer than the restored tasks.
+                    if ("tasks" in check.present || "taskSyncLinks" in check.present) {
+                        val taskSync = db.taskSyncDao()
+                        taskSync.clearLinks()
+                        taskSync.clearOutbox()
+                        taskSync.resetPullCursors()
+                    }
+                    if (clearExisting) {
+                        for (section in CLEAR_ORDER) {
+                            if (section in check.present) {
+                                sql.execSQL("DELETE FROM `${SECTION_TABLES.getValue(section)}`")
+                            }
                         }
                     }
-                }
-                val writer = BackupWriter(db, context, extractedMedia)
-                readBackupFile({ BackupArchive.openJsonStream(spooled) }) { key, reader -> writer.read(key, reader) }
-                for (section in check.present) {
-                    sql.query("PRAGMA foreign_key_check(`${SECTION_TABLES.getValue(section)}`)").use { cursor ->
-                        if (cursor.moveToFirst()) {
-                            throw IllegalStateException(
-                                "Restored ${cursor.getString(0)} rows reference missing ${cursor.getString(2)} rows"
-                            )
+                    val writer = BackupWriter(db, context, extractedMedia)
+                    readBackupFile({ BackupArchive.openJsonStream(spooled) }) { key, reader -> writer.read(key, reader) }
+                    for (section in check.present) {
+                        sql.query("PRAGMA foreign_key_check(`${SECTION_TABLES.getValue(section)}`)").use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                throw IllegalStateException(
+                                    "Restored ${cursor.getString(0)} rows reference missing ${cursor.getString(2)} rows"
+                                )
+                            }
                         }
                     }
+                    writer.counts
+                } finally {
+                    DeviceSyncSchema.setRemoteApplyActive(sql, false)
                 }
-                writer.counts
             }
 
             // 3. Commit staged media strictly AFTER the Room transaction succeeded
             extractedMedia?.commit(context)
             extractedMedia = null
+
+            // Pause Multi-Device Sync if enabled so restart prompts the user before pushing/pulling (AC-11)
+            PostRestoreSyncGate.markRestoreCompleted(context)
 
             Log.i(TAG, "Backup restore complete: $counts")
             ImportResult.Success(

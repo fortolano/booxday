@@ -1,0 +1,571 @@
+package com.boox.day.devicesync
+
+import android.content.Context
+import android.util.Base64
+import android.util.Log
+import com.boox.day.APP_SETTINGS_KEY
+import com.boox.day.data.datastore.AppSettings
+import com.boox.day.data.db.AppDatabase
+import com.boox.day.data.db.DeviceSyncEntityType
+import com.boox.day.data.db.DeviceSyncOpType
+import com.boox.day.data.db.computeStrokeMask
+import com.boox.day.data.db.encodeStrokePoints
+import com.boox.day.data.db.isUndecodable
+import com.boox.day.data.ensureBackgroundsFolder
+import com.boox.day.devicesync.transport.RemoteWriteResult
+import com.boox.day.devicesync.transport.SyncTransport
+import com.boox.day.ocr.model.UnifiedOcrStatus
+import com.boox.day.sync.BackupArchive
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.encodeToJsonElement
+import java.io.File
+import java.util.UUID
+
+sealed class CompactionResult {
+    data object Skipped : CompactionResult()
+    data class Compacted(
+        val epoch: Long,
+        val snapshotOpsCount: Int,
+        val tombstonesIncluded: Int,
+        val prunedOwnOpFiles: Int
+    ) : CompactionResult()
+    data class Aborted(val reason: String) : CompactionResult()
+}
+
+/**
+ * Opportunistic log compaction & base snapshot builder (§4.8, AC-10).
+ *
+ * - Builds a complete canonical `SyncSnapshotEnvelope` from live Tier 1 Room state + 90-day tombstones
+ *   + combined `vectorClock`, uploads it to `Sync/snapshots/`, and atomically advances `manifest.json`.
+ * - Strictly preserves the single-writer invariant: prunes ONLY this device's OWN `ops/<deviceId>/`
+ *   files whose `seq <= vectorClock[deviceId]` AND that every other active peer (seen within 90 days)
+ *   has already acked (`peerAcks[deviceId] >= seq`) or superseded via `appliedSnapshotEpoch >= epoch`.
+ * - Dormant devices offline > 90 days automatically fall back to the snapshot on reconnect without
+ *   losing their local unuploaded outbox edits (AC-10).
+ */
+class CompactionManager(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val identityStore: DeviceIdentityStore,
+    private val hlc: HybridLogicalClock,
+    private val geometryProvider: () -> LocalDeviceGeometry = { LocalDeviceGeometry.fromDevice(context) },
+    private val minOpFilesToCompact: Int = DEFAULT_MIN_OP_FILES,
+    private val minIntervalBetweenCompactionsMs: Long = DEFAULT_MIN_INTERVAL_MS,
+    private val activePeerWindowMs: Long = DEFAULT_RETENTION_MS,
+    private val tombstoneRetentionMs: Long = DEFAULT_RETENTION_MS,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    suspend fun compactIfNeeded(
+        transport: SyncTransport,
+        manifest: SyncManifest,
+        allDescriptors: List<DeviceDescriptor>,
+        force: Boolean = false,
+        bumpRestoreEpoch: Boolean = false
+    ): CompactionResult {
+        val now = clock()
+        if (!force && identityStore.lastCompactionAt > 0L &&
+            (now - identityStore.lastCompactionAt) < minIntervalBetweenCompactionsMs
+        ) {
+            return CompactionResult.Skipped
+        }
+
+        val identity = identityStore.ensureIdentity()
+        val deviceId = identity.deviceId
+
+        // List own op files (and count total across active peers to check threshold)
+        val ownOpFiles = transport.listOpFiles(deviceId, afterSeq = 0L)
+        if (!force) {
+            var totalOpFiles = ownOpFiles.size
+            for (desc in allDescriptors) {
+                if (desc.deviceId == deviceId || !desc.active) continue
+                totalOpFiles += transport.listOpFiles(desc.deviceId, afterSeq = 0L).size
+            }
+            if (totalOpFiles < minOpFilesToCompact) {
+                return CompactionResult.Skipped
+            }
+        }
+
+        val currentRemoteManifest = transport.readManifest()
+        val baseManifest = currentRemoteManifest?.content ?: manifest
+        val nextEpoch = baseManifest.latestSnapshotEpoch + 1L
+        val nextRestoreEpoch = if (bumpRestoreEpoch) baseManifest.restoreEpoch + 1L else baseManifest.restoreEpoch
+
+        // Build combined vector clock from our applied peer cursors + our own lastUploadedSeq
+        val syncDao = db.deviceSyncDao()
+        val vectorClock = LinkedHashMap<String, Long>()
+        vectorClock.putAll(baseManifest.vectorClock)
+        vectorClock[deviceId] = maxOf(vectorClock[deviceId] ?: 0L, identityStore.lastUploadedSeq)
+        for (cursor in syncDao.getAllPeerCursors()) {
+            vectorClock[cursor.peerDeviceId] = maxOf(vectorClock[cursor.peerDeviceId] ?: 0L, cursor.lastAppliedSeq)
+        }
+
+        // Prune local tombstones older than retention window before snapshotting
+        val retentionCutoff = now - tombstoneRetentionMs
+        syncDao.pruneTombstonesOlderThan(retentionCutoff)
+
+        val (snapshotOps, snapshotTombstones) = buildCanonicalSnapshotContents(retentionCutoff, now)
+        val geometry = geometryProvider()
+        val snapshotFileName = SyncBatchCodec.snapshotFileName(nextEpoch, deviceId)
+        val snapshot = SyncSnapshotEnvelope(
+            protocolVersion = SyncProtocol.VERSION,
+            encryption = SyncProtocol.ENCRYPTION_NONE,
+            syncSpaceId = baseManifest.syncSpaceId,
+            epoch = nextEpoch,
+            restoreEpoch = nextRestoreEpoch,
+            createdByDeviceId = deviceId,
+            createdAtWallMs = now,
+            vectorClock = vectorClock,
+            tombstoneWatermarkHlc = hlc.current().format(),
+            authorDevice = AuthorDeviceInfo(
+                model = identityStore.deviceName,
+                canvasWidthPx = geometry.canvasWidthPx,
+                canvasHeightPx = geometry.canvasHeightPx,
+                physicalDpi = geometry.physicalDpi
+            ),
+            opsSha256 = SyncBatchCodec.computeOpsSha256(snapshotOps),
+            ops = snapshotOps,
+            tombstones = snapshotTombstones
+        )
+
+        val tmpDir = File(context.cacheDir, "device_sync_tmp").apply { mkdirs() }
+        val tmpFile = File(tmpDir, "compact_${UUID.randomUUID()}.json.gz")
+        try {
+            SyncBatchCodec.encodeSnapshotToFile(snapshot, tmpFile)
+            transport.uploadSnapshot(snapshotFileName, tmpFile)
+        } finally {
+            tmpFile.delete()
+        }
+
+        val updatedManifest = baseManifest.copy(
+            latestSnapshotEpoch = nextEpoch,
+            latestSnapshotFile = snapshotFileName,
+            vectorClock = vectorClock,
+            restoreEpoch = nextRestoreEpoch
+        )
+        when (transport.updateManifest(updatedManifest, currentRemoteManifest?.etag)) {
+            is RemoteWriteResult.Written -> Unit
+            is RemoteWriteResult.PreconditionFailed, is RemoteWriteResult.AlreadyExists -> {
+                return CompactionResult.Aborted("Manifest updated concurrently by another device")
+            }
+        }
+
+        // Safely prune ONLY own op files acked by every active peer (seen within activePeerWindowMs)
+        val ownSeqInSnapshot = vectorClock[deviceId] ?: 0L
+        val activeOtherPeers = allDescriptors.filter { desc ->
+            desc.deviceId != deviceId &&
+                desc.active &&
+                (now - desc.lastSeenAt) <= activePeerWindowMs
+        }
+        val safePruneSeq = if (activeOtherPeers.isEmpty()) {
+            ownSeqInSnapshot
+        } else {
+            val minPeerAck = activeOtherPeers.minOf { peer ->
+                if (peer.appliedSnapshotEpoch >= nextEpoch) ownSeqInSnapshot
+                else peer.peerAcks[deviceId] ?: 0L
+            }
+            minOf(ownSeqInSnapshot, minPeerAck)
+        }
+
+        var pruned = 0
+        for (opFile in ownOpFiles) {
+            if (opFile.seq <= safePruneSeq) {
+                runCatching {
+                    transport.deleteFile(opFile.remoteIdOrPath)
+                    pruned++
+                }.onFailure {
+                    Log.w(TAG, "Failed pruning own compacted op seq=${opFile.seq}: ${it.javaClass.simpleName}")
+                }
+            }
+        }
+
+        identityStore.lastCompactionAt = now
+        return CompactionResult.Compacted(
+            epoch = nextEpoch,
+            snapshotOpsCount = snapshotOps.size,
+            tombstonesIncluded = snapshotTombstones.size,
+            prunedOwnOpFiles = pruned
+        )
+    }
+
+    private fun buildCanonicalSnapshotContents(
+        tombstoneCutoffMs: Long,
+        now: Long
+    ): Pair<List<SyncWireOp>, List<SyncTombstoneWire>> {
+        val syncDao = db.deviceSyncDao()
+        val geometry = geometryProvider()
+        val metaMap = syncDao.getAllMeta().associateBy { it.entityType to it.entityId }
+        val fallbackHlc = hlc.current().format().takeIf { it.isNotBlank() } ?: hlc.tick().format()
+        val ops = mutableListOf<SyncWireOp>()
+
+        fun hlcOf(type: String, id: String): String = metaMap[type to id]?.lastHlc ?: fallbackHlc
+        fun fieldHlcsOf(type: String, id: String): Map<String, String>? =
+            metaMap[type to id]?.fieldHlcsJson?.let { raw ->
+                runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
+            }
+
+        fun addOp(
+            opType: String,
+            entityType: String,
+            entityId: String,
+            payloadElem: kotlinx.serialization.json.JsonElement
+        ) {
+            ops += SyncWireOp(
+                opId = "snap:${entityType}:${entityId}",
+                type = opType,
+                entityType = entityType,
+                entityId = entityId,
+                hlc = hlcOf(entityType, entityId),
+                payload = payloadElem,
+                fieldHlcs = fieldHlcsOf(entityType, entityId)
+            )
+        }
+
+        val allAccounts = runBlocking { db.connectedAccountDao().getActiveAccounts() }
+        val accountsById = allAccounts.associateBy { it.id }
+        val allLocalCalendars = runBlocking { db.localCalendarDao().getAll() }
+        val defaultLocalCalId = allLocalCalendars.firstOrNull { it.isDefault }?.id
+        val strictlyLocalEvents = runBlocking { db.localEventDao().getAllEvents() }
+            .filter(DeviceSyncScanner::isStrictlyLocalEvent)
+        val strictlyLocalEventIds = strictlyLocalEvents.mapTo(HashSet()) { it.id }
+        val calendarEventsById = runBlocking {
+            db.calendarEventDao().getAll().associate { it.id to (it.providerId to it.accountEmail) }
+        }
+
+        // Folders
+        for (f in db.folderDao().getAllFolders()) {
+            addOp(
+                DeviceSyncOpType.FOLDER_UPSERT, DeviceSyncEntityType.FOLDER, f.id,
+                json.encodeToJsonElement(FolderPayload(f.id, f.title, f.parentFolderId, f.createdAt.time))
+            )
+        }
+
+        // Notebooks
+        val bgDir = ensureBackgroundsFolder(context).canonicalFile
+        for (nb in db.notebookDao().getAllNotebooks()) {
+            val bgBlob = findBlobForBackground(nb.defaultBackground, bgDir)
+            addOp(
+                DeviceSyncOpType.NOTEBOOK_UPSERT, DeviceSyncEntityType.NOTEBOOK, nb.id,
+                json.encodeToJsonElement(
+                    NotebookPayload(
+                        id = nb.id,
+                        title = nb.title,
+                        pageIds = nb.pageIds,
+                        parentFolderId = nb.parentFolderId,
+                        defaultBackground = bgBlob?.let { "blob:${it.first}" } ?: nb.defaultBackground,
+                        defaultBackgroundType = nb.defaultBackgroundType,
+                        defaultBackgroundBlobSha256 = bgBlob?.first,
+                        defaultBackgroundRelativePath = bgBlob?.second,
+                        createdAt = nb.createdAt.time
+                    )
+                )
+            )
+        }
+
+        // Tasks lookup
+        val allTasks = db.taskDao().getAllTasks()
+        val taskPageIds = allTasks.mapTo(HashSet()) { it.pageId }
+        val tasksByPageId = allTasks.groupBy { it.pageId }
+        val taskLinksByTaskId = db.taskSyncDao().getAllLinks().associateBy { it.taskId }
+        val taskIdToSyncId = allTasks.mapNotNull { t -> t.syncTaskId?.let { t.id to it } }.toMap()
+
+        // Pages (non-task)
+        for (p in db.pageDao().getAllPages()) {
+            if (p.id in taskPageIds) continue
+            val bgBlob = findBlobForBackground(p.background, bgDir)
+            val linkedRef = PortableEventRef.export(
+                linkedEventId = p.linkedEventId,
+                localEventIds = strictlyLocalEventIds,
+                calendarEventsById = calendarEventsById,
+                accountsById = accountsById
+            )
+            addOp(
+                DeviceSyncOpType.PAGE_UPSERT, DeviceSyncEntityType.PAGE, p.id,
+                json.encodeToJsonElement(
+                    PagePayload(
+                        id = p.id,
+                        notebookId = p.notebookId,
+                        parentFolderId = p.parentFolderId,
+                        background = bgBlob?.let { "blob:${it.first}" } ?: p.background,
+                        backgroundType = p.backgroundType,
+                        backgroundBlobSha256 = bgBlob?.first,
+                        backgroundRelativePath = bgBlob?.second,
+                        linkedEventRef = linkedRef,
+                        authorCanvasWidth = p.authorCanvasWidth ?: geometry.canvasWidthPx,
+                        authorCanvasHeight = p.authorCanvasHeight ?: geometry.canvasHeightPx,
+                        authorDpi = p.authorDpi ?: geometry.physicalDpi,
+                        createdAt = p.createdAt.time
+                    )
+                )
+            )
+        }
+
+        // DayPages
+        val strokeDao = db.strokeDao()
+        for (dp in db.dayPageDao().getAllDayPages()) {
+            val isEmptySingle = dp.pageIds.size == 1 && !strokeDao.pageHasAnyContent(dp.pageIds[0])
+            addOp(
+                DeviceSyncOpType.DAY_PAGE_UPSERT, DeviceSyncEntityType.DAY_PAGE, dp.date,
+                json.encodeToJsonElement(
+                    DayPagePayload(
+                        date = dp.date,
+                        pageIds = dp.pageIds,
+                        entries = dp.pageIds.map { pid -> DayPageEntryWire(pid, hlcOf(DeviceSyncEntityType.PAGE, pid)) },
+                        isAutoCreatedEmpty = isEmptySingle,
+                        createdAt = dp.createdAt.time
+                    )
+                )
+            )
+        }
+
+        // Recurring templates & exceptions
+        for (tpl in db.recurringTaskTemplateDao().getAll()) {
+            addOp(
+                DeviceSyncOpType.RECURRING_TEMPLATE_UPSERT, DeviceSyncEntityType.RECURRING_TEMPLATE, tpl.id,
+                json.encodeToJsonElement(
+                    RecurringTemplatePayload(
+                        id = tpl.id, title = tpl.title, defaultPriority = tpl.defaultPriority,
+                        defaultEstimatedMinutes = tpl.defaultEstimatedMinutes, recurrenceType = tpl.recurrenceType,
+                        daysOfWeek = tpl.daysOfWeek, dayOfMonth = tpl.dayOfMonth, intervalDays = tpl.intervalDays,
+                        anchorDate = tpl.anchorDate, endDate = tpl.endDate, isActive = tpl.isActive,
+                        isHabit = tpl.isHabit, createdAt = tpl.createdAt
+                    )
+                )
+            )
+        }
+        for (exc in db.recurringTaskExceptionDao().getAll()) {
+            val key = "${exc.templateId}:${exc.occurrenceDate}"
+            addOp(
+                DeviceSyncOpType.RECURRING_EXCEPTION_UPSERT, DeviceSyncEntityType.RECURRING_EXCEPTION, key,
+                json.encodeToJsonElement(
+                    RecurringExceptionPayload(exc.id, exc.templateId, exc.occurrenceDate, exc.exceptionType, exc.createdAt)
+                )
+            )
+        }
+
+        // Local calendars & strictly local events
+        for (cal in allLocalCalendars) {
+            val logicalId = if (cal.isDefault) SyncProtocol.DEFAULT_CALENDAR_CANONICAL_ID else cal.id
+            addOp(
+                DeviceSyncOpType.LOCAL_CALENDAR_UPSERT, DeviceSyncEntityType.LOCAL_CALENDAR, logicalId,
+                json.encodeToJsonElement(
+                    LocalCalendarPayload(logicalId, cal.name, cal.colorHex, cal.sortOrder, cal.isDefault, cal.createdAt)
+                )
+            )
+        }
+        for (evt in strictlyLocalEvents) {
+            val calId = if (evt.localCalendarId == null || evt.localCalendarId == defaultLocalCalId) {
+                SyncProtocol.DEFAULT_CALENDAR_CANONICAL_ID
+            } else evt.localCalendarId
+            addOp(
+                DeviceSyncOpType.LOCAL_EVENT_UPSERT, DeviceSyncEntityType.LOCAL_EVENT, evt.id,
+                json.encodeToJsonElement(
+                    LocalEventPayload(
+                        id = evt.id, title = evt.title, dayId = evt.dayId, endDayId = evt.endDayId.ifEmpty { evt.dayId },
+                        startTime = evt.startTime, endTime = evt.endTime, isAllDay = evt.isAllDay,
+                        location = evt.location, description = evt.description, colorHex = evt.colorHex,
+                        attendees = evt.attendees, localCalendarId = calId,
+                        linkedMemoPageId = evt.linkedMemoPageId, createdAt = evt.createdAt
+                    )
+                )
+            )
+        }
+
+        // Tasks (only non-empty synced slots)
+        for (task in allTasks) {
+            val syncId = task.syncTaskId ?: continue
+            addOp(
+                DeviceSyncOpType.TASK_UPSERT, DeviceSyncEntityType.TASK, syncId,
+                json.encodeToJsonElement(
+                    TaskPayload(
+                        syncTaskId = syncId,
+                        dayDate = task.dayDate,
+                        preferredPageIndex = task.taskPageIndex,
+                        preferredRowIndex = task.rowIndex,
+                        isCompleted = task.isCompleted,
+                        priority = task.priority,
+                        typedText = task.typedText,
+                        recognizedText = task.recognizedText,
+                        convertedText = task.convertedText,
+                        parentSyncTaskId = task.parentTaskId?.let { taskIdToSyncId[it] },
+                        dueDay = task.dueDay,
+                        reminderMinuteOfDay = task.reminderMinuteOfDay,
+                        estimatedMinutes = task.estimatedMinutes,
+                        migrationCount = task.migrationCount,
+                        originalDate = task.originalDate,
+                        lastMigratedAt = task.lastMigratedAt,
+                        templateId = task.templateId,
+                        externalSyncLink = taskLinksByTaskId[task.id]?.toWire(),
+                        createdAt = task.createdAt.time
+                    )
+                )
+            )
+        }
+
+        // Strokes
+        for (stroke in strokeDao.getAllStrokes()) {
+            if (stroke.isUndecodable || stroke.points.isEmpty()) continue
+            val sb1 = Base64.encodeToString(encodeStrokePoints(stroke.points, computeStrokeMask(stroke.points)), Base64.NO_WRAP)
+            if (stroke.pageId in taskPageIds) {
+                val pageTasks = tasksByPageId[stroke.pageId].orEmpty()
+                val matched = pageTasks.firstOrNull { DeviceSyncScanner.strokeBelongsToRow(stroke, geometry.rowFrame(it.rowIndex)) }
+                    ?: continue
+                val syncId = matched.syncTaskId ?: continue
+                addOp(
+                    DeviceSyncOpType.STROKE_ADD, DeviceSyncEntityType.STROKE, stroke.id,
+                    json.encodeToJsonElement(
+                        StrokePayload(
+                            id = stroke.id, pageId = stroke.pageId, pageKind = "TASK", syncTaskId = syncId,
+                            pen = stroke.pen.name, color = stroke.color, size = stroke.size,
+                            maxPressure = stroke.maxPressure, top = stroke.top, bottom = stroke.bottom,
+                            left = stroke.left, right = stroke.right, sb1Base64 = sb1,
+                            taskRowFrame = geometry.rowFrame(matched.rowIndex), createdAt = stroke.createdAt.time
+                        )
+                    )
+                )
+            } else {
+                addOp(
+                    DeviceSyncOpType.STROKE_ADD, DeviceSyncEntityType.STROKE, stroke.id,
+                    json.encodeToJsonElement(
+                        StrokePayload(
+                            id = stroke.id, pageId = stroke.pageId, pageKind = "MEMO",
+                            pen = stroke.pen.name, color = stroke.color, size = stroke.size,
+                            maxPressure = stroke.maxPressure, top = stroke.top, bottom = stroke.bottom,
+                            left = stroke.left, right = stroke.right, sb1Base64 = sb1,
+                            createdAt = stroke.createdAt.time
+                        )
+                    )
+                )
+            }
+        }
+
+        // Text annotations
+        for (ta in runBlocking { db.textAnnotationDao().getAllAnnotations() }) {
+            addOp(
+                DeviceSyncOpType.TEXT_UPSERT, DeviceSyncEntityType.TEXT_ANNOTATION, ta.id,
+                json.encodeToJsonElement(
+                    TextAnnotationPayload(
+                        id = ta.id, pageId = ta.pageId, content = ta.content, x = ta.x, y = ta.y,
+                        width = ta.width, height = ta.height, fontSize = ta.fontSize, fontFamily = ta.fontFamily,
+                        fontWeight = ta.fontWeight, fontStyle = ta.fontStyle, textColor = ta.textColor,
+                        backgroundColor = ta.backgroundColor, textAlign = ta.textAlign, padding = ta.padding,
+                        spans = ta.spans, sourceFormat = ta.sourceFormat, sourceType = ta.sourceType,
+                        sourceStrokeIds = ta.sourceStrokeIds, recognitionLanguage = ta.recognitionLanguage,
+                        recognitionConfidence = ta.recognitionConfidence, createdAt = ta.createdAt.time
+                    )
+                )
+            )
+        }
+
+        // Images & Attachments
+        for (img in db.ImageDao().getAllImages()) {
+            val owned = BackupArchive.resolveOwnedImageFile(context, img.uri)
+            val relPath = owned?.let { BackupArchive.relativeOwnedImagePath(context, it) }
+            val sha = if (owned != null && owned.isFile && relPath != null) DeviceSyncScanner.sha256File(owned) else null
+            val ext = relPath?.substringAfterLast('.', "")?.takeIf { it.isNotEmpty() }
+            addOp(
+                DeviceSyncOpType.IMAGE_UPSERT, DeviceSyncEntityType.IMAGE, img.id,
+                json.encodeToJsonElement(
+                    ImagePayload(
+                        id = img.id, pageId = img.pageId, x = img.x, y = img.y, width = img.width, height = img.height,
+                        blobSha256 = sha, mimeType = DeviceSyncScanner.mimeTypeForExt(ext),
+                        originalExt = ext, relativeSubpath = relPath,
+                        externalUri = if (sha == null) img.uri else null, createdAt = img.createdAt.time
+                    )
+                )
+            )
+        }
+        for (att in db.attachmentDao().getAllAttachments()) {
+            addOp(
+                DeviceSyncOpType.ATTACHMENT_UPSERT, DeviceSyncEntityType.ATTACHMENT, att.id,
+                json.encodeToJsonElement(
+                    AttachmentPayload(
+                        id = att.id, pageId = att.pageId, x = att.x, y = att.y, width = att.width, height = att.height,
+                        displayName = att.displayName, fileType = att.fileType,
+                        sourceFilePath = att.filePath, createdAt = att.createdAt.time
+                    )
+                )
+            )
+        }
+
+        // Portable settings
+        val kvDao = db.kvDao()
+        kvDao.get(APP_SETTINGS_KEY)?.let { row ->
+            runCatching { json.decodeFromString(AppSettings.serializer(), row.value) }.getOrNull()?.let { settings ->
+                addOp(
+                    DeviceSyncOpType.SETTINGS_PATCH, DeviceSyncEntityType.SETTINGS, PortableSettingsCodec.KEY_APP_SETTINGS,
+                    json.encodeToJsonElement(
+                        SettingsPatchPayload(PortableSettingsCodec.KEY_APP_SETTINGS, PortableSettingsCodec.toFieldMap(settings))
+                    )
+                )
+            }
+        }
+        kvDao.get(PortableSettingsCodec.KEY_MEMO_ACTION_ITEMS)?.let { row ->
+            addOp(
+                DeviceSyncOpType.SETTINGS_PATCH, DeviceSyncEntityType.SETTINGS, PortableSettingsCodec.KEY_MEMO_ACTION_ITEMS,
+                json.encodeToJsonElement(
+                    SettingsPatchPayload(PortableSettingsCodec.KEY_MEMO_ACTION_ITEMS, rawValueJson = row.value)
+                )
+            )
+        }
+
+        // Optional MEMO / TASK OCR reuse (never BOOX_NOTE)
+        val ocrTextsById = db.unifiedOcrDao().getAllTexts().associateBy { it.id }
+        for (ocrPage in db.unifiedOcrDao().getAllPages()) {
+            if (ocrPage.sourceType != "MEMO" && ocrPage.sourceType != "TASK") continue
+            if (ocrPage.status != UnifiedOcrStatus.SUCCESS.name) continue
+            val textRow = ocrTextsById[ocrPage.id] ?: continue
+            addOp(
+                DeviceSyncOpType.OCR_UPSERT, DeviceSyncEntityType.OCR, ocrPage.id,
+                json.encodeToJsonElement(
+                    OcrPagePayload(
+                        id = ocrPage.id,
+                        sourceType = ocrPage.sourceType,
+                        sourceId = ocrPage.sourceId,
+                        pageId = ocrPage.pageId,
+                        sourceCreatedAt = ocrPage.sourceCreatedAt,
+                        sourceModifiedAt = ocrPage.sourceModifiedAt,
+                        ocrVersion = ocrPage.ocrVersion,
+                        ocrAt = ocrPage.ocrAt,
+                        textHash = ocrPage.textHash,
+                        text = textRow.text,
+                        textNormalized = textRow.textNormalized,
+                        synopsis = textRow.synopsis,
+                        wordCount = textRow.wordCount,
+                        confidence = textRow.confidence,
+                        language = textRow.language,
+                        updatedAt = textRow.updatedAt
+                    )
+                )
+            )
+        }
+
+        // Recent tombstones (90-day retention)
+        val tombstones = syncDao.getRecentTombstones(tombstoneCutoffMs).map {
+            SyncTombstoneWire(it.entityType, it.entityId, it.deletedHlc, it.deletedAt)
+        }
+
+        return ops to tombstones
+    }
+
+    private fun findBlobForBackground(background: String, bgDir: File): Pair<String, String>? {
+        val candidate = runCatching { File(background).canonicalFile }.getOrNull() ?: return null
+        val prefix = bgDir.path + File.separator
+        if (!candidate.path.startsWith(prefix) || !candidate.isFile || !candidate.canRead()) return null
+        val rel = runCatching { candidate.relativeTo(bgDir).path.replace('\\', '/') }.getOrNull() ?: return null
+        return DeviceSyncScanner.sha256File(candidate) to rel
+    }
+
+    companion object {
+        private const val TAG = "CompactionManager"
+        const val DEFAULT_MIN_OP_FILES = 150
+        const val DEFAULT_MIN_INTERVAL_MS = 24L * 60L * 60L * 1000L
+        const val DEFAULT_RETENTION_MS = 90L * 24L * 60L * 60L * 1000L
+    }
+}
