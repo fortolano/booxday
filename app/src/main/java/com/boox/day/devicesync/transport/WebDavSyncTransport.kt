@@ -171,6 +171,15 @@ class WebDavSyncTransport(
             }
         }
 
+    override suspend fun peekPeerActivityFingerprint(localDeviceId: String): String? = withContext(Dispatchers.IO) {
+        val entries = propfindDepthOne(urlFor("BooxDay/Sync/devices/"))
+        val selfName = "$localDeviceId.json"
+        entries.asSequence()
+            .filter { !it.isCollection && it.name.endsWith(".json") && it.name != selfName }
+            .sortedBy { it.name }
+            .joinToString(";") { e -> "${e.name}:${e.etag.orEmpty()}:${e.sizeBytes}" }
+    }
+
     override suspend fun listDeviceDescriptors(): List<RemoteDeviceFile> = withContext(Dispatchers.IO) {
         val entries = propfindDepthOne(urlFor("BooxDay/Sync/devices/"))
         entries.filter { !it.isCollection && it.name.endsWith(".json") }.mapNotNull { entry ->

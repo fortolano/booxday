@@ -168,6 +168,17 @@ interface StrokeDao {
     @Query("SELECT * FROM stroke")
     fun getAllStrokes(): List<Stroke>
 
+    // Lightweight ID scan for incremental Multi-Device Sync (avoids decoding SB1 point blobs for already-synced strokes)
+    @Query("SELECT id FROM stroke")
+    fun getAllStrokeIds(): List<String>
+
+    @Query("SELECT * FROM stroke WHERE id IN (:ids)")
+    fun getByIdsChunk(ids: List<String>): List<Stroke>
+
+    @Transaction
+    fun getByIds(ids: List<String>): List<Stroke> =
+        if (ids.isEmpty()) emptyList() else ids.chunked(SQLITE_ID_CHUNK_SIZE).flatMap { getByIdsChunk(it) }
+
     // Backup export reads strokes in id order, one batch at a time, so memory stays bounded.
     @Query("SELECT * FROM stroke WHERE id > :afterId ORDER BY id LIMIT :limit")
     fun getBatchAfter(afterId: String, limit: Int): List<Stroke>

@@ -16,15 +16,20 @@ import com.boox.day.devicesync.transport.OneDriveSyncTransport
 import com.boox.day.devicesync.transport.SyncRootState
 import com.boox.day.devicesync.transport.SyncTransport
 import com.boox.day.devicesync.transport.WebDavSyncTransport
+import com.boox.day.editor.DrawCanvas
 import com.boox.day.security.AccountSecretStore
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 data class DeviceSyncUiStatus(
@@ -54,16 +59,33 @@ data class CloudPreviewInfo(
 /**
  * Process-wide Multi-Device Sync coordinator & BOOX lifecycle hub (§9, §10).
  *
- * Drives all foreground/wake triggers (startup +2.5 s, `ON_RESUME`, Wi-Fi reconnect, pen-quiet
- * watcher, `onStop` WorkManager flush, manual Sync Now) and exposes lightweight state for
- * `MultiDeviceSyncDialog` and `SettingsAttention`.
+ * Guarantees:
+ * - Strictly serialized single-flight sync loop across the entire process (zero overlapping
+ *   `DeviceSyncEngine` runs, zero duplicate `manifest.json` or `seq` races).
+ * - Runs all sync/recovery actions on process-wide `runtimeScope` so closing Settings or dialogs
+ *   never cancels an active sync (`ForgottenCoroutineScopeException` is impossible).
+ * - Coalesces local edits arriving mid-sync into one clean follow-up cycle.
+ * - Ultra-lightweight metadata-only `peekAndPullIfChanged` (~500 B Drive list, zero downloads)
+ *   for hands-off foreground freshness with near-zero battery/CPU impact.
  */
 object DeviceSyncRuntime {
     private const val TAG = "DeviceSyncRuntime"
     private const val STARTUP_DELAY_MS = 2_500L
-    private const val RESUME_MIN_ELAPSED_MS = 60_000L
+    private const val RESUME_PEEK_MIN_ELAPSED_MS = 15_000L
+    private const val FALLBACK_FULL_PULL_ELAPSED_MS = 5 * 60_000L
+    private const val NETWORK_CALLBACK_GRACE_MS = 3_000L
 
     private val runtimeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val syncMutex = Mutex()
+    private val syncQueueLock = Any()
+    private val transportCacheLock = Any()
+
+    private var activeSyncDeferred: Deferred<SyncRunResult>? = null
+    private var followUpSyncRequested: Boolean = false
+    private var followUpAllowMassDeletes: Boolean = false
+
+    private var cachedTransportKey: String? = null
+    private var cachedTransport: SyncTransport? = null
 
     private val _status = MutableStateFlow(DeviceSyncUiStatus())
     val status: StateFlow<DeviceSyncUiStatus> = _status.asStateFlow()
@@ -74,9 +96,27 @@ object DeviceSyncRuntime {
 
     @Volatile private var watcher: DeviceSyncWatcher? = null
     @Volatile private var reloader: LiveCanvasReloader? = null
+    @Volatile private var sharedHlc: HybridLogicalClock? = null
+    @Volatile private var sharedHlcDeviceId: String? = null
     @Volatile private var networkCallbackRegistered = false
+    @Volatile private var networkCallbackRegisteredAtMs = 0L
+    @Volatile private var networkWasLost = false
     @Volatile private var isForeground = false
+    @Volatile private var lastPeekAttemptMs = 0L
+    @Volatile private var activeDate: String? = null
+    @Volatile private var activeMemoPageId: String? = null
     @Volatile private var lastStartedContext: Context? = null
+
+    /** Tracks the currently open calendar day and Memo page ID for safe live reload & active-page protection. */
+    fun updateActiveScreen(date: String?, memoPageId: String?) {
+        activeDate = date
+        activeMemoPageId = memoPageId
+        reloader?.flushDeferredIfIdle()
+    }
+
+    fun hasDeferredReloads(): Boolean = reloader?.hasDeferredReloads() == true
+
+    fun flushDeferredReloadsIfIdle(): Boolean = reloader?.flushDeferredIfIdle() == true
 
     /**
      * Attention badge rule (§10.1):
@@ -116,20 +156,20 @@ object DeviceSyncRuntime {
 
         val db = AppDatabase.getDatabase(app)
         DeviceSyncSchema.setCaptureEnabled(db, true)
-        startWatcher(app, db, appScope)
+        startWatcher(app, db, appScope, initialScan = false)
         DeviceSyncScheduler.updatePeriodicSchedule(app, true, store.syncIntervalHours)
         registerWifiReconnectCallback(app)
 
         // Startup sync: wait 2.5 s after app launch so cold start & stylus open are never delayed (§9)
-        appScope.launch(Dispatchers.IO) {
+        runtimeScope.launch {
             delay(STARTUP_DELAY_MS)
             if (store.syncEnabled && store.pausedReason == SyncPausedReason.NONE) {
-                syncNow(app)
+                peekAndPullIfChanged(app, minElapsedMs = 0L, forceFullOnFirstStartup = true)
             }
         }
     }
 
-    /** Called in `MainActivity.onResume` — refreshes deferred UI and runs a quiet pull/push if due. */
+    /** Called in `MainActivity.onResume` — flushes deferred UI and performs a quiet lightweight peek/pull. */
     fun onActivityResumed(context: Context) {
         if (!BuildConfig.MULTI_DEVICE_SYNC_ENABLED) return
         val app = context.applicationContext
@@ -142,56 +182,200 @@ object DeviceSyncRuntime {
             return
         }
         runtimeScope.launch {
-            val db = AppDatabase.getDatabase(app)
-            val elapsed = System.currentTimeMillis() - store.lastSyncAt
-            val pending = runCatching { db.deviceSyncDao().countOutboxOps() }.getOrDefault(0)
-            if (elapsed >= RESUME_MIN_ELAPSED_MS || pending > 0) {
-                syncNow(app)
-            } else {
+            val didSync = peekAndPullIfChanged(app, minElapsedMs = RESUME_PEEK_MIN_ELAPSED_MS)
+            if (!didSync) {
                 refreshStatusSnapshot(app)
             }
         }
     }
 
-    /** Called in `MainActivity.onStop` — enqueues a one-time WorkManager flush before BOOX freezes app. */
+    /**
+     * Called in `MainActivity.onStop` — performs a fast best-effort in-process flush so edits made
+     * seconds before sleeping upload immediately before BOOX freezes background jobs, falling back
+     * to WorkManager if offline or interrupted.
+     */
     fun onActivityStopped(context: Context) {
         isForeground = false
         if (!BuildConfig.MULTI_DEVICE_SYNC_ENABLED) return
         val app = context.applicationContext
         val store = DeviceIdentityStore.get(app)
         if (!store.syncEnabled || store.pausedReason != SyncPausedReason.NONE) return
-        DeviceSyncScheduler.enqueueOneTimeFlush(app)
+
+        runtimeScope.launch {
+            val scanned = runCatching { watcher?.scanNow() }.getOrNull()
+            val pending = runCatching { AppDatabase.getDatabase(app).deviceSyncDao().countOutboxOps() }.getOrDefault(0)
+            val hasWork = pending > 0 || (scanned != null && (scanned.enqueuedOps > 0 || scanned.stampedTombstones > 0))
+            if (!hasWork) return@launch
+            if (!isNetworkAvailable(app)) {
+                DeviceSyncScheduler.enqueueOneTimeFlush(app)
+                return@launch
+            }
+            val result = syncNow(app)
+            if (result !is SyncRunResult.Success && result !is SyncRunResult.Paused) {
+                DeviceSyncScheduler.enqueueOneTimeFlush(app)
+            }
+        }
     }
 
-    /** Runs a full Pull -> Merge -> Apply -> Push sync cycle safely off the main thread. */
+    /**
+     * Ultra-lightweight foreground check (~500 byte Drive metadata list, zero file downloads).
+     * Runs a full sync ONLY when local outbox has pending ops, a remote peer's descriptor changed,
+     * or legacy duplicate-seq recovery hasn't run yet.
+     *
+     * Returns `true` if a sync ran and transferred remote or local changes.
+     */
+    suspend fun peekAndPullIfChanged(
+        context: Context,
+        minElapsedMs: Long = 30_000L,
+        forceFullOnFirstStartup: Boolean = false
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (!BuildConfig.MULTI_DEVICE_SYNC_ENABLED) return@withContext false
+        val app = context.applicationContext
+        val store = DeviceIdentityStore.get(app)
+        if (!store.syncEnabled || store.pausedReason != SyncPausedReason.NONE) return@withContext false
+        if (isSyncInFlight()) return@withContext false
+        if (DrawCanvas.isStylusActiveWithin(LiveCanvasReloader.STYLUS_IDLE_GUARD_MS)) return@withContext false
+
+        val now = System.currentTimeMillis()
+        if (minElapsedMs > 0L && (now - lastPeekAttemptMs) < minElapsedMs) return@withContext false
+        if (!isNetworkAvailable(app)) return@withContext false
+        lastPeekAttemptMs = now
+
+        val db = AppDatabase.getDatabase(app)
+        val pending = runCatching { db.deviceSyncDao().countOutboxOps() }.getOrDefault(0)
+        if (pending > 0 || !store.duplicateSeqRecoveredV1) {
+            val res = syncNow(app)
+            return@withContext res is SyncRunResult.Success && (res.pulledOps > 0 || res.pushedOps > 0)
+        }
+
+        val transport = getOrBuildTransport(app, store) ?: return@withContext false
+        val identity = store.ensureIdentity()
+        val remoteFp = runCatching { transport.peekPeerActivityFingerprint(identity.deviceId) }.getOrNull()
+
+        if (remoteFp != null) {
+            val lastFp = store.lastRemotePeekFingerprint
+            if (remoteFp == lastFp && !forceFullOnFirstStartup) {
+                Log.d(TAG, "Lightweight peek: unchanged")
+                return@withContext false
+            }
+            if (remoteFp == lastFp && forceFullOnFirstStartup && store.lastSyncAt > 0L) {
+                Log.d(TAG, "Lightweight startup peek: unchanged")
+                return@withContext false
+            }
+            Log.i(TAG, "Lightweight peek detected remote peer update; syncing")
+            val res = syncNow(app)
+            return@withContext res is SyncRunResult.Success && (res.pulledOps > 0 || res.pushedOps > 0)
+        }
+
+        // Fallback for transports without metadata peek
+        if (forceFullOnFirstStartup || (now - store.lastSyncAt) >= FALLBACK_FULL_PULL_ELAPSED_MS) {
+            val res = syncNow(app)
+            return@withContext res is SyncRunResult.Success && (res.pulledOps > 0 || res.pushedOps > 0)
+        }
+        false
+    }
+
+    /**
+     * Runs a full Pull -> Merge -> Apply -> Push sync cycle on process-wide `runtimeScope`.
+     * Closing the caller's UI scope (e.g. dismissing Settings) never cancels the running sync.
+     */
     suspend fun syncNow(
         context: Context,
         allowMassDeletes: Boolean = false
-    ): SyncRunResult = withContext(Dispatchers.IO) {
+    ): SyncRunResult {
         if (!BuildConfig.MULTI_DEVICE_SYNC_ENABLED) {
-            return@withContext SyncRunResult.Failed("Multi-Device Sync is disabled in this build")
+            return SyncRunResult.Failed("Multi-Device Sync is disabled in this build")
         }
         val app = context.applicationContext
+        val deferred = enqueueOrJoinSync(app, allowMassDeletes)
+        return deferred.await()
+    }
+
+    private fun isSyncInFlight(): Boolean = synchronized(syncQueueLock) {
+        activeSyncDeferred?.isActive == true
+    }
+
+    private fun enqueueOrJoinSync(app: Context, allowMassDeletes: Boolean): Deferred<SyncRunResult> {
+        synchronized(syncQueueLock) {
+            val existing = activeSyncDeferred
+            if (existing != null && existing.isActive) {
+                if (allowMassDeletes) followUpAllowMassDeletes = true
+                followUpSyncRequested = true
+                return existing
+            }
+            val job = runtimeScope.async {
+                runSerializedSyncLoop(app, initialAllowMassDeletes = allowMassDeletes)
+            }
+            activeSyncDeferred = job
+            return job
+        }
+    }
+
+    private suspend fun runSerializedSyncLoop(app: Context, initialAllowMassDeletes: Boolean): SyncRunResult {
+        var allowDeletes = initialAllowMassDeletes
+        var lastResult: SyncRunResult = SyncRunResult.Failed("Sync did not run")
+        try {
+            while (true) {
+                lastResult = syncMutex.withLock {
+                    executeSingleSyncCycle(app, allowDeletes)
+                }
+                allowDeletes = false
+                val shouldRunFollowUp = synchronized(syncQueueLock) {
+                    if (followUpSyncRequested && lastResult is SyncRunResult.Success) {
+                        followUpSyncRequested = false
+                        allowDeletes = followUpAllowMassDeletes
+                        followUpAllowMassDeletes = false
+                        true
+                    } else {
+                        followUpSyncRequested = false
+                        followUpAllowMassDeletes = false
+                        activeSyncDeferred = null
+                        false
+                    }
+                }
+                if (!shouldRunFollowUp) break
+            }
+        } finally {
+            synchronized(syncQueueLock) {
+                if (activeSyncDeferred?.isActive != true) {
+                    activeSyncDeferred = null
+                }
+                followUpSyncRequested = false
+                followUpAllowMassDeletes = false
+            }
+        }
+        return lastResult
+    }
+
+    private suspend fun executeSingleSyncCycle(
+        app: Context,
+        allowMassDeletes: Boolean
+    ): SyncRunResult {
         val store = DeviceIdentityStore.get(app)
         if (!store.syncEnabled) {
-            refreshStatusSnapshot(app)
-            return@withContext SyncRunResult.Failed("Multi-Device Sync is turned off")
+            refreshStatusSnapshot(app, isSyncing = false)
+            return SyncRunResult.Failed("Multi-Device Sync is turned off")
         }
-        val transport = buildConfiguredTransport(app, store)
+        val transport = getOrBuildTransport(app, store)
             ?: run {
                 store.recordSyncFailure("Cloud account isn't configured", SyncPausedReason.AUTH_EXPIRED)
-                refreshStatusSnapshot(app)
-                return@withContext SyncRunResult.Paused(SyncPausedReason.AUTH_EXPIRED, message = "Cloud account isn't configured")
+                refreshStatusSnapshot(app, isSyncing = false)
+                return SyncRunResult.Paused(SyncPausedReason.AUTH_EXPIRED, message = "Cloud account isn't configured")
             }
 
         _status.value = _status.value.copy(isSyncing = true, lastError = null)
-        try {
+        return try {
             val db = AppDatabase.getDatabase(app)
             val identity = store.ensureIdentity()
-            val hlc = HybridLogicalClock(identity.deviceId, initialLastHlc = store.lastHlc)
+            val hlc = getOrCreateHlc(identity, store)
             val blobManager = BlobManager(app, db)
             val compactionManager = CompactionManager(app, db, store, hlc)
-            val liveReloader = reloader ?: LiveCanvasReloader(app, db).also { reloader = it }
+            val liveReloader = reloader ?: LiveCanvasReloader(
+                context = app,
+                db = db,
+                activeDateProvider = { activeDate },
+                activeMemoPageIdProvider = { activeMemoPageId }
+            ).also { reloader = it }
 
             val engine = DeviceSyncEngine(
                 context = app,
@@ -199,12 +383,19 @@ object DeviceSyncRuntime {
                 identityStore = store,
                 transport = transport,
                 hlc = hlc,
+                activeMemoPageIdProvider = { activeMemoPageId },
+                onRemoteApplyStateChanged = { applying -> watcher?.setRemoteApplying(applying) },
                 reloader = liveReloader,
                 onUploadPendingBlobs = { blobManager.uploadPendingBlobs(it) },
                 onDownloadMissingBlobs = { blobManager.downloadMissingBlobs(it) },
                 onAfterSyncCompaction = { t, m, descs -> compactionManager.compactIfNeeded(t, m, descs) }
             )
             val result = engine.syncNow(allowMassDeletes = allowMassDeletes)
+            if (result is SyncRunResult.Paused &&
+                (result.reason == SyncPausedReason.AUTH_EXPIRED || result.reason == SyncPausedReason.TRASHED_FOLDER)
+            ) {
+                clearCachedTransport()
+            }
             result
         } finally {
             refreshStatusSnapshot(app, isSyncing = false)
@@ -228,10 +419,18 @@ object DeviceSyncRuntime {
         } else {
             emptyList()
         }
+        val strokeDao = db.strokeDao()
+        val nonEmptyMemoPages = runCatching {
+            val taskPageIds = db.taskDao().getAllTasks().mapTo(HashSet()) { it.pageId }
+            db.pageDao().getAllPages().count { p ->
+                p.id !in taskPageIds &&
+                    (strokeDao.pageHasAnyContent(p.id) || p.background != "blank" || p.linkedEventId != null)
+            }
+        }.getOrDefault(0)
         CloudPreviewInfo(
             rootState = rootState,
             remotePeerNames = peers,
-            localPageCount = runCatching { db.pageDao().getAllPages().size }.getOrDefault(0),
+            localPageCount = nonEmptyMemoPages,
             localTaskCount = runCatching {
                 db.taskDao().getAllTasks().count { DeviceSyncScanner.taskHasSyncableContent(it) }
             }.getOrDefault(0),
@@ -241,7 +440,7 @@ object DeviceSyncRuntime {
         )
     }
 
-    /** Activates Multi-Device Sync after setup confirmation and immediately runs the initial sync. */
+    /** Activates Multi-Device Sync after setup confirmation and runs ONE clean serialized initial sync. */
     suspend fun enableAndStartSync(
         context: Context,
         provider: SyncProviderId,
@@ -253,7 +452,7 @@ object DeviceSyncRuntime {
         webDavUsername: String? = null,
         webDavPassword: String? = null,
         webDavCertSha256: String? = null
-    ): SyncRunResult = withContext(Dispatchers.IO) {
+    ): SyncRunResult = runtimeScope.async {
         val app = context.applicationContext
         val store = DeviceIdentityStore.get(app)
         store.ensureIdentity()
@@ -264,6 +463,8 @@ object DeviceSyncRuntime {
         store.pendingMassDeleteCount = 0
         store.lastSyncError = null
         store.consecutiveFailures = 0
+        store.lastRemotePeekFingerprint = null
+        clearCachedTransport()
 
         when (provider) {
             SyncProviderId.GOOGLE_DRIVE -> {
@@ -286,13 +487,14 @@ object DeviceSyncRuntime {
 
         val db = AppDatabase.getDatabase(app)
         DeviceSyncSchema.setCaptureEnabled(db, true)
-        startWatcher(app, db, runtimeScope)
+        // Start watcher WITHOUT initialScan so it doesn't race against the immediate syncNow() below
+        startWatcher(app, db, runtimeScope, initialScan = false)
         DeviceSyncScheduler.updatePeriodicSchedule(app, true, store.syncIntervalHours)
         registerWifiReconnectCallback(app)
         refreshStatusSnapshot(app)
 
         syncNow(app)
-    }
+    }.await()
 
     fun updateIntervalHours(context: Context, hours: Int) {
         val app = context.applicationContext
@@ -312,11 +514,11 @@ object DeviceSyncRuntime {
         }
     }
 
-    suspend fun removePeerDevice(context: Context, peerDeviceId: String) = withContext(Dispatchers.IO) {
+    suspend fun removePeerDevice(context: Context, peerDeviceId: String) = runtimeScope.async {
         val app = context.applicationContext
         val db = AppDatabase.getDatabase(app)
         val store = DeviceIdentityStore.get(app)
-        val transport = buildConfiguredTransport(app, store)
+        val transport = getOrBuildTransport(app, store)
         if (transport != null) {
             runCatching {
                 val match = transport.listDeviceDescriptors().firstOrNull { it.deviceId == peerDeviceId }
@@ -326,48 +528,64 @@ object DeviceSyncRuntime {
             }
         }
         db.deviceSyncDao().deletePeerCursor(peerDeviceId)
+        store.lastRemotePeekFingerprint = null
         refreshStatusSnapshot(app)
-    }
+    }.await()
 
     /** Clears local cursors & entity metadata (never user content!) and runs a full reconciliation sync. */
-    suspend fun forceFullResync(context: Context): SyncRunResult = withContext(Dispatchers.IO) {
+    suspend fun forceFullResync(context: Context): SyncRunResult = runtimeScope.async {
         val app = context.applicationContext
         val db = AppDatabase.getDatabase(app)
         val store = DeviceIdentityStore.get(app)
-        db.runInTransaction {
-            val syncDao = db.deviceSyncDao()
-            syncDao.clearAllPeerCursors()
-            syncDao.clearAllMeta()
+        syncMutex.withLock {
+            db.runInTransaction {
+                val syncDao = db.deviceSyncDao()
+                syncDao.clearAllPeerCursors()
+                syncDao.clearAllMeta()
+            }
+            store.pausedReason = SyncPausedReason.NONE
+            store.pendingMassDeleteCount = 0
+            store.lastRemotePeekFingerprint = null
+            store.duplicateSeqRecoveredV1 = false
+            clearCachedTransport()
         }
-        store.pausedReason = SyncPausedReason.NONE
-        store.pendingMassDeleteCount = 0
         syncNow(app)
-    }
+    }.await()
 
     /** Starts a fresh cloud sync space after `TRASHED_FOLDER` recovery confirmation. */
-    suspend fun startFreshCloudSpace(context: Context): SyncRunResult = withContext(Dispatchers.IO) {
+    suspend fun startFreshCloudSpace(context: Context): SyncRunResult = runtimeScope.async {
         val app = context.applicationContext
         val db = AppDatabase.getDatabase(app)
         val store = DeviceIdentityStore.get(app)
-        db.runInTransaction {
-            val syncDao = db.deviceSyncDao()
-            syncDao.clearOutbox()
-            syncDao.clearAllMeta()
-            syncDao.clearAllTombstones()
-            syncDao.clearAllPeerCursors()
+        syncMutex.withLock {
+            db.runInTransaction {
+                val syncDao = db.deviceSyncDao()
+                syncDao.clearOutbox()
+                syncDao.clearAllMeta()
+                syncDao.clearAllTombstones()
+                syncDao.clearAllPeerCursors()
+            }
+            store.syncSpaceId = null
+            store.syncRootId = null
+            store.lastUploadedSeq = 0L
+            store.lastRemotePeekFingerprint = null
+            store.duplicateSeqRecoveredV1 = true
+            store.pausedReason = SyncPausedReason.NONE
+            clearCachedTransport()
         }
-        store.syncSpaceId = null
-        store.syncRootId = null
-        store.lastUploadedSeq = 0L
-        store.pausedReason = SyncPausedReason.NONE
         syncNow(app)
+    }.await()
+
+    /** Keeps all local data untouched when user declines a mass-delete batch (turns sync off cleanly on this tablet). */
+    fun keepLocalDataAfterMassDelete(context: Context) {
+        turnOffSync(context)
     }
 
     /** Applies one of the 3 post-restore recovery choices (AC-11). */
     suspend fun resolvePostRestore(
         context: Context,
         choice: PostRestoreChoice
-    ): SyncRunResult? = withContext(Dispatchers.IO) {
+    ): SyncRunResult? = runtimeScope.async {
         val app = context.applicationContext
         val db = AppDatabase.getDatabase(app)
         val store = DeviceIdentityStore.get(app)
@@ -379,14 +597,15 @@ object DeviceSyncRuntime {
             }
             PostRestoreChoice.MERGE_WITH_CLOUD -> {
                 PostRestoreSyncGate.mergeWithCurrentSyncedData(db, store)
+                store.lastRemotePeekFingerprint = null
                 refreshStatusSnapshot(app)
                 syncNow(app)
             }
             PostRestoreChoice.UPDATE_OTHER_DEVICES -> {
-                val transport = buildConfiguredTransport(app, store)
-                    ?: return@withContext SyncRunResult.Failed("Cloud account isn't connected")
+                val transport = getOrBuildTransport(app, store)
+                    ?: return@async SyncRunResult.Failed("Cloud account isn't connected")
                 val identity = store.ensureIdentity()
-                val hlc = HybridLogicalClock(identity.deviceId, initialLastHlc = store.lastHlc)
+                val hlc = getOrCreateHlc(identity, store)
                 PostRestoreSyncGate.updateOtherDevicesFromThisBackup(
                     context = app,
                     db = db,
@@ -394,11 +613,12 @@ object DeviceSyncRuntime {
                     transport = transport,
                     hlc = hlc
                 )
+                store.lastRemotePeekFingerprint = null
                 refreshStatusSnapshot(app)
                 syncNow(app)
             }
         }
-    }
+    }.await()
 
     enum class PostRestoreChoice { KEEP_PAUSED, MERGE_WITH_CLOUD, UPDATE_OTHER_DEVICES }
 
@@ -407,6 +627,7 @@ object DeviceSyncRuntime {
         val app = context.applicationContext
         watcher?.stop()
         watcher = null
+        clearCachedTransport()
         DeviceSyncScheduler.cancelAll(app)
         val store = DeviceIdentityStore.get(app)
         if (store.syncTransport == SyncProviderId.WEBDAV) {
@@ -416,7 +637,7 @@ object DeviceSyncRuntime {
         runCatching {
             DeviceSyncSchema.setCaptureEnabled(AppDatabase.getDatabase(app), false)
         }
-        refreshStatusSnapshot(app)
+        refreshStatusSnapshot(app, isSyncing = false)
     }
 
     /** Privacy-safe diagnostics snippet (zero strokes, text, titles, tokens, or passwords). */
@@ -482,6 +703,40 @@ object DeviceSyncRuntime {
         }
     }
 
+    private fun getOrBuildTransport(app: Context, store: DeviceIdentityStore): SyncTransport? {
+        val key = when (store.syncTransport) {
+            SyncProviderId.GOOGLE_DRIVE -> "GDRIVE:${store.syncAccountEmail.orEmpty()}:${store.syncRootId.orEmpty()}"
+            SyncProviderId.ONEDRIVE -> "ONEDRIVE:${store.syncMsalAccountId.orEmpty()}"
+            SyncProviderId.WEBDAV -> "WEBDAV:${store.syncWebDavUrl.orEmpty()}:${store.syncWebDavUsername.orEmpty()}:${store.syncWebDavCertSha256.orEmpty()}"
+            null -> return null
+        }
+        synchronized(transportCacheLock) {
+            if (cachedTransportKey == key && cachedTransport != null) {
+                return cachedTransport
+            }
+            val built = buildConfiguredTransport(app, store) ?: return null
+            cachedTransportKey = key
+            cachedTransport = built
+            return built
+        }
+    }
+
+    private fun clearCachedTransport() {
+        synchronized(transportCacheLock) {
+            cachedTransportKey = null
+            cachedTransport = null
+        }
+    }
+
+    private fun getOrCreateHlc(identity: DeviceIdentityState, store: DeviceIdentityStore): HybridLogicalClock {
+        val existing = sharedHlc
+        if (existing != null && sharedHlcDeviceId == identity.deviceId) return existing
+        return HybridLogicalClock(identity.deviceId, initialLastHlc = store.lastHlc).also {
+            sharedHlc = it
+            sharedHlcDeviceId = identity.deviceId
+        }
+    }
+
     fun refreshStatusSnapshot(context: Context, isSyncing: Boolean = _status.value.isSyncing) {
         val app = context.applicationContext
         val store = DeviceIdentityStore.get(app)
@@ -513,11 +768,11 @@ object DeviceSyncRuntime {
         _statusChanges.value = _statusChanges.value + 1
     }
 
-    private fun startWatcher(context: Context, db: AppDatabase, scope: CoroutineScope) {
+    private fun startWatcher(context: Context, db: AppDatabase, scope: CoroutineScope, initialScan: Boolean) {
         if (watcher != null) return
         val store = DeviceIdentityStore.get(context)
         val identity = store.ensureIdentity()
-        val hlc = HybridLogicalClock(identity.deviceId, initialLastHlc = store.lastHlc)
+        val hlc = getOrCreateHlc(identity, store)
         val scanner = DeviceSyncScanner(context, db, identity.deviceId, hlc)
         val newWatcher = DeviceSyncWatcher(
             db = db,
@@ -534,7 +789,14 @@ object DeviceSyncRuntime {
             }
         )
         watcher = newWatcher
-        newWatcher.start()
+        newWatcher.start(initialScan = initialScan)
+    }
+
+    private fun isNetworkAvailable(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val active = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(active) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     private fun registerWifiReconnectCallback(context: Context) {
@@ -543,15 +805,25 @@ object DeviceSyncRuntime {
         val request = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
+        networkCallbackRegisteredAtMs = System.currentTimeMillis()
+        networkWasLost = false
         runCatching {
             cm.registerNetworkCallback(
                 request,
                 object : ConnectivityManager.NetworkCallback() {
+                    override fun onLost(network: Network) {
+                        networkWasLost = true
+                    }
+
                     override fun onAvailable(network: Network) {
+                        // Ignore Android's immediate initial callback when already online at registration
+                        val elapsedSinceReg = System.currentTimeMillis() - networkCallbackRegisteredAtMs
+                        if (!networkWasLost && elapsedSinceReg < NETWORK_CALLBACK_GRACE_MS) return
+                        networkWasLost = false
                         if (!isForeground) return
                         val store = DeviceIdentityStore.get(context)
                         if (store.syncEnabled && store.pausedReason == SyncPausedReason.NONE) {
-                            runtimeScope.launch { syncNow(context) }
+                            runtimeScope.launch { peekAndPullIfChanged(context, minElapsedMs = 5_000L) }
                         }
                     }
                 }

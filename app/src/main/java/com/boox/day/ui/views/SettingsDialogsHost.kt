@@ -128,6 +128,8 @@ internal fun SettingsDialogsHost(
     state: SettingsDialogsHostState,
     overlayRegistry: UnifiedOverlayRegistry,
     selectedDate: String,
+    effectiveCanvasDate: String = selectedDate,
+    currentMemoPageId: String? = null,
     appRepository: AppRepository,
     syncViewModel: CalendarSyncViewModel,
     eventsViewModel: EventsViewModel,
@@ -143,7 +145,8 @@ internal fun SettingsDialogsHost(
     onOpenCalendarAccounts: () -> Unit,
     onGoToTask: (taskId: String, date: String) -> Unit,
     onOpenQuickViewList: (date: String, tab: String) -> Unit,
-    onNoteLinkChanged: () -> Unit
+    onNoteLinkChanged: () -> Unit,
+    onMemoDayReloaded: (newPageId: String, pageCount: Int) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -164,6 +167,17 @@ internal fun SettingsDialogsHost(
                 MultiDeviceSyncUiGate.open()
             }
         }
+    }
+
+    if (com.boox.day.BuildConfig.MULTI_DEVICE_SYNC_ENABLED) {
+        DeviceSyncLiveBridge(
+            selectedDate = selectedDate,
+            effectiveCanvasDate = effectiveCanvasDate,
+            currentMemoPageId = currentMemoPageId,
+            appRepository = appRepository,
+            eventsViewModel = eventsViewModel,
+            onMemoDayReloaded = onMemoDayReloaded
+        )
     }
 
     overlayRegistry.Overlay("multi_device_sync", MultiDeviceSyncUiGate.isOpen) {
@@ -512,6 +526,113 @@ internal fun rememberOcrIdleUserActivityHandler(
             lastUserActivityMs = System.currentTimeMillis()
             if (ocrIdleProcessor.isProcessing()) {
                 ocrIdleProcessor.abortNow()
+            }
+        }
+    }
+}
+
+/**
+ * Isolated Multi-Device Sync live-reload collector & adaptive lightweight foreground peek loop.
+ * Lives outside `MainScreen` root so `MainScreen`'s ART JIT method budget stays untouched.
+ */
+@Composable
+private fun DeviceSyncLiveBridge(
+    selectedDate: String,
+    effectiveCanvasDate: String,
+    currentMemoPageId: String?,
+    appRepository: AppRepository,
+    eventsViewModel: EventsViewModel,
+    onMemoDayReloaded: (newPageId: String, pageCount: Int) -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val powerManager = remember { context.getSystemService(Context.POWER_SERVICE) as PowerManager }
+    val syncStatus by com.boox.day.devicesync.DeviceSyncRuntime.status.collectAsState()
+    var activeCanvasDate by remember { mutableStateOf(effectiveCanvasDate) }
+    activeCanvasDate = effectiveCanvasDate
+
+    // Keep runtime informed of currently visible date & page so active pages are never deleted under the stylus
+    androidx.compose.runtime.DisposableEffect(effectiveCanvasDate, currentMemoPageId) {
+        com.boox.day.devicesync.DeviceSyncRuntime.updateActiveScreen(effectiveCanvasDate, currentMemoPageId)
+        onDispose { }
+    }
+
+    // Collect remote Memo day updates -> invalidate DayPageRepository cache, clear stale preload, switch live page
+    LaunchedEffect(appRepository) {
+        com.boox.day.devicesync.LiveCanvasReloader.memoDaysReloaded.collect { modifiedDays ->
+            withContext(Dispatchers.IO) {
+                for (day in modifiedDays) {
+                    appRepository.dayPageRepository.invalidatePageCache(day)
+                }
+            }
+            val preloaded = GlobalAppSettings.preloadedDate
+            if (preloaded != null && preloaded in modifiedDays) {
+                GlobalAppSettings.clearPreloadedPageIds()
+            }
+            val visibleDay = activeCanvasDate
+            if (visibleDay in modifiedDays) {
+                val refreshed = withContext(Dispatchers.IO) {
+                    val dp = appRepository.dayPageRepository.getByDate(visibleDay)
+                    val targetPageId = dp?.openPageId ?: dp?.pageIds?.firstOrNull()
+                        ?: appRepository.dayPageRepository.getOrCreatePageForDate(visibleDay)
+                    val count = dp?.pageIds?.size?.coerceAtLeast(1) ?: 1
+                    targetPageId to count
+                }
+                onMemoDayReloaded(refreshed.first, refreshed.second)
+            }
+        }
+    }
+
+    // Collect remote strictly-local event updates -> refresh agenda cleanly
+    LaunchedEffect(appRepository, eventsViewModel) {
+        com.boox.day.devicesync.LiveCanvasReloader.eventDaysReloaded.collect {
+            withContext(Dispatchers.IO) {
+                appRepository.localEventRepository.invalidateCache()
+            }
+            eventsViewModel.refreshEvents()
+        }
+    }
+
+    // Quiet, rate-limited lightweight peek when browsing dates (1 metadata request; 0 downloads if unchanged)
+    LaunchedEffect(selectedDate, syncStatus.enabled) {
+        if (!syncStatus.enabled || syncStatus.pausedReason != com.boox.day.devicesync.SyncPausedReason.NONE) {
+            return@LaunchedEffect
+        }
+        delay(600L)
+        com.boox.day.devicesync.DeviceSyncRuntime.peekAndPullIfChanged(context, minElapsedMs = 30_000L)
+    }
+
+    // Adaptive foreground peek + deferred pen-idle reload flush while screen is on & app is RESUMED
+    LaunchedEffect(syncStatus.enabled, syncStatus.pausedReason) {
+        if (!syncStatus.enabled || syncStatus.pausedReason != com.boox.day.devicesync.SyncPausedReason.NONE) {
+            return@LaunchedEffect
+        }
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var nextPeekDelayMs = 45_000L
+            var waitedSincePeekMs = 0L
+            while (true) {
+                delay(2_000L)
+                if (!powerManager.isInteractive) continue
+
+                // Flush any live canvas reload that was deferred while stylus was active
+                if (com.boox.day.devicesync.DeviceSyncRuntime.hasDeferredReloads()) {
+                    com.boox.day.devicesync.DeviceSyncRuntime.flushDeferredReloadsIfIdle()
+                }
+
+                waitedSincePeekMs += 2_000L
+                if (waitedSincePeekMs >= nextPeekDelayMs) {
+                    waitedSincePeekMs = 0L
+                    val hadChanges = com.boox.day.devicesync.DeviceSyncRuntime.peekAndPullIfChanged(
+                        context = context,
+                        minElapsedMs = 30_000L
+                    )
+                    // Reset to snappy 45 s if another tablet is actively syncing; gently back off to 5 min when quiet
+                    nextPeekDelayMs = if (hadChanges) {
+                        45_000L
+                    } else {
+                        minOf(nextPeekDelayMs * 2L, 300_000L)
+                    }
+                }
             }
         }
     }

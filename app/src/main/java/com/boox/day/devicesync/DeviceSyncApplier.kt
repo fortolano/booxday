@@ -67,6 +67,7 @@ class DeviceSyncApplier(
     private val localDeviceId: String,
     private val hlc: HybridLogicalClock,
     private val geometryProvider: () -> LocalDeviceGeometry = { LocalDeviceGeometry.fromDevice(context) },
+    private val activeMemoPageIdProvider: () -> String? = { null },
     private val serializeWrites: Boolean = true,
     private val clock: () -> Long = System::currentTimeMillis
 ) {
@@ -232,20 +233,20 @@ class DeviceSyncApplier(
                         )
 
                         DeviceSyncOpType.STROKE_ADD -> applyStrokeAdd(
-                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedTaskDays
+                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedMemoDays, modifiedTaskDays
                         )
                         DeviceSyncOpType.STROKE_DELETE -> applyStrokeDelete(
-                            op, now, modifiedPageIds, modifiedTaskDays
+                            op, now, modifiedPageIds, modifiedMemoDays, modifiedTaskDays
                         )
 
-                        DeviceSyncOpType.TEXT_UPSERT -> applyTextUpsert(op, remoteDeviceId, modifiedPageIds)
-                        DeviceSyncOpType.TEXT_DELETE -> applyTextDelete(op, now, modifiedPageIds)
+                        DeviceSyncOpType.TEXT_UPSERT -> applyTextUpsert(op, remoteDeviceId, modifiedPageIds, modifiedMemoDays)
+                        DeviceSyncOpType.TEXT_DELETE -> applyTextDelete(op, now, modifiedPageIds, modifiedMemoDays)
 
-                        DeviceSyncOpType.IMAGE_UPSERT -> applyImageUpsert(op, remoteDeviceId, now, modifiedPageIds)
-                        DeviceSyncOpType.IMAGE_DELETE -> applyImageDelete(op, now, modifiedPageIds)
+                        DeviceSyncOpType.IMAGE_UPSERT -> applyImageUpsert(op, remoteDeviceId, now, modifiedPageIds, modifiedMemoDays)
+                        DeviceSyncOpType.IMAGE_DELETE -> applyImageDelete(op, now, modifiedPageIds, modifiedMemoDays)
 
-                        DeviceSyncOpType.ATTACHMENT_UPSERT -> applyAttachmentUpsert(op, remoteDeviceId, modifiedPageIds)
-                        DeviceSyncOpType.ATTACHMENT_DELETE -> applyAttachmentDelete(op, now, modifiedPageIds)
+                        DeviceSyncOpType.ATTACHMENT_UPSERT -> applyAttachmentUpsert(op, remoteDeviceId, modifiedPageIds, modifiedMemoDays)
+                        DeviceSyncOpType.ATTACHMENT_DELETE -> applyAttachmentDelete(op, now, modifiedPageIds, modifiedMemoDays)
 
                         DeviceSyncOpType.SETTINGS_PATCH -> {
                             val changed = applySettingsPatch(op, remoteDeviceId)
@@ -624,9 +625,16 @@ class DeviceSyncApplier(
         )
         if (existing == null) db.dayPageDao().insert(dayEntity) else db.dayPageDao().update(dayEntity)
 
-        // Delete dropped untouched auto-created blank local pages silently (inside remote apply guard)
+        // Delete dropped untouched auto-created blank local pages silently (inside remote apply guard).
+        // CRITICAL: NEVER delete a page that is currently open on screen! If the user starts writing
+        // in the millisecond before MainScreen swaps to the new page ID, deleting the Page row causes
+        // PageView.saveStrokesToPersistLayer to silently drop every stroke. Leave the row intact while
+        // mounted; LiveCanvasReloader immediately switches MainScreen to the canonical page ID.
+        val activeOpenPageId = activeMemoPageIdProvider()
         for (droppedId in mergeResult.droppedEmptyLocalPageIds) {
-            db.pageDao().delete(droppedId)
+            if (droppedId != activeOpenPageId) {
+                db.pageDao().delete(droppedId)
+            }
             syncDao.deleteMeta(DeviceSyncEntityType.PAGE, droppedId)
             syncDao.deleteUnbatchedOutboxForEntity(DeviceSyncEntityType.PAGE, droppedId)
         }
@@ -1400,6 +1408,7 @@ class DeviceSyncApplier(
         remoteDeviceId: String,
         geometry: LocalDeviceGeometry,
         modifiedPageIds: MutableSet<String>,
+        modifiedMemoDays: MutableSet<String>,
         modifiedTaskDays: MutableSet<String>
     ): Boolean {
         if (isBlockedByTombstone(DeviceSyncEntityType.STROKE, op.entityId, op.hlc)) return false
@@ -1502,6 +1511,7 @@ class DeviceSyncApplier(
             SyncEntityMeta(DeviceSyncEntityType.STROKE, payload.id, op.hlc, null, hash, remoteDeviceId)
         )
         modifiedPageIds += payload.pageId
+        db.dayPageDao().getDateByPageId(payload.pageId)?.let { modifiedMemoDays += it }
         return true
     }
 
@@ -1509,6 +1519,7 @@ class DeviceSyncApplier(
         op: SyncWireOp,
         now: Long,
         modifiedPageIds: MutableSet<String>,
+        modifiedMemoDays: MutableSet<String>,
         modifiedTaskDays: MutableSet<String>
     ): Boolean {
         val syncDao = db.deviceSyncDao()
@@ -1517,6 +1528,7 @@ class DeviceSyncApplier(
             db.strokeDao().deleteAll(listOf(existingStroke.id))
             modifiedPageIds += existingStroke.pageId
             db.taskDao().getDayDateByPageId(existingStroke.pageId)?.let { modifiedTaskDays += it }
+            db.dayPageDao().getDateByPageId(existingStroke.pageId)?.let { modifiedMemoDays += it }
         }
         syncDao.deleteMeta(DeviceSyncEntityType.STROKE, op.entityId)
         syncDao.upsertTombstone(SyncTombstone(DeviceSyncEntityType.STROKE, op.entityId, op.hlc, now))
@@ -1528,7 +1540,8 @@ class DeviceSyncApplier(
     private fun applyTextUpsert(
         op: SyncWireOp,
         remoteDeviceId: String,
-        modifiedPageIds: MutableSet<String>
+        modifiedPageIds: MutableSet<String>,
+        modifiedMemoDays: MutableSet<String>
     ): Boolean {
         if (isBlockedByTombstone(DeviceSyncEntityType.TEXT_ANNOTATION, op.entityId, op.hlc)) return false
         val payload = decodePayload<TextAnnotationPayload>(op) ?: return false
@@ -1614,16 +1627,23 @@ class DeviceSyncApplier(
         }
         syncDao.deleteTombstone(DeviceSyncEntityType.TEXT_ANNOTATION, payload.id)
         modifiedPageIds += payload.pageId
+        db.dayPageDao().getDateByPageId(payload.pageId)?.let { modifiedMemoDays += it }
         return true
     }
 
-    private fun applyTextDelete(op: SyncWireOp, now: Long, modifiedPageIds: MutableSet<String>): Boolean {
+    private fun applyTextDelete(
+        op: SyncWireOp,
+        now: Long,
+        modifiedPageIds: MutableSet<String>,
+        modifiedMemoDays: MutableSet<String>
+    ): Boolean {
         val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.TEXT_ANNOTATION, op.entityId)
         if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
         val existing = runBlocking { db.textAnnotationDao().getById(op.entityId) }
         if (existing != null) {
             runBlocking { db.textAnnotationDao().deleteById(existing.id) }
             modifiedPageIds += existing.pageId
+            db.dayPageDao().getDateByPageId(existing.pageId)?.let { modifiedMemoDays += it }
         }
         db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.TEXT_ANNOTATION, op.entityId)
         db.deviceSyncDao().upsertTombstone(
@@ -1636,7 +1656,8 @@ class DeviceSyncApplier(
         op: SyncWireOp,
         remoteDeviceId: String,
         now: Long,
-        modifiedPageIds: MutableSet<String>
+        modifiedPageIds: MutableSet<String>,
+        modifiedMemoDays: MutableSet<String>
     ): Boolean {
         if (isBlockedByTombstone(DeviceSyncEntityType.IMAGE, op.entityId, op.hlc)) return false
         if (isStaleEntityOp(DeviceSyncEntityType.IMAGE, op.entityId, op.hlc)) return false
@@ -1681,16 +1702,23 @@ class DeviceSyncApplier(
         )
         db.deviceSyncDao().deleteTombstone(DeviceSyncEntityType.IMAGE, payload.id)
         modifiedPageIds += payload.pageId
+        db.dayPageDao().getDateByPageId(payload.pageId)?.let { modifiedMemoDays += it }
         return true
     }
 
-    private fun applyImageDelete(op: SyncWireOp, now: Long, modifiedPageIds: MutableSet<String>): Boolean {
+    private fun applyImageDelete(
+        op: SyncWireOp,
+        now: Long,
+        modifiedPageIds: MutableSet<String>,
+        modifiedMemoDays: MutableSet<String>
+    ): Boolean {
         val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.IMAGE, op.entityId)
         if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
         val existing = runCatching { db.ImageDao().getById(op.entityId) }.getOrNull()
         if (existing != null) {
             db.ImageDao().deleteAll(listOf(existing.id))
             modifiedPageIds += existing.pageId
+            db.dayPageDao().getDateByPageId(existing.pageId)?.let { modifiedMemoDays += it }
         }
         db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.IMAGE, op.entityId)
         db.deviceSyncDao().upsertTombstone(SyncTombstone(DeviceSyncEntityType.IMAGE, op.entityId, op.hlc, now))
@@ -1700,7 +1728,8 @@ class DeviceSyncApplier(
     private fun applyAttachmentUpsert(
         op: SyncWireOp,
         remoteDeviceId: String,
-        modifiedPageIds: MutableSet<String>
+        modifiedPageIds: MutableSet<String>,
+        modifiedMemoDays: MutableSet<String>
     ): Boolean {
         if (isBlockedByTombstone(DeviceSyncEntityType.ATTACHMENT, op.entityId, op.hlc)) return false
         if (isStaleEntityOp(DeviceSyncEntityType.ATTACHMENT, op.entityId, op.hlc)) return false
@@ -1729,16 +1758,23 @@ class DeviceSyncApplier(
         )
         db.deviceSyncDao().deleteTombstone(DeviceSyncEntityType.ATTACHMENT, payload.id)
         modifiedPageIds += payload.pageId
+        db.dayPageDao().getDateByPageId(payload.pageId)?.let { modifiedMemoDays += it }
         return true
     }
 
-    private fun applyAttachmentDelete(op: SyncWireOp, now: Long, modifiedPageIds: MutableSet<String>): Boolean {
+    private fun applyAttachmentDelete(
+        op: SyncWireOp,
+        now: Long,
+        modifiedPageIds: MutableSet<String>,
+        modifiedMemoDays: MutableSet<String>
+    ): Boolean {
         val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.ATTACHMENT, op.entityId)
         if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
         val existing = db.attachmentDao().getById(op.entityId)
         if (existing != null) {
             db.attachmentDao().deleteAll(listOf(existing.id))
             modifiedPageIds += existing.pageId
+            db.dayPageDao().getDateByPageId(existing.pageId)?.let { modifiedMemoDays += it }
         }
         db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.ATTACHMENT, op.entityId)
         db.deviceSyncDao().upsertTombstone(SyncTombstone(DeviceSyncEntityType.ATTACHMENT, op.entityId, op.hlc, now))

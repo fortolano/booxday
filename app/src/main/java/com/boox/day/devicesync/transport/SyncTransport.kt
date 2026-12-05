@@ -81,4 +81,10 @@ interface SyncTransport {
     suspend fun downloadBlob(sha256: String, destFile: File)
     suspend fun listSnapshots(): List<RemoteSnapshotFile>
     suspend fun uploadSnapshot(fileName: String, localFile: File): String
+
+    /**
+     * Ultra-lightweight metadata-only fingerprint of remote peer descriptors (zero file downloads).
+     * Returns `null` if not supported by this transport (caller falls back to normal sync).
+     */
+    suspend fun peekPeerActivityFingerprint(localDeviceId: String): String? = null
 }

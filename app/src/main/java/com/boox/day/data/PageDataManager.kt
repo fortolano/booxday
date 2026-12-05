@@ -1382,6 +1382,49 @@ object PageDataManager {
         log.d("Invalidated cache for page $pageId - will reload from DB")
     }
 
+    /**
+     * Atomically replaces an already-loaded page's in-memory content after a remote Multi-Device Sync
+     * commit, keeping the page loaded (and preserving scroll/zoom) so `DrawCanvas.forceUpdate` redraws
+     * the new strokes/images/text/attachments live without evicting the active canvas cache.
+     * Returns `true` if the page was loaded in memory and updated, or `false` if not loaded.
+     */
+    fun replaceLoadedPageContent(
+        pageId: String,
+        newStrokes: List<Stroke>,
+        newImages: List<Image>,
+        newTexts: List<TextAnnotation>,
+        newAttachments: List<Attachment>
+    ): Boolean {
+        val updated = synchronized(accessLock) {
+            if (pageId !in strokes) return@synchronized false
+            strokes[pageId] = newStrokes.toMutableList()
+            strokesById[pageId] = hashMapOf<String, Stroke>().apply {
+                for (s in newStrokes) put(s.id, s)
+            }
+            images[pageId] = newImages.toMutableList()
+            imagesById[pageId] = hashMapOf<String, Image>().apply {
+                for (i in newImages) put(i.id, i)
+            }
+            textAnnotations[pageId] = newTexts.toMutableList()
+            textAnnotationsById[pageId] = hashMapOf<String, TextAnnotation>().apply {
+                for (t in newTexts) put(t.id, t)
+            }
+            attachments[pageId] = newAttachments.toMutableList()
+            attachmentsById[pageId] = hashMapOf<String, Attachment>().apply {
+                for (a in newAttachments) put(a.id, a)
+            }
+            synchronized(bitmapCacheLock) {
+                val keysToRemove = bitmapCache.keys.filter { it.pageId == pageId }
+                keysToRemove.forEach { bitmapCache.remove(it) }
+            }
+            true
+        }
+        if (updated) {
+            invalidatePreviewCache(pageId)
+        }
+        return updated
+    }
+
     fun computeWidth(pageId: String): Int {
         synchronized(accessLock) {
             if (strokes[pageId].isNullOrEmpty()) {

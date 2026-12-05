@@ -12,6 +12,7 @@ import com.boox.day.devicesync.transport.SyncRootState
 import com.boox.day.devicesync.transport.SyncTransport
 import com.boox.day.devicesync.transport.SyncTransportException
 import com.boox.day.sync.SingleFlight
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
@@ -54,6 +55,8 @@ class DeviceSyncEngine(
         initialLastHlc = identityStore.lastHlc
     ),
     private val geometryProvider: () -> LocalDeviceGeometry = { LocalDeviceGeometry.fromDevice(context) },
+    private val activeMemoPageIdProvider: () -> String? = { null },
+    private val onRemoteApplyStateChanged: (Boolean) -> Unit = {},
     private val scanner: DeviceSyncScanner = DeviceSyncScanner(
         context = context,
         db = db,
@@ -66,7 +69,8 @@ class DeviceSyncEngine(
         db = db,
         localDeviceId = identityStore.ensureIdentity().deviceId,
         hlc = hlc,
-        geometryProvider = geometryProvider
+        geometryProvider = geometryProvider,
+        activeMemoPageIdProvider = activeMemoPageIdProvider
     ),
     private val reloader: LiveCanvasReloader = LiveCanvasReloader(context = context, db = db),
     private val onUploadPendingBlobs: (suspend (SyncTransport) -> Unit)? = null,
@@ -104,6 +108,7 @@ class DeviceSyncEngine(
             }
         }
 
+        val startWallMs = clock()
         val identity = identityStore.ensureIdentity()
         val deviceId = identity.deviceId
         DeviceSyncSchema.setCaptureEnabled(db, true)
@@ -192,7 +197,10 @@ class DeviceSyncEngine(
                         transport.downloadFile(snapFile.remoteIdOrPath, localTmp)
                         val snapshot = SyncBatchCodec.decodeSnapshotFromFile(localTmp)
                         val cursorsFromSnapshot = buildSnapshotCursors(snapshot, peerDescriptors, deviceId)
-                        when (val out = applier.applySnapshot(snapshot, cursorsFromSnapshot, allowMassDeletes)) {
+                        val out = runWithRemoteApplyFlag {
+                            applier.applySnapshot(snapshot, cursorsFromSnapshot, allowMassDeletes)
+                        }
+                        when (out) {
                             is ApplyOutcome.MassDeletePaused -> {
                                 identityStore.pendingMassDeleteCount = out.nonEmptyDeleteCount
                                 identityStore.pausedReason = SyncPausedReason.MASS_DELETE_GUARD
@@ -215,11 +223,14 @@ class DeviceSyncEngine(
             }
 
             // 4. Pull incremental op batches from every other active peer device
+            // Groups sibling files sharing a seq number (self-heals any duplicate-seq files from older runs)
             val remotePeers = peerDescriptors.filter { it.deviceId != deviceId && it.active }
+            val needDuplicateSeqRecovery = !identityStore.duplicateSeqRecoveredV1
             for (peer in remotePeers) {
                 val cursor = syncDao.getPeerCursor(peer.deviceId)
                 val lastAppliedSeq = cursor?.lastAppliedSeq ?: 0L
-                val shouldList = forceListAllPeers || cursor == null || peer.lastSeq > lastAppliedSeq
+                val recoverLegacyDuplicates = needDuplicateSeqRecovery && lastAppliedSeq > 0L
+                val shouldList = forceListAllPeers || recoverLegacyDuplicates || cursor == null || peer.lastSeq > lastAppliedSeq
                 if (!shouldList) {
                     // Refresh peer metadata (display name / lastSeenAt) if changed
                     if (cursor.displayName != peer.displayName || cursor.lastSeenAt < peer.lastSeenAt) {
@@ -236,47 +247,73 @@ class DeviceSyncEngine(
                     continue
                 }
 
-                val opFiles = transport.listOpFiles(peer.deviceId, afterSeq = lastAppliedSeq)
-                    .sortedBy { it.seq }
+                val rawOpFiles = transport.listOpFiles(
+                    peer.deviceId,
+                    afterSeq = if (recoverLegacyDuplicates) 0L else lastAppliedSeq
+                )
+                val bySeq = rawOpFiles.groupBy { it.seq }.toSortedMap()
                 var currentSeq = lastAppliedSeq
                 val currentSnapEpoch = cursor?.appliedSnapshotEpoch ?: appliedSnapshotEpoch ?: 0L
 
-                for (opFile in opFiles) {
-                    if (opFile.seq <= currentSeq) continue
-                    val localTmp = File(tempDir, "op_${peer.deviceId}_${opFile.seq}_${UUID.randomUUID()}.json.gz")
-                    try {
-                        transport.downloadFile(opFile.remoteIdOrPath, localTmp)
-                        val envelope = SyncBatchCodec.decodeBatchFromFile(localTmp)
-                        val nextCursor = SyncPeerCursor(
-                            peerDeviceId = peer.deviceId,
-                            displayName = peer.displayName,
-                            model = peer.model,
-                            lastAppliedSeq = opFile.seq,
-                            appliedSnapshotEpoch = currentSnapEpoch,
-                            lastSeenAt = maxOf(peer.lastSeenAt, envelope.createdAtWallMs),
-                            screenWidthPx = peer.screenWidthPx,
-                            screenHeightPx = peer.screenHeightPx
-                        )
-                        when (val out = applier.applyBatch(envelope, nextCursor, allowMassDeletes)) {
-                            is ApplyOutcome.MassDeletePaused -> {
-                                identityStore.pendingMassDeleteCount = out.nonEmptyDeleteCount
-                                identityStore.pausedReason = SyncPausedReason.MASS_DELETE_GUARD
-                                return SyncRunResult.Paused(SyncPausedReason.MASS_DELETE_GUARD, out.nonEmptyDeleteCount)
+                for ((seq, groupUnsorted) in bySeq) {
+                    val isLegacyDuplicateRecovery = seq <= currentSeq && groupUnsorted.size > 1
+                    if (seq <= currentSeq && !isLegacyDuplicateRecovery) continue
+                    val group = groupUnsorted.sortedBy { it.fileName }
+                    val filesToApply = if (isLegacyDuplicateRecovery) {
+                        // First file in alphabetical order was already applied; idempotently apply sibling files
+                        group.drop(1)
+                    } else {
+                        group
+                    }
+                    for ((idx, opFile) in filesToApply.withIndex()) {
+                        val isLastInGroup = idx == filesToApply.lastIndex
+                        val localTmp = File(tempDir, "op_${peer.deviceId}_${opFile.seq}_${UUID.randomUUID()}.json.gz")
+                        try {
+                            transport.downloadFile(opFile.remoteIdOrPath, localTmp)
+                            val envelope = SyncBatchCodec.decodeBatchFromFile(localTmp)
+                            val cursorUpdate = if (!isLegacyDuplicateRecovery && isLastInGroup) {
+                                SyncPeerCursor(
+                                    peerDeviceId = peer.deviceId,
+                                    displayName = peer.displayName,
+                                    model = peer.model,
+                                    lastAppliedSeq = seq,
+                                    appliedSnapshotEpoch = currentSnapEpoch,
+                                    lastSeenAt = maxOf(peer.lastSeenAt, envelope.createdAtWallMs),
+                                    screenWidthPx = peer.screenWidthPx,
+                                    screenHeightPx = peer.screenHeightPx
+                                )
+                            } else {
+                                null
                             }
-                            is ApplyOutcome.Applied -> {
-                                currentSeq = opFile.seq
-                                totalPulledOps += out.summary.appliedOps
-                                allPagesTouched.addAll(out.summary.modifiedPageIds)
-                                allMemoDaysTouched.addAll(out.summary.modifiedMemoDays)
-                                allTaskDaysTouched.addAll(out.summary.modifiedTaskDays)
-                                allEventDaysTouched.addAll(out.summary.modifiedEventDays)
-                                if (out.summary.settingsChanged) anySettingsChanged = true
+                            val out = runWithRemoteApplyFlag {
+                                applier.applyBatch(envelope, cursorUpdate, allowMassDeletes)
                             }
+                            when (out) {
+                                is ApplyOutcome.MassDeletePaused -> {
+                                    identityStore.pendingMassDeleteCount = out.nonEmptyDeleteCount
+                                    identityStore.pausedReason = SyncPausedReason.MASS_DELETE_GUARD
+                                    return SyncRunResult.Paused(SyncPausedReason.MASS_DELETE_GUARD, out.nonEmptyDeleteCount)
+                                }
+                                is ApplyOutcome.Applied -> {
+                                    totalPulledOps += out.summary.appliedOps
+                                    allPagesTouched.addAll(out.summary.modifiedPageIds)
+                                    allMemoDaysTouched.addAll(out.summary.modifiedMemoDays)
+                                    allTaskDaysTouched.addAll(out.summary.modifiedTaskDays)
+                                    allEventDaysTouched.addAll(out.summary.modifiedEventDays)
+                                    if (out.summary.settingsChanged) anySettingsChanged = true
+                                }
+                            }
+                        } finally {
+                            localTmp.delete()
                         }
-                    } finally {
-                        localTmp.delete()
+                    }
+                    if (!isLegacyDuplicateRecovery) {
+                        currentSeq = seq
                     }
                 }
+            }
+            if (needDuplicateSeqRecovery) {
+                identityStore.duplicateSeqRecoveredV1 = true
             }
 
             // 5. Optional blob download hook (Phase 5 BlobManager)
@@ -377,10 +414,21 @@ class DeviceSyncEngine(
             identityStore.lastHlc = hlc.current().format()
             identityStore.recordSyncSuccess(clock())
 
+            // Refresh lightweight remote peek fingerprint so subsequent foreground peeks stay zero-download
+            runCatching { transport.peekPeerActivityFingerprint(deviceId) }
+                .getOrNull()
+                ?.let { identityStore.lastRemotePeekFingerprint = it }
+
             // 10. Optional opportunistic compaction hook (Phase 5 CompactionManager)
             val allDescriptors = peerDescriptors.filterNot { it.deviceId == deviceId } + selfDescriptor
             runCatching { onAfterSyncCompaction?.invoke(transport, manifest, allDescriptors) }
                 .onFailure { Log.w(TAG, "Opportunistic compaction skipped: ${it.javaClass.simpleName}") }
+
+            val elapsedMs = (clock() - startWallMs).coerceAtLeast(0L)
+            Log.i(
+                TAG,
+                "Sync complete (${transport.providerId.wireKey}): pulled=$totalPulledOps pushed=$pushedOps batches=$pushedBatches reloaded=$reloadedImmediately in ${elapsedMs}ms"
+            )
 
             SyncRunResult.Success(
                 pulledOps = totalPulledOps,
@@ -389,6 +437,8 @@ class DeviceSyncEngine(
                 appliedSnapshotEpoch = appliedSnapshotEpoch,
                 uiReloadedImmediately = reloadedImmediately
             )
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: SyncTransportException.AuthExpired) {
             identityStore.recordSyncFailure(e.message ?: "Sign in again", SyncPausedReason.AUTH_EXPIRED)
             SyncRunResult.Paused(SyncPausedReason.AUTH_EXPIRED, message = e.message)
@@ -465,6 +515,15 @@ class DeviceSyncEngine(
                     screenHeightPx = desc?.screenHeightPx ?: existing?.screenHeightPx ?: 0
                 )
             }
+    }
+
+    private suspend inline fun <T> runWithRemoteApplyFlag(block: () -> T): T {
+        onRemoteApplyStateChanged(true)
+        return try {
+            block()
+        } finally {
+            onRemoteApplyStateChanged(false)
+        }
     }
 
     companion object {

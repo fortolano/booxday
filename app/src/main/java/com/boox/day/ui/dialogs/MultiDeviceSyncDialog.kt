@@ -139,6 +139,13 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
     val status by DeviceSyncRuntime.status.collectAsState()
     val authManager = remember { GoogleAuthManager(context) }
     val outlookAuth = remember { OutlookAuthManager(context.applicationContext) }
+    val existingGoogleEmail = remember(status.enabled) {
+        if (authManager.hasDriveScope()) {
+            authManager.getDriveBackupEmail() ?: authManager.getUserEmail()
+        } else {
+            null
+        }
+    }
 
     var screen by remember {
         mutableStateOf<SyncDialogScreen>(
@@ -514,6 +521,13 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                     SyncProviderId.WEBDAV -> screen = SyncDialogScreen.WebDavForm
                     null -> screen = SyncDialogScreen.ChooseCloud
                 }
+            },
+            existingGoogleEmail = existingGoogleEmail,
+            onKeepLocalData = {
+                DeviceSyncRuntime.keepLocalDataAfterMassDelete(context)
+                feedbackMessage = "Your local notes were kept. Multi-Device Sync is now off on this tablet."
+                isErrorFeedback = false
+                screen = SyncDialogScreen.ChooseCloud
             }
         )
     }
@@ -559,7 +573,9 @@ internal fun MultiDeviceSyncDialogCard(
     onResolvePostRestore: (DeviceSyncRuntime.PostRestoreChoice) -> Unit = {},
     onApplyMassDeletes: () -> Unit = {},
     onStartFreshCloudSpace: () -> Unit = {},
-    onReconnectCloud: () -> Unit = {}
+    onReconnectCloud: () -> Unit = {},
+    existingGoogleEmail: String? = null,
+    onKeepLocalData: () -> Unit = {}
 ) {
     val shape = RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius)
     Column(
@@ -672,6 +688,7 @@ internal fun MultiDeviceSyncDialogCard(
                     reason = status.pausedReason,
                     pendingMassDeletes = status.pendingMassDeleteCount,
                     onResolvePostRestore = onResolvePostRestore,
+                    onKeepLocalData = onKeepLocalData,
                     onApplyMassDeletes = onApplyMassDeletes,
                     onRetryConnection = onSyncNow,
                     onStartFreshCloudSpace = onStartFreshCloudSpace,
@@ -681,6 +698,7 @@ internal fun MultiDeviceSyncDialogCard(
 
             when (screen) {
                 is SyncDialogScreen.ChooseCloud -> ChooseCloudSection(
+                    existingGoogleEmail = existingGoogleEmail,
                     onSelectGoogleDrive = onSelectGoogleDrive,
                     onSelectOneDrive = onSelectOneDrive,
                     onSelectWebDav = onSelectWebDav
@@ -755,6 +773,7 @@ internal fun MultiDeviceSyncDialogCard(
 
 @Composable
 private fun ChooseCloudSection(
+    existingGoogleEmail: String? = null,
     onSelectGoogleDrive: () -> Unit,
     onSelectOneDrive: () -> Unit,
     onSelectWebDav: () -> Unit
@@ -772,7 +791,11 @@ private fun ChooseCloudSection(
 
     CloudProviderOptionRow(
         title = "Google Drive",
-        subtitle = "Stores sync data in My Drive / BooxDay / Sync (app files only).",
+        subtitle = if (!existingGoogleEmail.isNullOrBlank()) {
+            "Tap to connect $existingGoogleEmail (My Drive / BooxDay / Sync, app files only)."
+        } else {
+            "Stores sync data in My Drive / BooxDay / Sync (app files only)."
+        },
         icon = Icons.Default.Cloud,
         onClick = onSelectGoogleDrive
     )
@@ -1028,6 +1051,7 @@ private fun SyncPausedRecoveryCard(
     reason: SyncPausedReason,
     pendingMassDeletes: Int,
     onResolvePostRestore: (DeviceSyncRuntime.PostRestoreChoice) -> Unit,
+    onKeepLocalData: () -> Unit,
     onApplyMassDeletes: () -> Unit,
     onRetryConnection: () -> Unit,
     onStartFreshCloudSpace: () -> Unit,
@@ -1095,7 +1119,7 @@ private fun SyncPausedRecoveryCard(
                 ) {
                     EinkSecondaryButton(
                         text = "Keep Local Data",
-                        onClick = {},
+                        onClick = onKeepLocalData,
                         modifier = Modifier.weight(1f)
                     )
                     EinkPrimaryButton(
@@ -1179,6 +1203,11 @@ private fun ConnectedDashboardSection(
         Text(
             text = if (status.lastSyncAt > 0L) "Last synced: ${formatTimestamp(status.lastSyncAt)}" else "Not synced yet",
             fontSize = EInkTheme.Typography.bodySmall,
+            color = EInkTheme.Colors.darkGray
+        )
+        Text(
+            text = "Syncs automatically after you write and quietly checks for changes while open.",
+            fontSize = EInkTheme.Typography.labelSmall,
             color = EInkTheme.Colors.darkGray
         )
         if (status.pendingOutboxCount > 0) {

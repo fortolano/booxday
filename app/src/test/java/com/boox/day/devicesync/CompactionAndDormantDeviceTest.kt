@@ -111,7 +111,7 @@ class CompactionAndDormantDeviceTest {
         val dormantC = Node("dev-c", cloud, wall)
 
         // All 3 devices initially sync page-0
-        devA.db.pageDao().create(Page(id = "page-0"))
+        devA.db.pageDao().create(Page(id = "page-0", background = "lined"))
         assertTrue(devA.engine.syncNow() is SyncRunResult.Success)
         assertTrue(devB.engine.syncNow() is SyncRunResult.Success)
         assertTrue(dormantC.engine.syncNow() is SyncRunResult.Success)
@@ -131,7 +131,7 @@ class CompactionAndDormantDeviceTest {
             assertTrue(devB.engine.syncNow() is SyncRunResult.Success)
         }
         // Device B also writes 1 op batch of its own
-        devB.db.pageDao().create(Page(id = "page-b-1"))
+        devB.db.pageDao().create(Page(id = "page-b-1", background = "lined"))
         assertTrue(devB.engine.syncNow() is SyncRunResult.Success)
         assertTrue(devA.engine.syncNow() is SyncRunResult.Success)
 

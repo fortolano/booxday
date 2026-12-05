@@ -3,6 +3,7 @@ package com.boox.day.devicesync.transport
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.boox.day.devicesync.SyncBatchCodec
 import com.boox.day.devicesync.SyncManifest
 import com.google.api.client.http.LowLevelHttpRequest
 import com.google.api.client.http.LowLevelHttpResponse
@@ -437,5 +438,69 @@ class GoogleDriveSyncTransportTest {
         mock.injectedFailures.addLast(401 to "authError")
         val authState = transport.ensureSyncRoot(expectedSpaceId = null)
         assertTrue("Expected AuthRequired on 401, got $authState", authState is SyncRootState.AuthRequired)
+    }
+
+    @Test
+    fun duplicateManifests_autoCleanedToOldestCanonical_and_lightweightPeekDetectsPeerChange() = runBlocking {
+        val mock = StatefulMockDrive()
+        val transport = GoogleDriveSyncTransport(
+            context = context,
+            accountEmail = "user@gmail.com",
+            driveOverride = mock.drive,
+            delayFn = {}
+        )
+        val fresh = transport.ensureSyncRoot(null) as SyncRootState.FreshEmpty
+
+        // Seed 3 duplicate manifest.json files (simulating concurrent setup race)
+        val oldestBytes = SyncBatchCodec.encodeManifest(
+            SyncManifest(syncSpaceId = "space-oldest", createdAt = 1000L, createdByDeviceId = "dev-a")
+        )
+        val dupBytes1 = SyncBatchCodec.encodeManifest(
+            SyncManifest(syncSpaceId = "space-dup1", createdAt = 1001L, createdByDeviceId = "dev-a")
+        )
+        val dupBytes2 = SyncBatchCodec.encodeManifest(
+            SyncManifest(syncSpaceId = "space-dup2", createdAt = 1002L, createdByDeviceId = "dev-a")
+        )
+        mock.seed(
+            StoredDriveFile(
+                id = "m-oldest", name = "manifest.json", mimeType = "application/json",
+                parents = mutableListOf(fresh.rootId), createdTimeIso = "2026-12-05T11:44:00.000Z", content = oldestBytes
+            )
+        )
+        mock.seed(
+            StoredDriveFile(
+                id = "m-dup1", name = "manifest.json", mimeType = "application/json",
+                parents = mutableListOf(fresh.rootId), createdTimeIso = "2026-12-05T11:44:01.000Z", content = dupBytes1
+            )
+        )
+        mock.seed(
+            StoredDriveFile(
+                id = "m-dup2", name = "manifest.json", mimeType = "application/json",
+                parents = mutableListOf(fresh.rootId), createdTimeIso = "2026-12-05T11:44:02.000Z", content = dupBytes2
+            )
+        )
+
+        val read = transport.readManifest()
+        assertNotNull(read)
+        assertEquals("space-oldest", read!!.content.syncSpaceId)
+        assertEquals(
+            "Duplicate manifest.json files must be automatically deleted",
+            1,
+            mock.files.values.count { it.name == "manifest.json" && !it.trashed }
+        )
+
+        // Lightweight peek ignores self descriptor and changes only when peer descriptor changes
+        val fpEmpty = transport.peekPeerActivityFingerprint("dev-a")
+        assertNotNull(fpEmpty)
+        transport.writeDeviceDescriptor("dev-a", """{"deviceId":"dev-a","lastSeq":1}""".toByteArray())
+        assertEquals("Self descriptor write must not alter peer fingerprint", fpEmpty, transport.peekPeerActivityFingerprint("dev-a"))
+
+        transport.writeDeviceDescriptor("dev-b", """{"deviceId":"dev-b","lastSeq":1}""".toByteArray())
+        val fpPeer1 = transport.peekPeerActivityFingerprint("dev-a")
+        assertTrue("Peer descriptor must change fingerprint", fpPeer1 != fpEmpty)
+
+        transport.writeDeviceDescriptor("dev-b", """{"deviceId":"dev-b","lastSeq":2,"extra":"x"}""".toByteArray())
+        val fpPeer2 = transport.peekPeerActivityFingerprint("dev-a")
+        assertTrue("Updated peer descriptor must change fingerprint", fpPeer2 != fpPeer1)
     }
 }

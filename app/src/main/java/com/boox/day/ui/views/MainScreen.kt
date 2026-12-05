@@ -3217,6 +3217,8 @@ fun MainScreen(
             state = settingsDialogsState,
             overlayRegistry = overlayRegistry,
             selectedDate = selectedDate,
+            effectiveCanvasDate = effectiveCanvasDate,
+            currentMemoPageId = currentPageId,
             appRepository = appRepository,
             syncViewModel = syncViewModel,
             eventsViewModel = eventsViewModel,
@@ -3242,7 +3244,11 @@ fun MainScreen(
                 selectedEventsTab = tab
                 isEventsExpanded = true
             },
-            onNoteLinkChanged = { noteLinkRefreshTrigger++ }
+            onNoteLinkChanged = { noteLinkRefreshTrigger++ },
+            onMemoDayReloaded = { newPageId, count ->
+                currentPageId = newPageId
+                memosPageCount = count
+            }
         )
         // ═══════════════════════════════════════════════════════════════════════════
         // TASK SLOT DIALOGS (AI features that add tasks)

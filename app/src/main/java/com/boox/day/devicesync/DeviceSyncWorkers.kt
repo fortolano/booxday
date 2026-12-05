@@ -100,6 +100,7 @@ object DeviceSyncScheduler {
         }
         val hours = intervalHours.coerceAtLeast(1).toLong()
         val req = PeriodicWorkRequestBuilder<DeviceSyncPeriodicWorker>(hours, TimeUnit.HOURS)
+            .setInitialDelay(hours, TimeUnit.HOURS)
             .setConstraints(networkConstraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 5, TimeUnit.MINUTES)
             .build()

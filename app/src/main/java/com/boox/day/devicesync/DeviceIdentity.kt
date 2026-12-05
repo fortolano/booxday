@@ -204,6 +204,22 @@ class DeviceIdentityStore internal constructor(
         get() = prefs.getInt(KEY_PENDING_MASS_DELETE_COUNT, 0)
         set(value) { prefs.edit().putInt(KEY_PENDING_MASS_DELETE_COUNT, value).apply() }
 
+    /** One-time flag after recovering any legacy duplicate-seq op batches on existing sync spaces. */
+    var duplicateSeqRecoveredV1: Boolean
+        get() = prefs.getBoolean(KEY_DUPLICATE_SEQ_RECOVERED_V1, false)
+        set(value) { prefs.edit().putBoolean(KEY_DUPLICATE_SEQ_RECOVERED_V1, value).apply() }
+
+    /** Cached lightweight metadata fingerprint of remote peer descriptors (zero-download foreground peek). */
+    var lastRemotePeekFingerprint: String?
+        get() = prefs.getString(KEY_LAST_REMOTE_PEEK_FP, null)?.takeIf { it.isNotBlank() }
+        set(value) {
+            prefs.edit().apply {
+                if (value != null) putString(KEY_LAST_REMOTE_PEEK_FP, value)
+                else remove(KEY_LAST_REMOTE_PEEK_FP)
+                apply()
+            }
+        }
+
     fun recordSyncSuccess(nowMs: Long = System.currentTimeMillis()) {
         prefs.edit()
             .putLong(KEY_LAST_SYNC_AT, nowMs)
@@ -270,16 +286,35 @@ class DeviceIdentityStore internal constructor(
         private const val KEY_POST_RESTORE_PENDING = "post_restore_pending"
         private const val KEY_LAST_COMPACTION_AT = "last_compaction_at"
         private const val KEY_PENDING_MASS_DELETE_COUNT = "pending_mass_delete_count"
+        private const val KEY_DUPLICATE_SEQ_RECOVERED_V1 = "duplicate_seq_recovered_v1"
+        private const val KEY_LAST_REMOTE_PEEK_FP = "last_remote_peek_fp"
 
         fun get(context: Context): DeviceIdentityStore = DeviceIdentityStore(
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
             hmacSigner = HmacSigner(::signWithAndroidKeystore)
         )
 
-        private fun defaultDeviceLabel(): String {
-            val model = Build.MODEL?.trim().orEmpty()
-            return if (model.isNotEmpty()) model else "BOOX Tablet"
+        internal fun friendlyModelName(rawModel: String?): String {
+            val model = rawModel?.trim().orEmpty()
+            if (model.isEmpty()) return "BOOX Tablet"
+            return when (model.replace(" ", "").lowercase()) {
+                "palma3" -> "BOOX Palma 3"
+                "palma2" -> "BOOX Palma 2"
+                "palma" -> "BOOX Palma"
+                "noteminic" -> "BOOX Note Mini C"
+                "go103", "go10.3" -> "BOOX Go 10.3"
+                "go6" -> "BOOX Go 6"
+                "noteair6c" -> "BOOX Note Air 6C"
+                "noteair4c" -> "BOOX Note Air 4C"
+                "noteair3c" -> "BOOX Note Air 3C"
+                "notemax" -> "BOOX Note Max"
+                "tabminic" -> "BOOX Tab Mini C"
+                "tabultracpro" -> "BOOX Tab Ultra C Pro"
+                else -> model
+            }
         }
+
+        private fun defaultDeviceLabel(): String = friendlyModelName(Build.MODEL)
 
         private fun signWithAndroidKeystore(data: ByteArray): ByteArray? = try {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }

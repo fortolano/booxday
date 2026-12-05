@@ -53,6 +53,8 @@ class LiveCanvasReloader(
     private val isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) },
     private val emitForceUpdate: () -> Unit = { DrawCanvas.forceUpdate.tryEmit(null) },
     private val notifyTaskDayChanged: (String) -> Unit = { TaskRepository.notifyDayChangedBySync(it) },
+    private val activeDateProvider: () -> String? = { null },
+    private val activeMemoPageIdProvider: () -> String? = { null },
     private val onAfterUiRefresh: (RemoteApplySummary) -> Unit = { summary ->
         if (summary.modifiedTaskDays.isNotEmpty() || summary.modifiedEventDays.isNotEmpty()) {
             runCatching { SleepAgenda.requestRefresh(context) }
@@ -181,17 +183,17 @@ class LiveCanvasReloader(
             runCatching {
                 PageDataManager.cancelPendingPersist(pageId)
                 PageDataManager.invalidatePreviewCache(pageId)
-                PageDataManager.invalidatePageCache(pageId)
+                // CRITICAL: Check isPageLoaded BEFORE invalidating (invalidatePageCache removes pageId from strokes!)
                 if (PageDataManager.isPageLoaded(pageId)) {
-                    loadedPageTouched = true
                     val strokes = db.strokeDao().getAllForPage(pageId)
-                    val images = db.pageDao().getPageWithImagesById(pageId).images
+                    val images = runCatching { db.pageDao().getPageWithImagesById(pageId).images }.getOrDefault(emptyList())
                     val texts = db.textAnnotationDao().getForPageNow(pageId)
                     val attachments = db.attachmentDao().getByPageId(pageId)
-                    PageDataManager.setStrokes(pageId, strokes)
-                    PageDataManager.setImages(pageId, images)
-                    PageDataManager.setTextAnnotations(pageId, texts)
-                    PageDataManager.setAttachments(pageId, attachments)
+                    if (PageDataManager.replaceLoadedPageContent(pageId, strokes, images, texts, attachments)) {
+                        loadedPageTouched = true
+                    }
+                } else {
+                    PageDataManager.invalidatePageCache(pageId)
                 }
             }.onFailure {
                 Log.w(TAG, "Cache refresh skipped for page: ${it.javaClass.simpleName}")
@@ -199,7 +201,15 @@ class LiveCanvasReloader(
         }
 
         if (memoDays.isNotEmpty()) {
+            val preloadedDate = GlobalAppSettings.preloadedDate
+            if (preloadedDate != null && preloadedDate in memoDays) {
+                GlobalAppSettings.clearPreloadedPageIds()
+            }
             _memoDaysReloaded.tryEmit(memoDays)
+        }
+
+        if (eventDays.isNotEmpty()) {
+            _eventDaysReloaded.tryEmit(eventDays)
         }
 
         for (day in taskDays) {
@@ -216,7 +226,17 @@ class LiveCanvasReloader(
             }
         }
 
-        if (loadedPageTouched || pageIds.isNotEmpty() || memoDays.isNotEmpty() || taskDays.isNotEmpty()) {
+        val activeDate = activeDateProvider()
+        val activePage = activeMemoPageIdProvider()
+        val visibleScreenAffected = when {
+            loadedPageTouched -> true
+            activeDate == null && activePage == null ->
+                pageIds.isNotEmpty() || memoDays.isNotEmpty() || taskDays.isNotEmpty()
+            else ->
+                (activePage != null && activePage in pageIds) ||
+                    (activeDate != null && (activeDate in memoDays || activeDate in taskDays))
+        }
+        if (visibleScreenAffected) {
             runCatching { emitForceUpdate() }
         }
 
@@ -250,7 +270,10 @@ class LiveCanvasReloader(
         private const val TAG = "LiveCanvasReloader"
         const val STYLUS_IDLE_GUARD_MS = 5_000L
 
-        private val _memoDaysReloaded = MutableSharedFlow<Set<String>>(replay = 0, extraBufferCapacity = 8)
+        private val _memoDaysReloaded = MutableSharedFlow<Set<String>>(replay = 0, extraBufferCapacity = 16)
         val memoDaysReloaded = _memoDaysReloaded.asSharedFlow()
+
+        private val _eventDaysReloaded = MutableSharedFlow<Set<String>>(replay = 0, extraBufferCapacity = 16)
+        val eventDaysReloaded = _eventDaysReloaded.asSharedFlow()
     }
 }

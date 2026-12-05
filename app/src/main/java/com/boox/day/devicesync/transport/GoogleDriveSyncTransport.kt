@@ -195,7 +195,16 @@ class GoogleDriveSyncTransport(
 
     private suspend fun readManifestInternal(drive: Drive, syncRootId: String): RemoteFile<SyncManifest>? {
         val matches = listAllInParentByName(drive, syncRootId, "manifest.json")
-        val target = matches.minWithOrNull(CANONICAL_ORDER) ?: return null
+        if (matches.isEmpty()) return null
+        val sorted = matches.sortedWith(CANONICAL_ORDER)
+        val target = sorted.first()
+        // Self-heal duplicate manifest.json files from concurrent initial setups (keep canonical oldest)
+        if (sorted.size > 1) {
+            Log.i(TAG, "Cleaning up ${sorted.size - 1} duplicate manifest.json file(s) in BooxDay/Sync")
+            for (dup in sorted.drop(1)) {
+                runCatching { withDriveRetry { drive.files().delete(dup.id).execute() } }
+            }
+        }
         val bytes = downloadBytes(drive, target.id)
         val manifest = SyncBatchCodec.decodeManifest(bytes)
         return RemoteFile(
@@ -248,6 +257,39 @@ class GoogleDriveSyncTransport(
             }
             RemoteWriteResult.Written(updated.id, updated.md5Checksum ?: updated.version?.toString())
         }
+
+    override suspend fun peekPeerActivityFingerprint(localDeviceId: String): String? = withContext(Dispatchers.IO) {
+        val drive = getDrive() ?: return@withContext null
+        val syncId = syncRootFolderId ?: cachedSyncRootId()?.takeIf { it.isNotBlank() }?.also { syncRootFolderId = it }
+            ?: resolveTaggedFolder(
+                drive, DriveFolderRoles.ROLE_SYNC_ROOT, null, DriveFolderRoles.SYNC_NAME, createIfMissing = false
+            )?.also {
+                syncRootFolderId = it
+                saveSyncRootId(it)
+            } ?: return@withContext null
+        val devFolder = devicesFolderId ?: resolveTaggedFolder(
+            drive, DriveFolderRoles.ROLE_SYNC_DEVICES, syncId, "devices", createIfMissing = false
+        )?.also { devicesFolderId = it } ?: return@withContext null
+
+        val files = withDriveRetry {
+            DriveBackupService.listAllFiles(
+                drive = drive,
+                query = "'$devFolder' in parents and trashed=false",
+                fields = "files(id, name, modifiedTime, md5Checksum, size)",
+                pageSize = 100
+            )
+        }
+        val selfName = "$localDeviceId.json"
+        files.asSequence()
+            .filter { f ->
+                val name = f.name
+                name != null && name.endsWith(".json") && name != selfName
+            }
+            .sortedBy { it.name }
+            .joinToString(";") { f ->
+                "${f.name}:${f.modifiedTime?.value ?: 0L}:${f.md5Checksum.orEmpty()}:${f.getSize() ?: 0L}"
+            }
+    }
 
     override suspend fun listDeviceDescriptors(): List<RemoteDeviceFile> = withContext(Dispatchers.IO) {
         val drive = requireDrive()

@@ -86,11 +86,11 @@ class PostRestoreSyncPauseTest {
         )
 
         // Device B already has cloud data ("cloud-page-1")
-        dbB.pageDao().create(Page(id = "cloud-page-1"))
+        dbB.pageDao().create(Page(id = "cloud-page-1", background = "lined"))
         assertTrue(engineB.syncNow() is SyncRunResult.Success)
 
         // Device A restores an older manual backup ("backup-page-old") -> PostRestoreSyncGate pauses sync!
-        dbA.pageDao().create(Page(id = "backup-page-old"))
+        dbA.pageDao().create(Page(id = "backup-page-old", background = "lined"))
         PostRestoreSyncGate.markRestoreCompleted(context, storeA)
         assertTrue(storeA.postRestorePending)
         assertEquals(SyncPausedReason.POST_RESTORE, storeA.pausedReason)
@@ -114,7 +114,7 @@ class PostRestoreSyncPauseTest {
         assertNotNull("Cloud page merged in cleanly", dbA.pageDao().getById("cloud-page-1"))
 
         // Choice 3: Update Other Devices From This Backup -> publishes restoreEpoch snapshot picked up by B!
-        dbA.pageDao().create(Page(id = "restored-authoritative-page"))
+        dbA.pageDao().create(Page(id = "restored-authoritative-page", background = "lined"))
         PostRestoreSyncGate.markRestoreCompleted(context, storeA)
         val promoted = PostRestoreSyncGate.updateOtherDevicesFromThisBackup(
             context = context,

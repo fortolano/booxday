@@ -178,6 +178,25 @@ internal class OneDriveSyncTransport(
             }
         }
 
+    override suspend fun peekPeerActivityFingerprint(localDeviceId: String): String? = withContext(Dispatchers.IO) {
+        val graph = runCatching { requireGraph() }.getOrNull() ?: return@withContext null
+        val items = listChildrenPaginated(graph, "$SYNC_DIR/$DEVICES_DIR")
+        val selfName = "$localDeviceId.json"
+        items.asSequence()
+            .filter { obj ->
+                val name = obj.text("name")
+                obj["file"] != null && name != null && name.endsWith(".json") && name != selfName
+            }
+            .sortedBy { it.text("name").orEmpty() }
+            .joinToString(";") { obj ->
+                val name = obj.text("name").orEmpty()
+                val etag = obj.text("eTag") ?: obj.text("@odata.etag").orEmpty()
+                val mod = obj.text("lastModifiedDateTime").orEmpty()
+                val sz = obj["size"]?.jsonPrimitive?.longOrNull ?: 0L
+                "$name:$etag:$mod:$sz"
+            }
+    }
+
     override suspend fun listDeviceDescriptors(): List<RemoteDeviceFile> = withContext(Dispatchers.IO) {
         val graph = requireGraph()
         val items = listChildrenPaginated(graph, "$SYNC_DIR/$DEVICES_DIR")

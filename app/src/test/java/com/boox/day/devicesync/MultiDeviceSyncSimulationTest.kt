@@ -81,6 +81,7 @@ class MultiDeviceSyncSimulationTest {
     ) {
         val wallClock = AtomicLong(initialWallMs)
         @Volatile var stylusActive: Boolean = false
+        @Volatile var activeMemoPageId: String? = null
         val forceUpdateCount = AtomicInteger(0)
 
         val db: AppDatabase = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
@@ -122,6 +123,7 @@ class MultiDeviceSyncSimulationTest {
             localDeviceId = id,
             hlc = hlc,
             geometryProvider = { geometry },
+            activeMemoPageIdProvider = { activeMemoPageId },
             serializeWrites = false,
             clock = { wallClock.get() }
         )
@@ -217,9 +219,9 @@ class MultiDeviceSyncSimulationTest {
         val go103 = SimDevice("dev-go103", "Go 10.3", geomGo103, cloud)
         val miniC = SimDevice("dev-minic", "Note Mini C", geomNoteMiniC, cloud)
 
-        // Initial shared day + page synced across both devices
+        // Initial shared day + page (with custom lined background) synced across both devices
         val pageId = "memo-page-1"
-        go103.db.pageDao().create(Page(id = pageId))
+        go103.db.pageDao().create(Page(id = pageId, background = "lined"))
         go103.db.dayPageDao().insert(DayPage(date = "2026-12-05", pageIds = listOf(pageId), openPageId = pageId))
         assertTrue(go103.sync() is SyncRunResult.Success)
         assertTrue(miniC.sync() is SyncRunResult.Success)
@@ -736,5 +738,115 @@ class MultiDeviceSyncSimulationTest {
         devB.stylusActive = false
         assertTrue(devB.engine.flushDeferredUiIfIdle())
         assertTrue("Deferred flush must emit DrawCanvas.forceUpdate once idle", devB.forceUpdateCount.get() >= 1)
+    }
+
+    // ── Real-World Tablet Reliability Regressions (Blank-Day Skip, Active Page Protection, Duplicate-Seq) ──
+
+    @Test
+    fun blankDayNotUploaded_activeOpenPageNeverDeletedUnderStylus_and_duplicateSeqFilesAllApplied() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val palma = SimDevice("dev-palma", "BOOX Palma 3", geomPalma3, cloud)
+        val miniC = SimDevice("dev-minic", "BOOX Note Mini C", geomNoteMiniC, cloud)
+
+        // 1. Both devices tap blank Dec 5 and Dec 12 without writing -> ZERO blank day ops uploaded!
+        palma.db.pageDao().create(Page(id = "palma-blank-dec5"))
+        palma.db.dayPageDao().insert(DayPage(date = "2026-12-05", pageIds = listOf("palma-blank-dec5"), openPageId = "palma-blank-dec5"))
+        miniC.db.pageDao().create(Page(id = "minic-blank-dec5"))
+        miniC.db.dayPageDao().insert(DayPage(date = "2026-12-05", pageIds = listOf("minic-blank-dec5"), openPageId = "minic-blank-dec5"))
+        miniC.db.pageDao().create(Page(id = "minic-blank-dec12"))
+        miniC.db.dayPageDao().insert(DayPage(date = "2026-12-12", pageIds = listOf("minic-blank-dec12"), openPageId = "minic-blank-dec12"))
+        miniC.activeMemoPageId = "minic-blank-dec5"
+
+        val initPalma = palma.sync() as SyncRunResult.Success
+        val initMini = miniC.sync() as SyncRunResult.Success
+        assertEquals("Untouched blank pages must not upload", 0, initPalma.pushedOps)
+        assertEquals("Untouched blank pages must not upload", 0, initMini.pushedOps)
+
+        // 2. User writes "hello world" on Palma 3's Dec 5 -> syncs to Note Mini C!
+        palma.db.strokeDao().create(makeStroke("hello-1", "palma-blank-dec5", 50f, 100f, 400f, 160f))
+        val pushPalma = palma.sync() as SyncRunResult.Success
+        assertTrue("Palma must push Page + DayPage + Stroke once written", pushPalma.pushedOps >= 3)
+
+        val pullMini = miniC.sync() as SyncRunResult.Success
+        assertTrue(pullMini.pulledOps >= 3)
+        // Note Mini C's Dec 5 DayPage now points to Palma's page with "hello world"
+        assertEquals(listOf("palma-blank-dec5"), miniC.db.dayPageDao().getByDate("2026-12-05")!!.pageIds)
+        assertEquals(1, miniC.db.strokeDao().getAllForPage("palma-blank-dec5").size)
+        // CRITICAL: Because minic-blank-dec5 was currently open on screen, Page row is NOT hard-deleted under the stylus!
+        assertNotNull("Active open blank page must not be deleted while still mounted", miniC.db.pageDao().getById("minic-blank-dec5"))
+
+        // 3. Duplicate-seq self-healing: upload TWO different op files both sharing seq=1 from a 3rd peer
+        val peer3 = SimDevice("dev-peer3", "BOOX Go 10.3", geomGo103, cloud)
+        val tmpDir = java.io.File(context.cacheDir, "dup_seq_test_${UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            // Manually craft two sibling seq=1 batches with distinct pages/strokes
+            val pageA = PagePayload(id = "dup-page-a", background = "lined", createdAt = 1_765_000_000_000L)
+            val pageB = PagePayload(id = "dup-page-b", background = "lined", createdAt = 1_765_000_000_000L)
+            val opA = listOf(
+                SyncWireOp(
+                    opId = "op-a",
+                    type = com.boox.day.data.db.DeviceSyncOpType.PAGE_UPSERT,
+                    entityType = com.boox.day.data.db.DeviceSyncEntityType.PAGE,
+                    entityId = "dup-page-a",
+                    hlc = "1765000010000-0001-dev-peer3",
+                    payload = json.encodeToJsonElement(PagePayload.serializer(), pageA)
+                )
+            )
+            val envA = SyncBatchEnvelope(
+                syncSpaceId = peer3.identityStore.syncSpaceId ?: palma.identityStore.syncSpaceId!!,
+                deviceId = peer3.id,
+                seq = 1L,
+                batchId = "0000-aaa",
+                createdAtWallMs = 1_765_000_010_000L,
+                minHlc = opA.first().hlc,
+                maxHlc = opA.first().hlc,
+                authorDevice = AuthorDeviceInfo("Go 10.3", 1860, 2480, 300),
+                ops = opA,
+                opsSha256 = SyncBatchCodec.computeOpsSha256(opA)
+            )
+            val opB = listOf(
+                SyncWireOp(
+                    opId = "op-b",
+                    type = com.boox.day.data.db.DeviceSyncOpType.PAGE_UPSERT,
+                    entityType = com.boox.day.data.db.DeviceSyncEntityType.PAGE,
+                    entityId = "dup-page-b",
+                    hlc = "1765000011000-0001-dev-peer3",
+                    payload = json.encodeToJsonElement(PagePayload.serializer(), pageB)
+                )
+            )
+            val envB = SyncBatchEnvelope(
+                syncSpaceId = envA.syncSpaceId,
+                deviceId = peer3.id,
+                seq = 1L,
+                batchId = "ffff-bbb",
+                createdAtWallMs = 1_765_000_011_000L,
+                minHlc = opB.first().hlc,
+                maxHlc = opB.first().hlc,
+                authorDevice = AuthorDeviceInfo("Go 10.3", 1860, 2480, 300),
+                ops = opB,
+                opsSha256 = SyncBatchCodec.computeOpsSha256(opB)
+            )
+            val fA = java.io.File(tmpDir, "a.json.gz").also { SyncBatchCodec.encodeBatchToFile(envA, it) }
+            val fB = java.io.File(tmpDir, "b.json.gz").also { SyncBatchCodec.encodeBatchToFile(envB, it) }
+            cloud.uploadOpFile(peer3.id, SyncBatchCodec.opFileName(1L, envA.batchId), fA)
+            cloud.uploadOpFile(peer3.id, SyncBatchCodec.opFileName(1L, envB.batchId), fB)
+            cloud.writeDeviceDescriptor(
+                peer3.id,
+                SyncBatchCodec.encodeDeviceDescriptor(
+                    DeviceDescriptor(
+                        deviceId = peer3.id, displayName = peer3.name, model = peer3.name,
+                        screenWidthPx = 1860, screenHeightPx = 2480, physicalDpi = 300,
+                        appVersion = "1.0.67", lastSeq = 1L, lastSeenAt = 1_765_000_011_000L, active = true
+                    )
+                )
+            )
+
+            // Note Mini C pulls -> MUST apply BOTH sibling seq=1 batches (never skip fB!)
+            assertTrue(miniC.sync() is SyncRunResult.Success)
+            assertNotNull("First seq=1 sibling must be applied", miniC.db.pageDao().getById("dup-page-a"))
+            assertNotNull("Second seq=1 sibling must NOT be skipped!", miniC.db.pageDao().getById("dup-page-b"))
+        } finally {
+            tmpDir.deleteRecursively()
+        }
     }
 }
