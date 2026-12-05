@@ -113,6 +113,10 @@
 
 # Retrofit
 -keep class retrofit2.** { *; }
+# Retrofit Kotlin suspend - R8 cannot trace through runtime proxy → explicit keep
+-keep class retrofit2.HttpServiceMethod$SuspendForResponse { *; }
+-keep class retrofit2.HttpServiceMethod$SuspendForBody { *; }
+-keep class kotlin.coroutines.Continuation { *; }
 -keepattributes RuntimeVisibleAnnotations
 -keepattributes RuntimeVisibleParameterAnnotations
 
