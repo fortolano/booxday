@@ -302,24 +302,28 @@ fun DataBackupDialog(
 
             when (val exportResult = exportService.createBackup()) {
                 is ExportService.ExportResult.Success -> {
-                    status("Uploading to ${cloud.label}...")
+                    try {
+                        status("Uploading to ${cloud.label}...")
 
-                    val stillWanted = { account != null && authManager.backupAccountOf(cloud) == account }
-                    when (val uploadResult = serviceFor(cloud).uploadBackup(exportResult.backupFile, stillWanted)) {
-                        is DriveBackupService.UploadResult.Success -> {
-                            val now = System.currentTimeMillis()
-                            if (cloud == BackupCloud.GOOGLE_DRIVE) lastBackupTime = now else oneDriveLastBackupTime = now
-                            status("✓ Backup complete: ${uploadResult.fileName}")
-                            currentPhase = BackupDialogPhase.Success(
-                                title = if (exportResult.warnings.isEmpty()) "Backup Complete" else "Backup Complete (with notes)",
-                                details = listOf("Saved to ${cloud.label}: ${uploadResult.fileName}") + exportResult.warnings
-                            )
+                        val stillWanted = { account != null && authManager.backupAccountOf(cloud) == account }
+                        when (val uploadResult = serviceFor(cloud).uploadBackup(exportResult.backupFile, stillWanted)) {
+                            is DriveBackupService.UploadResult.Success -> {
+                                val now = System.currentTimeMillis()
+                                if (cloud == BackupCloud.GOOGLE_DRIVE) lastBackupTime = now else oneDriveLastBackupTime = now
+                                status("✓ Backup complete: ${uploadResult.fileName}")
+                                currentPhase = BackupDialogPhase.Success(
+                                    title = if (exportResult.warnings.isEmpty()) "Backup Complete" else "Backup Complete (with notes)",
+                                    details = listOf("Saved to ${cloud.label}: ${uploadResult.fileName}") + exportResult.warnings
+                                )
+                            }
+                            is DriveBackupService.UploadResult.Error -> {
+                                status("Upload failed: ${uploadResult.message}")
+                            }
+                            // Turned off or another account: the user has left this screen already
+                            is DriveBackupService.UploadResult.Stopped -> status(null)
                         }
-                        is DriveBackupService.UploadResult.Error -> {
-                            status("Upload failed: ${uploadResult.message}")
-                        }
-                        // Turned off or another account: the user has left this screen already
-                        is DriveBackupService.UploadResult.Stopped -> status(null)
+                    } finally {
+                        exportResult.backupFile.delete()
                     }
                 }
                 is ExportService.ExportResult.Error -> {
@@ -420,6 +424,7 @@ fun DataBackupDialog(
             if (account != null) {
                 signInError = null
                 authManager.setSelectedAccount(account)
+                authManager.setDriveBackupEmail(account.email)
                 isSignedIn = true
                 userEmail = account.email
 

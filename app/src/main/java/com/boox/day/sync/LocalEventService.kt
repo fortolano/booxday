@@ -573,6 +573,9 @@ class LocalEventService(
             updatedAt = now
         )
         localEventRepository.updateEvent(syncedEvent)
+        if (event.id != cloudEvent.id) {
+            com.boox.day.data.db.AppDatabase.getDatabase(context).pageDao().relinkEvent(event.id, cloudEvent.id)
+        }
         return LocalEventResult.Success(syncedEvent)
     }
 
@@ -646,6 +649,9 @@ class LocalEventService(
             updatedAt = now
         )
         localEventRepository.updateEvent(syncedEvent)
+        if (event.id != cloudEvent.id) {
+            com.boox.day.data.db.AppDatabase.getDatabase(context).pageDao().relinkEvent(event.id, cloudEvent.id)
+        }
         return LocalEventResult.Success(syncedEvent)
     }
 
@@ -718,6 +724,9 @@ class LocalEventService(
                     updatedAt = now
                 )
                 localEventRepository.updateEvent(syncedEvent)
+                if (event.id != result.data.id) {
+                    com.boox.day.data.db.AppDatabase.getDatabase(context).pageDao().relinkEvent(event.id, result.data.id)
+                }
                 LocalEventResult.Success(syncedEvent)
             }
             is EventOperationResult.NoNetwork -> LocalEventResult.Error("No network")
@@ -766,6 +775,9 @@ class LocalEventService(
                     updatedAt = now
                 )
                 localEventRepository.updateEvent(syncedEvent)
+                if (event.id != result.data.id) {
+                    com.boox.day.data.db.AppDatabase.getDatabase(context).pageDao().relinkEvent(event.id, result.data.id)
+                }
                 LocalEventResult.Success(syncedEvent)
             }
             is EventOperationResult.NoNetwork -> LocalEventResult.Error("No network")

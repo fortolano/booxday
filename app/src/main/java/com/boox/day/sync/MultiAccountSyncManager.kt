@@ -713,6 +713,9 @@ class MultiAccountSyncManager(
 
 
 
+            // Initialize provider runtime (e.g., MSAL in background workers) before validity check
+            provider.prepareForSync()
+
             // Validate account
             if (!provider.isAccountValid(accountId)) {
                 Log.w(TAG, "Account not valid: ${account.email}")

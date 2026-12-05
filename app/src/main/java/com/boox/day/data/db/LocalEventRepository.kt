@@ -33,6 +33,7 @@ import java.util.Collections
 class LocalEventRepository(context: Context) {
     private val dao = AppDatabase.getDatabase(context).localEventDao()
     private val calendarEventDao = AppDatabase.getDatabase(context).calendarEventDao()
+    private val pageDao = AppDatabase.getDatabase(context).pageDao()
     private val appContext = context.applicationContext
 
     // Lazy-initialized semantic service for event indexing (Phase 2b)
@@ -466,6 +467,7 @@ class LocalEventRepository(context: Context) {
                 .associateWith { googleEventId }
             if (replacements.isNotEmpty()) {
                 booxNoteRepository.rebindEventIds(replacements)
+                replacements.forEach { (oldId, newId) -> pageDao.relinkEvent(oldId, newId) }
             }
         }
         event?.let { invalidateCache(it.dayId) }
@@ -520,6 +522,7 @@ class LocalEventRepository(context: Context) {
         }
         if (replacements.isNotEmpty()) {
             booxNoteRepository.rebindEventIds(replacements)
+            replacements.forEach { (oldId, newId) -> pageDao.relinkEvent(oldId, newId) }
         }
         invalidateCache()
         Log.i(TAG, "SIGNOUT: Converted all synced events to local-only")

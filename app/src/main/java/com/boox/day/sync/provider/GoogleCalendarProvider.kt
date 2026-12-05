@@ -86,6 +86,17 @@ class GoogleCalendarProvider(
             } else {
                 CalendarProviderException.ProviderException(result.message, cause = result.exception)
             }
+
+        /**
+         * Google's revokeAccess() revokes tokens globally for BooxDay. Keep Google access intact
+         * when Drive Backup, Google Tasks, or Google Drive Multi-Device Sync still uses Google
+         * (mirroring OutlookCalendarProvider.removeAccount).
+         */
+        internal fun shouldRevokeGoogleAccess(
+            driveBackupUsesGoogle: Boolean,
+            googleTasksActive: Boolean,
+            multiDeviceSyncUsesGoogle: Boolean
+        ): Boolean = !driveBackupUsesGoogle && !googleTasksActive && !multiDeviceSyncUsesGoogle
     }
 
     override val providerId: ProviderId = ProviderId.GOOGLE
@@ -237,16 +248,31 @@ class GoogleCalendarProvider(
                 .filter { it.isActive && it.id != accountId }
 
             if (remainingGoogleAccounts.isEmpty()) {
-                // Last Google account - revoke access to force consent screen on next sign-in
-                var signOutComplete = false
-                authManager.revokeAccess { signOutComplete = true }
+                val driveBackupUsesGoogle = authManager.isDriveBackupEnabled()
+                val googleTasksActive = com.boox.day.tasksync.TaskSync.isOn(context) &&
+                    com.boox.day.tasksync.TaskSync.target(context)?.provider == com.boox.day.data.db.TaskSyncProvider.GOOGLE_TASKS
+                val deviceSyncPrefs = context.applicationContext.getSharedPreferences("device_sync", Context.MODE_PRIVATE)
+                val multiDeviceSyncUsesGoogle = deviceSyncPrefs.getBoolean("sync_enabled", false) &&
+                    deviceSyncPrefs.getString("sync_transport", null) == "GOOGLE_DRIVE"
 
-                var waitMs = 0
-                while (!signOutComplete && waitMs < 2000) {
-                    kotlinx.coroutines.delay(100)
-                    waitMs += 100
+                if (shouldRevokeGoogleAccess(driveBackupUsesGoogle, googleTasksActive, multiDeviceSyncUsesGoogle)) {
+                    // Last Google account and no other Google feature uses it - revoke access
+                    var signOutComplete = false
+                    authManager.revokeAccess { signOutComplete = true }
+
+                    var waitMs = 0
+                    while (!signOutComplete && waitMs < 2000) {
+                        kotlinx.coroutines.delay(100)
+                        waitMs += 100
+                    }
+                    Log.i(TAG, "Last Google account removed, revoked access: ${accountEntity.email}")
+                } else {
+                    Log.i(
+                        TAG,
+                        "Keeping Google access after calendar removal: in use by " +
+                            "driveBackup=$driveBackupUsesGoogle, tasks=$googleTasksActive, deviceSync=$multiDeviceSyncUsesGoogle"
+                    )
                 }
-                Log.i(TAG, "Last Google account removed, revoked access: ${accountEntity.email}")
             } else {
                 Log.i(TAG, "Google account removed (${remainingGoogleAccounts.size} remaining): ${accountEntity.email}")
             }

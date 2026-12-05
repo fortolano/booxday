@@ -14,6 +14,14 @@
         <exclude domain="sharedpref" path="openrouter_connect.xml" />
         <exclude domain="sharedpref" path="event_reminder_chain.xml" />
         <exclude domain="sharedpref" path="task_sync.xml" />
+        <exclude domain="sharedpref" path="device_sync.xml" />
+        <exclude domain="sharedpref" path="outlook_accounts.xml" />
+        <exclude domain="sharedpref" path="tasks_pagination.xml" />
+        <exclude domain="sharedpref" path="memo_viewport.xml" />
+        <exclude domain="sharedpref" path="boox_freeze_tip.xml" />
+        <exclude domain="sharedpref" path="daily_notes.xml" />
+        <exclude domain="sharedpref" path="export_folders.xml" />
+        <exclude domain="sharedpref" path="sleep_agenda.xml" />
         <exclude domain="file" path="pages/previews/" />
         <exclude domain="file" path="crash/" />
     </cloud-backup>
@@ -25,6 +33,14 @@
         <exclude domain="sharedpref" path="openrouter_connect.xml" />
         <exclude domain="sharedpref" path="event_reminder_chain.xml" />
         <exclude domain="sharedpref" path="task_sync.xml" />
+        <exclude domain="sharedpref" path="device_sync.xml" />
+        <exclude domain="sharedpref" path="outlook_accounts.xml" />
+        <exclude domain="sharedpref" path="tasks_pagination.xml" />
+        <exclude domain="sharedpref" path="memo_viewport.xml" />
+        <exclude domain="sharedpref" path="boox_freeze_tip.xml" />
+        <exclude domain="sharedpref" path="daily_notes.xml" />
+        <exclude domain="sharedpref" path="export_folders.xml" />
+        <exclude domain="sharedpref" path="sleep_agenda.xml" />
         <exclude domain="file" path="pages/previews/" />
         <exclude domain="file" path="crash/" />
     </device-transfer>

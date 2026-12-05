@@ -32,11 +32,46 @@ class GoogleAuthManager(private val context: Context) {
         private const val TAG = "GoogleAuthManager"
         private const val PREFS_NAME = "boox_day_google_auth"
 
+        /** Explicit Google account email bound to Drive Backup (Dec 2026: survives adding other Google Calendar accounts). */
+        internal const val KEY_DRIVE_BACKUP_ACCOUNT = "drive_backup_account"
+
         /** Keys tied to the Google account itself, cleared when its access is withdrawn. */
         private val SIGN_IN_KEYS = listOf(
-            "selected_account", "selected_calendars", "default_calendar_id",
+            "selected_account", KEY_DRIVE_BACKUP_ACCOUNT, "selected_calendars", "default_calendar_id",
             "drive_backup_enabled", "backup_folder_id", "last_backup_time"
         )
+
+        /**
+         * Resolves which Google account email Drive Backup should authenticate with:
+         * explicit persisted [KEY_DRIVE_BACKUP_ACCOUNT] first (immune to adding a second Google
+         * Calendar account clearing GoogleSignIn.getLastSignedInAccount), then [lastSignedInEmail],
+         * then legacy `selected_account`.
+         */
+        internal fun resolveDriveBackupEmail(prefs: SharedPreferences, lastSignedInEmail: String?): String? {
+            val explicit = prefs.getString(KEY_DRIVE_BACKUP_ACCOUNT, null)?.trim()?.takeIf { it.isNotEmpty() }
+            if (explicit != null) return explicit
+            val active = lastSignedInEmail?.trim()?.takeIf { it.isNotEmpty() }
+            if (active != null) return active
+            return prefs.getString("selected_account", null)?.trim()?.takeIf { it.isNotEmpty() }
+        }
+
+        /**
+         * Preserves an existing Drive Backup account binding before `selected_account` switches to a
+         * newly added Google Calendar account.
+         */
+        internal fun recordSelectedAccount(prefs: SharedPreferences, email: String) {
+            val previousSelected = prefs.getString("selected_account", null)?.trim()?.takeIf { it.isNotEmpty() }
+            val explicitDrive = prefs.getString(KEY_DRIVE_BACKUP_ACCOUNT, null)?.trim()?.takeIf { it.isNotEmpty() }
+            prefs.edit().apply {
+                if (explicitDrive == null && previousSelected != null && previousSelected != email &&
+                    BackupPrefs.destination(prefs) == BackupCloud.GOOGLE_DRIVE
+                ) {
+                    putString(KEY_DRIVE_BACKUP_ACCOUNT, previousSelected)
+                }
+                putString("selected_account", email)
+                apply()
+            }
+        }
 
         /**
          * Clears only what belongs to the Google sign-in (Nov 2026): this file also holds the calendar
@@ -174,8 +209,25 @@ class GoogleAuthManager(private val context: Context) {
      */
     fun setSelectedAccount(account: GoogleSignInAccount) {
         val accountName = account.email ?: return
-        editPrefs { putString("selected_account", accountName) }
+        prefsOrNull()?.let { recordSelectedAccount(it, accountName) }
         Log.i(TAG, "Account selected: $accountName")
+    }
+
+    /** Explicitly bind Google Drive Backup to [email] (pass null to clear). */
+    fun setDriveBackupEmail(email: String?) {
+        val cleaned = email?.trim()?.takeIf { it.isNotEmpty() }
+        editPrefs {
+            if (cleaned != null) putString(KEY_DRIVE_BACKUP_ACCOUNT, cleaned)
+            else remove(KEY_DRIVE_BACKUP_ACCOUNT)
+        }
+    }
+
+    /** The Google account email bound to Drive Backup, falling back to last sign-in for upgraded installs. */
+    fun getDriveBackupEmail(): String? {
+        val lastEmail = GoogleSignIn.getLastSignedInAccount(context)?.email
+        return readPrefs<String?>(defaultValue = lastEmail) {
+            resolveDriveBackupEmail(this, lastEmail)
+        }
     }
 
     /**
@@ -274,29 +326,53 @@ class GoogleAuthManager(private val context: Context) {
     }
 
     /**
-     * Check if account has the required Drive scope
+     * Check if the bound Drive Backup account (or current Google sign-in) has Drive access.
+     * Uses persisted per-account email so adding a second Google Calendar account does not break Drive.
      */
     fun hasDriveScope(): Boolean {
-        val account = GoogleSignIn.getLastSignedInAccount(context) ?: return false
-        return GoogleSignIn.hasPermissions(
-            account,
-            Scope(DriveScopes.DRIVE_FILE)
-        )
+        val lastAccount = GoogleSignIn.getLastSignedInAccount(context)
+        val boundEmail = readPrefs<String?>(defaultValue = null) {
+            getString(KEY_DRIVE_BACKUP_ACCOUNT, null)?.trim()?.takeIf { it.isNotEmpty() }
+        }
+        if (boundEmail != null) {
+            // If GoogleSignIn still points at the same account, verify the permission directly;
+            // otherwise AccountManager holds the per-account OAuth token granted at sign-in.
+            return if (lastAccount?.email.equals(boundEmail, ignoreCase = true)) {
+                GoogleSignIn.hasPermissions(lastAccount, Scope(DriveScopes.DRIVE_FILE))
+            } else {
+                true
+            }
+        }
+        if (lastAccount != null) {
+            return GoogleSignIn.hasPermissions(lastAccount, Scope(DriveScopes.DRIVE_FILE))
+        }
+        // Upgraded install whose lastSignedInAccount was cleared while adding another Google account
+        return readPrefs(defaultValue = false) {
+            !getString("selected_account", null).isNullOrBlank() &&
+                BackupPrefs.destination(this) == BackupCloud.GOOGLE_DRIVE
+        }
     }
 
     /**
-     * Get Google Account Credential for Drive API calls
-     * Uses DRIVE_FILE scope for app-specific file access
+     * Get Google Account Credential for Drive API calls for a SPECIFIC account email.
+     * Uses Android AccountManager per-account tokens, never GoogleSignIn.getLastSignedInAccount().
      */
-    fun getDriveCredential(): GoogleAccountCredential? {
-        val account = GoogleSignIn.getLastSignedInAccount(context) ?: return null
-
+    fun getDriveCredentialForAccount(email: String): GoogleAccountCredential {
         return GoogleAccountCredential.usingOAuth2(
             context,
             listOf(DriveScopes.DRIVE_FILE)
         ).apply {
-            selectedAccount = account.account
+            selectedAccount = Account(email, "com.google")
         }
+    }
+
+    /**
+     * Get Google Account Credential for Drive Backup API calls.
+     * Uses DRIVE_FILE scope with the persisted per-account email.
+     */
+    fun getDriveCredential(): GoogleAccountCredential? {
+        val email = getDriveBackupEmail() ?: return null
+        return getDriveCredentialForAccount(email)
     }
 
     // ========== Sync Preferences ==========
@@ -451,15 +527,15 @@ class GoogleAuthManager(private val context: Context) {
         return readPrefs<String?>(defaultValue = null) { getString("backup_folder_id", null) }
     }
 
-    /** True while [cloud] can take a backup: Google signed in with Drive access, or a OneDrive account kept. */
+    /** True while [cloud] can take a backup: Google has Drive access, or a OneDrive account kept. */
     fun isConnectedForBackup(cloud: BackupCloud): Boolean = when (cloud) {
-        BackupCloud.GOOGLE_DRIVE -> isSignedIn() && hasDriveScope()
+        BackupCloud.GOOGLE_DRIVE -> hasDriveScope() && getDriveBackupEmail() != null
         BackupCloud.ONEDRIVE -> getOneDriveAccount() != null
     }
 
-    /** The account [cloud]'s backups go to now: the Google address, or OneDrive's MSAL account. */
+    /** The account [cloud]'s backups go to now: the Google Drive backup address, or OneDrive's MSAL account. */
     fun backupAccountOf(cloud: BackupCloud): String? = when (cloud) {
-        BackupCloud.GOOGLE_DRIVE -> getUserEmail()
+        BackupCloud.GOOGLE_DRIVE -> getDriveBackupEmail()
         BackupCloud.ONEDRIVE -> getOneDriveAccount()?.msalAccountId
     }
 

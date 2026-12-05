@@ -178,8 +178,9 @@ class ExportService(
             val uri = img.uri?.takeIf { it.isNotBlank() } ?: continue
             val owned = BackupArchive.resolveOwnedImageFile(context, uri)
             if (owned != null) {
-                if (owned.isFile && owned.canRead()) {
-                    ownedImages[owned.name] = owned
+                val relativePath = BackupArchive.relativeOwnedImagePath(context, owned)
+                if (relativePath != null && owned.isFile && owned.canRead()) {
+                    ownedImages[relativePath] = owned
                 } else {
                     missingOwnedImages++
                 }

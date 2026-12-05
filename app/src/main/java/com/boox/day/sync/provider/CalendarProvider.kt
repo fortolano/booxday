@@ -44,6 +44,12 @@ interface CalendarProvider {
     // ═══════════════════════════════════════════════════════════════════════════
 
     /**
+     * Prepare provider auth/runtime state before background or cold-start sync calls
+     * (e.g., initializing MSAL for Outlook in WorkManager workers). Default no-op.
+     */
+    suspend fun prepareForSync() {}
+
+    /**
      * Get all currently signed-in accounts for this provider.
      *
      * @return List of connected accounts (may be empty if none signed in)

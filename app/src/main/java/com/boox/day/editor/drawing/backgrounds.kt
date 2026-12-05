@@ -193,6 +193,7 @@ fun drawBackgroundImages(
     page: PageView? = null,
     scale: Float = 1.0F,
     repeat: Boolean = false,
+    authorCanvasWidth: Int? = null,
 ) {
     try {
         val imageBitmap = when (backgroundImage) {
@@ -211,7 +212,7 @@ fun drawBackgroundImages(
         }
 
         if (imageBitmap != null) {
-            drawBitmapToCanvas(canvas, imageBitmap, scroll, scale, repeat)
+            drawBitmapToCanvas(canvas, imageBitmap, scroll, scale, repeat, authorCanvasWidth)
         } else {
             backgroundsLog.e("Failed to load image from $backgroundImage")
         }
@@ -263,7 +264,8 @@ fun drawPdfPage(
     pageNumber: Int,
     scroll: Offset,
     page: PageView? = null,
-    scale: Float = 1.0f
+    scale: Float = 1.0f,
+    authorCanvasWidth: Int? = null,
 ) {
     if (pageNumber < 0) {
         backgroundsLog.e("Page number should not be ${pageNumber}, uri: $pdfUriString")
@@ -280,7 +282,7 @@ fun drawPdfPage(
             loadBackgroundBitmap(pdfUriString, pageNumber, 1f)
         }
         if (imageBitmap.isNotNull()) {
-            drawBitmapToCanvas(canvas, imageBitmap, scroll, scale, false)
+            drawBitmapToCanvas(canvas, imageBitmap, scroll, scale, false, authorCanvasWidth)
         }
 
     } catch (e: Exception) {
@@ -288,8 +290,23 @@ fun drawPdfPage(
     }
 }
 
+/**
+ * Target canvas width (px) for image/PDF backgrounds: preserves the authoring page's width so
+ * synced 1:1 handwriting stays aligned with templates across different BOOX screen sizes.
+ */
+internal fun resolveBackgroundWidthPx(
+    authorCanvasWidth: Int?,
+    fallbackScreenWidth: Int = SCREEN_WIDTH,
+    fallbackScreenHeight: Int = SCREEN_HEIGHT
+): Int = authorCanvasWidth?.takeIf { it > 0 } ?: min(fallbackScreenWidth, fallbackScreenHeight)
+
 fun drawBitmapToCanvas(
-    canvas: Canvas, imageBitmap: Bitmap, scroll: Offset, scale: Float, repeat: Boolean
+    canvas: Canvas,
+    imageBitmap: Bitmap,
+    scroll: Offset,
+    scale: Float,
+    repeat: Boolean,
+    authorCanvasWidth: Int? = null,
 ) {
     canvas.drawColor(Color.WHITE)
     val imageWidth = imageBitmap.width
@@ -298,7 +315,7 @@ fun drawBitmapToCanvas(
 
 //    val canvasWidth = canvas.width
     val canvasHeight = canvas.height
-    val widthOnCanvas = min(SCREEN_WIDTH, SCREEN_HEIGHT)
+    val widthOnCanvas = resolveBackgroundWidthPx(authorCanvasWidth)
 
     val scaleFactor = widthOnCanvas.toFloat() / imageWidth
     val scaledHeight = (imageHeight * scaleFactor).toInt()
@@ -350,7 +367,8 @@ fun drawBg(
     scale: Float = 1f, // When exporting, we change scale of canvas. therefore canvas.width/height is scaled
     page: PageView? = null,
     clipRect: Rect? = null, // before the scaling
-    showMargin: Boolean = true // Exports leave it out: it is a guide for the screen, and came out as a magenta line
+    showMargin: Boolean = true, // Exports leave it out: it is a guide for the screen, and came out as a magenta line
+    authorCanvasWidth: Int? = null
 ) {
     clipRect?.let {
         canvas.save()
@@ -358,15 +376,15 @@ fun drawBg(
     }
     when (backgroundType) {
         is BackgroundType.Image -> {
-            drawBackgroundImages(context, canvas, background, scroll, page, scale)
+            drawBackgroundImages(context, canvas, background, scroll, page, scale, authorCanvasWidth = authorCanvasWidth)
         }
 
         is BackgroundType.ImageRepeating -> {
-            drawBackgroundImages(context, canvas, background, scroll, page, scale, true)
+            drawBackgroundImages(context, canvas, background, scroll, page, scale, true, authorCanvasWidth = authorCanvasWidth)
         }
 
         is BackgroundType.CoverImage -> {
-            drawBackgroundImages(context, canvas, background, Offset.Zero, page, scale)
+            drawBackgroundImages(context, canvas, background, Offset.Zero, page, scale, authorCanvasWidth = authorCanvasWidth)
             drawTitleBox(canvas)
         }
 
@@ -374,7 +392,7 @@ fun drawBg(
             if (page == null) return
             val pageNumber = page.currentPageNumber
             if (0 <= pageNumber && pageNumber < getPdfPageCount(background)) drawPdfPage(
-                canvas, background, pageNumber, scroll, page, scale
+                canvas, background, pageNumber, scroll, page, scale, authorCanvasWidth = authorCanvasWidth
             )
             else {
                 backgroundsLog.w("Page number $pageNumber is out of bounds")
@@ -383,7 +401,7 @@ fun drawBg(
         }
 
         is BackgroundType.Pdf -> {
-            drawPdfPage(canvas, background, backgroundType.page, scroll, page, scale)
+            drawPdfPage(canvas, background, backgroundType.page, scroll, page, scale, authorCanvasWidth = authorCanvasWidth)
         }
 
         is BackgroundType.Native -> {

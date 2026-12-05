@@ -1450,6 +1450,10 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
 
                 eventRepository.deleteById(cloudEvent.id)
                 semanticGeniusService.deleteEventProfile(OcrSource.CALENDAR_EVENT, cloudEvent.id)
+                if (cloudEvent.id != localEvent.id) {
+                    com.boox.day.data.db.AppDatabase.getDatabase(getApplication()).pageDao()
+                        .relinkEvent(cloudEvent.id, localEvent.id)
+                }
 
                 Result.success(localEvent)
             }

@@ -72,10 +72,10 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
     }
 
     /**
-     * Check if Drive backup is available (signed in with Drive scope).
+     * Check if Drive backup is available (bound Google account with Drive scope).
      */
     fun isAvailable(): Boolean {
-        return authManager.isSignedIn() && authManager.hasDriveScope()
+        return authManager.hasDriveScope() && authManager.getDriveBackupEmail() != null
     }
 
     // ========== Upload Operations ==========
@@ -195,15 +195,15 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
 
             // Query for both new ZIP backup archives and legacy JSON backups (excluding SQLite _meta.json sidecars)
             val query = "'$folderId' in parents and (mimeType='application/zip' or mimeType='application/json') and trashed=false"
-            val result = drive.files().list()
-                .setQ(query)
-                .setSpaces("drive")
-                .setFields("files(id, name, createdTime, size)")
-                .setOrderBy("createdTime desc")
-                .setPageSize(50)
-                .execute()
+            val listedFiles = listAllFiles(
+                drive = drive,
+                query = query,
+                fields = "files(id, name, createdTime, size)",
+                orderBy = "createdTime desc",
+                pageSize = 100
+            )
 
-            val backups = result.files?.mapNotNull { file ->
+            val backups = listedFiles.mapNotNull { file ->
                 try {
                     val fileName = file.name ?: return@mapNotNull null
                     if (fileName.endsWith("_meta.json", ignoreCase = true)) return@mapNotNull null
@@ -217,7 +217,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                     Log.w(TAG, "Skipping invalid backup entry: ${file.name}")
                     null
                 }
-            } ?: emptyList()
+            }
 
             Log.i(TAG, "Found ${backups.size} backup(s)")
             ListResult.Success(backups)
@@ -432,26 +432,25 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
 
             // Check for JSON backups
             val jsonBackupQuery = "'$folderId' in parents and mimeType='application/json' and not name contains '_meta.json' and trashed=false"
-            val jsonBackupResult = drive.files().list()
-                .setQ(jsonBackupQuery)
-                .setSpaces("drive")
-                .setFields("files(id, name, createdTime, size)")
-                .setOrderBy("createdTime desc")
-                .setPageSize(50)
-                .execute()
+            val jsonBackupFiles = listAllFiles(
+                drive = drive,
+                query = jsonBackupQuery,
+                fields = "files(id, name, createdTime, size)",
+                orderBy = "createdTime desc",
+                pageSize = 100
+            )
 
-            val newestJsonBackup = jsonBackupResult.files?.firstOrNull()
-            val jsonBackupCount = jsonBackupResult.files?.size ?: 0
+            val newestJsonBackup = jsonBackupFiles.firstOrNull()
+            val jsonBackupCount = jsonBackupFiles.size
 
             // Count full backups
             val fullBackupCountQuery = "'$folderId' in parents and name contains '_meta.json' and trashed=false"
-            val fullBackupCountResult = drive.files().list()
-                .setQ(fullBackupCountQuery)
-                .setSpaces("drive")
-                .setFields("files(id)")
-                .setPageSize(50)
-                .execute()
-            val fullBackupCount = fullBackupCountResult.files?.size ?: 0
+            val fullBackupCount = listAllFiles(
+                drive = drive,
+                query = fullBackupCountQuery,
+                fields = "files(id)",
+                pageSize = 100
+            ).size
 
             // No backups at all
             if (newestFullBackup == null && newestJsonBackup == null) {
@@ -524,16 +523,14 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
 
             Log.i(TAG, "Deleting all backups in folder: $folderId")
 
-            // List all files in the backup folder
+            // List all files in the backup folder (paginated)
             val query = "'$folderId' in parents and trashed=false"
-            val result = drive.files().list()
-                .setQ(query)
-                .setSpaces("drive")
-                .setFields("files(id, name)")
-                .setPageSize(100)
-                .execute()
-
-            val files = result.files ?: emptyList()
+            val files = listAllFiles(
+                drive = drive,
+                query = query,
+                fields = "files(id, name)",
+                pageSize = 100
+            )
             var deletedCount = 0
 
             for (file in files) {
@@ -672,32 +669,32 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
 
             Log.i(TAG, "Listing full backups in folder: $folderId")
 
-            // Query for metadata files
+            // Query for metadata files (paginated)
             val metaQuery = "'$folderId' in parents and name contains '_meta.json' and trashed=false"
-            val metaResult = drive.files().list()
-                .setQ(metaQuery)
-                .setSpaces("drive")
-                .setFields("files(id, name, createdTime, size)")
-                .setOrderBy("createdTime desc")
-                .setPageSize(50)
-                .execute()
+            val metaFiles = listAllFiles(
+                drive = drive,
+                query = metaQuery,
+                fields = "files(id, name, createdTime, size)",
+                orderBy = "createdTime desc",
+                pageSize = 100
+            )
 
-            // Query for database files
+            // Query for database files (paginated)
             val dbQuery = "'$folderId' in parents and name contains '_db.sqlite3' and trashed=false"
-            val dbResult = drive.files().list()
-                .setQ(dbQuery)
-                .setSpaces("drive")
-                .setFields("files(id, name, createdTime, size)")
-                .setPageSize(50)
-                .execute()
+            val dbFileList = listAllFiles(
+                drive = drive,
+                query = dbQuery,
+                fields = "files(id, name, createdTime, size)",
+                pageSize = 100
+            )
 
             // Map database files by their base name
-            val dbFiles = dbResult.files?.associateBy { file ->
+            val dbFiles = dbFileList.associateBy { file ->
                 file.name.removeSuffix("_db.sqlite3")
-            } ?: emptyMap()
+            }
 
             // Match metadata files with database files
-            val fullBackups = metaResult.files?.mapNotNull { metaFile ->
+            val fullBackups = metaFiles.mapNotNull { metaFile ->
                 try {
                     val baseName = metaFile.name.removeSuffix("_meta.json")
                     val dbFile = dbFiles[baseName]
@@ -733,7 +730,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                     Log.w(TAG, "Skipping invalid full backup: ${metaFile.name}")
                     null
                 }
-            } ?: emptyList()
+            }
 
             Log.i(TAG, "Found ${fullBackups.size} full backup(s)")
             Result.success(fullBackups)
@@ -790,6 +787,34 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
         private const val BACKUP_FOLDER_NAME = "BooxDay Backups"
         private const val FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
         private const val MIME_TYPE_SQLITE = "application/x-sqlite3"
+
+        /**
+         * Lists every matching Drive file across all pages via `nextPageToken`.
+         */
+        internal fun listAllFiles(
+            drive: Drive,
+            query: String,
+            fields: String,
+            orderBy: String? = null,
+            pageSize: Int = 100
+        ): List<File> {
+            val all = mutableListOf<File>()
+            val pagedFields = if ("nextPageToken" in fields) fields else "nextPageToken, $fields"
+            var pageToken: String? = null
+            do {
+                val request = drive.files().list()
+                    .setQ(query)
+                    .setSpaces("drive")
+                    .setFields(pagedFields)
+                    .setPageSize(pageSize)
+                if (orderBy != null) request.setOrderBy(orderBy)
+                if (pageToken != null) request.setPageToken(pageToken)
+                val response = request.execute()
+                response.files?.let { all.addAll(it) }
+                pageToken = response.nextPageToken?.takeIf { it.isNotEmpty() }
+            } while (pageToken != null)
+            return all
+        }
 
         /**
          * The backup folder, made if there is none: the saved one if Drive still has it, else one

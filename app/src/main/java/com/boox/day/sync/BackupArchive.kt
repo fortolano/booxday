@@ -107,8 +107,19 @@ object BackupArchive {
     }
 
     /**
-     * Extracts the safe single filename (no directory separators or `..`) if [uriString] points to an
-     * owned image path (including from another device's `.../booxdaydb/images/<name>`).
+     * Returns the safe relative path under `booxdaydb/images/` (supporting subfolders like `2026-11/img.png`
+     * without flattening) if [ownedFile] lies inside the app-owned images folder.
+     */
+    fun relativeOwnedImagePath(context: Context, ownedFile: File): String? {
+        val imagesDir = ensureImagesFolder(context).canonicalFile
+        val canonical = runCatching { ownedFile.canonicalFile }.getOrNull() ?: return null
+        val rel = runCatching { canonical.relativeTo(imagesDir).path.replace('\\', '/') }.getOrNull() ?: return null
+        return rel.takeIf { isSafeRelativeImagePath(it) }
+    }
+
+    /**
+     * Extracts the safe relative path under `booxdaydb/images/` (no `..`, leading `/`, or `\`) if
+     * [uriString] points to an owned image path (including from another device's `.../booxdaydb/images/<rel>`).
      */
     fun extractOwnedImageFileName(uriString: String?): String? {
         val raw = uriString?.trim()?.takeIf { it.isNotEmpty() } ?: return null
@@ -121,8 +132,8 @@ object BackupArchive {
         val marker = "/booxdaydb/images/"
         val idx = normalized.lastIndexOf(marker)
         if (idx < 0) return null
-        val fileName = normalized.substring(idx + marker.length)
-        return fileName.takeIf { isSafeSingleFileName(it) }
+        val relativePath = normalized.substring(idx + marker.length)
+        return relativePath.takeIf { isSafeRelativeImagePath(it) }
     }
 
     private fun isSafeSingleFileName(name: String): Boolean =
@@ -133,6 +144,14 @@ object BackupArchive {
             '\\' !in name &&
             '\u0000' !in name
 
+    private fun isSafeRelativeImagePath(path: String): Boolean {
+        if (path.isBlank() || path.startsWith("/") || path.endsWith("/") || '\\' in path || '\u0000' in path) {
+            return false
+        }
+        val segments = path.split('/')
+        return segments.isNotEmpty() && segments.all { seg -> seg.isNotBlank() && seg != "." && seg != ".." }
+    }
+
     /** Writes a versioned ZIP archive containing `manifest.json`, `backup.json`, and [ownedImages]. */
     fun writeZipArchive(
         jsonTempFile: File,
@@ -141,7 +160,7 @@ object BackupArchive {
         warnings: List<String>
     ) {
         val mediaEntries = ownedImages.entries
-            .filter { (name, file) -> isSafeSingleFileName(name) && file.isFile && file.canRead() }
+            .filter { (name, file) -> isSafeRelativeImagePath(name) && file.isFile && file.canRead() }
             .sortedBy { it.key }
             .map { (name, file) ->
                 ArchivedMediaEntry(
@@ -244,6 +263,7 @@ object BackupArchive {
                     val src = File(stagingDir, name)
                     if (!src.isFile) continue
                     val dst = File(imagesDir, name)
+                    dst.parentFile?.mkdirs()
                     if (!src.renameTo(dst)) {
                         src.copyTo(dst, overwrite = true)
                         src.delete()
@@ -280,10 +300,11 @@ object BackupArchive {
                     }
                     if (!name.startsWith(IMAGES_PREFIX)) continue
                     val fileName = name.removePrefix(IMAGES_PREFIX)
-                    if (!isSafeSingleFileName(fileName)) {
+                    if (!isSafeRelativeImagePath(fileName)) {
                         throw IOException("Backup archive contains invalid media filename")
                     }
                     val target = File(stagingDir, fileName)
+                    target.parentFile?.mkdirs()
                     zip.getInputStream(entry).use { input ->
                         FileOutputStream(target).buffered().use { output ->
                             val buf = ByteArray(64 * 1024)

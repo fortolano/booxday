@@ -67,7 +67,10 @@ class OutlookCalendarProvider(
     private val context: Context,
     private val authManager: OutlookAuthManager,
     private val calendarService: OutlookCalendarService,
-    private val accountDao: ConnectedAccountDao
+    private val accountDao: ConnectedAccountDao,
+    private val isAuthReady: () -> Boolean = { authManager.isReady() },
+    private val initializeAuth: suspend () -> Result<Unit> = { authManager.initialize() },
+    private val fetchToken: suspend (String) -> Result<String> = { msalId -> authManager.getAccessToken(msalId) }
 ) : CalendarProvider {
 
     companion object {
@@ -91,6 +94,12 @@ class OutlookCalendarProvider(
     // Account Management
     // ═══════════════════════════════════════════════════════════════════════════
 
+    override suspend fun prepareForSync() {
+        if (!isAuthReady()) {
+            initializeAuth()
+        }
+    }
+
     /**
      * Get all signed-in Outlook accounts.
      *
@@ -100,6 +109,7 @@ class OutlookCalendarProvider(
      */
     override suspend fun getSignedInAccounts(): List<ConnectedAccount> = withContext(Dispatchers.IO) {
         try {
+            prepareForSync()
             // Get Outlook accounts from our database
             val dbAccounts = accountDao.getAccountsByProvider(ProviderId.OUTLOOK.key)
 
@@ -247,8 +257,17 @@ class OutlookCalendarProvider(
             // Remove from MSAL
             val msalId = getMsalAccountId(accountId)
             if (msalId != null) {
-                if (com.boox.day.sync.GoogleAuthManager(context).getOneDriveAccount()?.msalAccountId == msalId) {
-                    Log.i(TAG, "Keeping the Microsoft sign-in: OneDrive backup uses it")
+                prepareForSync()
+                val oneDriveBackupUses = com.boox.day.sync.GoogleAuthManager(context).getOneDriveAccount()?.msalAccountId == msalId
+                val todoUses = com.boox.day.tasksync.TaskSync.isOn(context) &&
+                    com.boox.day.tasksync.TaskSync.target(context)?.provider == com.boox.day.data.db.TaskSyncProvider.MICROSOFT_TODO &&
+                    com.boox.day.tasksync.TaskSync.target(context)?.accountId == accountId
+                val deviceSyncPrefs = context.applicationContext.getSharedPreferences("device_sync", Context.MODE_PRIVATE)
+                val deviceSyncUses = deviceSyncPrefs.getBoolean("sync_enabled", false) &&
+                    deviceSyncPrefs.getString("sync_transport", null) == "ONEDRIVE" &&
+                    deviceSyncPrefs.getString("sync_msal_account_id", null) == msalId
+                if (oneDriveBackupUses || todoUses || deviceSyncUses) {
+                    Log.i(TAG, "Keeping the Microsoft sign-in: used by backup=$oneDriveBackupUses, todo=$todoUses, deviceSync=$deviceSyncUses")
                 } else {
                     authManager.removeAccount(msalId)
                 }
@@ -549,7 +568,7 @@ class OutlookCalendarProvider(
     override fun isAccountValid(accountId: String): Boolean {
         return try {
             val msalId = getMsalAccountId(accountId)
-            msalId != null && authManager.isReady()
+            msalId != null && isAuthReady()
         } catch (e: Exception) {
             Log.e(TAG, "Error checking account validity: $accountId", e)
             false
@@ -565,8 +584,9 @@ class OutlookCalendarProvider(
      */
     private suspend fun getAccessTokenForAccount(accountId: String): String? {
         val msalId = getMsalAccountId(accountId) ?: return null
+        prepareForSync()
 
-        val result = authManager.getAccessToken(msalId)
+        val result = fetchToken(msalId)
         return result.getOrNull()
     }
 

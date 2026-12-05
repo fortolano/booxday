@@ -19,6 +19,15 @@
     <exclude domain="sharedpref" path="event_reminder_chain.xml" />
     <!-- Task sync on/off (Oct 2026): sign-in is per device -->
     <exclude domain="sharedpref" path="task_sync.xml" />
+    <!-- Multi-device sync identity and device-local pointers/geometry (Dec 2026): never clone across tablets -->
+    <exclude domain="sharedpref" path="device_sync.xml" />
+    <exclude domain="sharedpref" path="outlook_accounts.xml" />
+    <exclude domain="sharedpref" path="tasks_pagination.xml" />
+    <exclude domain="sharedpref" path="memo_viewport.xml" />
+    <exclude domain="sharedpref" path="boox_freeze_tip.xml" />
+    <exclude domain="sharedpref" path="daily_notes.xml" />
+    <exclude domain="sharedpref" path="export_folders.xml" />
+    <exclude domain="sharedpref" path="sleep_agenda.xml" />
     <exclude domain="file" path="pages/previews/" />
     <exclude domain="file" path="crash/" />
 </full-backup-content>
