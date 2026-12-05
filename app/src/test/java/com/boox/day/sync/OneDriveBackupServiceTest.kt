@@ -73,7 +73,7 @@ class OneDriveBackupServiceTest {
         assertEquals(DriveBackupService.UploadResult.Success("ITEM1", "booxday_backup_2026-11-25_101500.zip"), result)
         val create = server.takeRequest()
         assertEquals("POST", create.method)
-        assertEquals("/v1.0/me/drive/special/approot:/booxday_backup_2026-11-25_101500.zip:/createUploadSession", create.path)
+        assertEquals("/v1.0/me/drive/special/approot:/Backup/booxday_backup_2026-11-25_101500.zip:/createUploadSession", create.path)
         assertTrue(create.body.readUtf8().contains("\"rename\""))
         val ranges = listOf("bytes 0-3/10", "bytes 4-7/10", "bytes 8-9/10")
         val sent = ByteArray(10)
@@ -289,5 +289,32 @@ class OneDriveBackupServiceTest {
 
         assertTrue(result is DriveBackupService.FileDownloadResult.Error)
         assertEquals(0, dir.listFiles()!!.size)
+    }
+
+    @Test
+    fun listDualReadsLegacyRootAndBackupSubfolder_ignoringSync() = runBlocking {
+        // Root contains: 1 legacy backup, Backup/ folder, and Sync/ folder
+        server.enqueue(
+            MockResponse().setBody(
+                """{"value":[
+                  {"id":"old-1","name":"booxday_backup_2026-10-01_080000.zip","size":100,"createdDateTime":"2026-10-01T08:00:00Z","file":{}},
+                  {"id":"dir-backup","name":"Backup","folder":{"childCount":1}},
+                  {"id":"dir-sync","name":"Sync","folder":{"childCount":4}}
+                ]}"""
+            )
+        )
+        // Backup/ subfolder contains newer unified D1 backup
+        server.enqueue(
+            MockResponse().setBody(
+                """{"value":[
+                  {"id":"new-1","name":"booxday_backup_2026-12-05_100000.zip","size":300,"createdDateTime":"2026-12-05T10:00:00Z","file":{}}
+                ]}"""
+            )
+        )
+
+        val result = service().listBackups() as DriveBackupService.ListResult.Success
+
+        assertEquals(listOf("new-1", "old-1"), result.backups.map { it.fileId })
+        assertEquals(2, server.requestCount)
     }
 }

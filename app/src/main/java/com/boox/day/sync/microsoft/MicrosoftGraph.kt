@@ -81,6 +81,30 @@ internal class MicrosoftGraph(
         }.use { read(it) }
     }
 
+    /**
+     * Single-shot binary `PUT` (OneDrive simple upload `< 4 MiB` at `...:/content`).
+     * Supports optional `If-None-Match` (`"*"` for create-only) and `If-Match` (optimistic ETag update).
+     */
+    suspend fun putBytes(
+        path: String,
+        bytes: ByteArray,
+        contentType: String = "application/octet-stream",
+        ifNoneMatch: String? = null,
+        ifMatch: String? = null
+    ): JsonObject? {
+        val mediaType = contentType.toMediaType()
+        return authorized { auth ->
+            Request.Builder().url(urlOf(path))
+                .header("Authorization", auth)
+                .apply {
+                    if (ifNoneMatch != null) header("If-None-Match", ifNoneMatch)
+                    if (ifMatch != null) header("If-Match", ifMatch)
+                }
+                .put(bytes.toRequestBody(mediaType))
+                .build()
+        }.use { read(it) }
+    }
+
     /** The file at [path] (OneDrive's ".../content", which redirects to the file), written to [out]. */
     suspend fun download(path: String, out: OutputStream) {
         authorized { auth -> Request.Builder().url(urlOf(path)).header("Authorization", auth).get().build() }
@@ -169,7 +193,11 @@ internal class MicrosoftGraph(
         }
     }
 
-    private fun urlOf(path: String) = if (path.startsWith("https://")) path else baseUrl + path
+    private fun urlOf(path: String) = when {
+        path.startsWith("https://") -> path
+        path.startsWith("http://") && baseUrl.startsWith("http://") -> path
+        else -> baseUrl + path
+    }
 
     companion object {
         const val BASE_URL = "https://graph.microsoft.com/v1.0"

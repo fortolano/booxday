@@ -104,7 +104,7 @@ internal class OneDriveBackupService(
         if (!stillWanted()) throw NoLongerWanted()
         val session = graph.call(
             "POST",
-            "$APP_FOLDER:/${pathPart(file.name)}:/createUploadSession",
+            "$APP_FOLDER:/$BACKUP_SUBFOLDER/${pathPart(file.name)}:/createUploadSession",
             buildJsonObject { putJsonObject("item") { put("@microsoft.graph.conflictBehavior", "rename") } }
         )
         val uploadUrl = session?.text("uploadUrl") ?: throw GraphException.Http(200, "noUploadUrl")
@@ -177,7 +177,7 @@ internal class OneDriveBackupService(
     }
 
     private suspend fun findUploaded(graph: MicrosoftGraph, name: String, size: Long): Uploaded? = try {
-        graph.call("GET", "$APP_FOLDER:/${pathPart(name)}")
+        graph.call("GET", "$APP_FOLDER:/$BACKUP_SUBFOLDER/${pathPart(name)}")
             ?.takeIf { it["size"]?.jsonPrimitive?.longOrNull == size }
             ?.let(::uploadedOf)
     } catch (e: GraphException.Http) {
@@ -188,19 +188,47 @@ internal class OneDriveBackupService(
         try {
             val graph = graph() ?: return@withContext ListResult.Error(NOT_CONNECTED)
             val found = mutableListOf<BackupInfo>()
-            var next: String? = "$APP_FOLDER/children?\$top=200&\$select=id,name,size,createdDateTime,file"
+            val seenIds = HashSet<String>()
+            var hasBackupSubfolder = false
+
+            // 1. Scan Apps/BooxDay/ root (legacy backups + detect Backup/ subfolder; ignores Sync/)
+            var next: String? = "$APP_FOLDER/children?\$top=200&\$select=id,name,size,createdDateTime,file,folder"
             var pages = 0
             while (next != null && pages < MAX_LIST_PAGES) {
-                // Only Graph's collection ({"value": [...]}) says what is there; a blank answer or
-                // another shape is an error, never "no backups" (re-review, 25 Nov 2026: it was an
-                // empty list, which can turn Auto Backup on)
                 val items = graph.call("GET", next)?.let { page ->
                     next = page.text("@odata.nextLink")
                     page["value"] as? JsonArray
                 } ?: throw NotAList()
-                items.mapNotNullTo(found) { backupOf(it.jsonObject) }
+                for (elem in items) {
+                    val obj = elem.jsonObject
+                    if (obj["folder"] != null && obj.text("name").equals(BACKUP_SUBFOLDER, ignoreCase = true)) {
+                        hasBackupSubfolder = true
+                    }
+                    backupOf(obj)?.let { info ->
+                        if (seenIds.add(info.fileId)) found += info
+                    }
+                }
                 pages++
             }
+
+            // 2. Dual-read unified Apps/BooxDay/Backup/ subfolder when present (Owner Decision D1)
+            if (hasBackupSubfolder) {
+                var subNext: String? = "$APP_FOLDER:/$BACKUP_SUBFOLDER:/children?\$top=200&\$select=id,name,size,createdDateTime,file"
+                var subPages = 0
+                while (subNext != null && subPages < MAX_LIST_PAGES) {
+                    val items = graph.call("GET", subNext)?.let { page ->
+                        subNext = page.text("@odata.nextLink")
+                        page["value"] as? JsonArray
+                    } ?: throw NotAList()
+                    for (elem in items) {
+                        backupOf(elem.jsonObject)?.let { info ->
+                            if (seenIds.add(info.fileId)) found += info
+                        }
+                    }
+                    subPages++
+                }
+            }
+
             Log.i(TAG, "Found ${found.size} backup(s)")
             ListResult.Success(found.sortedByDescending { it.createdTime }.take(MAX_LISTED))
         } catch (e: CancellationException) {
@@ -250,6 +278,7 @@ internal class OneDriveBackupService(
     companion object {
         private const val TAG = "OneDriveBackupService"
         private const val APP_FOLDER = "/me/drive/special/approot"
+        internal const val BACKUP_SUBFOLDER = "Backup"
 
         /** 16 x 320 KiB (5 MiB): Microsoft wants pieces in multiples of 320 KiB, 5-10 MiB at best. */
         internal const val PIECE_SIZE = 16 * 320 * 1024
