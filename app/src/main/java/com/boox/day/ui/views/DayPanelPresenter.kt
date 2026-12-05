@@ -50,9 +50,12 @@ internal fun rememberDayPanelState(
     }
 
     val dueFlowToday = LocalDate.now().toString()
-    val dueTasksData by remember(selectedDate, dueFlowToday) {
-        eventsViewModel.getDueTasksForDate(selectedDate)
-    }.collectAsState(initial = DueTasksData.EMPTY)
+    var dueTasksData by remember { mutableStateOf(DueTasksData.EMPTY) }
+    LaunchedEffect(selectedDate, dueFlowToday) {
+        eventsViewModel.getDueTasksForDate(selectedDate).collect { data ->
+            dueTasksData = data
+        }
+    }
 
     var eventToNoteLinks by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var eventNoteCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }

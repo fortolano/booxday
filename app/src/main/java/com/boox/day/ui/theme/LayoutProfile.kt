@@ -24,6 +24,30 @@ object LayoutProfiles {
     /** Screens narrower than this (in dp at the app density) are narrow screens. */
     private const val NARROW_MAX_WIDTH_DP = 600f
 
+    /** BOOX Palma 3 (6.13", 824x1648 @ 300 ppi -> 439.5x878.9 dp, 1:2 portrait) breakpoint. */
+    private const val PALMA_MAX_WIDTH_DP = 500f
+    private const val PALMA_MIN_ASPECT_RATIO = 1.65f
+
+    /**
+     * Pure geometric check for phone-aspect 1:2 Palma displays. Keeps the BOOX Go 6 (572x772 dp,
+     * ratio 1.35) and all larger tablets strictly false.
+     */
+    internal fun isPalmaDimensions(widthDp: Float, heightDp: Float): Boolean =
+        widthDp > 0f && heightDp > 0f &&
+            widthDp < PALMA_MAX_WIDTH_DP &&
+            (heightDp / widthDp) >= PALMA_MIN_ASPECT_RATIO
+
+    @Volatile
+    internal var palmaOverrideForTest: Boolean? = null
+
+    private val detectedPalmaScreen: Boolean by lazy { isPalmaDimensions(screenWidthDp, screenHeightDp) }
+
+    /**
+     * Narrow 1:2 portrait handheld (BOOX Palma 3). Distinct from narrow tablets like Go 6.
+     */
+    val isPalmaScreen: Boolean
+        get() = palmaOverrideForTest ?: detectedPalmaScreen
+
     /**
      * Narrow screens such as the BOOX Go 6 (572 dp wide at 300 dpi): same layout, adapted sizes
      * (smaller popups, the 116 dp Tasks control column, the toolbar that moves what doesn't fit into

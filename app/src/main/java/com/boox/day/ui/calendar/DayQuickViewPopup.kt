@@ -126,7 +126,7 @@ fun DayQuickViewPopup(
                 )
 
                 Spacer(modifier = Modifier.height(16.dp))
-                Divider(color = EInkTheme.Colors.lightGray, thickness = 1.dp)
+                Divider(color = EInkTheme.Colors.borderStrong, thickness = 1.dp)
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // ─────────────────────────────────────────────────────────────
@@ -194,43 +194,55 @@ private fun SummaryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 52.dp)
             .background(EInkTheme.Colors.offWhite, RoundedCornerShape(8.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .border(1.dp, EInkTheme.Colors.borderStrong, RoundedCornerShape(8.dp))
+            .then(
+                if (showViewButton) Modifier.noRippleClickable { onViewClick() }
+                else Modifier
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             icon()
             Text(
                 text = label,
-                fontSize = EInkTheme.Typography.bodyMedium,
-                color = EInkTheme.Colors.primary
+                fontSize = EInkTheme.Typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = EInkTheme.Colors.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
         if (showViewButton) {
+            Spacer(modifier = Modifier.width(8.dp))
             Row(
                 modifier = Modifier
+                    .heightIn(min = 40.dp)
                     .noRippleClickable { onViewClick() }
                     .background(EInkTheme.Colors.primary, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "View",
-                    fontSize = EInkTheme.Typography.labelMedium,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = EInkTheme.Typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.background
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                    contentDescription = null,
+                    contentDescription = "View",
                     tint = EInkTheme.Colors.background,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(16.dp)
                 )
             }
         }

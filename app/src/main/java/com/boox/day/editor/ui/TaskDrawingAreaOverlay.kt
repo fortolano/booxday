@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -30,6 +31,23 @@ import androidx.compose.ui.res.painterResource
 import com.boox.day.R
 import com.boox.day.data.db.Task
 import com.boox.day.ui.theme.EInkTheme
+import com.boox.day.ui.theme.LayoutProfiles
+
+/**
+ * Returns true only when at least one row needs Compose-rendered elements above the writing area
+ * (typed/converted text, recurring badge, subtask connector, or completed strikethrough).
+ * Pure handwritten task pages return false so ZERO Compose nodes overlap the SurfaceView.
+ */
+internal fun hasAnyTaskOverlayContent(
+    tasks: List<Task>,
+    recurringTemplateIds: Set<String> = emptySet()
+): Boolean = tasks.any { task ->
+    !task.typedText.isNullOrBlank() ||
+        !task.convertedText.isNullOrBlank() ||
+        task.isCompleted ||
+        task.parentTaskId != null ||
+        (task.templateId != null && (recurringTemplateIds.isEmpty() || task.templateId in recurringTemplateIds))
+}
 
 /**
  * Overlay for rendering typed text on task rows in the drawing area.
@@ -41,7 +59,6 @@ import com.boox.day.ui.theme.EInkTheme
  * @param tasks List of tasks for current page
  * @param rowCount Number of task rows (typically 10)
  * @param canvasHeightPx Canvas height in pixels (for row height calculation)
- * @param rowsWithStrokes Set of row indices that have strokes (handwritten content)
  * @param modifier Modifier for the overlay
  */
 @Composable
@@ -49,9 +66,9 @@ fun TaskTypedTextOverlay(
     tasks: List<Task>,
     rowCount: Int,
     canvasHeightPx: Int,
-    rowsWithStrokes: Set<Int> = emptySet(),
     recurringStateForTask: (Task) -> Boolean? = { null },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isPalma: Boolean = LayoutProfiles.isPalmaScreen
 ) {
     val density = LocalDensity.current
 
@@ -110,7 +127,8 @@ fun TaskTypedTextOverlay(
                 isChildTask = isChildTask,
                 isParentTask = isParentTask,
                 recurringState = recurringState,
-                connectorColor = connectorColor
+                connectorColor = connectorColor,
+                isPalma = isPalma
             )
         }
     }
@@ -129,8 +147,22 @@ private fun TaskTypedTextRow(
     isChildTask: Boolean,
     isParentTask: Boolean,
     recurringState: Boolean?,
-    connectorColor: Color
+    connectorColor: Color,
+    isPalma: Boolean
 ) {
+    val startPadding = when {
+        isChildTask && isPalma -> EInkTheme.TasksTab.Subtask.paddingStartPalma
+        isChildTask -> EInkTheme.TasksTab.Subtask.paddingStart
+        isPalma -> EInkTheme.TasksTab.typedTextPaddingStartPalma
+        else -> EInkTheme.TasksTab.typedTextPaddingStart
+    }
+    val textFontSize = when {
+        isChildTask && isPalma -> EInkTheme.TasksTab.Subtask.fontSizePalma
+        isChildTask -> EInkTheme.TasksTab.Subtask.fontSize
+        isPalma -> EInkTheme.TasksTab.typedTextFontSizePalma
+        else -> EInkTheme.TasksTab.typedTextFontSize
+    }
+    val connectorX = if (isPalma) EInkTheme.TasksTab.Subtask.connectorXPalma else 24.dp
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -142,7 +174,7 @@ private fun TaskTypedTextRow(
                 if (isChildTask && !isCompleted) {
                     Modifier.drawBehind {
                         // Draw vertical connector line on left edge
-                        val lineX = 24.dp.toPx()  // Position after the padding
+                        val lineX = connectorX.toPx()  // Position after the padding
                         drawLine(
                             color = connectorColor,
                             start = Offset(lineX, 0f),
@@ -159,7 +191,7 @@ private fun TaskTypedTextRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(
-                        start = if (isChildTask) EInkTheme.TasksTab.Subtask.paddingStart else EInkTheme.TasksTab.typedTextPaddingStart,
+                        start = startPadding,
                         end = EInkTheme.TasksTab.typedTextPaddingEnd
                     ),
                 verticalAlignment = Alignment.CenterVertically
@@ -184,7 +216,8 @@ private fun TaskTypedTextRow(
                 if (hasTypedText) {
                     Text(
                         text = displayText,
-                        fontSize = if (isChildTask) EInkTheme.TasksTab.Subtask.fontSize else EInkTheme.TasksTab.typedTextFontSize,
+                        fontSize = textFontSize,
+                        fontWeight = if (isPalma) FontWeight.Medium else FontWeight.Normal,
                         color = when {
                             isCompleted -> EInkTheme.TasksTab.completedTypedTextColor
                             isChildTask -> EInkTheme.TasksTab.Subtask.textColor
@@ -206,7 +239,7 @@ private fun TaskTypedTextRow(
         if (isCompleted) {
             Divider(
                 color = EInkTheme.TasksTab.completedStrikethroughColor,
-                thickness = EInkTheme.TasksTab.completedStrikethroughThickness,
+                thickness = if (isPalma) 1.dp else EInkTheme.TasksTab.completedStrikethroughThickness,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)

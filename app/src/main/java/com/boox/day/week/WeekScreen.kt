@@ -63,7 +63,10 @@ data class WeekPageData(val rangeLong: String, val rangeShort: String, val isThi
 
 private val Ink = EInkTheme.Colors.primary
 
-/** The whole Week page: a header, then two columns of four cells, read down then across. */
+/**
+ * The whole Week page: two columns of four cells on tablets; seven full-width vertical day bands
+ * in one column on Palma ([WeekLayoutSpec.singleColumn]), with overdue surfaced in the header.
+ */
 @Composable
 fun WeekPage(
     page: WeekPageData,
@@ -75,17 +78,45 @@ fun WeekPage(
     onClose: () -> Unit = {},
     onCell: (Int) -> Unit = {}
 ) {
+    val overdueCount = if (spec.singleColumn) page.cells.getOrNull(7)?.count ?: 0 else 0
     Column(Modifier.fillMaxSize().background(Color.White)) {
-        WeekHeader(page, spec, onPrevious, onNext, onThisWeek, onClose)
+        WeekHeader(
+            page = page,
+            spec = spec,
+            overdueCount = overdueCount,
+            onOverdue = { onCell(7) },
+            onPrevious = onPrevious,
+            onNext = onNext,
+            onThisWeek = onThisWeek,
+            onClose = onClose
+        )
         Rule()
-        Row(Modifier.fillMaxWidth().weight(1f)) {
-            for (column in 0..1) {
-                if (column == 1) Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    for (row in 0..3) {
-                        val index = column * 4 + row
-                        if (row > 0) Rule()
-                        WeekCellView(page.cells[index], spec, use24Hour, Modifier.weight(1f).fillMaxWidth().noRippleClickable { onCell(index) })
+        if (spec.singleColumn) {
+            Column(Modifier.fillMaxWidth().weight(1f)) {
+                val days = minOf(7, page.cells.size)
+                for (dayIndex in 0 until days) {
+                    if (dayIndex > 0) Rule()
+                    WeekCellView(
+                        cell = page.cells[dayIndex],
+                        spec = spec,
+                        use24Hour = use24Hour,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .noRippleClickable { onCell(dayIndex) }
+                    )
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().weight(1f)) {
+                for (column in 0..1) {
+                    if (column == 1) Box(Modifier.width(1.dp).fillMaxHeight().background(Ink))
+                    Column(Modifier.weight(1f).fillMaxHeight()) {
+                        for (row in 0..3) {
+                            val index = column * 4 + row
+                            if (row > 0) Rule()
+                            WeekCellView(page.cells[index], spec, use24Hour, Modifier.weight(1f).fillMaxWidth().noRippleClickable { onCell(index) })
+                        }
                     }
                 }
             }
@@ -102,6 +133,8 @@ private fun Rule() {
 private fun WeekHeader(
     page: WeekPageData,
     spec: WeekLayoutSpec,
+    overdueCount: Int = 0,
+    onOverdue: () -> Unit = {},
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onThisWeek: () -> Unit,
@@ -111,33 +144,62 @@ private fun WeekHeader(
         Modifier.fillMaxWidth().height(spec.headerDp.dp).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        HeaderIcon(Icons.Default.ChevronLeft, "Previous week", onPrevious)
+        val iconSize = if (spec.singleColumn) 30.dp else 28.dp
+        HeaderIcon(Icons.Default.ChevronLeft, "Previous week", onPrevious, iconSize)
         Text(
             text = if (spec.compact) page.rangeShort else page.rangeLong,
-            fontSize = EInkTheme.Typography.titleMedium,
+            fontSize = if (spec.singleColumn) EInkTheme.Typography.titleSmall else EInkTheme.Typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = Ink,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
-        HeaderIcon(Icons.Default.ChevronRight, "Next week", onNext)
+        HeaderIcon(Icons.Default.ChevronRight, "Next week", onNext, iconSize)
         Spacer(Modifier.weight(1f))
+        if (spec.singleColumn && overdueCount > 0) {
+            Box(
+                modifier = Modifier
+                    .height(42.dp)
+                    .noRippleClickable(onClick = onOverdue)
+                    .padding(horizontal = 4.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "$overdueCount Overdue",
+                    fontSize = EInkTheme.Typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .background(Ink, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
         if (!page.isThisWeek) {
             Text(
-                text = "This Week",
-                fontSize = EInkTheme.Typography.bodyLarge,
+                text = if (spec.singleColumn) "Today" else "This Week",
+                fontSize = if (spec.singleColumn) EInkTheme.Typography.bodyMedium else EInkTheme.Typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
                 color = Ink,
-                modifier = Modifier.noRippleClickable(onClick = onThisWeek).padding(horizontal = 12.dp, vertical = 12.dp)
+                modifier = Modifier
+                    .noRippleClickable(onClick = onThisWeek)
+                    .padding(horizontal = if (spec.singleColumn) 8.dp else 12.dp, vertical = 12.dp)
             )
         }
-        HeaderIcon(Icons.Default.Close, "Close", onClose)
+        HeaderIcon(Icons.Default.Close, "Close", onClose, iconSize)
     }
 }
 
 @Composable
-private fun HeaderIcon(icon: ImageVector, description: String, onClick: () -> Unit) {
+private fun HeaderIcon(
+    icon: ImageVector,
+    description: String,
+    onClick: () -> Unit,
+    iconSize: androidx.compose.ui.unit.Dp = 28.dp
+) {
     Box(Modifier.size(44.dp).noRippleClickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = description, tint = Ink, modifier = Modifier.size(28.dp))
+        Icon(icon, contentDescription = description, tint = Ink, modifier = Modifier.size(iconSize))
     }
 }
 

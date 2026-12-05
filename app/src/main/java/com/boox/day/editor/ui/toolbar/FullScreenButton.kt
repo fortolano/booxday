@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.boox.day.editor.DrawCanvas
 import com.boox.day.ui.FullScreenState
@@ -24,10 +25,11 @@ import com.boox.day.ui.theme.EInkTheme
  * the toolbar, not on the canvas, so the pen can tap it (on the canvas the pen draws).
  */
 @Composable
-fun FullScreenToolbarButton() {
+fun FullScreenToolbarButton(
+    buttonSize: Dp = EInkTheme.Toolbar.buttonSizeMedium * LocalToolbarIconScale.current
+) {
     val isOn = FullScreenState.isOn
     val moreBelow = !isOn && FullScreenState.memoHasMoreBelow
-    val buttonSize = EInkTheme.Toolbar.buttonSizeMedium * LocalToolbarIconScale.current
     Box(modifier = Modifier.size(buttonSize)) {
         ToolbarButton(
             modifier = Modifier.size(buttonSize),
@@ -42,7 +44,7 @@ fun FullScreenToolbarButton() {
             Canvas(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .offset(y = 1.dp)
+                    .offset(y = if (buttonSize < 40.dp) (-1).dp else 1.dp)
                     .size(width = 10.dp, height = 6.dp)
             ) {
                 val arrow = Path().apply {

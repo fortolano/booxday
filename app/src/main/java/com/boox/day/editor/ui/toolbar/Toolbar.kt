@@ -354,16 +354,21 @@ fun SharedToolbar(
     // If canvas not mounted yet AND no cached values, show empty toolbar skeleton
     // This only happens on true initial load, not during tab switches
     if (activeState == null || activeTower == null) {
+        val skeletonHeight = if (LayoutProfiles.isPalmaScreen) {
+            EInkTheme.Palma.sheetHeaderHeight + EInkTheme.Palma.writingToolRowHeight + 3.dp
+        } else {
+            (BUTTON_SIZE + 2).dp
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height((BUTTON_SIZE + 2).dp)  // Match actual toolbar height
+                .height(skeletonHeight)  // Match actual toolbar height
         ) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(EInkTheme.Colors.primary))
             Row(
                 Modifier
                     .background(EInkTheme.Toolbar.background)
-                    .height(BUTTON_SIZE.dp)
+                    .weight(1f)
                     .fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {}
@@ -438,6 +443,7 @@ fun SharedToolbar(
     var activeToolDropdown by remember { mutableStateOf<String?>(null) }
     // Narrow screens keep every control at touch size and move what doesn't fit into the
     // toolbar menu (≡)
+    val isPalmaToolbar = remember { LayoutProfiles.isPalmaScreen }
     val isCompactToolbar = remember { LayoutProfiles.isNarrowScreen }
     // Smallest gap between neighbouring controls on the bar (see ToolbarGap)
     val toolGap = if (isCompactToolbar) COMPACT_TOOL_GAP else REGULAR_TOOL_GAP
@@ -1183,21 +1189,17 @@ fun SharedToolbar(
     }  // end SplitOutOfSharedToolbar
 
     // Toolbar is always visible (Zen mode / toolbar hiding disabled)
+    val largeToolSize = if (isPalmaToolbar) 40.dp else EInkTheme.Toolbar.buttonSizeLarge
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height((BUTTON_SIZE + 2).dp)  // 46dp: Row (44dp) + bottom border (2dp)
-            .padding(bottom = 1.dp)
+            .then(
+                if (isPalmaToolbar) Modifier
+                else Modifier
+                    .height((BUTTON_SIZE + 2).dp)  // 46dp: Row (44dp) + bottom border (2dp)
+                    .padding(bottom = 1.dp)
+            )
     ) {
-            // NOTE: Top border removed - MainScreen Divider serves as the separator
-            Row(
-                Modifier
-                    .background(EInkTheme.Toolbar.background)
-                    .height(BUTTON_SIZE.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 1.dp),  // Minimal padding for maximum space
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 // ═══════════════════════════════════════════════════════════════
                 // LEFT SECTION: Tool Groups (grouped dropdowns)
                 // ═══════════════════════════════════════════════════════════════
@@ -1235,7 +1237,7 @@ fun SharedToolbar(
                         },
                         onActivate = { activeButton = "draw" },  // Highlight button on tap
                         onMenuOpenChange = { activeState.isDrawing = !it },
-                        modifier = Modifier.size(EInkTheme.Toolbar.buttonSizeLarge),  // Enlarged for touch ergonomics
+                        modifier = Modifier.size(largeToolSize),  // Enlarged for touch ergonomics
                         isActive = activeButton == "draw"
                     )
                 }
@@ -1584,7 +1586,7 @@ fun SharedToolbar(
                 }
 
                 // Regular bar, after the eraser: each tool follows a gap (no dividers since Oct 2026)
-                val midTools: @Composable () -> Unit = {
+                val midTools: @Composable RowScope.() -> Unit = {
                     // 4. Selection Button (Memos only - lasso not useful for row-based Tasks)
                     if (currentTab == EditorTab.Memos && BarTool.Lasso !in barOverflow) {
                         ToolbarGap(REGULAR_TOOL_GAP)
@@ -1635,10 +1637,10 @@ fun SharedToolbar(
                     }
                 }
 
-                val undoRedo: @Composable () -> Unit = {
-                    // Undo (48dp with reduced padding for larger icon)
+                val undoButton: @Composable () -> Unit = {
+                    // Undo (48dp on tablets, 40dp in Palma 42dp writing row)
                     ToolbarButton(
-                        modifier = Modifier.size(EInkTheme.Toolbar.buttonSizeLarge),
+                        modifier = Modifier.size(largeToolSize),
                         onSelect = {
                             DrawCanvas.toolbarInteraction.tryEmit(Unit)
                             activeTower.saveAndExitTextBox()
@@ -1648,12 +1650,12 @@ fun SharedToolbar(
                         contentDescription = "undo",
                         iconPadding = 4
                     )
+                }
 
-                    ToolbarGap(toolGap)
-
-                    // Redo (48dp with reduced padding for larger icon)
+                val redoButton: @Composable () -> Unit = {
+                    // Redo (48dp on tablets, 40dp in Palma 42dp writing row)
                     ToolbarButton(
-                        modifier = Modifier.size(EInkTheme.Toolbar.buttonSizeLarge),
+                        modifier = Modifier.size(largeToolSize),
                         onSelect = {
                             DrawCanvas.toolbarInteraction.tryEmit(Unit)
                             activeTower.saveAndExitTextBox()
@@ -1663,6 +1665,12 @@ fun SharedToolbar(
                         contentDescription = "redo",
                         iconPadding = 4
                     )
+                }
+
+                val undoRedo: @Composable RowScope.() -> Unit = {
+                    undoButton()
+                    ToolbarGap(toolGap)
+                    redoButton()
                 }
 
                 val pageNav: @Composable () -> Unit = {
@@ -1858,6 +1866,164 @@ fun SharedToolbar(
                             )
                 }
 
+                val hasPageNav = activeState.dayDate != null
+                val toolbarHostView = LocalView.current  // the screen, for the toolbar menu's height
+                val compactFit = if (isCompactToolbar && !isPalmaToolbar) {
+                    val barWidth = with(LocalDensity.current) { context.resources.displayMetrics.widthPixels.toDp() }
+                    compactToolbarFit(
+                        barWidth = barWidth,
+                        hasPageNav = hasPageNav,
+                        hasPenSettings = currentPenSetting != null
+                    )
+                } else {
+                    CompactToolbarFit.ALL
+                }
+                val toolbarDensity = LocalDensity.current
+                val moreButtonPx = with(toolbarDensity) { largeToolSize.roundToPx() }
+                val menuButtonBox: @Composable () -> Unit = {
+                    Box(
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                val top = coords.positionInWindow().y
+                                val space = with(toolbarDensity) { (toolbarHostView.height - top).toDp() } -
+                                    EInkTheme.PopupMenu.offsetY - MENU_BOTTOM_MARGIN
+                                if (space != menuMaxHeight) menuMaxHeight = space
+                            }
+                            .then(
+                                if (BuildConfig.DEBUG && !isPalmaToolbar) Modifier.onSizeChanged { size ->
+                                    if (size.width < moreButtonPx) {
+                                        android.util.Log.w(
+                                            "Toolbar",
+                                            "Toolbar wider than the screen: the menu button squeezed to ${with(toolbarDensity) { size.width.toDp() }} " +
+                                                "— move a tool into the menu (regularToolbarOverflow / compactToolbarFit)"
+                                        )
+                                    }
+                                } else Modifier
+                            )
+                    ) {
+                        ToolbarButton(
+                            onSelect = {
+                                val isOpeningMenu = !activeState.menuStates.isMenuOpen
+                                activeButton = if (isOpeningMenu) "menu" else activeToolbarButtonForMode(activeState.mode)
+                                if (isOpeningMenu) {
+                                    activeState.isDrawing = false  // Disable drawing when menu is active
+                                    activeToolDropdown = null  // One menu at a time
+                                }
+                                activeState.menuStates.isMenuOpen = isOpeningMenu
+                            },
+                            iconId = R.drawable.menu_40px,
+                            isSelected = activeButton == "menu",
+                            contentDescription = "Menu",
+                            modifier = Modifier.size(largeToolSize),
+                            iconSize = MENU_BUTTON_ICON_SIZE,
+                            iconPadding = 4
+                        )
+                        if (activeState.menuStates.isMenuOpen) {
+                            pageMenuPopup(
+                                toolbarMenuTools(
+                                    context = context,
+                                    state = activeState,
+                                    isMemosTab = currentTab == EditorTab.Memos,
+                                    isCompactToolbar = isCompactToolbar,
+                                    isPalmaToolbar = isPalmaToolbar,
+                                    compactFit = compactFit,
+                                    barOverflow = barOverflow,
+                                    penSetting = currentPenSetting,
+                                    onChangePenSetting = { setting -> onChangeStrokeSetting(activeState.pen.penName, setting) },
+                                    onLasso = { handleSelection { activeButton = it } },
+                                    onImageInsert = onImageInsert,
+                                    onBackgroundSelect = onBackgroundSelect,
+                                    onTableInsert = onTableInsert,
+                                    onAttachmentInsert = onAttachmentInsert,
+                                    onTextInsert = onTextInsert,
+                                    insertHasStoragePermission = insertHasStoragePermission,
+                                    memosAiEnabled = memosAiEnabled,
+                                    onRecognizePage = onRecognizePage,
+                                    onVoiceInput = onVoiceInput,
+                                    onSummarize = onSummarize,
+                                    onTranslate = onTranslate,
+                                    onConvertMemoToTasks = onConvertMemoToTasksAction,
+                                    onMeetingNotes = onMeetingNotes,
+                                    onTaskMoveTasks = onTaskMoveTasks,
+                                    onTaskCopyTasks = onTaskCopyTasks,
+                                    onTaskDeleteTasks = onTaskDeleteTasks,
+                                    onConvertHandwriting = onConvertHandwriting,
+                                    onStartDayReview = onStartDayReview,
+                                    onQuickAdd = onQuickAdd,
+                                    onPlanMyDay = onPlanMyDay,
+                                    onSortByPriority = onSortByPriority,
+                                    onSmartSuggestions = onSmartSuggestions,
+                                    onTaskBreakdown = onTaskBreakdown,
+                                    onDailySummary = onDailySummary,
+                                    onWeeklySummary = onWeeklySummary,
+                                    hasBooxPermission = hasBooxPermission,
+                                    showBooxAlert = showBooxAlert,
+                                    closeToolbarMenu = closeToolbarMenu
+                                )
+                            )
+                        }
+                    }
+                }
+
+                if (isPalmaToolbar) {
+                    val isTasksTab = currentTab == EditorTab.Tasks
+                    val pageNumber = if (isTasksTab) (taskPageInfo?.currentIndex ?: 0) + 1 else (activeState.dayPageInfo?.currentIndex ?: 0) + 1
+                    val totalPages = if (isTasksTab) (taskPageInfo?.totalPages ?: 1) else (activeState.dayPageInfo?.totalPages ?: 1)
+                    PalmaAllTopToolbar(
+                        currentTab = currentTab,
+                        memosPageCount = memosPageCount,
+                        tasksPageCount = tasksPageCount,
+                        onSelectMemos = {
+                            DrawCanvas.toolbarInteraction.tryEmit(Unit)
+                            if (currentTab != EditorTab.Memos) {
+                                tabManager.switchToMemos(selectedDate, memosPageId)
+                            }
+                        },
+                        onSelectTasks = {
+                            DrawCanvas.toolbarInteraction.tryEmit(Unit)
+                            if (currentTab == EditorTab.Memos) {
+                                tabManager.switchToTasks(selectedDate, tasksPageId)
+                            }
+                        },
+                        hasPageNav = hasPageNav,
+                        pageNumber = pageNumber,
+                        totalPages = totalPages,
+                        isPageLabelClickable = !isTasksTab && totalPages > 1,
+                        onPreviousPage = {
+                            DrawCanvas.toolbarInteraction.tryEmit(Unit)
+                            activeTower.saveAndExitTextBox()
+                            if (isTasksTab && onTaskPageNav != null) onTaskPageNav(-1) else activeTower.goToPreviousDayPage()
+                        },
+                        onNextPage = {
+                            DrawCanvas.toolbarInteraction.tryEmit(Unit)
+                            activeTower.saveAndExitTextBox()
+                            if (isTasksTab && onTaskPageNav != null) onTaskPageNav(1) else activeTower.goToNextDayPage()
+                        },
+                        onPageLabelClick = {
+                            DrawCanvas.toolbarInteraction.tryEmit(Unit)
+                            activeTower.saveAndExitTextBox()
+                            isPageManagementDialogOpen = true
+                        },
+                        currentStrokeSizePx = currentPenSetting?.strokeSize,
+                        penTool = penTool,
+                        eraserTool = eraserTool,
+                        undoButton = undoButton,
+                        redoButton = redoButton,
+                        fifthTool = if (currentTab == EditorTab.Memos) selectionTool else quickAddTool,
+                        aiTool = if (currentTab == EditorTab.Memos) aiTool else taskAiTool,
+                        notesTool = notesTool,
+                        menuButton = menuButtonBox
+                    )
+                } else {
+            // NOTE: Top border removed - MainScreen Divider serves as the separator
+            Row(
+                Modifier
+                    .background(EInkTheme.Toolbar.background)
+                    .height(BUTTON_SIZE.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 1.dp),  // Minimal padding for maximum space
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 // Tab-like Memos/Tasks switcher
                 // Fixed width with internal weight distribution for equal tab sizes
                 // 152dp total = 75dp per tab + 2dp gap between (enlarged for touch ergonomics)
@@ -1968,23 +2134,7 @@ fun SharedToolbar(
                 // Every control on the bar is followed by a gap (ToolbarGap, Oct 2026): at least toolGap
                 // plus an equal share of the free width, so the controls spread evenly across the bar.
                 // No dividers: too thin to see on black-and-white and Kaleido 3 screens.
-                val hasPageNav = activeState.dayDate != null
                 ToolbarGap(toolGap)
-
-                // Compact bar (Oct 2026, layout B): the optional tools that fit beside the fixed ones at
-                // this screen width; the rest go to the toolbar menu (≡). Priority: pen size & color, then
-                // Boox Notes / task actions, then lasso / quick add. Page navigation always stays on the bar.
-                val toolbarHostView = LocalView.current  // the screen, for the toolbar menu's height
-                val compactFit = if (isCompactToolbar) {
-                    val barWidth = with(LocalDensity.current) { context.resources.displayMetrics.widthPixels.toDp() }
-                    compactToolbarFit(
-                        barWidth = barWidth,
-                        hasPageNav = hasPageNav,
-                        hasPenSettings = currentPenSetting != null
-                    )
-                } else {
-                    CompactToolbarFit.ALL
-                }
 
                 penTool()
 
@@ -2018,11 +2168,6 @@ fun SharedToolbar(
                     pageNav()
                 }
 
-                // Debug builds (Oct 2026): warn when the bar's controls don't fit — ≡ is the last
-                // control, so it is the first one squeezed
-                val toolbarDensity = LocalDensity.current
-                val moreButtonPx = with(toolbarDensity) { EInkTheme.Toolbar.buttonSizeLarge.roundToPx() }
-
                 // ═══════════════════════════════════════════════════════════════
                 // RIGHT SECTION: Edit Controls + Navigation (ultra-compact)
                 // ═══════════════════════════════════════════════════════════════
@@ -2043,94 +2188,9 @@ fun SharedToolbar(
                     FullScreenToolbarButton()
                 }
 
-                // Toolbar menu (≡) at the end of both bars (Oct 2026; replaces "…", which opened a row of
-                // icons and a second menu): the tools above, with labels, then the page items
+                // Toolbar menu (≡) at the end of both bars
                 ToolbarGap(toolGap)
-                Box(
-                    modifier = Modifier
-                        .onGloballyPositioned { coords ->
-                            // The menu opens PopupMenu.offsetY below the top of this button and may use
-                            // the rest of the screen below it
-                            val top = coords.positionInWindow().y
-                            val space = with(toolbarDensity) { (toolbarHostView.height - top).toDp() } -
-                                EInkTheme.PopupMenu.offsetY - MENU_BOTTOM_MARGIN
-                            if (space != menuMaxHeight) menuMaxHeight = space
-                        }
-                        .then(
-                            if (BuildConfig.DEBUG) Modifier.onSizeChanged { size ->
-                                if (size.width < moreButtonPx) {
-                                    android.util.Log.w(
-                                        "Toolbar",
-                                        "Toolbar wider than the screen: the menu button squeezed to ${with(toolbarDensity) { size.width.toDp() }} " +
-                                            "— move a tool into the menu (regularToolbarOverflow / compactToolbarFit)"
-                                    )
-                                }
-                            } else Modifier
-                        )
-                ) {
-                    ToolbarButton(
-                        onSelect = {
-                            val isOpeningMenu = !activeState.menuStates.isMenuOpen
-                            activeButton = if (isOpeningMenu) "menu" else activeToolbarButtonForMode(activeState.mode)
-                            if (isOpeningMenu) {
-                                activeState.isDrawing = false  // Disable drawing when menu is active
-                                activeToolDropdown = null  // One menu at a time
-                            }
-                            activeState.menuStates.isMenuOpen = isOpeningMenu
-                        },
-                        iconId = R.drawable.menu_40px,
-                        isSelected = activeButton == "menu",
-                        contentDescription = "Menu",
-                        // Larger than the other tools: it's at the screen edge and opens everything else
-                        modifier = Modifier.size(EInkTheme.Toolbar.buttonSizeLarge),
-                        iconSize = MENU_BUTTON_ICON_SIZE,
-                        iconPadding = 4
-                    )
-                    // The menu's tools are worked out only while it is open
-                    if (activeState.menuStates.isMenuOpen) {
-                        pageMenuPopup(
-                            toolbarMenuTools(
-                                context = context,
-                                state = activeState,
-                                isMemosTab = currentTab == EditorTab.Memos,
-                                isCompactToolbar = isCompactToolbar,
-                                compactFit = compactFit,
-                                barOverflow = barOverflow,
-                                penSetting = currentPenSetting,
-                                onChangePenSetting = { setting -> onChangeStrokeSetting(activeState.pen.penName, setting) },
-                                onLasso = { handleSelection { activeButton = it } },
-                                onImageInsert = onImageInsert,
-                                onBackgroundSelect = onBackgroundSelect,
-                                onTableInsert = onTableInsert,
-                                onAttachmentInsert = onAttachmentInsert,
-                                onTextInsert = onTextInsert,
-                                insertHasStoragePermission = insertHasStoragePermission,
-                                memosAiEnabled = memosAiEnabled,
-                                onRecognizePage = onRecognizePage,
-                                onVoiceInput = onVoiceInput,
-                                onSummarize = onSummarize,
-                                onTranslate = onTranslate,
-                                onConvertMemoToTasks = onConvertMemoToTasksAction,
-                                onMeetingNotes = onMeetingNotes,
-                                onTaskMoveTasks = onTaskMoveTasks,
-                                onTaskCopyTasks = onTaskCopyTasks,
-                                onTaskDeleteTasks = onTaskDeleteTasks,
-                                onConvertHandwriting = onConvertHandwriting,
-                                onStartDayReview = onStartDayReview,
-                                onQuickAdd = onQuickAdd,
-                                onPlanMyDay = onPlanMyDay,
-                                onSortByPriority = onSortByPriority,
-                                onSmartSuggestions = onSmartSuggestions,
-                                onTaskBreakdown = onTaskBreakdown,
-                                onDailySummary = onDailySummary,
-                                onWeeklySummary = onWeeklySummary,
-                                hasBooxPermission = hasBooxPermission,
-                                showBooxAlert = showBooxAlert,
-                                closeToolbarMenu = closeToolbarMenu
-                            )
-                        )
-                    }
-                }
+                menuButtonBox()
             }
 
             Box(
@@ -2139,6 +2199,7 @@ fun SharedToolbar(
                     .height(1.dp)
                     .background(EInkTheme.Colors.primary)
             )
+                }
         }
 
         // Page Management Dialog (Memos only, multiple pages)
@@ -2240,6 +2301,7 @@ private fun toolbarMenuTools(
     state: EditorState,
     isMemosTab: Boolean,
     isCompactToolbar: Boolean,
+    isPalmaToolbar: Boolean = false,
     compactFit: CompactToolbarFit,
     barOverflow: Set<BarTool>,
     penSetting: PenSetting?,
@@ -2274,7 +2336,7 @@ private fun toolbarMenuTools(
     showBooxAlert: Boolean,
     closeToolbarMenu: () -> Unit
 ): List<ToolbarMenuTool> = buildList {
-    if (isCompactToolbar && !compactFit.penSettings && penSetting != null) {
+    if ((isPalmaToolbar || (isCompactToolbar && !compactFit.penSettings)) && penSetting != null) {
         add(ToolbarMenuTool(
             label = "Pen size and color",
             icon = {
@@ -2297,7 +2359,7 @@ private fun toolbarMenuTools(
         ))
     }
     if (isMemosTab) {
-        if (if (isCompactToolbar) !compactFit.first else BarTool.Lasso in barOverflow) {
+        if (!isPalmaToolbar && (if (isCompactToolbar) !compactFit.first else BarTool.Lasso in barOverflow)) {
             add(ToolbarMenuTool(
                 label = "Lasso select",
                 icon = { tint -> MenuIcon(R.drawable.lasso_select_40px, tint) },
@@ -2305,7 +2367,7 @@ private fun toolbarMenuTools(
                 onClick = onLasso
             ))
         }
-        if (isCompactToolbar || BarTool.Insert in barOverflow) {
+        if (isPalmaToolbar || isCompactToolbar || BarTool.Insert in barOverflow) {
             add(ToolbarMenuTool(
                 label = "Insert",
                 icon = { tint -> MenuIcon(R.drawable.image_inset_40px, tint) },
@@ -2322,7 +2384,7 @@ private fun toolbarMenuTools(
                 }
             ))
         }
-        if (isCompactToolbar || BarTool.Ai in barOverflow) {
+        if (!isPalmaToolbar && (isCompactToolbar || BarTool.Ai in barOverflow)) {
             add(ToolbarMenuTool(
                 label = "AI Tools",
                 icon = { tint -> MenuIcon(R.drawable.ai_sparkles_text, if (memosAiEnabled) tint else EInkTheme.Disabled.foreground) },
@@ -2345,7 +2407,7 @@ private fun toolbarMenuTools(
                 }
             ))
         }
-        if (isCompactToolbar || BarTool.MeetingNotes in barOverflow) {
+        if (isPalmaToolbar || isCompactToolbar || BarTool.MeetingNotes in barOverflow) {
             add(ToolbarMenuTool(
                 label = "Meeting notes",
                 icon = { tint -> Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint) },
@@ -2353,7 +2415,7 @@ private fun toolbarMenuTools(
             ))
         }
     } else {
-        if (if (isCompactToolbar) !compactFit.second else BarTool.TaskActions in barOverflow) {
+        if (isPalmaToolbar || (if (isCompactToolbar) !compactFit.second else BarTool.TaskActions in barOverflow)) {
             add(ToolbarMenuTool(
                 label = "Task actions",
                 icon = { tint -> MenuIcon(R.drawable.checklist_40px, tint) },
@@ -2375,14 +2437,14 @@ private fun toolbarMenuTools(
                 }
             ))
         }
-        if (if (isCompactToolbar) !compactFit.first else BarTool.QuickAdd in barOverflow) {
+        if (!isPalmaToolbar && (if (isCompactToolbar) !compactFit.first else BarTool.QuickAdd in barOverflow)) {
             add(ToolbarMenuTool(
                 label = "Quick add task",
                 icon = { tint -> MenuIcon(R.drawable.add_task_40px, tint) },
                 onClick = onQuickAdd
             ))
         }
-        if (isCompactToolbar || BarTool.TaskAi in barOverflow) {
+        if (!isPalmaToolbar && (isCompactToolbar || BarTool.TaskAi in barOverflow)) {
             val tasksAiOn = GlobalAppSettings.current.aiEnabled
             // Compact bar: first in the menu, above pen size and color (owner, 31 Oct 2026: the Tasks AI
             // features should be easy to find); regular bar: in bar order
@@ -2406,8 +2468,8 @@ private fun toolbarMenuTools(
             ))
         }
     }
-    // Boox Notes is on the regular bar of both tabs; on the compact bar Memos may fit it
-    if (isCompactToolbar && (!isMemosTab || !compactFit.second)) {
+    // Boox Notes is on the regular bar and Palma bar of both tabs; on Go 6 compact bar Memos may fit it
+    if (!isPalmaToolbar && isCompactToolbar && (!isMemosTab || !compactFit.second)) {
         add(ToolbarMenuTool(
             label = "Boox Notes",
             icon = { tint -> MenuIcon(R.drawable.boox_b_letter, tint, size = 18.dp) },
@@ -2419,8 +2481,8 @@ private fun toolbarMenuTools(
         ))
     }
     // Full screen (Oct 2026): here when the compact bar has no room for its button (Go 6), and on the
-    // regular bar's Tasks tab when Task AI took its place (Go 10.3)
-    if (if (isCompactToolbar) !compactFit.fullScreen else BarTool.FullScreen in barOverflow) {
+    // regular bar's Tasks tab when Task AI took its place (Go 10.3); always on Palma's top sheet bar
+    if (!isPalmaToolbar && (if (isCompactToolbar) !compactFit.fullScreen else BarTool.FullScreen in barOverflow)) {
         val isOn = FullScreenState.isOn
         add(ToolbarMenuTool(
             label = when {

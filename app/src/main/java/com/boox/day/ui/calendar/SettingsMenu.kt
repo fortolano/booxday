@@ -27,7 +27,9 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,7 +91,11 @@ fun SettingsMenu(
     // Narrow screens (Go 6, Oct 2026): the header's streak button doesn't fit, so the streak is
     // listed here (null hides it)
     taskStreak: Int? = null,
-    onTaskStreak: () -> Unit = {}
+    onTaskStreak: () -> Unit = {},
+    // Palma 3 calm top bar: Search and Sync live here so the 70 mm header stays spacious
+    onSearchClick: (() -> Unit)? = null,
+    onSyncClick: (() -> Unit)? = null,
+    syncStatusLabel: String? = null
 ) {
     // State for showing tooltip when tapping disabled Calendar Accounts
     var showStandaloneTooltip by remember { mutableStateOf(false) }
@@ -119,6 +125,9 @@ fun SettingsMenu(
             isStandaloneMode = isStandaloneMode,
             taskStreak = taskStreak,
             onTaskStreak = onTaskStreak,
+            onSearchClick = onSearchClick,
+            onSyncClick = onSyncClick,
+            syncStatusLabel = syncStatusLabel,
             showStandaloneTooltip = showStandaloneTooltip,
             onShowStandaloneTooltipChange = { showStandaloneTooltip = it }
         )
@@ -141,6 +150,9 @@ internal fun SettingsMenuContent(
     isStandaloneMode: Boolean = false,
     taskStreak: Int? = null,
     onTaskStreak: () -> Unit = {},
+    onSearchClick: (() -> Unit)? = null,
+    onSyncClick: (() -> Unit)? = null,
+    syncStatusLabel: String? = null,
     showStandaloneTooltip: Boolean = false,
     onShowStandaloneTooltipChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
@@ -152,6 +164,26 @@ internal fun SettingsMenuContent(
             .border(EInkTheme.PopupMenu.borderWidth, EInkTheme.PopupMenu.borderColor, RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius))
             .padding(EInkTheme.PopupMenu.padding)
     ) {
+        if (onSearchClick != null || onSyncClick != null) {
+            SectionHeader("Quick Actions")
+            if (onSearchClick != null) {
+                SettingsMenuItemWithIcon("Search", Icons.Default.Search) {
+                    onClose()
+                    onSearchClick()
+                }
+            }
+            if (onSyncClick != null) {
+                SettingsMenuItemWithIcon(
+                    label = syncStatusLabel ?: "Sync now",
+                    icon = Icons.Default.Sync
+                ) {
+                    onClose()
+                    onSyncClick()
+                }
+            }
+            MenuDivider()
+        }
+
         // GENERAL SECTION
         SectionHeader("General")
         SettingsMenuItemWithIcon(

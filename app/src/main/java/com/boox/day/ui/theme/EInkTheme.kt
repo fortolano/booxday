@@ -300,13 +300,15 @@ object EInkTheme {
         val black = Color.Black              // #000000 - Text, borders, icons
         val white = Color.White              // #FFFFFF - Backgrounds
 
-        // Grayscale (E-Ink safe values - use ONLY as documented above)
-        val darkGray = Color(0xFF3A3A3A)     // #3A3A3A - Secondary text/icons ONLY
-        val gray = Color(0xFF6A6A6A)         // #6A6A6A - Disabled text/icons ONLY
-        val pastGray = Color(0xFF6A6A6A)     // #6A6A6A - Past days text (Kaleido 3 improved visibility)
-        val lightGray = Color(0xFFB8B8B8)    // #B8B8B8 - 1dp borders/dividers ONLY (NOT fills)
+        // Grayscale (E-Ink safe values - use ONLY as documented above).
+        // BOOX Palma 3 runs in Speed refresh mode, which renders mid/light grays noticeably lighter,
+        // so Palma uses deeper, higher-contrast monochrome tokens while tablets keep their tuned palette.
+        val darkGray: Color get() = if (LayoutProfiles.isPalmaScreen) Color(0xFF1A1A1A) else Color(0xFF3A3A3A)
+        val gray: Color get() = if (LayoutProfiles.isPalmaScreen) Color(0xFF3D3D3D) else Color(0xFF6A6A6A)
+        val pastGray: Color get() = if (LayoutProfiles.isPalmaScreen) Color(0xFF454545) else Color(0xFF6A6A6A)
+        val lightGray: Color get() = if (LayoutProfiles.isPalmaScreen) Color(0xFF6E6E6E) else Color(0xFFB8B8B8)
         val selectedGray = Color(0xFFEBEBEB) // #EBEBEB - Kaleido 3 safe selected/actioned fill (no rainbow fringing)
-        val offWhite = Color(0xFFF7F7F7)     // #F7F7F7 - Safe near-white for large areas
+        val offWhite: Color get() = if (LayoutProfiles.isPalmaScreen) Color(0xFFF2F2F2) else Color(0xFFF7F7F7)
 
         // Accent colors (Kaleido 3 color e-ink + monochrome compatible)
         val cyan = Color(0xFF00CCCC)         // #00CCCC - Due date indicator (informational)
@@ -316,17 +318,17 @@ object EInkTheme {
         val primary = black
         val background = white
         val onBackground = black
-        val secondary = darkGray
-        val disabled = gray
+        val secondary: Color get() = darkGray
+        val disabled: Color get() = gray
         val divider = black                  // Use black for visibility!
-        val subtleDivider = lightGray        // Only for very subtle thin lines
-        val alternateBackground = offWhite   // For alternating rows
+        val subtleDivider: Color get() = lightGray        // Only for very subtle thin lines
+        val alternateBackground: Color get() = offWhite   // For alternating rows
 
-        // Border semantic aliases (Kaleid 3 visibility fix)
+        // Border semantic aliases (Kaleid 3 & Palma Speed-mode visibility)
         // - dividerHairline: ONLY for thin 1dp row dividers/separators
-        // - borderStrong: For card/panel/box borders that need Kaleid 3 visibility
-        val dividerHairline = lightGray      // Subtle 1dp lines between rows
-        val borderStrong = darkGray          // Visible borders on cards/panels (Kaleid 3 safe)
+        // - borderStrong: For card/panel/box borders that need strong E-Ink visibility
+        val dividerHairline: Color get() = lightGray      // Subtle 1dp lines between rows
+        val borderStrong: Color get() = darkGray          // Visible borders on cards/panels
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -342,19 +344,19 @@ object EInkTheme {
 
         // Body text
         val bodyLarge = 16.sp                // Primary content, menu items
-        val bodyMedium = 15.sp               // Secondary content, descriptions
-        val bodySmall = 13.sp               // Timestamps, hints, captions
+        val bodyMedium get() = if (LayoutProfiles.isPalmaScreen) 15.5.sp else 15.sp  // Secondary content, descriptions
+        val bodySmall get() = if (LayoutProfiles.isPalmaScreen) 14.sp else 13.sp     // Timestamps, hints, captions
 
         // Labels
-        val labelLarge = 15.sp               // Button text
-        val labelMedium = 13.5.sp             // Chip text, badges
-        val labelSmall = 12.sp               // Tiny labels (use sparingly!)
+        val labelLarge get() = if (LayoutProfiles.isPalmaScreen) 15.5.sp else 15.sp  // Button text
+        val labelMedium get() = if (LayoutProfiles.isPalmaScreen) 14.5.sp else 13.5.sp // Chip text, badges
+        val labelSmall get() = if (LayoutProfiles.isPalmaScreen) 13.sp else 12.sp    // Tiny labels (use sparingly!)
 
         // Semantic aliases
-        val menuItem = bodyLarge
-        val button = labelLarge
-        val hint = bodySmall
-        val timestamp = bodySmall
+        val menuItem get() = bodyLarge
+        val button get() = labelLarge
+        val hint get() = bodySmall
+        val timestamp get() = bodySmall
     }
 
     // ═══════════════════════════════════════════════════════════════════════════
@@ -420,16 +422,16 @@ object EInkTheme {
     object CalendarGrid {
         val cellSize = 48.dp
         val cellPadding = 4.dp
-        val dayFontSize = Typography.bodyMedium
+        val dayFontSize get() = Typography.bodyMedium
         val dayColor = Colors.primary
-        val dayColorOutsideMonth = Colors.gray  // #6A6A6A
+        val dayColorOutsideMonth: Color get() = Colors.gray
         val weekdayHeaderHeight = 32.dp
         val weekdayFontSize = 11.5.dp
-        val weekdayColor = Colors.gray
+        val weekdayColor: Color get() = if (LayoutProfiles.isPalmaScreen) Colors.darkGray else Colors.gray
         val monthHeaderHeight = 48.dp
         val monthFontSize = Typography.titleMedium
         val monthColor = Colors.primary
-        val todayBorderWidth = 1.5.dp  // Today (not selected) is a black ring, no grey fill
+        val todayBorderWidth: Dp get() = if (LayoutProfiles.isPalmaScreen) 2.dp else 1.5.dp  // Today (not selected) is a black ring, no grey fill
         val todayBorderColor = Colors.primary
 
         // Today (not selected) - white background with black ring (no mid-gray dithering on E-Ink)
@@ -437,7 +439,7 @@ object EInkTheme {
         val todayTextColor = Colors.primary
 
         // Today + Selected - medium gray (distinguished from regular black selection)
-        val todaySelectedBackground = Colors.gray
+        val todaySelectedBackground: Color get() = Colors.gray
         val todaySelectedTextColor = Colors.background
 
         val memoIconSize = 9.dp           // Memo badge icon size (ic_memo_badge)
@@ -447,13 +449,13 @@ object EInkTheme {
         val taskIconSize = 9.5.dp           // Task badge icon size (ic_check_badge)
         val taskIconSizeSelected = 11.dp  // Larger when day is selected
 
-        val booxNoteContainerSize = 12.dp // Circular background for Boox Notes badge (top-left corner of the day)
-        val booxNoteIconSize = 7.dp       // Icon inside (boox_b_letter_tiny)
+        val booxNoteContainerSize: Dp get() = if (LayoutProfiles.isPalmaScreen) 15.dp else 12.dp // Circular background for Boox Notes badge (top-left corner of the day)
+        val booxNoteIconSize: Dp get() = if (LayoutProfiles.isPalmaScreen) 9.5.dp else 7.dp    // Icon inside (boox_b_letter_tiny)
 
         // Calendar events: one dot under the day number (Oct 2026: was a 10 x 2 dp bar that crossed the digits)
-        val eventIndicatorWidth = 5.dp
-        val eventIndicatorHeight = 5.dp
-        val eventIndicatorCornerRadius = 2.5.dp
+        val eventIndicatorWidth: Dp get() = if (LayoutProfiles.isPalmaScreen) 5.5.dp else 5.dp
+        val eventIndicatorHeight: Dp get() = if (LayoutProfiles.isPalmaScreen) 5.5.dp else 5.dp
+        val eventIndicatorCornerRadius: Dp get() = if (LayoutProfiles.isPalmaScreen) 2.75.dp else 2.5.dp
         val eventIndicatorBottomPadding = 3.dp
 
         val selectedBackground = Colors.primary
@@ -485,17 +487,17 @@ object EInkTheme {
         val emptyStateTextSize = Typography.bodyMedium
         val emptyStateColor = Colors.gray
 
-        // Event item row specifics (compact sizing for list density)
-        val eventItemTimeFontSize = 12.5.sp            // Event time (e.g., "9:00 AM")
-        val eventItemTitleFontSize = 14.sp           // Event title
-        val eventItemDurationFontSize = 12.sp      // Duration badge (e.g., "1h 30m")
-        val eventItemBadgeCountFontSize = 11.sp      // Note count in badge
+        // Event item row specifics (compact sizing for list density; slightly larger on Palma Speed mode)
+        val eventItemTimeFontSize get() = if (LayoutProfiles.isPalmaScreen) 13.5.sp else 12.5.sp
+        val eventItemTitleFontSize get() = if (LayoutProfiles.isPalmaScreen) 15.sp else 14.sp
+        val eventItemDurationFontSize get() = if (LayoutProfiles.isPalmaScreen) 13.sp else 12.sp
+        val eventItemBadgeCountFontSize get() = if (LayoutProfiles.isPalmaScreen) 12.sp else 11.sp
 
         // Tab button styling
-        val tabLabelFontSizeSelected = 14.sp
-        val tabLabelFontSizeUnselected = 13.sp
-        val tabCountFontSizeSelected = 13.sp
-        val tabCountFontSizeUnselected = Typography.labelSmall  // 12.sp
+        val tabLabelFontSizeSelected get() = if (LayoutProfiles.isPalmaScreen) 15.sp else 14.sp
+        val tabLabelFontSizeUnselected get() = if (LayoutProfiles.isPalmaScreen) 14.sp else 13.sp
+        val tabCountFontSizeSelected get() = if (LayoutProfiles.isPalmaScreen) 13.5.sp else 13.sp
+        val tabCountFontSizeUnselected get() = if (LayoutProfiles.isPalmaScreen) 13.sp else Typography.labelSmall
     }
 
     /** Main toolbar between header and canvas */
@@ -574,12 +576,12 @@ object EInkTheme {
         val background = Colors.background
         val controlColumnWidth = 152.dp  // Actual compact layout width
         val controlColumnBackground = Colors.background
-        val controlColumnBorderWidth = 0.5.dp
-        val controlColumnBorderColor = Colors.borderStrong  // Kaleid 3 visible
+        val controlColumnBorderWidth: Dp get() = if (LayoutProfiles.isPalmaScreen) 1.dp else 0.5.dp
+        val controlColumnBorderColor: Color get() = if (LayoutProfiles.isPalmaScreen) Colors.primary else Colors.borderStrong
         val rowHeight = 56.dp
         val rowCount = 10
-        val rowDividerColor = Colors.borderStrong
-        val rowDividerThickness = 0.5.dp
+        val rowDividerColor: Color get() = if (LayoutProfiles.isPalmaScreen) Color(0xFF555555) else Colors.borderStrong
+        val rowDividerThickness: Dp get() = if (LayoutProfiles.isPalmaScreen) 1.dp else 0.5.dp
         val checkboxSize = 24.dp
         val checkboxBorderWidth = 1.dp
         val checkboxColor = Colors.primary
@@ -596,6 +598,14 @@ object EInkTheme {
 
         // Compact screen profile (Go 6): 2dp + 38dp + 38dp + 38dp = 116dp. Fixed per device.
         val controlColumnWidthCompactProfile = 116.dp
+
+        // BOOX Palma 3 (2 wide thumb-friendly buttons): 42dp checkbox + 46dp priority/card = 88dp.
+        // Leaves 352dp (~80% of 440dp width) for uninterrupted ink writing. Fixed per device.
+        val controlColumnWidthPalma = 88.dp
+        val checkboxTouchPalma = 42.dp
+        val checkboxIconPalma = 21.dp
+        val checkboxBorderWidthPalma = 1.75.dp
+        val cardPillTouchPalma = 46.dp
 
         // Touch targets (horizontal widths; vertically fillMaxHeight() = ~48-56dp full row height)
         val checkboxTouchCompact = 38.dp                  // Checkbox tap width
@@ -629,17 +639,19 @@ object EInkTheme {
 
         // Completed task styling - NO ALPHA on containers (E-Ink rule)
         // Use solid colors for text/strokes, NOT alpha overlays on rows
-        val completedTextColor = Colors.pastGray                    // Solid gray for completed text
-        val completedTypedTextColor =  Colors.lightGray       // Light gray for typed text when completed
-        val completedStrikethroughColor = Colors.lightGray      // Solid gray for strikethrough line
-        val completedStrikethroughThickness = 0.3.dp            // Strikethrough line thickness
-        val completedStrokeColor = Colors.lightGray             // Light gray for handwritten strokes when completed
+        val completedTextColor: Color get() = Colors.pastGray
+        val completedTypedTextColor: Color get() = if (LayoutProfiles.isPalmaScreen) Color(0xFF4D4D4D) else Colors.lightGray
+        val completedStrikethroughColor: Color get() = if (LayoutProfiles.isPalmaScreen) Color(0xFF2B2B2B) else Colors.lightGray
+        val completedStrikethroughThickness: Dp get() = if (LayoutProfiles.isPalmaScreen) 1.dp else 0.3.dp
+        val completedStrokeColor: Color get() = if (LayoutProfiles.isPalmaScreen) Color(0xFF555555) else Colors.lightGray
         val completedRowBackground = Colors.background          // Keep row background solid white (NO alpha overlay!)
 
         // Typed text styling
         val typedTextFontSize = 18.sp                        // Larger font to match handwritten size
+        val typedTextFontSizePalma = 16.sp                   // Palma 3 portrait sizing (Speed-mode readable)
         val typedTextColor = Colors.primary                  // Normal text color
         val typedTextPaddingStart = 20.dp                    // Left padding for visual spacing
+        val typedTextPaddingStartPalma = 12.dp               // Palma 3 writing margin
         val typedTextPaddingEnd = 8.dp                       // Right padding
         val typedTextMaxLength = 60                          // Max characters for typed task title
 
@@ -648,8 +660,11 @@ object EInkTheme {
         // Visually distinguished with smaller font and extra indentation (no dash)
         object Subtask {
             val fontSize = 16.sp                             // Smaller than parent (20sp)
-            val textColor = Colors.darkGray                  // Slightly muted compared to parent
+            val fontSizePalma = 14.5.sp                      // Palma 3 subtask size
+            val textColor: Color get() = Colors.darkGray     // Slightly muted compared to parent
             val paddingStart = 50.dp                         // Extra left indent (30dp base + 18dp indent)
+            val paddingStartPalma = 28.dp                    // Palma 3 subtask indent
+            val connectorXPalma = 15.dp                      // Palma 3 subtask vertical guide
         }
     }
 
@@ -674,20 +689,20 @@ object EInkTheme {
     object PopupMenu {
         val background = Colors.background
         val borderColor = Colors.primary
-        val borderWidth = Global.borderWidth
+        val borderWidth: Dp get() = if (LayoutProfiles.isPalmaScreen) 1.5.dp else Global.borderWidth
         val width = 230.dp                   // Toolbar/compact dropdown menu width
         val settingsWidth: Dp get() = minOf(260.dp, SCREEN_POPUP_MAX_WIDTH)  // Main Settings menu (fits all labels on one line)
         val maxHeight = 400.dp
         val padding = Global.paddingSmall
         val itemSpacing = 0.dp               // Menu items are usually contiguous
-        val offsetY = 46.dp                  // Standard offset below toolbar (46dp height)
+        val offsetY: Dp get() = if (LayoutProfiles.isPalmaScreen) Palma.topBarHeight else 46.dp
     }
 
     /** Compact centered popups for simple confirmations (move task, delete confirmation) */
     object PopupCompact {
         val background = Colors.background
         val borderColor = Colors.primary
-        val borderWidth = Global.borderWidth
+        val borderWidth: Dp get() = if (LayoutProfiles.isPalmaScreen) 1.5.dp else Global.borderWidth
         val width = 280.dp                   // Smaller than PopupPanel for simple dialogs
         val maxHeight = 300.dp
         val padding = Global.paddingMedium
@@ -699,7 +714,7 @@ object EInkTheme {
     object PopupPanel {
         val background = Colors.background
         val borderColor = Colors.primary
-        val borderWidth = Global.borderWidth
+        val borderWidth: Dp get() = if (LayoutProfiles.isPalmaScreen) 1.5.dp else Global.borderWidth
         val width = 380.dp
         val maxHeight = 500.dp
         val padding = Global.paddingMedium  // 12.dp - consistent with PopupCompact
@@ -712,7 +727,7 @@ object EInkTheme {
     object PopupOverlay {
         val background = Colors.background
         val borderColor = Colors.primary
-        val borderWidth = 1.dp               // Thicker for Kaleid 3 visibility
+        val borderWidth: Dp get() = if (LayoutProfiles.isPalmaScreen) 1.5.dp else 1.dp               // Stronger on Palma Speed mode
         // Never wider/taller than the screen allows (SCREEN_POPUP_MAX_*, Oct 2026). Go 6: forms 460,
         // content-rich 540, height up to 633; Go 10.3: 460 / 570, height up to 845 (was 640)
         val width: Dp get() = minOf(460.dp, SCREEN_POPUP_MAX_WIDTH)
@@ -878,19 +893,19 @@ object EInkTheme {
         // Secondary button (outlined)
         val background = Colors.background
         val textColor = Colors.primary
-        val borderWidth = Global.borderWidth
+        val borderWidth: Dp get() = if (LayoutProfiles.isPalmaScreen) 1.5.dp else Global.borderWidth
         val borderColor = Colors.primary
 
         // Primary button (filled)
         val primaryBackground = Colors.primary
         val primaryTextColor = Colors.background
-        val primaryBorderWidth = Global.borderWidth
+        val primaryBorderWidth: Dp get() = if (LayoutProfiles.isPalmaScreen) 1.5.dp else Global.borderWidth
         val primaryBorderColor = Colors.primary
 
         // Disabled state
         val disabledBackground = Colors.background
-        val disabledTextColor = Colors.disabled
-        val disabledBorderColor = Colors.disabled
+        val disabledTextColor: Color get() = Colors.disabled
+        val disabledBorderColor: Color get() = Colors.disabled
     }
 
     /** Text input fields */
@@ -898,15 +913,15 @@ object EInkTheme {
         val height = Global.touchTarget
         val fontSize = Typography.bodyLarge
         val textColor = Colors.primary
-        val hintColor = Colors.gray
+        val hintColor: Color get() = Colors.gray
         val background = Colors.background
-        val borderWidth = 1.dp
-        val borderColor = Colors.darkGray
+        val borderWidth: Dp get() = if (LayoutProfiles.isPalmaScreen) 1.5.dp else 1.dp
+        val borderColor: Color get() = Colors.darkGray
         val focusedBorderWidth = 2.dp
         val focusedBorderColor = Colors.primary
         val padding = 12.dp
-        val labelFontSize = Typography.bodySmall
-        val labelColor = Colors.darkGray
+        val labelFontSize get() = Typography.bodySmall
+        val labelColor: Color get() = Colors.darkGray
 
         /** Inline action buttons next to text fields (paste, meet, etc.) */
         object InlineAction {
@@ -1464,5 +1479,26 @@ object EInkTheme {
         val radioSize = 16.dp
         val radioBorderWidth = 1.dp
         val radioInnerPadding = 3.dp
+    }
+
+    /**
+     * BOOX Palma 3 (6.13" monochrome 1:2 portrait) calm layout sizing tokens.
+     * Two-week compact calendar + slim 1-line agenda planner, all writing tools grouped at top
+     * (clear bottom edge), and 2 wide thumb-friendly buttons on the left Tasks rail.
+     */
+    object Palma {
+        val topBarHeight = 52.dp
+        val twoWeekStripHeight = 98.dp
+        val weekStripHeight = 54.dp
+        val slimAgendaBarHeight = 42.dp
+        val sheetHeaderHeight = 48.dp
+        val writingToolRowHeight = 44.dp
+        val fullScreenDateLineHeight = 32.dp
+        val fullScreenTargetRowHeight = 59.dp
+        val monthReturnBarHeight = 64.dp
+        val taskCardLabelWidth = 92.dp
+        val taskCardPadding = 16.dp
+        val taskCardBorderWidth = 1.5.dp
+        val weekDayTimeColumnWidth = 82.dp
     }
 }

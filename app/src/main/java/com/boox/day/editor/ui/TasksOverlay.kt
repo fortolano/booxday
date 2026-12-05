@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,13 +64,16 @@ import com.boox.day.data.db.TaskDueDates
  * Due dates are always enabled (no longer a user preference).
  */
 val TASKS_CONTROL_COLUMN_WIDTH: Dp
-    get() = if (LayoutProfiles.isNarrowScreen) {
-        // Narrow screens (Go 6): no due-date button; fixed per device, because Tasks ink is stored
-        // in canvas pixels and a wider column would cover the left of existing handwriting
-        EInkTheme.TasksTab.controlColumnWidthCompactProfile
-    } else {
-        EInkTheme.TasksTab.controlColumnWidthWithDueDates
-    }
+    get() = tasksControlColumnWidth()
+
+fun tasksControlColumnWidth(
+    isPalma: Boolean = LayoutProfiles.isPalmaScreen,
+    isNarrow: Boolean = LayoutProfiles.isNarrowScreen
+): Dp = when {
+    isPalma -> EInkTheme.TasksTab.controlColumnWidthPalma
+    isNarrow -> EInkTheme.TasksTab.controlColumnWidthCompactProfile
+    else -> EInkTheme.TasksTab.controlColumnWidthWithDueDates
+}
 
 /**
  * Height offset for top alignment.
@@ -112,13 +116,29 @@ fun TasksControlColumn(
     onChevronTap: (Task) -> Unit,
     onChevronLongPress: (Task) -> Unit,
     onLongPressRow: (Task) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isPalma: Boolean = LayoutProfiles.isPalmaScreen
 ) {
+    val columnWidth = tasksControlColumnWidth(isPalma = isPalma)
+    val railBorderColor = if (isPalma) EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
     Column(
         modifier = modifier
-            .width(TASKS_CONTROL_COLUMN_WIDTH)
+            .width(columnWidth)
             .fillMaxHeight()
             .background(EInkTheme.TasksTab.controlColumnBackground)
+            .then(
+                if (isPalma) {
+                    Modifier.drawBehind {
+                        val stroke = EInkTheme.TasksTab.controlColumnBorderWidth.toPx()
+                        drawLine(
+                            color = railBorderColor,
+                            start = Offset(size.width - stroke / 2f, 0f),
+                            end = Offset(size.width - stroke / 2f, size.height),
+                            strokeWidth = stroke
+                        )
+                    }
+                } else Modifier
+            )
     ) {
         // Top spacer to match toolbar overlay offset - keeps rows aligned with canvas lines
         Spacer(modifier = Modifier.height(TASKS_TOOLBAR_OFFSET))
@@ -135,6 +155,7 @@ fun TasksControlColumn(
                     hasContent = hasContent,
                     rowIndex = index,
                     totalRows = tasks.size,
+                    isPalma = isPalma,
                     onCheckboxToggle = { onCheckboxToggle(task) },
                     onCheckboxLongPress = onCheckboxLongPress,
                     onPriorityChange = { newPriority -> onPriorityChange(task, newPriority) },
@@ -164,6 +185,7 @@ private fun TaskControlRow(
     hasContent: Boolean,
     rowIndex: Int,
     totalRows: Int,
+    isPalma: Boolean,
     onCheckboxToggle: () -> Unit,
     onCheckboxLongPress: () -> Unit,
     onPriorityChange: (String) -> Unit,
@@ -176,101 +198,106 @@ private fun TaskControlRow(
     var showPriorityMenu by remember { mutableStateOf(false) }
 
     Column(modifier = modifier) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .combinedClickable(
-                    // No ripple on e-ink (plan T3 / 13.3)
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { /* Regular tap does nothing on the row background */ },
-                    onLongClick = {
-                        // Long press clears the slot (if has content)
-                        if (hasContent) {
-                            onLongPressRow()
-                        }
-                    }
-                )
-                .padding(
-                    start = EInkTheme.TasksTab.compactPaddingStart,
-                    end = EInkTheme.TasksTab.compactPaddingEnd
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            // Use manual spacers for custom gaps
-            horizontalArrangement = Arrangement.Start
-        ) {
-            // E-Ink Checkbox
-            // Tap: toggle single task | Long-press: toggle all tasks on page
-            EInkCheckbox(
-                checked = isCompleted,
-                onCheckedChange = { onCheckboxToggle() },
-                onLongPress = { onCheckboxLongPress() },
-                touchSize = EInkTheme.TasksTab.checkboxTouchCompact,
-                iconSize = EInkTheme.TasksTab.checkboxIconCompact
-            )
-
-            // Spacer after checkbox
-            Spacer(modifier = Modifier.width(EInkTheme.TasksTab.compactGapAfterCheckbox))
-
-            // Priority button with E-Ink optimized popup
-            // Compact screens (plan Phase 1.5): no due-date button in the column — the priority
-            // menu carries a calendar icon that opens the due-date dialog, and a mark on the
-            // priority button shows that a due date is set (until the task card in Phase T3).
-            val isCompactProfile = LayoutProfiles.isNarrowScreen
-            EInkPriorityButton(
-                priority = priority,
+        if (isPalma) {
+            PalmaTaskControlRowContent(
                 isCompleted = isCompleted,
-                showMenu = showPriorityMenu,
-                onShowMenuChange = { showPriorityMenu = it },
-                onPriorityChange = onPriorityChange,
-                touchSize = EInkTheme.TasksTab.priorityTouchCompact,
-                iconSize = EInkTheme.TasksTab.priorityIconCompact,
-                dueDay = if (isCompactProfile) dueDay else null,
-                onDueDateTap = if (isCompactProfile) onDueDateTap else null
+                priority = priority,
+                dueDay = dueDay,
+                hasContent = hasContent,
+                onCheckboxToggle = onCheckboxToggle,
+                onCheckboxLongPress = onCheckboxLongPress,
+                onCardTap = onChevronTap,
+                onCardLongPress = onChevronLongPress,
+                onLongPressRow = onLongPressRow,
+                modifier = Modifier.weight(1f)
             )
-
-            if (!isCompactProfile) {
-                // Due Date button (always shown)
-                Spacer(modifier = Modifier.width(EInkTheme.TasksTab.compactGapAfterPriority))
-
-                EInkDueDateButton(
-                    dueDay = dueDay,
-                    isCompleted = isCompleted,
-                    onClick = onDueDateTap
-                )
-            }
-
-            // Fixed gap before chevron
-            Spacer(modifier = Modifier.width(EInkTheme.TasksTab.compactGap))
-
-            // Chevron button (right) - E-Ink optimized (no ripple)
-            // Tap: opens type dialog if empty, task card if has content
-            // Long-press: opens edit dialog directly (skips move popup)
-            // The gesture block never restarts, so it must call the latest callbacks — otherwise
-            // a row typed into after the first composition still hands over its old (empty) task
-            // and the tap opens an empty type dialog. A ticked task opens its card too (owner,
-            // 31 Oct 2026; ticked tasks were locked since the first release)
-            val currentOnChevronTap by rememberUpdatedState(onChevronTap)
-            val currentOnChevronLongPress by rememberUpdatedState(onChevronLongPress)
-            Box(
+        } else {
+            Row(
                 modifier = Modifier
-                    .width(if (isCompactProfile) 38.dp else EInkTheme.TasksTab.chevronTouchCompact)
-                    .fillMaxHeight()
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = { currentOnChevronTap() },
-                            onLongPress = { currentOnChevronLongPress() }
-                        )
-                    },
-                contentAlignment = Alignment.Center
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        // No ripple on e-ink (plan T3 / 13.3)
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { /* Regular tap does nothing on the row background */ },
+                        onLongClick = {
+                            // Long press clears the slot (if has content)
+                            if (hasContent) {
+                                onLongPressRow()
+                            }
+                        }
+                    )
+                    .padding(
+                        start = EInkTheme.TasksTab.compactPaddingStart,
+                        end = EInkTheme.TasksTab.compactPaddingEnd
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                // Use manual spacers for custom gaps
+                horizontalArrangement = Arrangement.Start
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = if (hasContent) "Move task" else "Type task",
-                    tint = EInkTheme.Colors.primary,
-                    modifier = Modifier.size(EInkTheme.TasksTab.chevronIconCompact)
+                // E-Ink Checkbox
+                // Tap: toggle single task | Long-press: toggle all tasks on page
+                EInkCheckbox(
+                    checked = isCompleted,
+                    onCheckedChange = { onCheckboxToggle() },
+                    onLongPress = { onCheckboxLongPress() },
+                    touchSize = EInkTheme.TasksTab.checkboxTouchCompact,
+                    iconSize = EInkTheme.TasksTab.checkboxIconCompact
                 )
+
+                // Spacer after checkbox
+                Spacer(modifier = Modifier.width(EInkTheme.TasksTab.compactGapAfterCheckbox))
+
+                // Priority button with E-Ink optimized popup
+                val isCompactProfile = LayoutProfiles.isNarrowScreen
+                EInkPriorityButton(
+                    priority = priority,
+                    isCompleted = isCompleted,
+                    showMenu = showPriorityMenu,
+                    onShowMenuChange = { showPriorityMenu = it },
+                    onPriorityChange = onPriorityChange,
+                    touchSize = EInkTheme.TasksTab.priorityTouchCompact,
+                    iconSize = EInkTheme.TasksTab.priorityIconCompact,
+                    dueDay = if (isCompactProfile) dueDay else null,
+                    onDueDateTap = if (isCompactProfile) onDueDateTap else null
+                )
+
+                if (!isCompactProfile) {
+                    // Due Date button (always shown)
+                    Spacer(modifier = Modifier.width(EInkTheme.TasksTab.compactGapAfterPriority))
+
+                    EInkDueDateButton(
+                        dueDay = dueDay,
+                        isCompleted = isCompleted,
+                        onClick = onDueDateTap
+                    )
+                }
+
+                // Fixed gap before chevron
+                Spacer(modifier = Modifier.width(EInkTheme.TasksTab.compactGap))
+
+                val currentOnChevronTap by rememberUpdatedState(onChevronTap)
+                val currentOnChevronLongPress by rememberUpdatedState(onChevronLongPress)
+                Box(
+                    modifier = Modifier
+                        .width(if (isCompactProfile) 38.dp else EInkTheme.TasksTab.chevronTouchCompact)
+                        .fillMaxHeight()
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = { currentOnChevronTap() },
+                                onLongPress = { currentOnChevronLongPress() }
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = if (hasContent) "Move task" else "Type task",
+                        tint = EInkTheme.Colors.primary,
+                        modifier = Modifier.size(EInkTheme.TasksTab.chevronIconCompact)
+                    )
+                }
             }
         }
 
@@ -279,8 +306,137 @@ private fun TaskControlRow(
             Divider(
                 color = EInkTheme.TasksTab.rowDividerColor,
                 thickness = EInkTheme.TasksTab.rowDividerThickness,
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp)
+                modifier = Modifier.padding(start = if (isPalma) 0.dp else 4.dp, end = if (isPalma) 0.dp else 4.dp)
             )
+        }
+    }
+}
+
+/**
+ * Palma 3 calm 2-button left rail (88 dp total = 42 dp checkbox + 46 dp combined priority/card pill).
+ * Every tap target is >= 6.7 mm wide and full row height. Priority changes live inside the Task Card.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun PalmaTaskControlRowContent(
+    isCompleted: Boolean,
+    priority: String,
+    dueDay: String?,
+    hasContent: Boolean,
+    onCheckboxToggle: () -> Unit,
+    onCheckboxLongPress: () -> Unit,
+    onCardTap: () -> Unit,
+    onCardLongPress: () -> Unit,
+    onLongPressRow: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val currentOnCardTap by rememberUpdatedState(onCardTap)
+    val currentOnCardLongPress by rememberUpdatedState(onCardLongPress)
+    val showCardPill = hasContent || priority.isNotEmpty() || dueDay != null || isCompleted
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+                onLongClick = { if (hasContent) onLongPressRow() }
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Start
+    ) {
+        EInkCheckbox(
+            checked = isCompleted,
+            onCheckedChange = onCheckboxToggle,
+            onLongPress = onCheckboxLongPress,
+            touchSize = EInkTheme.TasksTab.checkboxTouchPalma,
+            iconSize = EInkTheme.TasksTab.checkboxIconPalma,
+            borderWidth = if (showCardPill) EInkTheme.TasksTab.checkboxBorderWidthPalma else 1.5.dp,
+            borderColor = if (showCardPill) EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
+        )
+
+        Box(
+            modifier = Modifier
+                .width(EInkTheme.TasksTab.cardPillTouchPalma)
+                .fillMaxHeight()
+                .padding(end = 4.dp)
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onTap = { currentOnCardTap() },
+                        onLongPress = { currentOnCardLongPress() }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            if (showCardPill) {
+                val isOverdue = dueDay != null && TaskDueDates.isOverdue(dueDay, isCompleted)
+                val pillFill = when {
+                    isCompleted -> EInkTheme.Colors.offWhite
+                    priority == "A" -> EInkTheme.Colors.primary
+                    else -> EInkTheme.Colors.white
+                }
+                val pillBorderColor = when {
+                    isCompleted -> EInkTheme.Colors.gray
+                    priority == "A" || priority == "B" -> EInkTheme.Colors.primary
+                    else -> EInkTheme.Colors.darkGray
+                }
+                val pillBorderWidth = when {
+                    !isCompleted && priority == "B" -> 1.75.dp
+                    !isCompleted && priority == "A" -> 1.5.dp
+                    else -> 1.25.dp
+                }
+                val pillContentColor = when {
+                    isCompleted -> EInkTheme.Colors.gray
+                    priority == "A" -> EInkTheme.Colors.white
+                    else -> EInkTheme.Colors.primary
+                }
+
+                Box(
+                    modifier = Modifier.size(width = 38.dp, height = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 32.dp)
+                            .height(25.dp)
+                            .background(pillFill, RoundedCornerShape(5.dp))
+                            .border(pillBorderWidth, pillBorderColor, RoundedCornerShape(5.dp))
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        if (priority.isNotEmpty()) {
+                            Text(
+                                text = priority,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = pillContentColor
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Open task card",
+                            tint = pillContentColor,
+                            modifier = Modifier.size(if (priority.isNotEmpty()) 16.dp else 19.dp)
+                        )
+                    }
+
+                    if (dueDay != null) {
+                        if (isOverdue) {
+                            OverdueAlertBadge(modifier = Modifier.align(Alignment.BottomEnd))
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(8.dp)
+                                    .background(EInkTheme.Colors.primary, CircleShape)
+                                    .border(1.dp, EInkTheme.Colors.white, CircleShape)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -336,6 +492,8 @@ private fun EInkCheckbox(
     onLongPress: () -> Unit = {},
     touchSize: Dp = EInkTheme.Global.touchTarget,
     iconSize: Dp = EInkTheme.Checkbox.size,
+    borderWidth: Dp = EInkTheme.Checkbox.borderWidth,
+    borderColor: androidx.compose.ui.graphics.Color = EInkTheme.Checkbox.borderColor,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -359,8 +517,8 @@ private fun EInkCheckbox(
                     shape = RoundedCornerShape(4.dp)
                 )
                 .border(
-                    width = EInkTheme.Checkbox.borderWidth,
-                    color = EInkTheme.Checkbox.borderColor,
+                    width = borderWidth,
+                    color = if (checked) EInkTheme.Checkbox.borderColor else borderColor,
                     shape = RoundedCornerShape(4.dp)
                 ),
             contentAlignment = Alignment.Center

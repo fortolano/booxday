@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -48,9 +52,11 @@ import com.boox.day.data.db.RecurringTaskTemplate
 import com.boox.day.data.db.Task
 import com.boox.day.data.db.TaskDueDates
 import com.boox.day.ui.components.EinkSecondaryButton
+import com.boox.day.ui.components.keyboardHeight
 import com.boox.day.ui.dialogs.ActionButton
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
+import com.boox.day.ui.theme.LayoutProfiles
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
@@ -158,10 +164,18 @@ fun TaskCardPopup(
         onDismissRequest = { screen.parent?.let { screen = it } ?: actions.onDismiss() },
         properties = PopupProperties(focusable = true, dismissOnBackPress = true)
     ) {
-        Box(
-            modifier = Modifier.fillMaxSize().noRippleClickable { actions.onDismiss() },
+        val keyboard = keyboardHeight()
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(bottom = keyboard)
+                .noRippleClickable { actions.onDismiss() },
             contentAlignment = Alignment.Center
         ) {
+            val availableMaxHeight = minOf(
+                EInkTheme.PopupOverlay.maxHeight,
+                (maxHeight - 24.dp).coerceAtLeast(220.dp)
+            )
             TaskCardContent(
                 data = data,
                 titleText = titleText,
@@ -170,6 +184,7 @@ fun TaskCardPopup(
                 screen = screen,
                 onScreen = { screen = it },
                 actions = actions,
+                maxHeight = availableMaxHeight,
                 modifier = Modifier.padding(horizontal = 16.dp).noRippleClickable { }  // taps inside don't close
             )
         }
@@ -187,7 +202,9 @@ fun TaskCardContent(
     onScreen: (TaskCardScreen) -> Unit,
     actions: TaskCardActions,
     modifier: Modifier = Modifier,
-    today: LocalDate = LocalDate.now()
+    today: LocalDate = LocalDate.now(),
+    maxHeight: Dp = EInkTheme.PopupOverlay.maxHeight,
+    isPalma: Boolean = LayoutProfiles.isPalmaScreen
 ) {
     val task = data.task
     val taskDay = TaskDueDates.toLocalDate(task.dayDate) ?: today
@@ -199,15 +216,19 @@ fun TaskCardContent(
     }
     val words = titleText ?: recognizedText
     val subtitle = words ?: "Handwritten task"
+    val borderWidth = if (isPalma) EInkTheme.Palma.taskCardBorderWidth else EInkTheme.ModernDialog.borderWidth
+    val cardPadding = if (isPalma) EInkTheme.Palma.taskCardPadding else EInkTheme.ModernDialog.padding
+    val labelWidth = if (isPalma) EInkTheme.Palma.taskCardLabelWidth else LABEL_WIDTH
 
+    CompositionLocalProvider(LocalTaskCardLabelWidth provides labelWidth) {
     Column(
         modifier = modifier
             .widthIn(max = EInkTheme.PopupOverlay.width)
             .fillMaxWidth()
-            .heightIn(max = EInkTheme.PopupOverlay.maxHeight)
+            .heightIn(max = maxHeight)
             .background(EInkTheme.ModernDialog.background, RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius))
-            .border(EInkTheme.ModernDialog.borderWidth, EInkTheme.ModernDialog.borderColor, RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius))
-            .padding(EInkTheme.ModernDialog.padding)
+            .border(borderWidth, EInkTheme.ModernDialog.borderColor, RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius))
+            .padding(cardPadding)
     ) {
         when (screen) {
             TaskCardScreen.Main -> {
@@ -282,6 +303,7 @@ fun TaskCardContent(
                 else Footer1({ go(TaskCardScreen.Main) }, "Back")
             }
         }
+    }
     }
 }
 
@@ -490,6 +512,7 @@ private fun ColumnScope.RepeatScreen(
 
 private val ROW_HEIGHT = 56.dp
 private val LABEL_WIDTH = 110.dp
+private val LocalTaskCardLabelWidth = compositionLocalOf { LABEL_WIDTH }
 private val SHORT_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())
 private val LONG_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())
 
@@ -527,11 +550,12 @@ private fun Chevron() {
 
 @Composable
 private fun ValueLine(label: String, value: String, bold: Boolean = false, onClick: () -> Unit) {
+    val labelWidth = LocalTaskCardLabelWidth.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = ROW_HEIGHT).noRippleClickable { onClick() },
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.darkGray, modifier = Modifier.width(LABEL_WIDTH))
+        Text(label, fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.darkGray, modifier = Modifier.width(labelWidth))
         Text(
             value, fontSize = EInkTheme.Typography.bodyLarge, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
             color = EInkTheme.Colors.primary, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -544,8 +568,9 @@ private fun ValueLine(label: String, value: String, bold: Boolean = false, onCli
 /** Like [ValueLine], for a value that can't be changed here: no arrow, no tap. */
 @Composable
 private fun InfoLine(label: String, value: String) {
+    val labelWidth = LocalTaskCardLabelWidth.current
     Row(Modifier.fillMaxWidth().heightIn(min = ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.darkGray, modifier = Modifier.width(LABEL_WIDTH))
+        Text(label, fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.darkGray, modifier = Modifier.width(labelWidth))
         Text(
             value, fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.primary,
             modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -598,11 +623,12 @@ private fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier,
 
 @Composable
 private fun PriorityLine(priority: String, onChange: (String) -> Unit) {
+    val labelWidth = LocalTaskCardLabelWidth.current
     Row(Modifier.fillMaxWidth().heightIn(min = ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-        Text("Priority", fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.darkGray, modifier = Modifier.width(LABEL_WIDTH))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Priority", fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.darkGray, modifier = Modifier.width(labelWidth))
+        Row(horizontalArrangement = Arrangement.spacedBy(if (labelWidth < LABEL_WIDTH) 6.dp else 8.dp)) {
             listOf("None" to "", "A" to "A", "B" to "B", "C" to "C").forEach { (label, value) ->
-                Chip(label, priority == value) { onChange(value) }
+                Chip(label, priority == value, padding = if (labelWidth < LABEL_WIDTH) 6.dp else 8.dp) { onChange(value) }
             }
         }
     }

@@ -1,8 +1,11 @@
 package com.boox.day.week
 
+import com.boox.day.ui.theme.LayoutProfiles
+
 /**
- * How the Week page adapts to a screen (Nov 2026, owner's decision D7): the same two columns of four
- * cells everywhere; only the density changes. Pure, so every size can be tested without a screen.
+ * How the Week page adapts to a screen (Nov 2026, owner's decision D7): tablets keep two columns of
+ * four cells; narrow 1:2 portrait Palma handhelds switch to seven full-width vertical day bands in
+ * one column ([singleColumn]) with overdue surfaced cleanly in the header.
  */
 data class WeekLayoutSpec(
     /** Lines under a day's title. */
@@ -12,11 +15,14 @@ data class WeekLayoutSpec(
     val headerDp: Int,
     val titleDp: Int,
     val lineDp: Int,
-    val timeColumnDp: Int
+    val timeColumnDp: Int,
+    /** Single-column 7-band vertical stack for BOOX Palma 3 (1:2 portrait). */
+    val singleColumn: Boolean = false
 ) {
     companion object {
         private const val COMPACT_BELOW_WIDTH_DP = 640
         private const val CELLS_DOWN = 4
+        private const val SINGLE_COLUMN_DAYS = 7
         private const val CELL_PADDING_DP = 8
         private const val SHEET_ROW_DP = 48
         /** The sheet's title, buttons and padding. */
@@ -28,6 +34,21 @@ data class WeekLayoutSpec(
         fun sheetRows(heightDp: Int): Int = ((heightDp * SHEET_SCREEN_SHARE - SHEET_FRAME_DP) / SHEET_ROW_DP).toInt()
 
         fun of(widthDp: Int, heightDp: Int): WeekLayoutSpec {
+            if (LayoutProfiles.isPalmaDimensions(widthDp.toFloat(), heightDp.toFloat())) {
+                val header = 52
+                val title = 26
+                val line = 22
+                val band = (heightDp - header) / SINGLE_COLUMN_DAYS
+                return WeekLayoutSpec(
+                    linesPerDay = ((band - title - CELL_PADDING_DP) / line).coerceAtLeast(2),
+                    compact = true,
+                    headerDp = header,
+                    titleDp = title,
+                    lineDp = line,
+                    timeColumnDp = 62,
+                    singleColumn = true
+                )
+            }
             val compact = widthDp < COMPACT_BELOW_WIDTH_DP
             val header = if (compact) 48 else 56
             val title = if (compact) 28 else 30
@@ -39,7 +60,8 @@ data class WeekLayoutSpec(
                 headerDp = header,
                 titleDp = title,
                 lineDp = line,
-                timeColumnDp = if (compact) 54 else 76
+                timeColumnDp = if (compact) 54 else 76,
+                singleColumn = false
             )
         }
 

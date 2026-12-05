@@ -11,6 +11,8 @@ import android.util.LruCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import com.boox.day.ui.theme.EInkTheme
 import androidx.core.graphics.toRect
 import androidx.core.graphics.withClip
 import androidx.core.net.toUri
@@ -463,6 +465,54 @@ private fun getTypeface(family: String, weight: Int, style: String): Typeface {
     return Typeface.create(baseTypeface, typefaceStyle)
 }
 
+/**
+ * Geometry and style for Tasks horizontal ruled lines rendered directly into [PageView.windowedBitmap].
+ *
+ * Drawing Tasks ruled lines on the canvas surface (just like Memos' lined background) instead of
+ * in a separate Compose overlay above the SurfaceView eliminates SurfaceFlinger layer blending
+ * and Speed-mode gray re-dithering over live pen strokes, and keeps handwritten ink cleanly on
+ * top of the ruled lines. Null for Memos pages (zero overhead).
+ */
+data class TasksRuledLinesSpec(
+    val rowCount: Int,
+    val rowsHeightPx: Float,
+    val topOffsetPx: Float,
+    val leftInsetPx: Float,
+    val lineColorArgb: Int,
+    val strokeWidthPx: Float
+)
+
+/**
+ * Draws the horizontal Tasks row separator lines directly onto [canvas] in page coordinates.
+ * Uses crisp non-antialiased strokes so horizontal lines stay sharp without gray fringe on E-Ink.
+ */
+fun drawTasksRuledLines(
+    canvas: Canvas,
+    spec: TasksRuledLinesSpec?,
+    zoomLevel: Float = 1f
+) {
+    if (spec == null || spec.rowCount <= 0 || spec.rowsHeightPx <= spec.topOffsetPx) return
+    val visibleHeight = spec.rowsHeightPx - spec.topOffsetPx
+    val rowHeight = visibleHeight / spec.rowCount
+    if (rowHeight <= 0f) return
+
+    val safeZoom = zoomLevel.takeIf { it > 0f } ?: 1f
+    val strokePx = spec.strokeWidthPx.coerceAtLeast(1f)
+    val paint = Paint().apply {
+        color = spec.lineColorArgb
+        strokeWidth = strokePx
+        style = Paint.Style.STROKE
+        isAntiAlias = false
+    }
+    val right = (canvas.width / safeZoom).coerceAtLeast(spec.leftInsetPx)
+    val maxY = (canvas.height / safeZoom) - (strokePx / 2f)
+
+    for (i in 0 until spec.rowCount) {
+        val y = (spec.topOffsetPx + (i + 1) * rowHeight).coerceAtMost(maxY)
+        canvas.drawLine(spec.leftInsetPx, y, right, y, paint)
+    }
+}
+
 fun drawOnCanvasFromPage(
     page: PageView,
     canvas: Canvas,
@@ -483,6 +533,7 @@ fun drawOnCanvasFromPage(
         drawColor(Color.WHITE)
 
         drawBg(page.context, this, backgroundType, background, page.scroll, zoomLevel, page)
+        drawTasksRuledLines(this, page.tasksRuledLines, zoomLevel)
         if (GlobalAppSettings.current.debugMode) {
             drawDebugRectWithLabels(canvas, RectF(canvasClipBounds), Color.BLACK)
         }
@@ -523,7 +574,7 @@ fun drawOnCanvasFromPage(
         try {
             val completedRows = page.completedRowIndices
             val completedColor: Int? = if (completedRows.isNotEmpty()) {
-                0xFFB8B8B8.toInt()  // EInkTheme.TasksTab.completedStrokeColor (Colors.lightGray)
+                EInkTheme.TasksTab.completedStrokeColor.toArgb()
             } else null
 
             page.strokes.forEach { stroke ->

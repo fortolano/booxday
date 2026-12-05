@@ -49,17 +49,19 @@ import com.boox.day.ui.theme.EInkTheme
  */
 @Composable
 internal fun CalendarSourceFilterButton(filtered: Boolean, onClick: () -> Unit) {
+    val isPalma = LayoutProfiles.isPalmaScreen
     Box(
         modifier = Modifier
-            .size(28.dp)
+            .size(if (isPalma) 36.dp else 28.dp)
             .background(if (filtered) EInkTheme.Colors.primary else Color.White, RoundedCornerShape(EInkTheme.Global.cornerRadius))
-            .border(1.dp, EInkTheme.Colors.primary, RoundedCornerShape(EInkTheme.Global.cornerRadius))
+            .border(if (isPalma) 1.25.dp else 1.dp, EInkTheme.Colors.primary, RoundedCornerShape(EInkTheme.Global.cornerRadius))
             .noRippleClickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Icon(
             Icons.Default.FilterList, contentDescription = "Calendars shown",
-            tint = if (filtered) Color.White else EInkTheme.Colors.primary, modifier = Modifier.size(20.dp)
+            tint = if (filtered) Color.White else EInkTheme.Colors.primary,
+            modifier = Modifier.size(if (isPalma) 24.dp else 20.dp)
         )
     }
 }
@@ -73,6 +75,7 @@ internal fun CalendarSourceFilterList(
     hasCalDavAccount: Boolean,
     onToggleSource: (CalendarSource) -> Unit
 ) {
+    val iconSize = if (LayoutProfiles.isPalmaScreen) 26.dp else 22.dp
     Column(
         modifier = Modifier
             .width(220.dp)
@@ -84,16 +87,16 @@ internal fun CalendarSourceFilterList(
             "Show events from", fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray,
             modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 2.dp)
         )
-        FilterRow("This device", filter.showLocal, { Icon(Icons.Outlined.CalendarToday, null, tint = EInkTheme.Colors.primary, modifier = Modifier.size(22.dp)) }) {
+        FilterRow("This device", filter.showLocal, { Icon(Icons.Outlined.CalendarToday, null, tint = EInkTheme.Colors.primary, modifier = Modifier.size(iconSize)) }) {
             onToggleSource(CalendarSource.LOCAL)
         }
         if (hasGoogleAccount) FilterRow("Google", filter.showGoogle, {
-            Icon(painterResource(R.drawable.ic_google_calendar), null, tint = Color.Unspecified, modifier = Modifier.size(22.dp))
+            Icon(painterResource(R.drawable.ic_google_calendar), null, tint = Color.Unspecified, modifier = Modifier.size(iconSize))
         }) { onToggleSource(CalendarSource.GOOGLE) }
         if (hasOutlookAccount) FilterRow("Outlook", filter.showOutlook, {
-            Icon(painterResource(R.drawable.ic_outlook), null, tint = Color.Unspecified, modifier = Modifier.size(22.dp))
+            Icon(painterResource(R.drawable.ic_outlook), null, tint = Color.Unspecified, modifier = Modifier.size(iconSize))
         }) { onToggleSource(CalendarSource.OUTLOOK) }
-        if (hasCalDavAccount) FilterRow(CALDAV_TAB_LABEL, filter.showCalDav, { CalDavMark(22.dp) }) {
+        if (hasCalDavAccount) FilterRow(CALDAV_TAB_LABEL, filter.showCalDav, { CalDavMark(iconSize) }) {
             onToggleSource(CalendarSource.CALDAV)
         }
     }
@@ -144,7 +147,7 @@ fun CalendarSourceFilterControl(
     Box {
         CalendarSourceFilterButton(filtered = filtered) { open = !open }
         if (open) {
-            val below = with(LocalDensity.current) { 32.dp.roundToPx() }
+            val below = with(LocalDensity.current) { (if (LayoutProfiles.isPalmaScreen) 40.dp else 32.dp).roundToPx() }
             Popup(
                 alignment = Alignment.TopEnd,
                 offset = IntOffset(0, below),

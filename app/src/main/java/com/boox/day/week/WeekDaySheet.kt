@@ -29,6 +29,7 @@ import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.dialogs.ActionButton
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
+import com.boox.day.ui.theme.LayoutProfiles
 
 /** One 48 dp row of the Day sheet: an event when [time] is set, otherwise a task. */
 data class WeekSheetRow(
@@ -81,12 +82,23 @@ fun WeekDaySheetCard(
         }
         message?.let { Text(text = it, fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink) }
         Spacer(Modifier.height(EInkTheme.Global.spacingSmall))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing), verticalAlignment = Alignment.CenterVertically) {
-            EinkSecondaryButton(text = "Close", onClick = onClose)
-            Spacer(Modifier.weight(1f))
-            if (showDayButtons) {
-                EinkSecondaryButton(text = "Add Event", onClick = onAddEvent, width = 110.dp)
-                ActionButton(text = "Open Day", onClick = onOpenDay)
+        val isPalma = LayoutProfiles.isPalmaScreen
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(if (isPalma) 8.dp else EInkTheme.Global.spacing),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (isPalma && showDayButtons) {
+                EinkSecondaryButton(text = "Close", onClick = onClose, modifier = Modifier.weight(0.9f))
+                EinkSecondaryButton(text = "Add Event", onClick = onAddEvent, modifier = Modifier.weight(1.1f))
+                ActionButton(text = "Open Day", onClick = onOpenDay, modifier = Modifier.weight(1.1f))
+            } else {
+                EinkSecondaryButton(text = "Close", onClick = onClose)
+                Spacer(Modifier.weight(1f))
+                if (showDayButtons) {
+                    EinkSecondaryButton(text = "Add Event", onClick = onAddEvent, width = 110.dp)
+                    ActionButton(text = "Open Day", onClick = onOpenDay)
+                }
             }
         }
     }
@@ -100,8 +112,10 @@ private fun SheetRow(row: WeekSheetRow, onTap: () -> Unit, onMove: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (row.time != null) {
+            val timeWidth = if (LayoutProfiles.isPalmaScreen) 118.dp else 166.dp
             Row(Modifier.weight(1f).noRippleClickable(onClick = onTap), verticalAlignment = Alignment.CenterVertically) {
-                Text(text = row.time, fontSize = EInkTheme.Typography.bodyMedium, color = Ink, maxLines = 1, modifier = Modifier.width(166.dp))
+                Text(text = row.time, fontSize = EInkTheme.Typography.bodyMedium, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(timeWidth))
+                Spacer(Modifier.width(4.dp))
                 Text(text = row.text, fontSize = EInkTheme.Typography.bodyLarge, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
             Icon(Icons.Default.ChevronRight, contentDescription = "Event details", tint = Ink)

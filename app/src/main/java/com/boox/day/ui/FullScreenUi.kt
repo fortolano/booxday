@@ -2,12 +2,19 @@ package com.boox.day.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material.Divider
+import androidx.compose.material.Icon
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.boox.day.editor.DrawCanvas
 import com.boox.day.editor.EditorTabManager
 import com.boox.day.ui.theme.EInkTheme
+import com.boox.day.ui.theme.LayoutProfiles
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -37,7 +45,11 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /** Height of the full screen date line above the toolbar. */
-val FULL_SCREEN_DATE_LINE_HEIGHT = 26.dp
+val FULL_SCREEN_DATE_LINE_HEIGHT
+    get() = fullScreenDateLineHeight()
+
+fun fullScreenDateLineHeight(isPalma: Boolean = LayoutProfiles.isPalmaScreen) =
+    if (isPalma) EInkTheme.Palma.fullScreenDateLineHeight else 26.dp
 
 /**
  * On MainScreen's canvas area (date line, toolbar, canvases): in the normal view, measures how much
@@ -120,32 +132,74 @@ fun FullScreenEffects(tabManager: EditorTabManager, onEnter: () -> Unit) {
  * (e.g. "Wednesday · 22 Oct 2026", the day header's words). Tapping it goes back to the calendar.
  */
 @Composable
-fun FullScreenDateLine(selectedDate: String) {
+fun FullScreenDateLine(
+    selectedDate: String,
+    isPalma: Boolean = LayoutProfiles.isPalmaScreen
+) {
     if (!FullScreenState.isOn) return
-    val text = remember(selectedDate) {
+    val text = remember(selectedDate, isPalma) {
         runCatching {
             val date = LocalDate.parse(selectedDate)
-            val weekday = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
-            "$weekday · ${date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))}"
+            if (isPalma) {
+                val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
+                "$weekday, ${date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))}"
+            } else {
+                val weekday = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
+                "$weekday · ${date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))}"
+            }
         }.getOrDefault(selectedDate)
     }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .height(FULL_SCREEN_DATE_LINE_HEIGHT)
+            .height(fullScreenDateLineHeight(isPalma))
             .noRippleClickable { FullScreenState.collapse() }
     ) {
-        Text(
-            text = text,
-            fontSize = EInkTheme.Typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = EInkTheme.Colors.primary,
-            maxLines = 1,
-            modifier = Modifier
-                .weight(1f)
-                .wrapContentHeight(Alignment.CenterVertically)
-                .padding(horizontal = 12.dp)
-        )
-        Divider(color = EInkTheme.Colors.borderStrong, thickness = 0.5.dp)
+        if (isPalma) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = text,
+                    fontSize = EInkTheme.Typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = EInkTheme.Colors.primary,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                Text(
+                    text = "Calendar",
+                    fontSize = EInkTheme.Typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = EInkTheme.Colors.primary,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                Icon(
+                    imageVector = Icons.Default.KeyboardArrowUp,
+                    contentDescription = "Return to calendar",
+                    tint = EInkTheme.Colors.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Divider(color = EInkTheme.Colors.primary, thickness = 1.dp)
+        } else {
+            Text(
+                text = text,
+                fontSize = EInkTheme.Typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = EInkTheme.Colors.primary,
+                maxLines = 1,
+                modifier = Modifier
+                    .weight(1f)
+                    .wrapContentHeight(Alignment.CenterVertically)
+                    .padding(horizontal = 12.dp)
+            )
+            Divider(color = EInkTheme.Colors.borderStrong, thickness = 0.5.dp)
+        }
     }
 }

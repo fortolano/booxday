@@ -225,11 +225,13 @@ import com.boox.day.editor.ui.EditorSurface
 // ScrollIndicator imports removed - infinite scroll is disabled
 import com.boox.day.editor.ui.SelectedBitmap
 import com.boox.day.editor.ui.TextBoxOverlay
+import androidx.compose.ui.graphics.toArgb
+import com.boox.day.editor.drawing.TasksRuledLinesSpec
 import com.boox.day.editor.ui.TASKS_CONTROL_COLUMN_WIDTH
 import com.boox.day.editor.ui.TASKS_TOOLBAR_OFFSET
 import com.boox.day.editor.ui.TasksControlColumn
-import com.boox.day.editor.ui.TasksLinesOverlay
 import com.boox.day.editor.ui.TaskRowHighlight
+import com.boox.day.editor.ui.hasAnyTaskOverlayContent
 import com.boox.day.editor.ui.DeletePageConfirmDialog
 import com.boox.day.editor.utils.MoveTaskError
 import com.boox.day.editor.utils.SlotAllocator
@@ -373,11 +375,12 @@ fun MainScreen(
 
     // Local calendars state (for Standalone mode)
     var localCalendars by remember { mutableStateOf<List<LocalCalendar>>(emptyList()) }
-    var memoRefreshTrigger by remember { mutableIntStateOf(0) }
 
     // Expanded events view state
     var isEventsExpanded by remember { mutableStateOf(false) }
     var isEventsPinned by remember { mutableStateOf(false) }
+    var quickViewOpeningDate by remember { mutableStateOf<String?>(null) }
+    var palmaWeekSnapVersion by remember { mutableIntStateOf(0) }
 
     // Events panel tab state: "events" or "due"
     var selectedEventsTab by rememberSaveable { mutableStateOf("events") }
@@ -386,6 +389,16 @@ fun MainScreen(
 
     // State for selected date - starts with today, survives Activity recreation (H10)
     var selectedDate by rememberSaveable { mutableStateOf(today) }
+
+    // Palma 3: while the full-screen Month + Agenda overlay is open, keep the hidden canvas on its
+    // prior date so browsing dates/months in Agenda runs zero background page loads or EPD cycles.
+    var palmaCanvasDate by remember { mutableStateOf(selectedDate) }
+    LaunchedEffect(selectedDate, isEventsExpanded) {
+        if (!LayoutProfiles.isPalmaScreen || !isEventsExpanded) {
+            palmaCanvasDate = selectedDate
+        }
+    }
+    val effectiveCanvasDate = if (LayoutProfiles.isPalmaScreen) palmaCanvasDate else selectedDate
 
     // PERFORMANCE: Use count-specific flow for badge (avoids full list collection)
     // eventsPanelEventsCount is now an Int directly, not List.size
@@ -1005,13 +1018,14 @@ fun MainScreen(
     var highlightedTaskId by remember { mutableStateOf<String?>(null) }
 
     fun goToTask(taskId: String?, date: String) {
+        isEventsExpanded = false
         scope.launch {
             val task = taskId?.let { id ->
                 withContext(Dispatchers.IO) { appRepository.taskRepository.getTaskById(id) }
             }
             val targetDate = task?.dayDate ?: date
             val targetPageIndex = task?.taskPageIndex ?: 0
-            if (targetDate != selectedDate) {
+            if (targetDate != selectedDate || targetDate != effectiveCanvasDate) {
                 pendingTaskPageNavigationIndex = targetPageIndex
                 pendingTaskCanvasForceRefresh = true
                 selectedDate = targetDate
@@ -1251,14 +1265,15 @@ fun MainScreen(
         }
     }
 
-    // Update Memos/Tasks badge in real-time when content changes (strokes/images added/removed)
-    // Uses collectLatest + delay to batch rapid stroke events and avoid DB queries during drawing
+    // Update Memos/Tasks badge once the pen rests (never mid-writing, preventing Compose frames over active ink)
     val selectedDateState = rememberUpdatedState(selectedDate)
     val canvasHeightState = rememberUpdatedState(actualCanvasHeight)
     LaunchedEffect(Unit) {
         DrawCanvas.contentChanged.collectLatest {
-            delay(300) // Batch rapid stroke events
-            memoRefreshTrigger++
+            delay(600)
+            while (DrawCanvas.isStylusRecentlyActive()) {
+                delay(300)
+            }
 
             val currentDate = selectedDateState.value
             val isMemoMode = DrawCanvas.memoModeChanged.value
@@ -1269,16 +1284,12 @@ fun MainScreen(
                     appRepository.dayPageRepository.dateHasContent(currentDate)
                 }
                 val alreadyContains = datesWithNotes.contains(currentDate)
-                datesWithNotes = if (hasContent) {
-                    if (!alreadyContains) {
-                        badgeStateChanged = true
-                        datesWithNotes + currentDate
-                    } else {
-                        datesWithNotes
-                    }
-                } else {
-                    if (alreadyContains) { badgeStateChanged = true }
-                    datesWithNotes.filterNot { it == currentDate }
+                if (hasContent && !alreadyContains) {
+                    badgeStateChanged = true
+                    datesWithNotes = datesWithNotes + currentDate
+                } else if (!hasContent && alreadyContains) {
+                    badgeStateChanged = true
+                    datesWithNotes = datesWithNotes.filterNot { it == currentDate }
                 }
             } else {
                 // Use stroke-aware task detection that includes intentional handwritten content
@@ -1286,12 +1297,12 @@ fun MainScreen(
                     taskRepository.dateHasTaskContent(currentDate, canvasHeightState.value)
                 }
                 val alreadyHasTask = datesWithTasks.contains(currentDate)
-                datesWithTasks = if (hasTask) {
-                    if (!alreadyHasTask) { badgeStateChanged = true }
-                    datesWithTasks + currentDate
-                } else {
-                    if (alreadyHasTask) { badgeStateChanged = true }
-                    datesWithTasks - currentDate
+                if (hasTask && !alreadyHasTask) {
+                    badgeStateChanged = true
+                    datesWithTasks = datesWithTasks + currentDate
+                } else if (!hasTask && alreadyHasTask) {
+                    badgeStateChanged = true
+                    datesWithTasks = datesWithTasks - currentDate
                 }
             }
 
@@ -1558,12 +1569,12 @@ fun MainScreen(
 
     // Load or create page when date changes (off main thread)
     // PERF: Check for pre-loaded ID from splash screen first (instant for today)
-    LaunchedEffect(selectedDate) {
+    LaunchedEffect(effectiveCanvasDate) {
         val preloadedDate = GlobalAppSettings.preloadedDate
         val preloadedMemosId = GlobalAppSettings.preloadedMemosPageId
-        val cachedPageId = appRepository.dayPageRepository.getCachedPageIdForDate(selectedDate)
+        val cachedPageId = appRepository.dayPageRepository.getCachedPageIdForDate(effectiveCanvasDate)
 
-        if (selectedDate == preloadedDate && preloadedMemosId != null) {
+        if (effectiveCanvasDate == preloadedDate && preloadedMemosId != null) {
             // Use pre-loaded ID instantly - skip DB call
             currentPageId = preloadedMemosId
             isMemosPageLoading = false
@@ -1576,7 +1587,7 @@ fun MainScreen(
             // Fallback to DB call for other dates
             isMemosPageLoading = true
             val pageId = withContext(Dispatchers.IO) {
-                appRepository.dayPageRepository.getOrCreatePageForDate(selectedDate)
+                appRepository.dayPageRepository.getOrCreatePageForDate(effectiveCanvasDate)
             }
             currentPageId = pageId
             isMemosPageLoading = false
@@ -1584,14 +1595,19 @@ fun MainScreen(
 
         // Multi-page indicator: Update memos page count for tab label
         val pageCount = withContext(Dispatchers.IO) {
-            appRepository.dayPageRepository.getPageCount(selectedDate).coerceAtLeast(1)
+            appRepository.dayPageRepository.getPageCount(effectiveCanvasDate).coerceAtLeast(1)
         }
         memosPageCount = pageCount
     }
 
-    // Collapse expanded events view when date changes (unless pinned)
+    // Collapse expanded events view when date changes (tablets only, unless pinned or opened from quick view).
+    // On Palma 3, Month + Agenda stays open across all date/month browsing until explicitly closed.
     LaunchedEffect(selectedDate) {
-        if (!isEventsPinned) {
+        if (quickViewOpeningDate == selectedDate) {
+            quickViewOpeningDate = null
+            return@LaunchedEffect
+        }
+        if (!isEventsPinned && !LayoutProfiles.isPalmaScreen) {
             isEventsExpanded = false
         }
     }
@@ -1602,19 +1618,19 @@ fun MainScreen(
     // PERFORMANCE: Pre-warm Tasks data when date changes (not just when on Tasks tab)
     // This ensures Tasks canvas can be created immediately when user switches tabs
     // PERF: Set pre-loaded ID immediately for faster canvas mounting
-    LaunchedEffect(selectedDate) {
+    LaunchedEffect(effectiveCanvasDate) {
         Log.i(TAG, "PERF: Tasks pre-warm LaunchedEffect start at ${System.currentTimeMillis()}")
         val initialTaskPageIndex = pendingTaskPageNavigationIndex ?: 0
         currentTaskPageIndex = initialTaskPageIndex
 
         val materializationResult = appRepository.taskRepository.materializeRecurringTasksForDate(
-            date = selectedDate,
+            date = effectiveCanvasDate,
             canvasHeight = GlobalAppSettings.tasksCanvasHeight
         )
         if (materializationResult.changed) {
             Log.i(
                 TAG,
-                "PERF: recurring materialization date=$selectedDate created=${materializationResult.createdCount}"
+                "PERF: recurring materialization date=$effectiveCanvasDate created=${materializationResult.createdCount}"
             )
         }
 
@@ -1622,14 +1638,14 @@ fun MainScreen(
         val preloadedDate = GlobalAppSettings.preloadedDate
         val preloadedTasksId = GlobalAppSettings.preloadedTasksPageId
 
-        if (initialTaskPageIndex == 0 && selectedDate == preloadedDate && preloadedTasksId != null) {
+        if (initialTaskPageIndex == 0 && effectiveCanvasDate == preloadedDate && preloadedTasksId != null) {
             // Set pre-loaded ID immediately - canvas can mount now
             currentTaskPageId = preloadedTasksId
             Log.i(TAG, "PERF: Using pre-loaded tasks page ID: $preloadedTasksId")
         }
 
         // Fast path: use in-memory tasks cache if available
-        val cachedTasks = appRepository.taskRepository.getCachedTasksForPage(selectedDate, initialTaskPageIndex)
+        val cachedTasks = appRepository.taskRepository.getCachedTasksForPage(effectiveCanvasDate, initialTaskPageIndex)
         if (cachedTasks != null) {
             val (cachedTaskList, cachedPageInfo) = cachedTasks
             currentTasks = cachedTaskList
@@ -1642,7 +1658,7 @@ fun MainScreen(
         } else {
             isTasksPageLoading = true
             val earlyTaskPageId = withContext(Dispatchers.IO) {
-                appRepository.taskRepository.getOrCreateTaskPageId(selectedDate, initialTaskPageIndex)
+                appRepository.taskRepository.getOrCreateTaskPageId(effectiveCanvasDate, initialTaskPageIndex)
             }
             if (earlyTaskPageId != null) {
                 currentTaskPageId = earlyTaskPageId
@@ -1652,7 +1668,7 @@ fun MainScreen(
         // Still fetch tasks list (needed for rendering) - but canvas can already mount
         val startDb = System.currentTimeMillis()
         val (tasks, pageInfo) = withContext(Dispatchers.IO) {
-            appRepository.taskRepository.getOrCreateTasksForPage(selectedDate, initialTaskPageIndex)
+            appRepository.taskRepository.getOrCreateTasksForPage(effectiveCanvasDate, initialTaskPageIndex)
         }
         Log.i(TAG, "PERF: getOrCreateTasksForPage took ${System.currentTimeMillis() - startDb}ms")
         currentTasks = tasks
@@ -1696,18 +1712,20 @@ fun MainScreen(
         )
     }
 
-    // Collapse expanded events view when toolbar is interacted with
+    // Collapse expanded events view when toolbar is interacted with (tablets only; Palma closes explicitly)
     LaunchedEffect(Unit) {
         DrawCanvas.toolbarInteraction.collect {
-            isEventsExpanded = false
-            isEventsPinned = false
+            if (!LayoutProfiles.isPalmaScreen) {
+                isEventsExpanded = false
+                isEventsPinned = false
+            }
         }
     }
 
-    // Collapse expanded events view when canvas is touched (if not pinned)
+    // Collapse expanded events view when canvas is touched (tablets only; Palma covers the canvas)
     LaunchedEffect(Unit) {
         DrawCanvas.canvasInteraction.collect {
-            if (!isEventsPinned) {
+            if (!isEventsPinned && !LayoutProfiles.isPalmaScreen) {
                 isEventsExpanded = false
             }
         }
@@ -1822,6 +1840,94 @@ fun MainScreen(
             ) {
             // Hidden in full screen (Oct 2026); its own lambda also keeps this block out of the root lambda
             CalendarSection {
+            if (LayoutProfiles.isPalmaScreen) {
+                val hasSyncError = lastSyncMessage?.contains("failed", ignoreCase = true) == true ||
+                    lastSyncMessage?.contains("error", ignoreCase = true) == true ||
+                    lastSyncMessage?.contains("offline", ignoreCase = true) == true ||
+                    lastSyncMessage?.contains("no internet", ignoreCase = true) == true ||
+                    lastSyncMessage?.contains("no network", ignoreCase = true) == true
+                val palmaStepMonth: (Int) -> Unit = { delta ->
+                    DrawCanvas.flushUIUpdates()
+                    val anchor = runCatching { java.time.LocalDate.parse(selectedDate) }
+                        .getOrElse { java.time.LocalDate.now() }
+                    val shifted = anchor.plusMonths(delta.toLong())
+                    selectedDate = shifted.toString()
+                    showMonthAndSync(shifted.year, shifted.monthValue - 1)
+                }
+                com.boox.day.ui.palma.PalmaPlannerSection(
+                    year = currentYear,
+                    month = currentMonth,
+                    selectedDate = selectedDate,
+                    today = today,
+                    badges = CalendarBadges(
+                        datesWithNotes = datesWithNotesSet,
+                        datesWithEvents = datesWithEvents,
+                        datesWithBooxNotes = datesWithBooxNotes,
+                        datesWithTasks = datesWithTasks
+                    ),
+                    firstDayOfWeek = firstDayOfWeek,
+                    eventsViewModel = eventsViewModel,
+                    booxNoteRepository = booxNoteRepository,
+                    noteLinkRefreshTrigger = noteLinkRefreshTrigger,
+                    isSyncing = syncInProgress || multiAccountUiState.isSyncing,
+                    hasSyncError = hasSyncError,
+                    pendingSyncCount = pendingSyncCount,
+                    attention = com.boox.day.ui.attention.rememberSettingsAttention(
+                        accountsToReconnect = multiAccountUiState.allAccounts.count { it.needsReauth }
+                    ),
+                    isStandaloneMode = syncModeSetting == AppSettings.SyncMode.STANDALONE,
+                    onPreviousMonth = { palmaStepMonth(-1) },
+                    onNextMonth = { palmaStepMonth(1) },
+                    onOpenMonthAgenda = { isEventsExpanded = true },
+                    onOpenWeek = { com.boox.day.week.WeekUi.open(selectedDate) },
+                    onTodayClick = {
+                        selectedDate = today
+                        palmaWeekSnapVersion++
+                        val nowCal = Calendar.getInstance()
+                        showMonthAndSync(nowCal.get(Calendar.YEAR), nowCal.get(Calendar.MONTH))
+                        SnackState.tryEmitRateLimited(
+                            SnackConf(key = "nav-today", text = "Jumped to today", duration = SnackConf.DURATION_QUICK)
+                        )
+                    },
+                    onAddEventClick = { eventDraftState.openNewEvent() },
+                    onSyncClick = {
+                        val hasAccounts = isSignedIn || hasAnyExternalAccount
+                        if (hasAccounts) {
+                            SnackState.tryEmitRateLimited(
+                                SnackConf(key = "sync-calendars", text = "Syncing...", duration = SnackConf.DURATION_QUICK)
+                            )
+                            multiAccountSyncViewModel.syncAllAccounts()
+                            com.boox.day.tasksync.TaskSyncTriggers.syncNow(context)
+                        } else {
+                            calendarAccountsState.openSettings()
+                        }
+                    },
+                    onSearchClick = { settingsDialogsState.openSearch() },
+                    onPreferences = { settingsDialogsState.openPreferences() },
+                    onCalendarSettings = { calendarAccountsState.openSettings() },
+                    onCalendarAccounts = { calendarAccountsState.openAccounts() },
+                    onAiSettings = { settingsDialogsState.openAiSettings() },
+                    onVoiceSettings = { settingsDialogsState.openVoiceSettings() },
+                    onDataBackup = { settingsDialogsState.openDataBackup() },
+                    onBooxNotesSettings = { com.boox.day.ui.dialogs.BooxNotesPlaces.setupOpen = true },
+                    onHelp = { settingsDialogsState.openHelp() },
+                    onAbout = { settingsDialogsState.openAbout() },
+                    onDateSelected = { date ->
+                        if (date != selectedDate) {
+                            selectedDate = date
+                            runCatching { java.time.LocalDate.parse(date) }.getOrNull()?.let { d ->
+                                if (d.year != currentYear || (d.monthValue - 1) != currentMonth) {
+                                    showMonthAndSync(d.year, d.monthValue - 1)
+                                }
+                            }
+                        }
+                    },
+                    onDayLongPress = { date -> settingsDialogsState.openDayQuickView(date) },
+                    onHeaderPopupVisibleChange = { headerPopupVisible = it },
+                    onUserActivity = { onUserActivity() },
+                    weekSnapVersion = palmaWeekSnapVersion
+                )
+            } else {
             // Upper section (40% of total) - Calendar and Toolbar
             // pointerInteropFilter detects finger touches to unfreeze e-ink immediately
             // This allows UI to respond instantly after drawing, instead of waiting 2 seconds
@@ -2158,9 +2264,10 @@ fun MainScreen(
             }
 
             Divider(color = EInkTheme.Colors.borderStrong, thickness = 0.5.dp)
+            }  // end tablet planner
             }  // end CalendarSection
 
-            // Drawing Canvas Area (60% of total; the whole screen in full screen)
+            // Drawing Canvas Area (60% of total; the whole remaining height on Palma or in full screen)
             // OPTION C: Single SharedToolbar + Dual Canvases
             // PERFORMANCE: Keep BOTH tabs' DrawCanvas instances alive to avoid recreating
             // TouchHelper (setupSurface ~130ms) on each tab switch. Use visibility + z-index
@@ -2168,7 +2275,7 @@ fun MainScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(if (com.boox.day.ui.FullScreenState.isOn) 1f else 0.60f)
+                    .weight(if (com.boox.day.ui.FullScreenState.isOn || LayoutProfiles.isPalmaScreen) 1f else 0.60f)
                     .fullScreenExtraProbe()  // the Memos drag's page height before full screen is opened
             ) {
                 // Full screen: the selected day above the toolbar (the calendar header is hidden)
@@ -2660,7 +2767,7 @@ fun MainScreen(
                 if (currentPageId != null && currentTaskPageId != null) {
                     PersistentCanvasHost(
                         navController = navController,
-                        selectedDate = selectedDate,
+                        selectedDate = effectiveCanvasDate,
                         appRepository = appRepository,
                         snackManager = snackManager,
                         scope = scope,
@@ -2898,6 +3005,109 @@ fun MainScreen(
             // Note: Dismissal is handled by CalendarGrid's onDateSelected callback
             // so tapping a day both closes the panel AND changes the date
             if (isEventsExpanded) {
+                if (LayoutProfiles.isPalmaScreen) {
+                    SplitOutDialogs {
+                        com.boox.day.ui.palma.PalmaMonthAgendaOverlay(
+                            year = currentYear,
+                            month = currentMonth,
+                            selectedDate = selectedDate,
+                            today = today,
+                            badges = CalendarBadges(
+                                datesWithNotes = datesWithNotesSet,
+                                datesWithEvents = datesWithEvents,
+                                datesWithBooxNotes = datesWithBooxNotes,
+                                datesWithTasks = datesWithTasks
+                            ),
+                            firstDayOfWeek = firstDayOfWeek,
+                            eventsViewModel = eventsViewModel,
+                            booxNoteRepository = booxNoteRepository,
+                            noteLinkRefreshTrigger = noteLinkRefreshTrigger,
+                            selectedEventsTab = selectedEventsTab,
+                            onTabSelected = { selectedEventsTab = it },
+                            sourceFilter = sourceFilter,
+                            onToggleSource = { source ->
+                                val success = eventsViewModel.toggleSource(source)
+                                if (!success) {
+                                    showHint("At least one calendar must be selected", scope)
+                                }
+                                success
+                            },
+                            hasGoogleAccount = hasGoogleAccount,
+                            hasOutlookAccount = hasOutlookAccount,
+                            hasCalDavAccount = hasCalDavAccount,
+                            onPreviousMonth = {
+                                val prev = (viewingCalendar.clone() as Calendar).apply { add(Calendar.MONTH, -1) }
+                                showMonthAndSync(prev.get(Calendar.YEAR), prev.get(Calendar.MONTH))
+                            },
+                            onNextMonth = {
+                                val next = (viewingCalendar.clone() as Calendar).apply { add(Calendar.MONTH, 1) }
+                                showMonthAndSync(next.get(Calendar.YEAR), next.get(Calendar.MONTH))
+                            },
+                            onDateSelected = { date ->
+                                if (date != selectedDate) {
+                                    selectedDate = date
+                                    runCatching { java.time.LocalDate.parse(date) }.getOrNull()?.let { d ->
+                                        if (d.year != currentYear || (d.monthValue - 1) != currentMonth) {
+                                            showMonthAndSync(d.year, d.monthValue - 1)
+                                        }
+                                    }
+                                }
+                            },
+                            onDayLongPress = { date -> settingsDialogsState.openDayQuickView(date) },
+                            onTodayClick = {
+                                selectedDate = today
+                                val nowCal = Calendar.getInstance()
+                                showMonthAndSync(nowCal.get(Calendar.YEAR), nowCal.get(Calendar.MONTH))
+                            },
+                            onAddEventClick = { eventDraftState.openNewEvent() },
+                            onOpenWeek = {
+                                isEventsExpanded = false
+                                com.boox.day.week.WeekUi.open(selectedDate)
+                            },
+                            onEventClick = { event -> eventDraftState.openEventDetails(event) },
+                            onDueTaskClick = { task -> goToTask(task.id, task.dayDate) },
+                            onWriteMemos = {
+                                isEventsExpanded = false
+                                isEventsPinned = false
+                                runCatching { LocalDate.parse(selectedDate) }.getOrNull()?.let { d ->
+                                    if (d.year != currentYear || (d.monthValue - 1) != currentMonth) {
+                                        showMonthAndSync(d.year, d.monthValue - 1)
+                                    }
+                                }
+                                palmaWeekSnapVersion++
+                                tabManager.switchToMemos(
+                                    selectedDate,
+                                    if (selectedDate == effectiveCanvasDate) currentPageId else null
+                                )
+                            },
+                            onWriteTasks = {
+                                isEventsExpanded = false
+                                isEventsPinned = false
+                                runCatching { LocalDate.parse(selectedDate) }.getOrNull()?.let { d ->
+                                    if (d.year != currentYear || (d.monthValue - 1) != currentMonth) {
+                                        showMonthAndSync(d.year, d.monthValue - 1)
+                                    }
+                                }
+                                palmaWeekSnapVersion++
+                                tabManager.switchToTasks(
+                                    selectedDate,
+                                    if (selectedDate == effectiveCanvasDate) currentTaskPageId else null
+                                )
+                            },
+                            onClose = {
+                                isEventsExpanded = false
+                                isEventsPinned = false
+                                runCatching { LocalDate.parse(selectedDate) }.getOrNull()?.let { d ->
+                                    if (d.year != currentYear || (d.monthValue - 1) != currentMonth) {
+                                        showMonthAndSync(d.year, d.monthValue - 1)
+                                    }
+                                }
+                                palmaWeekSnapVersion++
+                            },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                } else {
                 // Backdrop to capture taps on the CANVAS AREA only (not calendar)
                 // Calendar taps are handled by CalendarGrid.onDateSelected which already closes the panel
                 // This only covers the bottom 60% (canvas area) to avoid blocking calendar interactions
@@ -2975,6 +3185,7 @@ fun MainScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                }
             }
         }
 
@@ -3021,7 +3232,13 @@ fun MainScreen(
             onOpenCalendarAccounts = { calendarAccountsState.openAccounts() },
             onGoToTask = { taskId, date -> goToTask(taskId, date) },
             onOpenQuickViewList = { date, tab ->
+                quickViewOpeningDate = date
                 selectedDate = date
+                runCatching { LocalDate.parse(date) }.getOrNull()?.let { d ->
+                    if (d.year != currentYear || (d.monthValue - 1) != currentMonth) {
+                        showMonthAndSync(d.year, d.monthValue - 1)
+                    }
+                }
                 selectedEventsTab = tab
                 isEventsExpanded = true
             },
@@ -4816,14 +5033,39 @@ private fun PersistentCanvasHost(
                 GlobalAppSettings.setTasksCanvasHeight(height.toFloat())
                 GlobalAppSettings.setTasksTopOffsetPx(topOffsetPx)
             }
-            // Height of the Tasks rows: the canvas height in the normal view; in full screen the rows
-            // keep that row height (as many as the page has), and the space under the last row is empty
+            // Height of the Tasks rows: the canvas height in the normal view; in full screen tablets
+            // keep the normal row height while Palma uses its comfortable full-screen row height
+            // computed via TaskPagination.fullScreenLayout so rules, rail, and pen input share one grid.
             val tasksRowCount = if (tasks.isEmpty()) 10 else tasks.size
             val normalTasksHeight = GlobalAppSettings.tasksCanvasHeight
+            val palmaPreferredRowHeightPx = with(LocalDensity.current) {
+                EInkTheme.Palma.fullScreenTargetRowHeight.toPx()
+            }
             val tasksRowsHeight = if (isFullScreen && normalTasksHeight > topOffsetPx) {
-                (topOffsetPx + tasksRowCount * (normalTasksHeight - topOffsetPx) / 10f).roundToInt()
+                if (LayoutProfiles.isPalmaScreen) {
+                    val activeFsRowHeight = com.boox.day.tasks.TaskPagination.current
+                        ?.takeIf { it.date == selectedDate }
+                        ?.fullScreenRowHeight
+                        ?: com.boox.day.tasks.TaskPagination.fullScreenLayout(
+                            height.toFloat(), normalTasksHeight, topOffsetPx, palmaPreferredRowHeightPx
+                        ).rowHeight
+                    (topOffsetPx + tasksRowCount * activeFsRowHeight).roundToInt().coerceAtMost(height)
+                } else {
+                    (topOffsetPx + tasksRowCount * (normalTasksHeight - topOffsetPx) / 10f).roundToInt()
+                }
             } else {
                 height
+            }
+            val lastInteractedTaskSlot = remember(selectedDate) { ActiveTaskSlotHolder() }
+            val tasksRuledLinesSpec = with(LocalDensity.current) {
+                TasksRuledLinesSpec(
+                    rowCount = tasksRowCount,
+                    rowsHeightPx = tasksRowsHeight.toFloat(),
+                    topOffsetPx = topOffsetPx,
+                    leftInsetPx = TASKS_CONTROL_COLUMN_WIDTH.toPx(),
+                    lineColorArgb = EInkTheme.TasksTab.rowDividerColor.toArgb(),
+                    strokeWidthPx = EInkTheme.TasksTab.rowDividerThickness.toPx()
+                )
             }
             // Task repository calls take the normal view's height (10 rows) and work out the day's rows
             val tasksNormalHeight = if (normalTasksHeight > 0f) normalTasksHeight else height.toFloat()
@@ -4996,7 +5238,6 @@ private fun PersistentCanvasHost(
         var visibleRecurringTemplates by remember {
             mutableStateOf<Map<String, com.boox.day.data.db.RecurringTaskTemplate>>(emptyMap())
         }
-        var taskContentVersion by remember { mutableIntStateOf(0) }
 
         // Task card (31 Oct 2026, task dialogs review option B): the chevron of a row with content opens
         // one card with the task's text, priority, due date, reminder, repeat and subtasks, each setting
@@ -5050,8 +5291,6 @@ private fun PersistentCanvasHost(
         // Tracks which task set it was computed for to detect staleness
         var asyncContentMap by remember { mutableStateOf<Map<String, Boolean>?>(null) }
         var asyncMapTaskIds by remember { mutableStateOf<Set<String>?>(null) }
-        // Track which rows have strokes (for hiding recognizedText overlay when strokes exist)
-        var asyncRowsWithStrokes by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
         // Final taskContentMap: use async if computed for current tasks, else fall back to metadata-only
         val currentTaskIds = remember(tasks) { tasks.map { it.id }.toSet() }
@@ -5119,7 +5358,8 @@ private fun PersistentCanvasHost(
                     viewWidth = width,
                     viewHeight = height,
                     snackManager = snackManager,
-                    appRepository = appRepository
+                    appRepository = appRepository,
+                    initialTasksRuledLines = tasksRuledLinesSpec
                 )
                 val state = EditorState(
                     bookId = null,
@@ -5175,7 +5415,7 @@ private fun PersistentCanvasHost(
             }
         }
 
-        // Full screen Tasks (Oct 2026): pages of more rows of the same height (tasks/TaskPagination)
+        // Full screen Tasks (Oct 2026): pages of more rows (tasks/TaskPagination)
         TasksFullScreenPages(
             isFullScreen = isFullScreen,
             isTasksTab = currentTab == EditorTab.Tasks,
@@ -5185,9 +5425,22 @@ private fun PersistentCanvasHost(
             rowCount = tasksRowCount,
             rowsHeight = tasksRowsHeight,
             taskPageInfo = taskPageInfo,
+            activeTaskSlotProvider = { lastInteractedTaskSlot.slot },
             tasksHistory = tasksHistory.value,
             onTasksNeedRefresh = onTasksNeedRefresh
         )
+
+        // Sync Tasks ruled lines directly into PageView's canvas surface (eliminates Compose overlay
+        // over the SurfaceView writing area, matching Memos' lined-paper pipeline).
+        LaunchedEffect(tasksPage.value, tasksRuledLinesSpec, currentTab) {
+            val page = tasksPage.value ?: return@LaunchedEffect
+            if (page.tasksRuledLines != tasksRuledLinesSpec) {
+                page.tasksRuledLines = tasksRuledLinesSpec
+                if (currentTab == EditorTab.Tasks && !page.isLoadRedrawPending) {
+                    DrawCanvas.forceUpdate.emit(null)
+                }
+            }
+        }
 
         // AI FEATURE: Provide bitmap capture function when tasks page is ready
         LaunchedEffect(tasksPage.value) {
@@ -5224,40 +5477,24 @@ private fun PersistentCanvasHost(
             }
         }
 
-        // Listen to contentChanged signal and trigger taskContentMap recalculation when on Tasks tab
-        // This ensures chevron behavior updates after user draws strokes
-        LaunchedEffect(tasksPageId, currentTab) {
-            if (currentTab == EditorTab.Tasks) {
-                DrawCanvas.contentChanged.collect {
-                    taskContentVersion++
-                }
-            }
-        }
-
-        // PERF: Async stroke detection - enhances metadata-only map with stroke data
-        // taskContentVersion is incremented when strokes are drawn to trigger recalculation
-        // Uses optimized Spatial Hashing (Stroke -> Row) instead of iterating rows
-        LaunchedEffect(tasks, tasksPageId, tasksRowsHeight, taskContentVersion) {
+        // PERF & HANDWRITING STABILITY FIX: Async stroke detection for left rail indicators.
+        // Computes once on page/task load, then updates on DrawCanvas.contentChanged ONLY AFTER the
+        // pen rests (zero Compose recompositions or View invalidations during active handwriting).
+        // Immediate taps on checkboxes/card pills already run a fresh synchronous stroke check.
+        LaunchedEffect(tasks, tasksPageId, tasksRowsHeight, currentTab) {
             val taskIdSet = tasks.map { it.id }.toSet()
 
-            // Handle empty tasks case
             if (tasks.isEmpty()) {
                 asyncContentMap = emptyMap()
                 asyncMapTaskIds = taskIdSet
-                asyncRowsWithStrokes = emptySet()
                 return@LaunchedEffect
             }
 
-            // Wait for valid height before computing
             if (tasksRowsHeight <= 0) return@LaunchedEffect
 
             val rowCount = tasks.size
-            val (newMap, strokeRows) = withContext(Dispatchers.Default) {
-                // 1. Get all strokes for the page once (O(1) access if cached)
+            suspend fun computeContentMap(): Map<String, Boolean> = withContext(Dispatchers.Default) {
                 val allStrokes = com.boox.day.data.PageDataManager.getStrokes(tasksPageId)
-
-                // 2. Map strokes to row indices using unified algorithm (O(Strokes * 10))
-                // Uses getDominantRowIndex for correct row assignment matching visual overlay
                 val rowsWithStrokes = mutableSetOf<Int>()
                 allStrokes.forEach { stroke ->
                     val rowIndex = getDominantRowIndex(stroke, tasksRowsHeight.toFloat(), rowCount)
@@ -5265,28 +5502,41 @@ private fun PersistentCanvasHost(
                         rowsWithStrokes.add(rowIndex)
                     }
                 }
-
-                // 3. Build map (O(Rows)) - combines stroke detection with metadata
-                val contentMap = tasks.associate { task ->
+                tasks.associate { task ->
                     val hasContent = if (task.rowIndex in 0 until rowCount) {
-                        // Check if row was marked by spatial hash OR has metadata
                         rowsWithStrokes.contains(task.rowIndex) ||
                         task.typedText?.isNotBlank() == true ||
                         task.isCompleted ||
                         task.priority.isNotEmpty()
                     } else {
-                        // Fallback for invalid row index
                         task.typedText?.isNotBlank() == true ||
                         task.isCompleted ||
                         task.priority.isNotEmpty()
                     }
                     task.id to hasContent
                 }
-                contentMap to rowsWithStrokes.toSet()
             }
-            asyncContentMap = newMap
+
+            val initialMap = computeContentMap()
+            asyncContentMap = initialMap
             asyncMapTaskIds = taskIdSet
-            asyncRowsWithStrokes = strokeRows
+
+            if (currentTab == EditorTab.Tasks) {
+                DrawCanvas.contentChanged.collectLatest {
+                    delay(600)
+                    while (DrawCanvas.isStylusRecentlyActive()) {
+                        delay(300)
+                    }
+                    val updatedMap = computeContentMap()
+                    if (updatedMap != asyncContentMap) {
+                        asyncContentMap = updatedMap
+                        asyncMapTaskIds = taskIdSet
+                        withContext(Dispatchers.Main) {
+                            DrawCanvas.flushUIUpdates()
+                        }
+                    }
+                }
+            }
         }
 
         LaunchedEffect(tasks) {
@@ -5482,12 +5732,13 @@ private fun PersistentCanvasHost(
                     val currentCanvasHeight = rememberUpdatedState(tasksRowsHeight)
                     val currentToggleCompleted = rememberUpdatedState(onToggleTaskCompleted)
                     val crossOutTextGeometry = with(LocalDensity.current) {
+                        val isPalma = LayoutProfiles.isPalmaScreen
                         val columnEnd = TASKS_CONTROL_COLUMN_WIDTH.toPx()
                         TaskCrossOut.TextGeometry(
-                            textStartPx = columnEnd + EInkTheme.TasksTab.typedTextPaddingStart.toPx(),
-                            subtaskTextStartPx = columnEnd + EInkTheme.TasksTab.Subtask.paddingStart.toPx(),
-                            textSizePx = EInkTheme.TasksTab.typedTextFontSize.toPx(),
-                            subtaskTextSizePx = EInkTheme.TasksTab.Subtask.fontSize.toPx(),
+                            textStartPx = columnEnd + (if (isPalma) EInkTheme.TasksTab.typedTextPaddingStartPalma else EInkTheme.TasksTab.typedTextPaddingStart).toPx(),
+                            subtaskTextStartPx = columnEnd + (if (isPalma) EInkTheme.TasksTab.Subtask.paddingStartPalma else EInkTheme.TasksTab.Subtask.paddingStart).toPx(),
+                            textSizePx = (if (isPalma) EInkTheme.TasksTab.typedTextFontSizePalma else EInkTheme.TasksTab.typedTextFontSize).toPx(),
+                            subtaskTextSizePx = (if (isPalma) EInkTheme.TasksTab.Subtask.fontSizePalma else EInkTheme.TasksTab.Subtask.fontSize).toPx(),
                             maxRightPx = width - EInkTheme.TasksTab.typedTextPaddingEnd.toPx()
                         )
                     }
@@ -5531,6 +5782,7 @@ private fun PersistentCanvasHost(
                                 if (now - line.createdAt.time > TaskCrossOut.FRESH_STROKE_MS) continue
                                 val rowIndex = getDominantRowIndex(line, canvasHeight, rows)
                                 if (rowIndex !in 0 until rows) continue
+                                lastInteractedTaskSlot.slot = (taskPageInfo?.currentIndex ?: 0) * rows + rowIndex
                                 val task = pageTasks.firstOrNull { it.rowIndex == rowIndex } ?: continue
                                 if (task.isCompleted) continue
                                 val rowBounds = com.boox.day.editor.utils.calculateRowBounds(rowIndex, canvasHeight, rows)
@@ -5571,6 +5823,7 @@ private fun PersistentCanvasHost(
                             tasks = tasks,
                             taskHasContent = taskHasContent,
                             onCheckboxToggle = { task ->
+                                lastInteractedTaskSlot.slot = (taskPageInfo?.currentIndex ?: 0) * rowCount + task.rowIndex
                                 if (taskHasInteractiveContent(task)) {
                                     onToggleTaskCompleted(task)
                                 }
@@ -5608,6 +5861,7 @@ private fun PersistentCanvasHost(
                                 }
                             },
                             onChevronTap = { task ->
+                                lastInteractedTaskSlot.slot = (taskPageInfo?.currentIndex ?: 0) * rowCount + task.rowIndex
                                 // Contextual: type if empty, move if has content
                                 // IMPORTANT: Do fresh synchronous check here to avoid race condition
                                 // Uses taskRowHasContent() which detects INTENTIONAL strokes (not overflow)
@@ -5656,34 +5910,35 @@ private fun PersistentCanvasHost(
                             }
                         )
                     }
-                    Divider(
-                        color = EInkTheme.TasksTab.controlColumnBorderColor,
-                        thickness = EInkTheme.TasksTab.controlColumnBorderWidth,
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .width(EInkTheme.TasksTab.controlColumnBorderWidth)
-                            .align(Alignment.TopStart)
-                            .offset(x = TASKS_CONTROL_COLUMN_WIDTH)
-                    )
-                    TasksLinesOverlay(
-                        rowCount = if (tasks.isEmpty()) 10 else tasks.size,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(start = TASKS_CONTROL_COLUMN_WIDTH)
-                    )
-                    // Overlay for rendering typed text ONLY (no touch handling - drawing area is for stylus)
-                    com.boox.day.editor.ui.TaskTypedTextOverlay(
-                        tasks = tasks,
-                        rowCount = if (tasks.isEmpty()) 10 else tasks.size,
-                        canvasHeightPx = tasksRowsHeight,
-                        rowsWithStrokes = asyncRowsWithStrokes,
-                        recurringStateForTask = { task ->
-                            task.templateId?.let { templateId ->
-                                visibleRecurringTemplates[templateId]?.isActive ?: true
-                            }
-                        },
-                        modifier = Modifier.padding(start = TASKS_CONTROL_COLUMN_WIDTH)
-                    )
+                    // On Palma, TasksControlColumn draws its own single crisp right border inside the rail;
+                    // drawing a second Divider here doubled the line to 2 dp on device.
+                    if (!LayoutProfiles.isPalmaScreen) {
+                        Divider(
+                            color = EInkTheme.TasksTab.controlColumnBorderColor,
+                            thickness = EInkTheme.TasksTab.controlColumnBorderWidth,
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .width(EInkTheme.TasksTab.controlColumnBorderWidth)
+                                .align(Alignment.TopStart)
+                                .offset(x = TASKS_CONTROL_COLUMN_WIDTH)
+                        )
+                    }
+                    // Ruled row lines are rendered directly inside PageView's SurfaceView bitmap
+                    // (matching Memos' lined-paper pipeline) so ZERO Compose overlay covers live ink.
+                    // Typed/recurring/completed overlay is mounted only when at least one row needs it.
+                    if (hasAnyTaskOverlayContent(tasks, visibleRecurringTemplates.keys)) {
+                        com.boox.day.editor.ui.TaskTypedTextOverlay(
+                            tasks = tasks,
+                            rowCount = if (tasks.isEmpty()) 10 else tasks.size,
+                            canvasHeightPx = tasksRowsHeight,
+                            recurringStateForTask = { task ->
+                                task.templateId?.let { templateId ->
+                                    visibleRecurringTemplates[templateId]?.isActive ?: true
+                                }
+                            },
+                            modifier = Modifier.padding(start = TASKS_CONTROL_COLUMN_WIDTH)
+                        )
+                    }
                     (taskBeingMoved ?: taskCard?.task ?: tasks.firstOrNull { it.id == highlightedTaskId })?.let { task ->
                         TaskRowHighlight(
                             rowIndex = task.rowIndex,
@@ -6202,6 +6457,9 @@ private fun ColumnScope.CalendarSection(content: @Composable ColumnScope.() -> U
  * again. Undo history holds the old row positions, so it starts afresh. A day change leaves full screen.
  * Also tells the drawing code (completed-row grey, eraser block) which rows are on screen.
  */
+/** Non-Compose slot tracker so writing strokes never triggers a recomposition of PersistentCanvasHost. */
+private class ActiveTaskSlotHolder(var slot: Int? = null)
+
 @Composable
 private fun TasksFullScreenPages(
     isFullScreen: Boolean,
@@ -6212,16 +6470,21 @@ private fun TasksFullScreenPages(
     rowCount: Int,
     rowsHeight: Int,
     taskPageInfo: TaskPageInfo?,
+    activeTaskSlotProvider: () -> Int? = { null },
     tasksHistory: History?,
     onTasksNeedRefresh: ((pageIndex: Int?) -> Unit)?
 ) {
     val pagination = com.boox.day.tasks.TaskPagination
     val fullScreen = com.boox.day.ui.FullScreenState
+    val palmaPreferredRowHeightPx = with(LocalDensity.current) {
+        if (LayoutProfiles.isPalmaScreen) EInkTheme.Palma.fullScreenTargetRowHeight.toPx() else 0f
+    }
     SideEffect {
         pagination.screenRowCount = if (isFullScreen) rowCount else pagination.NORMAL_ROWS
         pagination.screenRowsHeightPx = if (isFullScreen) rowsHeight.toFloat() else 0f
     }
     val currentPageInfo = rememberUpdatedState(taskPageInfo)
+    val currentActiveSlotProvider = rememberUpdatedState(activeTaskSlotProvider)
     val currentHistory = rememberUpdatedState(tasksHistory)
     val currentRefresh = rememberUpdatedState(onTasksNeedRefresh)
     val currentDate = rememberUpdatedState(selectedDate)
@@ -6230,16 +6493,28 @@ private fun TasksFullScreenPages(
     LaunchedEffect(isFullScreen, isTasksTab, selectedDate, fullScreenHeight) {
         if (!isFullScreen || !isTasksTab || fullScreenHeight <= 0) return@LaunchedEffect
         val normalHeight = GlobalAppSettings.tasksCanvasHeight
-        val rows = pagination.fullScreenRows(fullScreenHeight.toFloat(), normalHeight, topOffsetPx)
+        val layout = pagination.fullScreenLayout(
+            fullScreenHeight = fullScreenHeight.toFloat(),
+            normalHeight = normalHeight,
+            topOffset = topOffsetPx,
+            preferredRowHeightPx = palmaPreferredRowHeightPx
+        )
+        val rows = layout.rows
         if (rows <= pagination.NORMAL_ROWS || pagination.isReflowed(selectedDate)) return@LaunchedEffect
-        val topSlot = (currentPageInfo.value?.currentIndex ?: 0) * pagination.NORMAL_ROWS
+        val pageStart = (currentPageInfo.value?.currentIndex ?: 0) * pagination.NORMAL_ROWS
+        val anchorSlot = currentActiveSlotProvider.value()
+            ?.takeIf { it in pageStart until (pageStart + pagination.NORMAL_ROWS) }
+            ?: pageStart
         val expanded = fullScreen.whileSwitching {
             // Still in full screen after any switch queued before this one
-            fullScreen.isOn && pagination.expand(selectedDate, rows, normalHeight, topOffsetPx)
+            fullScreen.isOn && pagination.expand(
+                selectedDate, rows, normalHeight, topOffsetPx,
+                targetRowHeight = if (palmaPreferredRowHeightPx > 0f) layout.rowHeight else 0f
+            )
         }
         if (expanded) {
             currentHistory.value?.cleanHistory()
-            currentRefresh.value?.invoke(topSlot / rows)
+            currentRefresh.value?.invoke(anchorSlot / rows)
         }
     }
 
@@ -6247,8 +6522,11 @@ private fun TasksFullScreenPages(
         fullScreen.afterTasksCollapsed = { record ->
             currentHistory.value?.cleanHistory()
             if (record.date == currentDate.value) {
-                val topSlot = (currentPageInfo.value?.currentIndex ?: 0) * record.rows
-                currentRefresh.value?.invoke(topSlot / pagination.NORMAL_ROWS)
+                val fsPageStart = (currentPageInfo.value?.currentIndex ?: 0) * record.rows
+                val anchorSlot = currentActiveSlotProvider.value()
+                    ?.takeIf { it in fsPageStart until (fsPageStart + record.rows) }
+                    ?: fsPageStart
+                currentRefresh.value?.invoke(anchorSlot / pagination.NORMAL_ROWS)
                 // A tool may run right after this: wait until the page of 10 rows is shown
                 kotlinx.coroutines.withTimeoutOrNull(2_000L) {
                     androidx.compose.runtime.snapshotFlow { currentRowCount.value }
@@ -6799,7 +7077,7 @@ private fun EventsGrid(
  * Simple, lightweight - tap a note row to open it directly in Boox Notes app.
  */
 @Composable
-private fun EventNotesPopup(
+internal fun EventNotesPopup(
     eventTitle: String,
     notes: List<BooxNoteIndex>,
     onNoteClick: (BooxNoteIndex) -> Unit,
@@ -7191,7 +7469,7 @@ private fun ExpandedEventsList(
 }
 
 @Composable
-private fun EventItem(
+internal fun EventItem(
     event: CalendarEvent,
     selectedDate: String = "",  // Current date being viewed (for multi-day "Day X/N" badge)
     linkedNoteId: String? = null,
@@ -7241,10 +7519,10 @@ private fun EventItem(
     // Track the Y position of this item for popup positioning
     var itemYPosition by remember { mutableStateOf(0f) }
 
-    // Colors based on past status
-    val timeColor = if (isPast) Color(0xFF999999) else Color.DarkGray
-    val titleColor = if (isPast) Color(0xFF888888) else Color.Black
-    val iconColor = if (isPast) Color(0xFF999999) else Color.DarkGray
+    // Colors based on past status (theme-driven so Palma Speed mode stays high contrast)
+    val timeColor = if (isPast) EInkTheme.Colors.pastGray else EInkTheme.Colors.darkGray
+    val titleColor = if (isPast) EInkTheme.Colors.pastGray else EInkTheme.Colors.primary
+    val iconColor = if (isPast) EInkTheme.Colors.pastGray else EInkTheme.Colors.darkGray
 
     Column(
         modifier = Modifier
@@ -7271,9 +7549,10 @@ private fun EventItem(
             )
 
             // Duration and icons
+            val isPalma = LayoutProfiles.isPalmaScreen
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isPalma) 8.dp else 6.dp),
                 // Add extra padding when note icon is the only icon (move away from edge)
                 modifier = if (linkedNoteId != null && !hasOtherIcons) {
                     Modifier.padding(end = 8.dp)
@@ -7312,7 +7591,7 @@ private fun EventItem(
                         // Main badge - white background with black icon
                         Box(
                             modifier = Modifier
-                                .size(22.dp)
+                                .size(if (isPalma) 25.dp else 22.dp)
                                 .background(Color.White, RoundedCornerShape(3.dp)),
                             contentAlignment = Alignment.Center
                         ) {
@@ -7329,7 +7608,7 @@ private fun EventItem(
                                 Image(
                                     painter = androidx.compose.ui.res.painterResource(R.drawable.boox_note_linked),
                                     contentDescription = "Linked Boox Note - tap to preview",
-                                    modifier = Modifier.size(18.dp)  // Slightly larger for detail visibility
+                                    modifier = Modifier.size(if (isPalma) 21.dp else 18.dp)
                                 )
                             }
                         }
@@ -7352,7 +7631,7 @@ private fun EventItem(
                     Icon(
                         imageVector = Icons.Default.Videocam,
                         contentDescription = "Virtual meeting",
-                        modifier = Modifier.size(15.5.dp),
+                        modifier = Modifier.size(if (isPalma) 21.dp else 15.5.dp),
                         tint = iconColor
                     )
                 }
@@ -7362,8 +7641,8 @@ private fun EventItem(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Read only",
-                        modifier = Modifier.size(13.dp),
-                        tint = if (isPast) Color(0xFFAAAAAA) else Color.Gray
+                        modifier = Modifier.size(if (isPalma) 19.dp else 14.dp),
+                        tint = if (isPast) EInkTheme.Colors.pastGray else EInkTheme.Colors.darkGray
                     )
                 }
 
@@ -7384,19 +7663,20 @@ private fun EventItem(
                             SyncStatus.CONFLICT -> "Sync conflict"
                             SyncStatus.LOCAL_ONLY -> if (syncEnabled) "Sync disabled" else "Local only"
                         },
-                        modifier = Modifier.size(12.dp),
+                        modifier = Modifier.size(if (isPalma) 18.dp else 13.dp),
                         tint = when (syncStatus) {
-                            SyncStatus.SYNCED -> if (isPast) Color(0xFFAAAAAA) else Color.DarkGray
-                            SyncStatus.PENDING_CREATE, SyncStatus.PENDING_UPDATE -> if (isPast) Color(0xFFAAAAAA) else Color.DarkGray
+                            SyncStatus.SYNCED -> if (isPast) EInkTheme.Colors.pastGray else EInkTheme.Colors.darkGray
+                            SyncStatus.PENDING_CREATE, SyncStatus.PENDING_UPDATE -> if (isPast) EInkTheme.Colors.pastGray else EInkTheme.Colors.darkGray
                             SyncStatus.CONFLICT -> Color(0xFFB71C1C) // Red for conflicts
-                            else -> if (isPast) Color(0xFFAAAAAA) else Color.Gray
+                            else -> if (isPast) EInkTheme.Colors.pastGray else EInkTheme.Colors.gray
                         }
                     )
                 }
 
                 // Provider source icon (Google Calendar, Outlook or the CalDAV mark)
+                val providerIconSize = if (isPalma) 22.dp else 16.dp
                 if (showProviderBadge && event.hasAccountInfo && event.isCalDavEvent) {
-                    com.boox.day.ui.components.CalDavMark(16.dp)
+                    com.boox.day.ui.components.CalDavMark(providerIconSize)
                 } else if (showProviderBadge && event.hasAccountInfo) {
                     Icon(
                         painter = androidx.compose.ui.res.painterResource(
@@ -7405,7 +7685,7 @@ private fun EventItem(
                             else R.drawable.ic_google_calendar // fallback
                         ),
                         contentDescription = if (event.isGoogleEvent) "Google Calendar" else "Outlook",
-                        modifier = Modifier.size(16.dp),
+                        modifier = Modifier.size(providerIconSize),
                         tint = Color.Unspecified
                     )
                 }
@@ -7427,8 +7707,8 @@ private fun EventItem(
         )
 
         Divider(
-            color = EInkTheme.Colors.borderStrong,
-            thickness = 0.5.dp,
+            color = if (LayoutProfiles.isPalmaScreen) EInkTheme.Colors.lightGray else EInkTheme.Colors.borderStrong,
+            thickness = if (LayoutProfiles.isPalmaScreen) 0.75.dp else 0.5.dp,
             modifier = Modifier.padding(top = 6.dp)
         )
     }
@@ -7479,7 +7759,7 @@ private fun formatEventTime(timeMillis: Long): String {
  * Section header for due tasks list (e.g., "Due Today (3)" or "Overdue (2)")
  */
 @Composable
-private fun DueTaskSectionHeader(title: String, count: Int) {
+internal fun DueTaskSectionHeader(title: String, count: Int) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -7507,7 +7787,7 @@ private fun DueTaskSectionHeader(title: String, count: Int) {
  * Tapping navigates to the task's original date.
  */
 @Composable
-private fun DueTaskRow(
+internal fun DueTaskRow(
     task: Task,
     isOverdue: Boolean,
     onClick: () -> Unit
@@ -7523,8 +7803,8 @@ private fun DueTaskRow(
         Icon(
             imageVector = Icons.Default.RadioButtonUnchecked,
             contentDescription = null,
-            modifier = Modifier.size(16.dp),
-            tint = if (isOverdue) EInkTheme.Colors.primary else EInkTheme.Colors.gray
+            modifier = Modifier.size(18.dp),
+            tint = if (isOverdue) EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
         )
 
         Spacer(Modifier.width(8.dp))
@@ -7536,6 +7816,7 @@ private fun DueTaskRow(
                     ?: task.recognizedText?.take(40)
                     ?: "Task on row ${task.rowIndex + 1}",
                 fontSize = EInkTheme.Typography.bodyMedium,
+                fontWeight = if (LayoutProfiles.isPalmaScreen) FontWeight.Medium else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = EInkTheme.Colors.primary
@@ -7543,7 +7824,7 @@ private fun DueTaskRow(
             Text(
                 text = "From: ${task.dayDate}",
                 fontSize = EInkTheme.Typography.bodySmall,
-                color = EInkTheme.Colors.gray
+                color = EInkTheme.Colors.darkGray
             )
         }
 
@@ -7551,8 +7832,8 @@ private fun DueTaskRow(
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = "Go to task",
-            modifier = Modifier.size(20.dp),
-            tint = EInkTheme.Colors.gray
+            modifier = Modifier.size(22.dp),
+            tint = EInkTheme.Colors.darkGray
         )
     }
 }
@@ -7642,8 +7923,16 @@ private fun EventsPanelTabButton(
     val baseCountSize = if (isSelected) EInkTheme.EventsPanel.tabCountFontSizeSelected else EInkTheme.EventsPanel.tabCountFontSizeUnselected
     val labelSize = if (large) (baseLabelSize.value + 2f).sp else baseLabelSize
     val countSize = if (large) (baseCountSize.value + 2f).sp else baseCountSize
-    val textColor = if (isSelected) EInkTheme.Selection.foreground else EInkTheme.Colors.gray
-    val fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+    val textColor = when {
+        isSelected -> EInkTheme.Selection.foreground
+        LayoutProfiles.isPalmaScreen -> EInkTheme.Colors.darkGray
+        else -> EInkTheme.Colors.gray
+    }
+    val fontWeight = when {
+        isSelected -> FontWeight.Bold
+        LayoutProfiles.isPalmaScreen -> FontWeight.SemiBold
+        else -> FontWeight.Normal
+    }
 
     Box(
         modifier = Modifier
@@ -7656,7 +7945,11 @@ private fun EventsPanelTabButton(
                 shape = tabShape
             )
             .then(
-                if (!isSelected) Modifier.border(1.dp, EInkTheme.Colors.gray, tabShape)
+                if (!isSelected) Modifier.border(
+                    if (LayoutProfiles.isPalmaScreen) 1.25.dp else 1.dp,
+                    if (LayoutProfiles.isPalmaScreen) EInkTheme.Colors.darkGray else EInkTheme.Colors.gray,
+                    tabShape
+                )
                 else Modifier
             )
             .noRippleClickable {

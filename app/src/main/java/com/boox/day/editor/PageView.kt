@@ -34,8 +34,10 @@ import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.TextAnnotation
 import com.boox.day.data.db.getBackgroundType
 import com.boox.day.data.model.BackgroundType
+import com.boox.day.editor.drawing.TasksRuledLinesSpec
 import com.boox.day.editor.drawing.drawBg
 import com.boox.day.editor.drawing.drawOnCanvasFromPage
+import com.boox.day.editor.drawing.drawTasksRuledLines
 import com.boox.day.editor.state.ZOOM_SNAP_THRESHOLD
 import com.boox.day.editor.utils.div
 import com.boox.day.editor.utils.loadPersistBitmap
@@ -77,7 +79,9 @@ class PageView(
     val snackManager: SnackState,
     // PERFORMANCE FIX: Accept AppRepository from caller instead of creating new instance
     // This eliminates ~10 repository instantiations per PageView creation
-    val appRepository: AppRepository
+    val appRepository: AppRepository,
+    /** TASKS-ONLY: Ruled lines drawn directly into the canvas bitmap (null for Memos). */
+    initialTasksRuledLines: TasksRuledLinesSpec? = null
 ) {
     // TODO: unify width height variable
 
@@ -103,6 +107,11 @@ class PageView(
      *  render in completedStrokeColor. Empty for Memos pages (zero overhead). */
     @Volatile
     var completedRowIndices: Set<Int> = emptySet()
+
+    /** TASKS-ONLY: Ruled horizontal row lines rendered directly onto [windowedBitmap]
+     *  so the Tasks writing area has no Compose overlay above the SurfaceView. Null on Memos. */
+    @Volatile
+    var tasksRuledLines: TasksRuledLinesSpec? = initialTasksRuledLines
 
     /** Page whose load (loadPage) has not yet asked for its full redraw. That redraw reads
      *  [completedRowIndices], so another full redraw asked for meanwhile only repeats it. */
@@ -762,6 +771,7 @@ class PageView(
             )
         else
             windowedCanvas.drawColor(Color.WHITE)
+        drawTasksRuledLines(windowedCanvas, tasksRuledLines)
         return false
     }
 

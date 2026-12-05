@@ -1019,8 +1019,8 @@ fun DayOfWeekHeader(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(0.5.dp)
-                .background(EInkTheme.Colors.borderStrong)
+                .height(if (LayoutProfiles.isPalmaScreen) 1.dp else 0.5.dp)
+                .background(if (LayoutProfiles.isPalmaScreen) EInkTheme.Colors.primary else EInkTheme.Colors.borderStrong)
         )
     }
 }
@@ -1277,7 +1277,11 @@ private fun DayCell(
             text = day.toString(),
             color = textColor,
             fontSize = EInkTheme.Typography.bodyLarge,
-            fontWeight = if ((isToday || isSelected) && !isOtherMonth) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = when {
+                (isToday || isSelected) && !isOtherMonth -> FontWeight.Bold
+                LayoutProfiles.isPalmaScreen -> FontWeight.SemiBold
+                else -> FontWeight.Normal
+            },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .padding(start = if (hasBooxNotes) 5.dp else 0.dp, top = 1.dp)

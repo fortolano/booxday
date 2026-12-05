@@ -59,14 +59,27 @@ object TaskPagination {
     private const val PREFS = "tasks_pagination"
     private const val PREF_PENDING = "reflow_pending"
 
-    /** The reflowed day. [pageIds]: its drawing pages in order before full screen (used again in this order). */
+    /**
+     * The reflowed day. [pageIds]: its drawing pages in order before full screen (used again in
+     * this order). [fullScreenRowHeight]: row height used while in full screen (defaults to
+     * [rowHeight] for tablets and legacy KV records; may differ on Palma when full screen targets
+     * a comfortable writing height across measured available space).
+     */
     @Serializable
     data class Reflowed(
         val date: String,
         val rows: Int,
         val rowHeight: Float,
         val topOffset: Float,
-        val pageIds: List<String>
+        val pageIds: List<String>,
+        val fullScreenRowHeight: Float = rowHeight
+    )
+
+    /** Computed full-screen pagination geometry paired across UI rules, pen input, and reflow. */
+    data class FullScreenLayout(
+        val rows: Int,
+        val rowHeight: Float,
+        val rowsHeight: Float
     )
 
     /** Result of one reflow, for the in-memory pages and caches after the commit. */
@@ -122,29 +135,78 @@ object TaskPagination {
     }
 
     /**
-     * The height [rows] rows take with the normal view's row height ([normalHeight] holds 10), the
-     * canvas height to pair with [rows] in calculateRowBounds / getDominantRowIndex.
+     * Full-screen row count and height for [fullScreenHeight] px. When [preferredRowHeightPx] > 0
+     * (Palma 3), chooses a comfortable row count targeting [preferredRowHeightPx] and divides the
+     * measured full-screen space cleanly so rules, controls, and pen input share one exact grid.
+     * Otherwise (tablets) keeps the exact normal row height.
      */
-    fun rowsHeight(normalHeight: Float, rows: Int, topOffset: Float): Float =
-        if (rows == NORMAL_ROWS) normalHeight else topOffset + rows * (normalHeight - topOffset) / NORMAL_ROWS
+    fun fullScreenLayout(
+        fullScreenHeight: Float,
+        normalHeight: Float,
+        topOffset: Float,
+        preferredRowHeightPx: Float = 0f
+    ): FullScreenLayout {
+        val normalRowHeight = (normalHeight - topOffset) / NORMAL_ROWS
+        if (normalRowHeight <= 0f) return FullScreenLayout(NORMAL_ROWS, 0f, normalHeight)
+        val usableFull = fullScreenHeight - topOffset
+        if (usableFull <= normalHeight - topOffset) {
+            return FullScreenLayout(NORMAL_ROWS, normalRowHeight, normalHeight)
+        }
+        if (preferredRowHeightPx <= 0f) {
+            val rows = fullScreenRows(fullScreenHeight, normalHeight, topOffset)
+            return FullScreenLayout(rows, normalRowHeight, rowsHeight(normalHeight, rows, topOffset))
+        }
+        val maxAtNormal = fullScreenRows(fullScreenHeight, normalHeight, topOffset)
+        val targetRows = (usableFull / preferredRowHeightPx).toInt()
+            .coerceIn(NORMAL_ROWS + 1, maxOf(NORMAL_ROWS + 1, maxAtNormal).coerceAtMost(MAX_ROWS))
+        val actualRowHeight = usableFull / targetRows
+        return FullScreenLayout(targetRows, actualRowHeight, topOffset + targetRows * actualRowHeight)
+    }
+
+    /**
+     * The height [rows] rows take with the normal view's row height ([normalHeight] holds 10), or
+     * [rowHeightOverride] when full screen uses a dedicated row height (Palma).
+     */
+    fun rowsHeight(
+        normalHeight: Float,
+        rows: Int,
+        topOffset: Float,
+        rowHeightOverride: Float = 0f
+    ): Float = when {
+        rows == NORMAL_ROWS -> normalHeight
+        rowHeightOverride > 0f -> topOffset + rows * rowHeightOverride
+        else -> topOffset + rows * (normalHeight - topOffset) / NORMAL_ROWS
+    }
 
     /** Full screen shows [date]'s Tasks: pages of [rows] rows. False when nothing changed. */
-    suspend fun expand(date: String, rows: Int, normalHeight: Float, topOffset: Float): Boolean {
+    suspend fun expand(
+        date: String,
+        rows: Int,
+        normalHeight: Float,
+        topOffset: Float,
+        targetRowHeight: Float = 0f
+    ): Boolean {
         return reflowScope.async {
             reflowLock.withLock {
-                current?.let { return@withLock it.date == date && it.rows == rows }
+                val normalRowHeight = (normalHeight - topOffset) / NORMAL_ROWS
+                val fsRowHeight = if (targetRowHeight > 0f) targetRowHeight else normalRowHeight
+                current?.let {
+                    return@withLock it.date == date && it.rows == rows &&
+                        kotlin.math.abs(it.fullScreenRowHeight - fsRowHeight) < 0.05f
+                }
                 if (rows <= NORMAL_ROWS || rows > MAX_ROWS) return@withLock false
-                val rowHeight = (normalHeight - topOffset) / NORMAL_ROWS
-                if (rowHeight <= 0f) return@withLock false
+                if (normalRowHeight <= 0f || fsRowHeight <= 0f) return@withLock false
                 // Before the reflow: if the app dies right after it, the next start knows to look
                 prefs().edit().putBoolean(PREF_PENDING, true).commit()
                 changingDate = date
                 try {
                     val result = onWriteQueue("expand $date") { db ->
                         val pageIds = db.taskDao().getTasksForDay(date).map { it.pageId }.distinct()
-                        val outcome = reflowDay(db, date, NORMAL_ROWS, rows, rowHeight, topOffset, pageIds, minPages = 1, deleteUnused = false)
-                            ?: return@onWriteQueue null
-                        val record = Reflowed(date, rows, rowHeight, topOffset, pageIds)
+                        val outcome = reflowDay(
+                            db, date, NORMAL_ROWS, rows, normalRowHeight, topOffset, pageIds,
+                            minPages = 1, deleteUnused = false, toRowHeight = fsRowHeight
+                        ) ?: return@onWriteQueue null
+                        val record = Reflowed(date, rows, normalRowHeight, topOffset, pageIds, fsRowHeight)
                         db.kvDao().set(Kv(KV_KEY, json.encodeToString(Reflowed.serializer(), record)))
                         record to outcome
                     }
@@ -153,7 +215,7 @@ object TaskPagination {
                         return@withLock false
                     }
                     current = result.first
-                    Log.i(TAG, "Tasks of $date on pages of $rows rows")
+                    Log.i(TAG, "Tasks of $date on pages of $rows rows (rowHeight=$fsRowHeight)")
                     afterReflow(date, result.second)
                     true
                 } finally {
@@ -172,8 +234,9 @@ object TaskPagination {
                 try {
                     val outcome = onWriteQueue("collapse ${record.date}") { db ->
                         val outcome = reflowDay(
-                            db, record.date, record.rows, NORMAL_ROWS, record.rowHeight, record.topOffset,
-                            preferredPageIds = record.pageIds, minPages = record.pageIds.size, deleteUnused = true
+                            db, record.date, record.rows, NORMAL_ROWS, record.fullScreenRowHeight, record.topOffset,
+                            preferredPageIds = record.pageIds, minPages = record.pageIds.size, deleteUnused = true,
+                            toRowHeight = record.rowHeight
                         ) ?: return@onWriteQueue null
                         db.kvDao().delete(KV_KEY)
                         outcome
@@ -260,7 +323,8 @@ object TaskPagination {
         topOffset: Float,
         preferredPageIds: List<String>,
         minPages: Int,
-        deleteUnused: Boolean
+        deleteUnused: Boolean,
+        toRowHeight: Float = rowHeight
     ): Outcome? {
         val taskDao = db.taskDao()
         val strokeDao = db.strokeDao()
@@ -334,14 +398,44 @@ object TaskPagination {
         }
         if (newRows.isNotEmpty()) taskDao.insertAll(newRows)
 
-        // Ink follows its slot: same stroke, moved by whole rows, maybe onto another page
+        // Ink follows its slot: same stroke, pure non-scaling translation, maybe onto another page
         val removed = HashMap<String, MutableList<String>>()
         val added = HashMap<String, MutableList<Stroke>>()
         val now = Date()
+        val toHeight = topOffset + toRows * toRowHeight
         for ((slot, strokes) in inkOfSlot) {
-            val dy = rowShift(slot % toRows - slot % fromRows, rowHeight)
+            val fromRow = slot % fromRows
+            val toRow = slot % toRows
+            val baseDy = rowCenterShift(fromRow, rowHeight, toRow, toRowHeight)
             val pageId = targetPageIds[slot / toRows]
             for (stroke in strokes) {
+                var dy = baseDy
+                // When collapsing from a taller full-screen row into a shorter normal row, a stroke
+                // written in the extreme top/bottom margin of the tall row could cross into a
+                // neighbor row after center translation. Apply the smallest pure non-scaling nudge
+                // needed to keep it owned by toRow; pre-existing strokes already fit and stay untouched.
+                if (toRowHeight < rowHeight) {
+                    val rowTop = topOffset + toRow * toRowHeight
+                    val rowBottom = rowTop + toRowHeight
+                    val candidateMid = (stroke.top + stroke.bottom) * 0.5f + dy
+                    val pad = minOf(2f, toRowHeight * 0.05f)
+                    if (candidateMid < rowTop + pad || candidateMid > rowBottom - pad) {
+                        val clampedMid = candidateMid.coerceIn(rowTop + pad, rowBottom - pad)
+                        dy = roundHundredths(dy + (clampedMid - candidateMid))
+                    } else if (getDominantRowIndex(
+                            stroke.copy(
+                                points = stroke.points.map { it.copy(y = it.y + dy) },
+                                top = stroke.top + dy,
+                                bottom = stroke.bottom + dy
+                            ),
+                            toHeight, toRows, topOffset
+                        ) != toRow
+                    ) {
+                        val targetCenter = rowTop + toRowHeight * 0.5f
+                        val currentCenter = (stroke.top + stroke.bottom) * 0.5f
+                        dy = roundHundredths(targetCenter - currentCenter)
+                    }
+                }
                 if (dy == 0f && stroke.pageId == pageId) continue
                 val moved = stroke.copy(
                     points = stroke.points.map { it.copy(y = storedPointY(it.y + dy)) },
@@ -357,7 +451,7 @@ object TaskPagination {
         }
         val movedTextBoxes = mutableListOf<Pair<TextAnnotation, TextAnnotation>>()
         for ((slot, boxes) in textOfSlot) {
-            val dy = rowShift(slot % toRows - slot % fromRows, rowHeight)
+            val dy = rowCenterShift(slot % fromRows, rowHeight, slot % toRows, toRowHeight)
             val pageId = targetPageIds[slot / toRows]
             for (box in boxes) {
                 if (dy == 0f && box.pageId == pageId) continue
@@ -385,6 +479,23 @@ object TaskPagination {
         // The rows of these pages changed: their recognized text is looked at again (OCR staleness)
         (targetPageIds + pageOfIndex.values).distinct().forEach { pageDao.updateUpdatedAt(it, now) }
         return Outcome(targetPageIds, deleted, removed, added, movedTextBoxes)
+    }
+
+    /**
+     * Symmetric center-to-center distance between [fromRow] (of height [fromRowHeight]) and
+     * [toRow] (of height [toRowHeight]), rounded symmetrically to whole hundredths of a pixel.
+     * When heights match, equals (toRow - fromRow) * rowHeight; moving there and back cancels
+     * to 0.00 px exactly.
+     */
+    private fun rowCenterShift(fromRow: Int, fromRowHeight: Float, toRow: Int, toRowHeight: Float): Float {
+        if (fromRowHeight == toRowHeight) return rowShift(toRow - fromRow, fromRowHeight)
+        val raw = (toRow + 0.5f) * toRowHeight - (fromRow + 0.5f) * fromRowHeight
+        return roundHundredths(raw)
+    }
+
+    private fun roundHundredths(value: Float): Float {
+        val hundredths = Math.round(kotlin.math.abs(value) * 100f)
+        return (if (value < 0f) -hundredths else hundredths) / 100f
     }
 
     /**
