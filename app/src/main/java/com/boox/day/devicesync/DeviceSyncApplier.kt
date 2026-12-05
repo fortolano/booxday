@@ -1,0 +1,1997 @@
+package com.boox.day.devicesync
+
+import android.content.Context
+import android.net.Uri
+import android.util.Base64
+import android.util.Log
+import com.boox.day.APP_SETTINGS_KEY
+import com.boox.day.data.PagePersistenceGate
+import com.boox.day.data.PagePersistenceWriter
+import com.boox.day.data.datastore.AppSettings
+import com.boox.day.data.db.AppDatabase
+import com.boox.day.data.db.Attachment
+import com.boox.day.data.db.DayPage
+import com.boox.day.data.db.DeviceSyncEntityType
+import com.boox.day.data.db.DeviceSyncOpType
+import com.boox.day.data.db.DeviceSyncSchema
+import com.boox.day.data.db.Folder
+import com.boox.day.data.db.Image
+import com.boox.day.data.db.Kv
+import com.boox.day.data.db.LocalCalendar
+import com.boox.day.data.db.LocalEvent
+import com.boox.day.data.db.Notebook
+import com.boox.day.data.db.Page
+import com.boox.day.data.db.RecurringTaskException
+import com.boox.day.data.db.RecurringTaskTemplate
+import com.boox.day.data.db.Stroke
+import com.boox.day.data.db.SyncBlobState
+import com.boox.day.data.db.SyncEntityMeta
+import com.boox.day.data.db.SyncPeerCursor
+import com.boox.day.data.db.SyncStatus
+import com.boox.day.data.db.SyncTombstone
+import com.boox.day.data.db.Task
+import com.boox.day.data.db.TextAnnotation
+import com.boox.day.data.db.UnifiedOcrPage
+import com.boox.day.data.db.UnifiedOcrText
+import com.boox.day.data.db.decodeStrokePoints
+import com.boox.day.data.ensureBackgroundsFolder
+import com.boox.day.editor.utils.Pen
+import com.boox.day.ocr.model.UnifiedOcrStatus
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.decodeFromJsonElement
+import java.io.File
+import java.util.Date
+import java.util.UUID
+
+sealed class ApplyOutcome {
+    data class Applied(val summary: RemoteApplySummary) : ApplyOutcome()
+    data class MassDeletePaused(val nonEmptyDeleteCount: Int) : ApplyOutcome()
+}
+
+/**
+ * Transactional, idempotent, echo-safe remote operation applier (§5.5, §7).
+ *
+ * - Runs inside `PagePersistenceWriter` + `DeviceSyncSchema.runWithRemoteApplyGuard(db)` so local
+ *   delete triggers never echo remote changes back into `sync_outbox_op`.
+ * - Enforces the mass-delete circuit breaker (`> 20` non-empty pages/tasks/local events).
+ * - Projects remote Task strokes ONCE on ingest (`TaskStrokeProjector`) and leaves Memo strokes
+ *   in natural 1:1 physical pixels with full 32-bit ARGB colour preserved.
+ * - Atomically transfers/drops `task_sync_link` before mutating `task` rows so `task_sync_row_deleted`
+ *   never fires spurious Google Tasks / Microsoft To Do / CalDAV deletions.
+ */
+class DeviceSyncApplier(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val localDeviceId: String,
+    private val hlc: HybridLogicalClock,
+    private val geometryProvider: () -> LocalDeviceGeometry = { LocalDeviceGeometry.fromDevice(context) },
+    private val serializeWrites: Boolean = true,
+    private val clock: () -> Long = System::currentTimeMillis
+) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    suspend fun applyBatch(
+        envelope: SyncBatchEnvelope,
+        peerCursorUpdate: SyncPeerCursor? = null,
+        allowMassDeletes: Boolean = false
+    ): ApplyOutcome = applyInternal(
+        remoteDeviceId = envelope.deviceId,
+        ops = envelope.ops,
+        tombstones = emptyList(),
+        peerCursorUpdate = peerCursorUpdate,
+        allowMassDeletes = allowMassDeletes
+    )
+
+    suspend fun applySnapshot(
+        snapshot: SyncSnapshotEnvelope,
+        peerCursorsToUpdate: List<SyncPeerCursor> = emptyList(),
+        allowMassDeletes: Boolean = false
+    ): ApplyOutcome = applyInternal(
+        remoteDeviceId = snapshot.createdByDeviceId,
+        ops = snapshot.ops,
+        tombstones = snapshot.tombstones,
+        peerCursorUpdate = null,
+        extraPeerCursors = peerCursorsToUpdate,
+        allowMassDeletes = allowMassDeletes
+    )
+
+    private suspend fun applyInternal(
+        remoteDeviceId: String,
+        ops: List<SyncWireOp>,
+        tombstones: List<SyncTombstoneWire>,
+        peerCursorUpdate: SyncPeerCursor?,
+        extraPeerCursors: List<SyncPeerCursor> = emptyList(),
+        allowMassDeletes: Boolean
+    ): ApplyOutcome {
+        var outcome: ApplyOutcome = ApplyOutcome.Applied(RemoteApplySummary())
+        val work: () -> Unit = {
+            outcome = applyBlocking(
+                remoteDeviceId = remoteDeviceId,
+                ops = ops,
+                tombstones = tombstones,
+                peerCursorUpdate = peerCursorUpdate,
+                extraPeerCursors = extraPeerCursors,
+                allowMassDeletes = allowMassDeletes
+            )
+        }
+        if (serializeWrites) {
+            PagePersistenceWriter.submit("device-sync-apply") { work() }.join()
+        } else {
+            work()
+        }
+        return outcome
+    }
+
+    private fun applyBlocking(
+        remoteDeviceId: String,
+        ops: List<SyncWireOp>,
+        tombstones: List<SyncTombstoneWire>,
+        peerCursorUpdate: SyncPeerCursor?,
+        extraPeerCursors: List<SyncPeerCursor>,
+        allowMassDeletes: Boolean
+    ): ApplyOutcome {
+        // 1. Pre-check Mass-Delete Circuit Breaker before mutating DB (AC-5, §7.2)
+        if (!allowMassDeletes) {
+            val nonEmptyDeletes = countNonEmptyIncomingDeletes(ops)
+            if (nonEmptyDeletes > SyncProtocol.MASS_DELETE_THRESHOLD) {
+                return ApplyOutcome.MassDeletePaused(nonEmptyDeletes)
+            }
+        }
+
+        // 2. Sort ops deterministically by dependency rank -> HLC -> opId
+        val orderedOps = ops.sortedWith(
+            compareBy<SyncWireOp>(
+                { opDependencyRank(it.type) },
+                { it.hlc },
+                { it.opId }
+            )
+        )
+
+        val modifiedPageIds = LinkedHashSet<String>()
+        val modifiedMemoDays = LinkedHashSet<String>()
+        val modifiedTaskDays = LinkedHashSet<String>()
+        val modifiedEventDays = LinkedHashSet<String>()
+        var settingsChanged = false
+        var appliedCount = 0
+
+        val pendingParentTaskLinks = mutableListOf<Pair<String, String?>>() // (childSyncTaskId, parentSyncTaskId)
+
+        DeviceSyncSchema.runWithRemoteApplyGuard(db) {
+            val syncDao = db.deviceSyncDao()
+            val geometry = geometryProvider()
+            val now = clock()
+
+            // Observe incoming HLCs so local HLC stays causally ahead
+            for (op in orderedOps) {
+                hlc.receiveRaw(op.hlc)
+            }
+            for (tb in tombstones) {
+                hlc.receiveRaw(tb.deletedHlc)
+            }
+
+            // Record snapshot tombstones first (so older ops don't resurrect deleted entities)
+            for (tb in tombstones) {
+                val existingTb = syncDao.getTombstone(tb.entityType, tb.entityId)
+                if (existingTb == null || HlcTimestamp.compareRaw(tb.deletedHlc, existingTb.deletedHlc) > 0) {
+                    syncDao.upsertTombstone(
+                        SyncTombstone(tb.entityType, tb.entityId, tb.deletedHlc, tb.deletedAt)
+                    )
+                }
+            }
+
+            // Lookup accounts & events for portable linkedEventRef resolution
+            val accounts = runBlocking { db.connectedAccountDao().getActiveAccounts() }
+            val allCalendarEvents = runBlocking { db.calendarEventDao().getAll() }
+            val calendarEventsByProviderId = allCalendarEvents.associateBy { it.id }
+
+            // Collect all page IDs touched by this batch to check PagePersistenceGate safely
+            for (op in orderedOps) {
+                try {
+                    val didApply = when (op.type) {
+                        DeviceSyncOpType.FOLDER_UPSERT -> applyFolderUpsert(op, remoteDeviceId)
+                        DeviceSyncOpType.FOLDER_DELETE -> applyFolderDelete(op, now)
+
+                        DeviceSyncOpType.NOTEBOOK_UPSERT -> applyNotebookUpsert(op, remoteDeviceId, now)
+                        DeviceSyncOpType.NOTEBOOK_DELETE -> applyNotebookDelete(op, now)
+
+                        DeviceSyncOpType.PAGE_UPSERT -> applyPageUpsert(
+                            op, remoteDeviceId, accounts, allCalendarEvents, calendarEventsByProviderId,
+                            now, modifiedPageIds
+                        )
+                        DeviceSyncOpType.PAGE_DELETE -> applyPageDelete(op, now, modifiedPageIds, modifiedMemoDays)
+
+                        DeviceSyncOpType.DAY_PAGE_UPSERT -> applyDayPageUpsert(
+                            op, remoteDeviceId, modifiedPageIds, modifiedMemoDays
+                        )
+                        DeviceSyncOpType.DAY_PAGE_DELETE -> applyDayPageDelete(op, now, modifiedMemoDays)
+
+                        DeviceSyncOpType.RECURRING_TEMPLATE_UPSERT -> applyRecurringTemplateUpsert(op, remoteDeviceId)
+                        DeviceSyncOpType.RECURRING_TEMPLATE_DELETE -> applyRecurringTemplateDelete(op, now)
+
+                        DeviceSyncOpType.RECURRING_EXCEPTION_UPSERT -> applyRecurringExceptionUpsert(op, remoteDeviceId)
+                        DeviceSyncOpType.RECURRING_EXCEPTION_DELETE -> applyRecurringExceptionDelete(op, now)
+
+                        DeviceSyncOpType.LOCAL_CALENDAR_UPSERT -> applyLocalCalendarUpsert(op, remoteDeviceId)
+                        DeviceSyncOpType.LOCAL_CALENDAR_DELETE -> applyLocalCalendarDelete(op, now)
+
+                        DeviceSyncOpType.LOCAL_EVENT_UPSERT -> applyLocalEventUpsert(
+                            op, remoteDeviceId, modifiedEventDays
+                        )
+                        DeviceSyncOpType.LOCAL_EVENT_DELETE -> applyLocalEventDelete(op, now, modifiedEventDays)
+
+                        DeviceSyncOpType.TASK_UPSERT, DeviceSyncOpType.TASK_MOVE -> applyTaskUpsert(
+                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedTaskDays, pendingParentTaskLinks
+                        )
+                        DeviceSyncOpType.TASK_DELETE -> applyTaskDelete(
+                            op, geometry, now, modifiedPageIds, modifiedTaskDays
+                        )
+
+                        DeviceSyncOpType.STROKE_ADD -> applyStrokeAdd(
+                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedTaskDays
+                        )
+                        DeviceSyncOpType.STROKE_DELETE -> applyStrokeDelete(
+                            op, now, modifiedPageIds, modifiedTaskDays
+                        )
+
+                        DeviceSyncOpType.TEXT_UPSERT -> applyTextUpsert(op, remoteDeviceId, modifiedPageIds)
+                        DeviceSyncOpType.TEXT_DELETE -> applyTextDelete(op, now, modifiedPageIds)
+
+                        DeviceSyncOpType.IMAGE_UPSERT -> applyImageUpsert(op, remoteDeviceId, now, modifiedPageIds)
+                        DeviceSyncOpType.IMAGE_DELETE -> applyImageDelete(op, now, modifiedPageIds)
+
+                        DeviceSyncOpType.ATTACHMENT_UPSERT -> applyAttachmentUpsert(op, remoteDeviceId, modifiedPageIds)
+                        DeviceSyncOpType.ATTACHMENT_DELETE -> applyAttachmentDelete(op, now, modifiedPageIds)
+
+                        DeviceSyncOpType.SETTINGS_PATCH -> {
+                            val changed = applySettingsPatch(op, remoteDeviceId)
+                            if (changed) settingsChanged = true
+                            changed
+                        }
+
+                        DeviceSyncOpType.OCR_UPSERT -> applyOcrUpsert(op, remoteDeviceId)
+
+                        else -> false
+                    }
+                    if (didApply) appliedCount++
+                } catch (e: Exception) {
+                    Log.w(TAG, "Skipped remote op type=${op.type}: ${e.javaClass.simpleName}")
+                }
+            }
+
+            // Second pass: resolve Task parentSyncTaskId -> local parentTaskId now that all tasks exist
+            for ((childSyncId, parentSyncId) in pendingParentTaskLinks) {
+                val child = db.taskDao().getBySyncTaskId(childSyncId) ?: continue
+                val resolvedParentId = parentSyncId?.let { db.taskDao().getBySyncTaskId(it)?.id }
+                if (child.parentTaskId != resolvedParentId) {
+                    db.taskDao().setParentTask(child.id, resolvedParentId, Date(now))
+                }
+            }
+
+            // Atomically advance peer cursor(s) inside the same transaction
+            peerCursorUpdate?.let { syncDao.upsertPeerCursor(it) }
+            for (cursor in extraPeerCursors) {
+                syncDao.upsertPeerCursor(cursor)
+            }
+        }
+
+        return ApplyOutcome.Applied(
+            RemoteApplySummary(
+                appliedOps = appliedCount,
+                modifiedPageIds = modifiedPageIds,
+                modifiedMemoDays = modifiedMemoDays,
+                modifiedTaskDays = modifiedTaskDays,
+                modifiedEventDays = modifiedEventDays,
+                settingsChanged = settingsChanged
+            )
+        )
+    }
+
+    // ── Circuit Breaker Pre-Check ───────────────────────────────────────────────────────────
+
+    private fun countNonEmptyIncomingDeletes(ops: List<SyncWireOp>): Int {
+        val syncDao = db.deviceSyncDao()
+        val geometry = geometryProvider()
+        val seenKeys = HashSet<String>()
+        var count = 0
+        for (op in ops) {
+            val key = "${op.entityType}:${op.entityId}"
+            if (!seenKeys.add(key)) continue
+            val localMeta = syncDao.getMeta(op.entityType, op.entityId)
+            if (localMeta != null && HlcTimestamp.compareRaw(op.hlc, localMeta.lastHlc) < 0) continue
+
+            when (op.type) {
+                DeviceSyncOpType.PAGE_DELETE -> {
+                    if (db.pageDao().getById(op.entityId) != null && db.strokeDao().pageHasAnyContent(op.entityId)) {
+                        count++
+                    }
+                }
+                DeviceSyncOpType.TASK_DELETE -> {
+                    val task = db.taskDao().getBySyncTaskId(op.entityId)
+                    if (task != null) {
+                        val rowFrame = geometry.rowFrame(task.rowIndex)
+                        val hasInk = db.strokeDao().getAllForPage(task.pageId)
+                            .any { DeviceSyncScanner.strokeBelongsToRow(it, rowFrame) }
+                        if (DeviceSyncScanner.taskHasSyncableContent(task) || hasInk) {
+                            count++
+                        }
+                    }
+                }
+                DeviceSyncOpType.LOCAL_EVENT_DELETE -> {
+                    val evt = runBlocking { db.localEventDao().getById(op.entityId) }
+                    if (evt != null && DeviceSyncScanner.isStrictlyLocalEvent(evt)) {
+                        count++
+                    }
+                }
+            }
+        }
+        return count
+    }
+
+    // ── Entity Handlers ─────────────────────────────────────────────────────────────────────
+
+    private fun isBlockedByTombstone(entityType: String, entityId: String, opHlc: String): Boolean {
+        val tb = db.deviceSyncDao().getTombstone(entityType, entityId) ?: return false
+        return tb.deletedHlc.isNotEmpty() && HlcTimestamp.compareRaw(tb.deletedHlc, opHlc) >= 0
+    }
+
+    private fun isStaleEntityOp(entityType: String, entityId: String, opHlc: String): Boolean {
+        val meta = db.deviceSyncDao().getMeta(entityType, entityId) ?: return false
+        return HlcTimestamp.compareRaw(opHlc, meta.lastHlc) <= 0
+    }
+
+    private fun applyFolderUpsert(op: SyncWireOp, remoteDeviceId: String): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.FOLDER, op.entityId, op.hlc)) return false
+        if (isStaleEntityOp(DeviceSyncEntityType.FOLDER, op.entityId, op.hlc)) return false
+        val payload = decodePayload<FolderPayload>(op) ?: return false
+        val existing = db.folderDao().getAllFolders().firstOrNull { it.id == payload.id }
+        val safeParentId = payload.parentFolderId?.takeIf { pid ->
+            db.folderDao().getAllFolders().any { it.id == pid }
+        }
+        val entity = Folder(
+            id = payload.id,
+            title = payload.title,
+            parentFolderId = safeParentId,
+            createdAt = Date(payload.createdAt),
+            updatedAt = Date(clock())
+        )
+        if (existing == null) db.folderDao().create(entity) else db.folderDao().update(entity)
+        val canonicalPayload = payload.copy(parentFolderId = safeParentId)
+        val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(canonicalPayload))
+        db.deviceSyncDao().upsertMeta(
+            SyncEntityMeta(DeviceSyncEntityType.FOLDER, payload.id, op.hlc, null, hash, remoteDeviceId)
+        )
+        db.deviceSyncDao().deleteTombstone(DeviceSyncEntityType.FOLDER, payload.id)
+        return true
+    }
+
+    private fun applyFolderDelete(op: SyncWireOp, now: Long): Boolean {
+        val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.FOLDER, op.entityId)
+        if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
+        db.folderDao().delete(op.entityId)
+        db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.FOLDER, op.entityId)
+        db.deviceSyncDao().upsertTombstone(SyncTombstone(DeviceSyncEntityType.FOLDER, op.entityId, op.hlc, now))
+        return true
+    }
+
+    private fun applyNotebookUpsert(op: SyncWireOp, remoteDeviceId: String, now: Long): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.NOTEBOOK, op.entityId, op.hlc)) return false
+        if (isStaleEntityOp(DeviceSyncEntityType.NOTEBOOK, op.entityId, op.hlc)) return false
+        val payload = decodePayload<NotebookPayload>(op) ?: return false
+        val existing = db.notebookDao().getById(payload.id)
+        val resolvedBg = resolveIncomingBackground(
+            payload.defaultBackground,
+            payload.defaultBackgroundBlobSha256,
+            payload.defaultBackgroundRelativePath,
+            now
+        )
+        val safeParentId = payload.parentFolderId?.takeIf { pid ->
+            db.folderDao().getAllFolders().any { it.id == pid }
+        }
+        val mergedPageIds = if (existing != null) {
+            (existing.pageIds + payload.pageIds).distinct()
+        } else {
+            payload.pageIds.distinct()
+        }
+        val entity = Notebook(
+            id = payload.id,
+            title = payload.title,
+            openPageId = existing?.openPageId ?: mergedPageIds.firstOrNull(),
+            pageIds = mergedPageIds,
+            parentFolderId = safeParentId,
+            defaultBackground = resolvedBg,
+            defaultBackgroundType = payload.defaultBackgroundType,
+            linkedExternalUri = existing?.linkedExternalUri,
+            createdAt = Date(payload.createdAt),
+            updatedAt = Date(now)
+        )
+        if (existing == null) db.notebookDao().create(entity) else db.notebookDao().update(entity)
+        val canonical = payload.copy(
+            pageIds = mergedPageIds,
+            parentFolderId = safeParentId,
+            defaultBackground = payload.defaultBackgroundBlobSha256?.let { "blob:$it" } ?: resolvedBg
+        )
+        val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(canonical))
+        db.deviceSyncDao().upsertMeta(
+            SyncEntityMeta(DeviceSyncEntityType.NOTEBOOK, payload.id, op.hlc, null, hash, remoteDeviceId)
+        )
+        db.deviceSyncDao().deleteTombstone(DeviceSyncEntityType.NOTEBOOK, payload.id)
+        return true
+    }
+
+    private fun applyNotebookDelete(op: SyncWireOp, now: Long): Boolean {
+        val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.NOTEBOOK, op.entityId)
+        if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
+        db.notebookDao().delete(op.entityId)
+        db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.NOTEBOOK, op.entityId)
+        db.deviceSyncDao().upsertTombstone(SyncTombstone(DeviceSyncEntityType.NOTEBOOK, op.entityId, op.hlc, now))
+        return true
+    }
+
+    private fun applyPageUpsert(
+        op: SyncWireOp,
+        remoteDeviceId: String,
+        accounts: List<com.boox.day.data.db.ConnectedAccountEntity>,
+        allCalendarEvents: List<com.boox.day.data.db.CalendarEvent>,
+        calendarEventsById: Map<String, com.boox.day.data.db.CalendarEvent>,
+        now: Long,
+        modifiedPageIds: MutableSet<String>
+    ): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.PAGE, op.entityId, op.hlc)) return false
+        if (isStaleEntityOp(DeviceSyncEntityType.PAGE, op.entityId, op.hlc)) return false
+        if (PagePersistenceGate.isDeleting(op.entityId)) return false
+        val payload = decodePayload<PagePayload>(op) ?: return false
+
+        val existing = db.pageDao().getById(payload.id)
+        val resolvedBg = resolveIncomingBackground(
+            payload.background,
+            payload.backgroundBlobSha256,
+            payload.backgroundRelativePath,
+            now
+        )
+        val accountsById = accounts.associateBy { it.id }
+        val resolvedEventId = PortableEventRef.resolve(
+            ref = payload.linkedEventRef,
+            accounts = accounts
+        )
+        val unresolvedCalDavJson = if (payload.linkedEventRef?.kind == "CALDAV" && resolvedEventId == null) {
+            json.encodeToString(payload.linkedEventRef)
+        } else {
+            null
+        }
+        val safeNotebookId = payload.notebookId?.takeIf { db.notebookDao().getById(it) != null }
+        val safeFolderId = payload.parentFolderId?.takeIf { pid ->
+            db.folderDao().getAllFolders().any { it.id == pid }
+        }
+        val entity = Page(
+            id = payload.id,
+            scroll = existing?.scroll ?: 0,
+            notebookId = safeNotebookId,
+            background = resolvedBg,
+            backgroundType = payload.backgroundType,
+            parentFolderId = safeFolderId,
+            linkedEventId = resolvedEventId ?: existing?.linkedEventId,
+            authorCanvasWidth = payload.authorCanvasWidth ?: existing?.authorCanvasWidth,
+            authorCanvasHeight = payload.authorCanvasHeight ?: existing?.authorCanvasHeight,
+            authorDpi = payload.authorDpi ?: existing?.authorDpi,
+            createdAt = Date(payload.createdAt),
+            updatedAt = Date(now)
+        )
+        PagePersistenceGate.withWrite(payload.id) {
+            if (existing == null) db.pageDao().create(entity) else db.pageDao().update(entity)
+        } ?: return false
+
+        // Compute hash aligned with DeviceSyncScanner (using actual stored Page state)
+        val localEventIds = runBlocking { db.localEventDao().getAllEvents() }
+            .filter(DeviceSyncScanner::isStrictlyLocalEvent)
+            .mapTo(HashSet()) { it.id }
+        val exportRef = PortableEventRef.export(
+            linkedEventId = entity.linkedEventId,
+            localEventIds = localEventIds,
+            calendarEventsById = calendarEventsById.mapValues { it.value.providerId to it.value.accountEmail },
+            accountsById = accountsById
+        )
+        val canonicalPayload = PagePayload(
+            id = entity.id,
+            notebookId = entity.notebookId,
+            parentFolderId = entity.parentFolderId,
+            background = payload.backgroundBlobSha256?.let { "blob:$it" } ?: entity.background,
+            backgroundType = entity.backgroundType,
+            backgroundBlobSha256 = payload.backgroundBlobSha256,
+            backgroundRelativePath = payload.backgroundRelativePath,
+            linkedEventRef = exportRef,
+            authorCanvasWidth = entity.authorCanvasWidth,
+            authorCanvasHeight = entity.authorCanvasHeight,
+            authorDpi = entity.authorDpi,
+            createdAt = entity.createdAt.time
+        )
+        val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(canonicalPayload))
+        db.deviceSyncDao().upsertMeta(
+            SyncEntityMeta(
+                entityType = DeviceSyncEntityType.PAGE,
+                entityId = payload.id,
+                lastHlc = op.hlc,
+                fieldHlcsJson = null,
+                contentHash = hash,
+                originDeviceId = remoteDeviceId,
+                extraMetaJson = unresolvedCalDavJson
+            )
+        )
+        db.deviceSyncDao().deleteTombstone(DeviceSyncEntityType.PAGE, payload.id)
+        modifiedPageIds += payload.id
+        return true
+    }
+
+    private fun applyPageDelete(
+        op: SyncWireOp,
+        now: Long,
+        modifiedPageIds: MutableSet<String>,
+        modifiedMemoDays: MutableSet<String>
+    ): Boolean {
+        val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.PAGE, op.entityId)
+        if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
+
+        // Remove page reference from any DayPage or Notebook first
+        for (dp in db.dayPageDao().getAllDayPages()) {
+            if (op.entityId in dp.pageIds) {
+                val remaining = dp.pageIds.filterNot { it == op.entityId }
+                val newOpen = if (dp.openPageId == op.entityId) remaining.firstOrNull() else dp.openPageId
+                if (remaining.isEmpty()) {
+                    db.dayPageDao().delete(dp.date)
+                } else {
+                    db.dayPageDao().update(dp.copy(pageIds = remaining, openPageId = newOpen, updatedAt = Date(now)))
+                }
+                modifiedMemoDays += dp.date
+            }
+        }
+        for (nb in db.notebookDao().getAllNotebooks()) {
+            if (op.entityId in nb.pageIds) {
+                val remaining = nb.pageIds.filterNot { it == op.entityId }
+                val newOpen = if (nb.openPageId == op.entityId) remaining.firstOrNull() else nb.openPageId
+                db.notebookDao().update(nb.copy(pageIds = remaining, openPageId = newOpen, updatedAt = Date(now)))
+            }
+        }
+        db.pageDao().delete(op.entityId)
+        db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.PAGE, op.entityId)
+        db.deviceSyncDao().upsertTombstone(SyncTombstone(DeviceSyncEntityType.PAGE, op.entityId, op.hlc, now))
+        modifiedPageIds += op.entityId
+        return true
+    }
+
+    private fun applyDayPageUpsert(
+        op: SyncWireOp,
+        remoteDeviceId: String,
+        modifiedPageIds: MutableSet<String>,
+        modifiedMemoDays: MutableSet<String>
+    ): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.DAY_PAGE, op.entityId, op.hlc)) return false
+        val payload = decodePayload<DayPagePayload>(op) ?: return false
+        val strokeDao = db.strokeDao()
+        val syncDao = db.deviceSyncDao()
+        val existing = db.dayPageDao().getByDate(payload.date)
+
+        val tombstonedPages = syncDao.getAllTombstones()
+            .filter { it.entityType == DeviceSyncEntityType.PAGE && it.deletedHlc.isNotEmpty() }
+            .mapTo(HashSet()) { it.entityId }
+
+        val orderHlcs = HashMap<String, String>()
+        for (entry in payload.entries) {
+            orderHlcs[entry.pageId] = entry.addedAtHlc
+        }
+        existing?.pageIds?.forEach { pid ->
+            if (pid !in orderHlcs) {
+                orderHlcs[pid] = syncDao.getMeta(DeviceSyncEntityType.PAGE, pid)?.lastHlc ?: op.hlc
+            }
+        }
+
+        val mergeResult = if (existing == null) {
+            val filtered = payload.pageIds.filterNot { it in tombstonedPages }.distinct()
+            SyncMergeEngine.DayPageMergeResult(filtered, emptySet())
+        } else {
+            SyncMergeEngine.mergeDayPages(
+                localPageIds = existing.pageIds,
+                remotePageIds = payload.pageIds,
+                pageHasContent = { pid -> strokeDao.pageHasAnyContent(pid) },
+                remoteIsAutoCreatedEmpty = payload.isAutoCreatedEmpty,
+                tombstonedPageIds = tombstonedPages,
+                pageOrderHlc = orderHlcs
+            )
+        }
+
+        if (mergeResult.mergedPageIds.isEmpty()) return false
+
+        // Ensure every kept pageId exists in Page table before persisting DayPage
+        for (pid in mergeResult.mergedPageIds) {
+            if (db.pageDao().getById(pid) == null) {
+                db.pageDao().create(Page(id = pid, createdAt = Date(payload.createdAt), updatedAt = Date(clock())))
+            }
+        }
+
+        val newOpen = when {
+            existing?.openPageId != null && existing.openPageId in mergeResult.mergedPageIds -> existing.openPageId
+            else -> mergeResult.mergedPageIds.first()
+        }
+        val dayEntity = DayPage(
+            date = payload.date,
+            pageIds = mergeResult.mergedPageIds,
+            openPageId = newOpen,
+            createdAt = existing?.createdAt ?: Date(payload.createdAt),
+            updatedAt = Date(clock())
+        )
+        if (existing == null) db.dayPageDao().insert(dayEntity) else db.dayPageDao().update(dayEntity)
+
+        // Delete dropped untouched auto-created blank local pages silently (inside remote apply guard)
+        for (droppedId in mergeResult.droppedEmptyLocalPageIds) {
+            db.pageDao().delete(droppedId)
+            syncDao.deleteMeta(DeviceSyncEntityType.PAGE, droppedId)
+            syncDao.deleteUnbatchedOutboxForEntity(DeviceSyncEntityType.PAGE, droppedId)
+        }
+
+        val isEmptySingle = mergeResult.mergedPageIds.size == 1 && !strokeDao.pageHasAnyContent(mergeResult.mergedPageIds[0])
+        val hash = DeviceSyncScanner.sha256Hex("${payload.date}|${mergeResult.mergedPageIds.joinToString(",")}|$isEmptySingle")
+        val prevMeta = syncDao.getMeta(DeviceSyncEntityType.DAY_PAGE, payload.date)
+        val mergedHlc = if (prevMeta != null && HlcTimestamp.compareRaw(prevMeta.lastHlc, op.hlc) > 0) {
+            prevMeta.lastHlc
+        } else {
+            op.hlc
+        }
+        syncDao.upsertMeta(
+            SyncEntityMeta(DeviceSyncEntityType.DAY_PAGE, payload.date, mergedHlc, null, hash, remoteDeviceId)
+        )
+        if (mergeResult.mergedPageIds == payload.pageIds) {
+            syncDao.deleteUnbatchedOutboxForEntity(DeviceSyncEntityType.DAY_PAGE, payload.date)
+        } else {
+            val mergedDayPayload = DayPagePayload(
+                date = payload.date,
+                pageIds = mergeResult.mergedPageIds,
+                entries = mergeResult.mergedPageIds.map { pid ->
+                    DayPageEntryWire(pid, orderHlcs[pid] ?: mergedHlc)
+                },
+                isAutoCreatedEmpty = isEmptySingle,
+                createdAt = dayEntity.createdAt.time
+            )
+            syncDao.updateUnbatchedOutboxPayload(
+                DeviceSyncEntityType.DAY_PAGE,
+                payload.date,
+                json.encodeToString(mergedDayPayload)
+            )
+        }
+        syncDao.deleteTombstone(DeviceSyncEntityType.DAY_PAGE, payload.date)
+        modifiedMemoDays += payload.date
+        modifiedPageIds.addAll(mergeResult.mergedPageIds)
+        return true
+    }
+
+    private fun applyDayPageDelete(op: SyncWireOp, now: Long, modifiedMemoDays: MutableSet<String>): Boolean {
+        val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.DAY_PAGE, op.entityId)
+        if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
+        db.dayPageDao().delete(op.entityId)
+        db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.DAY_PAGE, op.entityId)
+        db.deviceSyncDao().upsertTombstone(SyncTombstone(DeviceSyncEntityType.DAY_PAGE, op.entityId, op.hlc, now))
+        modifiedMemoDays += op.entityId
+        return true
+    }
+
+    private fun applyRecurringTemplateUpsert(op: SyncWireOp, remoteDeviceId: String): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.RECURRING_TEMPLATE, op.entityId, op.hlc)) return false
+        if (isStaleEntityOp(DeviceSyncEntityType.RECURRING_TEMPLATE, op.entityId, op.hlc)) return false
+        val payload = decodePayload<RecurringTemplatePayload>(op) ?: return false
+        val entity = RecurringTaskTemplate(
+            id = payload.id,
+            title = payload.title,
+            defaultPriority = payload.defaultPriority,
+            defaultEstimatedMinutes = payload.defaultEstimatedMinutes,
+            recurrenceType = payload.recurrenceType,
+            daysOfWeek = payload.daysOfWeek,
+            dayOfMonth = payload.dayOfMonth,
+            intervalDays = payload.intervalDays,
+            anchorDate = payload.anchorDate,
+            endDate = payload.endDate,
+            isActive = payload.isActive,
+            isHabit = payload.isHabit,
+            createdAt = payload.createdAt,
+            updatedAt = clock()
+        )
+        db.recurringTaskTemplateDao().upsert(entity)
+        val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(payload))
+        db.deviceSyncDao().upsertMeta(
+            SyncEntityMeta(DeviceSyncEntityType.RECURRING_TEMPLATE, payload.id, op.hlc, null, hash, remoteDeviceId)
+        )
+        db.deviceSyncDao().deleteTombstone(DeviceSyncEntityType.RECURRING_TEMPLATE, payload.id)
+        return true
+    }
+
+    private fun applyRecurringTemplateDelete(op: SyncWireOp, now: Long): Boolean {
+        val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.RECURRING_TEMPLATE, op.entityId)
+        if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
+        db.recurringTaskTemplateDao().getById(op.entityId)?.let { db.recurringTaskTemplateDao().delete(it) }
+        db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.RECURRING_TEMPLATE, op.entityId)
+        db.deviceSyncDao().upsertTombstone(
+            SyncTombstone(DeviceSyncEntityType.RECURRING_TEMPLATE, op.entityId, op.hlc, now)
+        )
+        return true
+    }
+
+    private fun applyRecurringExceptionUpsert(op: SyncWireOp, remoteDeviceId: String): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.RECURRING_EXCEPTION, op.entityId, op.hlc)) return false
+        if (isStaleEntityOp(DeviceSyncEntityType.RECURRING_EXCEPTION, op.entityId, op.hlc)) return false
+        val payload = decodePayload<RecurringExceptionPayload>(op) ?: return false
+        if (db.recurringTaskTemplateDao().getById(payload.templateId) == null) return false
+        val existing = db.recurringTaskExceptionDao().getForOccurrence(payload.templateId, payload.occurrenceDate)
+        val entity = RecurringTaskException(
+            id = existing?.id ?: payload.id,
+            templateId = payload.templateId,
+            occurrenceDate = payload.occurrenceDate,
+            exceptionType = payload.exceptionType,
+            createdAt = payload.createdAt,
+            updatedAt = clock()
+        )
+        db.recurringTaskExceptionDao().insert(entity)
+        val logicalKey = "${payload.templateId}:${payload.occurrenceDate}"
+        val canonical = payload.copy(id = entity.id)
+        val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(canonical))
+        db.deviceSyncDao().upsertMeta(
+            SyncEntityMeta(DeviceSyncEntityType.RECURRING_EXCEPTION, logicalKey, op.hlc, null, hash, remoteDeviceId)
+        )
+        db.deviceSyncDao().deleteTombstone(DeviceSyncEntityType.RECURRING_EXCEPTION, logicalKey)
+        return true
+    }
+
+    private fun applyRecurringExceptionDelete(op: SyncWireOp, now: Long): Boolean {
+        val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.RECURRING_EXCEPTION, op.entityId)
+        if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
+        val parts = op.entityId.split(":", limit = 2)
+        if (parts.size == 2) {
+            db.recurringTaskExceptionDao().getForOccurrence(parts[0], parts[1])?.let {
+                db.recurringTaskExceptionDao().delete(it)
+            }
+        }
+        db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.RECURRING_EXCEPTION, op.entityId)
+        db.deviceSyncDao().upsertTombstone(
+            SyncTombstone(DeviceSyncEntityType.RECURRING_EXCEPTION, op.entityId, op.hlc, now)
+        )
+        return true
+    }
+
+    private fun applyLocalCalendarUpsert(op: SyncWireOp, remoteDeviceId: String): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.LOCAL_CALENDAR, op.entityId, op.hlc)) return false
+        if (isStaleEntityOp(DeviceSyncEntityType.LOCAL_CALENDAR, op.entityId, op.hlc)) return false
+        val payload = decodePayload<LocalCalendarPayload>(op) ?: return false
+        val calDao = db.localCalendarDao()
+        val allCals = runBlocking { calDao.getAll() }
+
+        if (payload.isDefault || payload.id == SyncProtocol.DEFAULT_CALENDAR_CANONICAL_ID) {
+            val existingDefault = allCals.firstOrNull { it.isDefault }
+            if (existingDefault == null) {
+                runBlocking {
+                    calDao.insert(
+                        LocalCalendar(
+                            name = payload.name,
+                            colorHex = payload.colorHex,
+                            sortOrder = 0,
+                            isDefault = true,
+                            createdAt = payload.createdAt
+                        )
+                    )
+                }
+            } else {
+                runBlocking {
+                    calDao.update(existingDefault.copy(colorHex = payload.colorHex))
+                }
+            }
+            val canonical = payload.copy(
+                id = SyncProtocol.DEFAULT_CALENDAR_CANONICAL_ID,
+                name = existingDefault?.name ?: payload.name,
+                sortOrder = 0,
+                isDefault = true,
+                createdAt = existingDefault?.createdAt ?: payload.createdAt
+            )
+            val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(canonical))
+            db.deviceSyncDao().upsertMeta(
+                SyncEntityMeta(
+                    DeviceSyncEntityType.LOCAL_CALENDAR,
+                    SyncProtocol.DEFAULT_CALENDAR_CANONICAL_ID,
+                    op.hlc, null, hash, remoteDeviceId
+                )
+            )
+            return true
+        }
+
+        val existing = allCals.firstOrNull { it.id == payload.id }
+        val otherNames = allCals.filter { it.id != payload.id }.mapTo(HashSet()) { it.name }
+        val resolvedName = SyncMergeEngine.resolveCalendarNameCollision(payload.name, otherNames)
+        val entity = LocalCalendar(
+            id = payload.id,
+            name = resolvedName,
+            colorHex = payload.colorHex,
+            sortOrder = payload.sortOrder.coerceAtLeast(1),
+            isDefault = false,
+            createdAt = payload.createdAt
+        )
+        runBlocking { if (existing == null) calDao.insert(entity) else calDao.update(entity) }
+        val canonical = payload.copy(name = resolvedName, sortOrder = entity.sortOrder)
+        val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(canonical))
+        db.deviceSyncDao().upsertMeta(
+            SyncEntityMeta(DeviceSyncEntityType.LOCAL_CALENDAR, payload.id, op.hlc, null, hash, remoteDeviceId)
+        )
+        db.deviceSyncDao().deleteTombstone(DeviceSyncEntityType.LOCAL_CALENDAR, payload.id)
+        return true
+    }
+
+    private fun applyLocalCalendarDelete(op: SyncWireOp, now: Long): Boolean {
+        if (op.entityId == SyncProtocol.DEFAULT_CALENDAR_CANONICAL_ID) return false
+        val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.LOCAL_CALENDAR, op.entityId)
+        if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
+        runBlocking {
+            val target = db.localCalendarDao().getById(op.entityId)
+            if (target != null && !target.isDefault) {
+                db.localCalendarDao().delete(target)
+            }
+        }
+        db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.LOCAL_CALENDAR, op.entityId)
+        db.deviceSyncDao().upsertTombstone(
+            SyncTombstone(DeviceSyncEntityType.LOCAL_CALENDAR, op.entityId, op.hlc, now)
+        )
+        return true
+    }
+
+    private fun applyLocalEventUpsert(
+        op: SyncWireOp,
+        remoteDeviceId: String,
+        modifiedEventDays: MutableSet<String>
+    ): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.LOCAL_EVENT, op.entityId, op.hlc)) return false
+        val remotePayload = decodePayload<LocalEventPayload>(op) ?: return false
+        val eventDao = db.localEventDao()
+        val syncDao = db.deviceSyncDao()
+        val existing = runBlocking { eventDao.getById(remotePayload.id) }
+        // Safety guard: never overwrite an externally synced Google/Outlook/CalDAV event!
+        if (existing != null && !DeviceSyncScanner.isStrictlyLocalEvent(existing)) return false
+
+        val defaultCal = runBlocking { db.localCalendarDao().getDefault() }
+        val prevMeta = syncDao.getMeta(DeviceSyncEntityType.LOCAL_EVENT, remotePayload.id)
+        val prevFieldHlcs = parseFieldHlcs(prevMeta?.fieldHlcsJson)
+        val remoteFieldHlcs = op.fieldHlcs.orEmpty()
+
+        val (finalPayload, mergedFieldHlcs) = if (existing != null) {
+            val localCalCanonical = when {
+                existing.localCalendarId == null || existing.localCalendarId == defaultCal?.id ->
+                    SyncProtocol.DEFAULT_CALENDAR_CANONICAL_ID
+                else -> existing.localCalendarId
+            }
+            val localPayload = LocalEventPayload(
+                id = existing.id,
+                title = existing.title,
+                dayId = existing.dayId,
+                endDayId = existing.endDayId.ifEmpty { existing.dayId },
+                startTime = existing.startTime,
+                endTime = existing.endTime,
+                isAllDay = existing.isAllDay,
+                location = existing.location,
+                description = existing.description,
+                colorHex = existing.colorHex,
+                attendees = existing.attendees,
+                localCalendarId = localCalCanonical,
+                linkedMemoPageId = existing.linkedMemoPageId,
+                createdAt = existing.createdAt
+            )
+            SyncMergeEngine.mergeLocalEventFields(
+                local = localPayload,
+                localFieldHlcs = prevFieldHlcs,
+                localFallbackHlc = prevMeta?.lastHlc ?: HlcTimestamp.ZERO.format(),
+                remote = remotePayload,
+                remoteFieldHlcs = remoteFieldHlcs,
+                remoteFallbackHlc = op.hlc
+            )
+        } else {
+            val initialHlcs = DeviceSyncScanner.ALL_LOCAL_EVENT_FIELDS.associateWith {
+                remoteFieldHlcs[it] ?: op.hlc
+            }
+            remotePayload to initialHlcs
+        }
+
+        val resolvedLocalCalId = when (finalPayload.localCalendarId) {
+            null, SyncProtocol.DEFAULT_CALENDAR_CANONICAL_ID -> defaultCal?.id
+            else -> runBlocking { db.localCalendarDao().getById(finalPayload.localCalendarId)?.id } ?: defaultCal?.id
+        }
+        val entity = LocalEvent(
+            id = finalPayload.id,
+            title = finalPayload.title,
+            dayId = finalPayload.dayId,
+            endDayId = finalPayload.endDayId.ifEmpty { finalPayload.dayId },
+            startTime = finalPayload.startTime,
+            endTime = finalPayload.endTime,
+            isAllDay = finalPayload.isAllDay,
+            location = finalPayload.location,
+            description = finalPayload.description,
+            colorHex = finalPayload.colorHex,
+            attendees = finalPayload.attendees,
+            syncEnabled = false,
+            syncStatus = SyncStatus.LOCAL_ONLY,
+            providerId = "LOCAL",
+            linkedMemoPageId = finalPayload.linkedMemoPageId,
+            localCalendarId = resolvedLocalCalId,
+            createdAt = finalPayload.createdAt,
+            updatedAt = clock()
+        )
+        runBlocking { if (existing == null) eventDao.insert(entity) else eventDao.update(entity) }
+
+        val canonicalCal = when {
+            resolvedLocalCalId == null || resolvedLocalCalId == defaultCal?.id ->
+                SyncProtocol.DEFAULT_CALENDAR_CANONICAL_ID
+            else -> resolvedLocalCalId
+        }
+        val canonicalPayload = finalPayload.copy(
+            endDayId = entity.endDayId,
+            localCalendarId = canonicalCal
+        )
+        val payloadJson = json.encodeToString(canonicalPayload)
+        val hash = DeviceSyncScanner.sha256Hex(payloadJson)
+        val maxHlc = listOfNotNull(prevMeta?.lastHlc, op.hlc).maxWith { a, b -> HlcTimestamp.compareRaw(a, b) }
+        syncDao.upsertMeta(
+            SyncEntityMeta(
+                entityType = DeviceSyncEntityType.LOCAL_EVENT,
+                entityId = entity.id,
+                lastHlc = maxHlc,
+                fieldHlcsJson = json.encodeToString(mergedFieldHlcs),
+                contentHash = hash,
+                originDeviceId = remoteDeviceId,
+                extraMetaJson = payloadJson
+            )
+        )
+        syncDao.updateUnbatchedOutboxPayload(DeviceSyncEntityType.LOCAL_EVENT, entity.id, payloadJson)
+        syncDao.deleteTombstone(DeviceSyncEntityType.LOCAL_EVENT, entity.id)
+        modifiedEventDays += entity.dayId
+        if (existing != null && existing.dayId != entity.dayId) modifiedEventDays += existing.dayId
+        return true
+    }
+
+    private fun applyLocalEventDelete(op: SyncWireOp, now: Long, modifiedEventDays: MutableSet<String>): Boolean {
+        val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.LOCAL_EVENT, op.entityId)
+        if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
+        val existing = runBlocking { db.localEventDao().getById(op.entityId) }
+        if (existing != null && !DeviceSyncScanner.isStrictlyLocalEvent(existing)) return false
+        if (existing != null) {
+            runBlocking { db.localEventDao().deleteById(existing.id) }
+            modifiedEventDays += existing.dayId
+        }
+        db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.LOCAL_EVENT, op.entityId)
+        db.deviceSyncDao().upsertTombstone(SyncTombstone(DeviceSyncEntityType.LOCAL_EVENT, op.entityId, op.hlc, now))
+        return true
+    }
+
+    // ── Tasks (Field-Level Merge, Slot Collision Auto-Displacement & Atomic TaskSync Interop) ──
+
+    private fun applyTaskUpsert(
+        op: SyncWireOp,
+        remoteDeviceId: String,
+        geometry: LocalDeviceGeometry,
+        modifiedPageIds: MutableSet<String>,
+        modifiedTaskDays: MutableSet<String>,
+        pendingParentTaskLinks: MutableList<Pair<String, String?>>
+    ): Boolean {
+        val remotePayload = decodePayload<TaskPayload>(op) ?: return false
+        val taskDao = db.taskDao()
+        val syncDao = db.deviceSyncDao()
+
+        // Check tombstone (allow newer edit HLC to revive)
+        if (isBlockedByTombstone(DeviceSyncEntityType.TASK, remotePayload.syncTaskId, op.hlc)) return false
+
+        // Match existing task by syncTaskId OR deterministic recurring (dayDate, templateId)
+        var existing = taskDao.getBySyncTaskId(remotePayload.syncTaskId)
+        if (existing == null && remotePayload.templateId != null) {
+            existing = taskDao.getTasksForDay(remotePayload.dayDate)
+                .firstOrNull { it.templateId == remotePayload.templateId }
+            if (existing != null && existing.syncTaskId == null) {
+                taskDao.setSyncTaskId(existing.id, remotePayload.syncTaskId)
+                existing = existing.copy(syncTaskId = remotePayload.syncTaskId)
+            }
+        }
+
+        val prevMeta = syncDao.getMeta(DeviceSyncEntityType.TASK, remotePayload.syncTaskId)
+        val prevFieldHlcs = parseFieldHlcs(prevMeta?.fieldHlcsJson)
+        val remoteFieldHlcs = op.fieldHlcs.orEmpty()
+
+        val mergedResult: SyncMergeEngine.MergedTaskResult = if (existing != null) {
+            val localParentSyncId = existing.parentTaskId?.let { taskDao.getById(it)?.syncTaskId }
+            val localLink = db.taskSyncDao().getLink(existing.id)?.toWire()
+            val localPayload = TaskPayload(
+                syncTaskId = remotePayload.syncTaskId,
+                dayDate = existing.dayDate,
+                preferredPageIndex = existing.taskPageIndex,
+                preferredRowIndex = existing.rowIndex,
+                isCompleted = existing.isCompleted,
+                priority = existing.priority,
+                typedText = existing.typedText,
+                recognizedText = existing.recognizedText,
+                convertedText = existing.convertedText,
+                parentSyncTaskId = localParentSyncId,
+                dueDay = existing.dueDay,
+                reminderMinuteOfDay = existing.reminderMinuteOfDay,
+                estimatedMinutes = existing.estimatedMinutes,
+                migrationCount = existing.migrationCount,
+                originalDate = existing.originalDate,
+                lastMigratedAt = existing.lastMigratedAt,
+                templateId = existing.templateId,
+                externalSyncLink = localLink,
+                createdAt = existing.createdAt.time
+            )
+            SyncMergeEngine.mergeTaskFields(
+                local = localPayload,
+                localFieldHlcs = prevFieldHlcs,
+                localFallbackHlc = prevMeta?.lastHlc ?: HlcTimestamp.ZERO.format(),
+                remote = remotePayload,
+                remoteFieldHlcs = remoteFieldHlcs,
+                remoteFallbackHlc = op.hlc
+            )
+        } else {
+            val initHlcs = DeviceSyncScanner.ALL_TASK_FIELDS.associateWith {
+                remoteFieldHlcs[it] ?: op.hlc
+            }
+            SyncMergeEngine.MergedTaskResult(remotePayload, initHlcs, slotChanged = true)
+        }
+
+        val merged = mergedResult.merged
+        val targetSlot: Task = if (existing != null && !mergedResult.slotChanged) {
+            existing
+        } else {
+            val desiredSlot = claimSlotForTask(
+                syncTaskId = merged.syncTaskId,
+                createdAt = merged.createdAt,
+                dayDate = merged.dayDate,
+                preferredPageIndex = merged.preferredPageIndex.coerceAtLeast(0),
+                preferredRowIndex = merged.preferredRowIndex.coerceIn(0, 9),
+                currentOwnerTaskId = existing?.id,
+                geometry = geometry,
+                modifiedPageIds = modifiedPageIds,
+                modifiedTaskDays = modifiedTaskDays
+            )
+            if (existing != null && existing.id != desiredSlot.id) {
+                // Move strokes + external link + child references from existing slot to desiredSlot
+                moveTaskAttachmentsAndClearOldSlot(existing, desiredSlot, geometry, modifiedPageIds)
+                modifiedTaskDays += existing.dayDate
+            }
+            desiredSlot
+        }
+
+        // Apply merged fields onto targetSlot
+        val safeTemplateId = merged.templateId?.takeIf { tplId ->
+            db.recurringTaskTemplateDao().getById(tplId) != null &&
+                taskDao.getTasksForDay(targetSlot.dayDate).none { it.templateId == tplId && it.id != targetSlot.id }
+        }
+        val updatedRow = targetSlot.copy(
+            isCompleted = merged.isCompleted,
+            priority = merged.priority,
+            typedText = merged.typedText,
+            recognizedText = merged.recognizedText,
+            convertedText = merged.convertedText,
+            dueDay = merged.dueDay,
+            reminderMinuteOfDay = merged.reminderMinuteOfDay,
+            estimatedMinutes = merged.estimatedMinutes,
+            migrationCount = merged.migrationCount,
+            originalDate = merged.originalDate,
+            lastMigratedAt = merged.lastMigratedAt,
+            templateId = safeTemplateId,
+            syncTaskId = merged.syncTaskId,
+            createdAt = Date(merged.createdAt),
+            updatedAt = Date(clock())
+        )
+        taskDao.update(updatedRow)
+
+        // Atomically apply external TaskSyncLink (Google Tasks / Microsoft To Do / CalDAV) without triggering outbox!
+        applyExternalTaskSyncLink(updatedRow.id, merged.externalSyncLink)
+
+        // Queue parent link resolution for second pass
+        if (merged.parentSyncTaskId != null || updatedRow.parentTaskId != null) {
+            pendingParentTaskLinks += merged.syncTaskId to merged.parentSyncTaskId
+        }
+
+        // Persist canonical metadata matching DeviceSyncScanner's exact hash (zero echo!)
+        val canonicalPayload = merged.copy(
+            dayDate = updatedRow.dayDate,
+            preferredPageIndex = updatedRow.taskPageIndex,
+            preferredRowIndex = updatedRow.rowIndex,
+            templateId = safeTemplateId
+        )
+        val payloadJson = json.encodeToString(canonicalPayload)
+        val hash = DeviceSyncScanner.sha256Hex(payloadJson)
+        val maxHlc = listOfNotNull(prevMeta?.lastHlc, op.hlc).maxWith { a, b -> HlcTimestamp.compareRaw(a, b) }
+        syncDao.upsertMeta(
+            SyncEntityMeta(
+                entityType = DeviceSyncEntityType.TASK,
+                entityId = merged.syncTaskId,
+                lastHlc = maxHlc,
+                fieldHlcsJson = json.encodeToString(mergedResult.mergedFieldHlcs),
+                contentHash = hash,
+                originDeviceId = remoteDeviceId,
+                extraMetaJson = payloadJson
+            )
+        )
+        syncDao.updateUnbatchedOutboxPayload(DeviceSyncEntityType.TASK, merged.syncTaskId, payloadJson)
+        syncDao.deleteTombstone(DeviceSyncEntityType.TASK, merged.syncTaskId)
+        modifiedPageIds += updatedRow.pageId
+        modifiedTaskDays += updatedRow.dayDate
+        return true
+    }
+
+    private fun applyTaskDelete(
+        op: SyncWireOp,
+        geometry: LocalDeviceGeometry,
+        now: Long,
+        modifiedPageIds: MutableSet<String>,
+        modifiedTaskDays: MutableSet<String>
+    ): Boolean {
+        val syncDao = db.deviceSyncDao()
+        val taskDao = db.taskDao()
+        val meta = syncDao.getMeta(DeviceSyncEntityType.TASK, op.entityId)
+        val existing = taskDao.getBySyncTaskId(op.entityId)
+
+        // Concurrent edit-vs-delete protection (§7.1):
+        // If local device has a newer edit OR an un-synced local edit in the outbox, keep local edit!
+        val hasLocalUnsyncedEdit = syncDao.getAllOutboxOps().any {
+            it.entityType == DeviceSyncEntityType.TASK &&
+                it.entityId == op.entityId &&
+                it.opType != DeviceSyncOpType.TASK_DELETE
+        }
+        if (hasLocalUnsyncedEdit) return false
+        if (meta != null && HlcTimestamp.compareRaw(meta.lastHlc, op.hlc) > 0) return false
+
+        if (existing != null) {
+            // CRITICAL (§6.5): drop task_sync_link BEFORE mutating/clearing task so task_sync_row_deleted
+            // never queues a duplicate external DELETE to Google Tasks / To Do / CalDAV!
+            taskDao.dropSyncLink(existing.id)
+            taskDao.dropQueuedSyncUpsert(existing.id)
+
+            // Delete strokes belonging to this row
+            val rowFrame = geometry.rowFrame(existing.rowIndex)
+            val rowStrokeIds = db.strokeDao().getAllForPage(existing.pageId)
+                .filter { DeviceSyncScanner.strokeBelongsToRow(it, rowFrame) }
+                .map { it.id }
+            if (rowStrokeIds.isNotEmpty()) {
+                db.strokeDao().deleteByIdsOnPage(existing.pageId, rowStrokeIds)
+                for (sid in rowStrokeIds) {
+                    syncDao.deleteMeta(DeviceSyncEntityType.STROKE, sid)
+                    syncDao.upsertTombstone(SyncTombstone(DeviceSyncEntityType.STROKE, sid, op.hlc, now))
+                }
+            }
+
+            taskDao.orphanChildren(existing.id)
+            taskDao.clearTaskMetadataRow(existing.id, Date(now))
+            taskDao.setSyncTaskId(existing.id, null)
+            modifiedPageIds += existing.pageId
+            modifiedTaskDays += existing.dayDate
+        }
+        syncDao.deleteMeta(DeviceSyncEntityType.TASK, op.entityId)
+        syncDao.upsertTombstone(SyncTombstone(DeviceSyncEntityType.TASK, op.entityId, op.hlc, now))
+        return true
+    }
+
+    /**
+     * Claims `(dayDate, preferredPageIndex, preferredRowIndex)` for a task, resolving slot collisions
+     * deterministically (AC-3): earlier `createdAt` (tie-broken by `syncTaskId`) keeps the slot,
+     * and the loser (plus all its strokes + `task_sync_link`) is automatically moved to the next free slot.
+     */
+    private fun claimSlotForTask(
+        syncTaskId: String,
+        createdAt: Long,
+        dayDate: String,
+        preferredPageIndex: Int,
+        preferredRowIndex: Int,
+        currentOwnerTaskId: String?,
+        geometry: LocalDeviceGeometry,
+        modifiedPageIds: MutableSet<String>,
+        modifiedTaskDays: MutableSet<String>
+    ): Task {
+        val pageRows = ensureTaskPageRows(dayDate, preferredPageIndex)
+        val candidate = pageRows.first { it.rowIndex == preferredRowIndex }
+
+        if (candidate.id == currentOwnerTaskId || candidate.syncTaskId == syncTaskId) {
+            return candidate
+        }
+
+        val pageStrokes = db.strokeDao().getAllForPage(candidate.pageId)
+        if (isRowFree(candidate, pageStrokes, geometry)) {
+            return candidate
+        }
+
+        // Collision! Ensure occupant has a syncTaskId so deterministic tie-breaker can run.
+        val occupantSyncId = candidate.syncTaskId ?: run {
+            val assigned = candidate.templateId?.let { "rec:$it:${candidate.dayDate}" }
+                ?: UUID.randomUUID().toString()
+            db.taskDao().setSyncTaskId(candidate.id, assigned)
+            assigned
+        }
+        val occupant = candidate.copy(syncTaskId = occupantSyncId)
+
+        val incomingWins = SyncMergeEngine.incomingWinsSlotCollision(
+            existingCreatedAt = occupant.createdAt.time,
+            existingSyncTaskId = occupantSyncId,
+            incomingCreatedAt = createdAt,
+            incomingSyncTaskId = syncTaskId
+        )
+
+        return if (incomingWins) {
+            // Displace existing occupant (plus its strokes + link) to next free slot!
+            val destForOccupant = findNextFreeSlot(dayDate, preferredPageIndex, geometry)
+            relocateTaskToFreeSlot(occupant, destForOccupant, geometry, modifiedPageIds, modifiedTaskDays)
+            // Reload cleared candidate slot
+            db.taskDao().getById(candidate.id) ?: candidate
+        } else {
+            // Existing occupant stays; incoming task goes to next free slot!
+            findNextFreeSlot(dayDate, preferredPageIndex, geometry)
+        }
+    }
+
+    private fun relocateTaskToFreeSlot(
+        source: Task,
+        dest: Task,
+        geometry: LocalDeviceGeometry,
+        modifiedPageIds: MutableSet<String>,
+        modifiedTaskDays: MutableSet<String>
+    ) {
+        moveTaskAttachmentsAndClearOldSlot(source, dest, geometry, modifiedPageIds)
+        val moved = dest.copy(
+            isCompleted = source.isCompleted,
+            priority = source.priority,
+            typedText = source.typedText,
+            recognizedText = source.recognizedText,
+            convertedText = source.convertedText,
+            parentTaskId = source.parentTaskId,
+            dueDay = source.dueDay,
+            reminderMinuteOfDay = source.reminderMinuteOfDay,
+            estimatedMinutes = source.estimatedMinutes,
+            migrationCount = source.migrationCount,
+            originalDate = source.originalDate,
+            lastMigratedAt = source.lastMigratedAt,
+            templateId = source.templateId,
+            syncTaskId = source.syncTaskId,
+            createdAt = source.createdAt,
+            updatedAt = Date(clock())
+        )
+        db.taskDao().update(moved)
+        // Update stored sync_entity_meta for displaced task so scanner doesn't echo back redundant moves
+        val sid = moved.syncTaskId
+        if (sid != null) {
+            val syncDao = db.deviceSyncDao()
+            val prevMeta = syncDao.getMeta(DeviceSyncEntityType.TASK, sid)
+            val link = db.taskSyncDao().getLink(moved.id)?.toWire()
+            val parentSyncId = moved.parentTaskId?.let { db.taskDao().getById(it)?.syncTaskId }
+            val updatedPayload = TaskPayload(
+                syncTaskId = sid,
+                dayDate = moved.dayDate,
+                preferredPageIndex = moved.taskPageIndex,
+                preferredRowIndex = moved.rowIndex,
+                isCompleted = moved.isCompleted,
+                priority = moved.priority,
+                typedText = moved.typedText,
+                recognizedText = moved.recognizedText,
+                convertedText = moved.convertedText,
+                parentSyncTaskId = parentSyncId,
+                dueDay = moved.dueDay,
+                reminderMinuteOfDay = moved.reminderMinuteOfDay,
+                estimatedMinutes = moved.estimatedMinutes,
+                migrationCount = moved.migrationCount,
+                originalDate = moved.originalDate,
+                lastMigratedAt = moved.lastMigratedAt,
+                templateId = moved.templateId,
+                externalSyncLink = link,
+                createdAt = moved.createdAt.time
+            )
+            val payloadJson = json.encodeToString(updatedPayload)
+            syncDao.upsertMeta(
+                SyncEntityMeta(
+                    entityType = DeviceSyncEntityType.TASK,
+                    entityId = sid,
+                    lastHlc = prevMeta?.lastHlc ?: hlc.current().format(),
+                    fieldHlcsJson = prevMeta?.fieldHlcsJson,
+                    contentHash = DeviceSyncScanner.sha256Hex(payloadJson),
+                    originDeviceId = prevMeta?.originDeviceId ?: localDeviceId,
+                    extraMetaJson = payloadJson
+                )
+            )
+            syncDao.updateUnbatchedOutboxPayload(DeviceSyncEntityType.TASK, sid, payloadJson)
+        }
+        modifiedPageIds += dest.pageId
+        modifiedTaskDays += dest.dayDate
+    }
+
+    private fun moveTaskAttachmentsAndClearOldSlot(
+        source: Task,
+        dest: Task,
+        geometry: LocalDeviceGeometry,
+        modifiedPageIds: MutableSet<String>
+    ) {
+        val fromFrame = geometry.rowFrame(source.rowIndex)
+        val toFrame = geometry.rowFrame(dest.rowIndex)
+        val strokesToMove = db.strokeDao().getAllForPage(source.pageId)
+            .filter { DeviceSyncScanner.strokeBelongsToRow(it, fromFrame) }
+        for (stroke in strokesToMove) {
+            val shifted = TaskStrokeProjector.translateToRow(stroke, fromFrame, toFrame, dest.pageId)
+            db.strokeDao().update(shifted)
+        }
+
+        // Rekey task_sync_link and queued upserts BEFORE clearing source so triggers don't fire!
+        db.taskDao().rekeySyncLink(source.id, dest.id)
+        db.taskDao().rekeyQueuedSyncUpsert(source.id, dest.id)
+
+        // Re-point any children pointing to source.id
+        for (child in db.taskDao().getChildTasks(source.id)) {
+            db.taskDao().setParentTask(child.id, dest.id, Date(clock()))
+        }
+
+        // Clear source slot silently (sync_apply_guard active)
+        db.taskDao().clearTaskMetadataRow(source.id, Date(clock()))
+        db.taskDao().setSyncTaskId(source.id, null)
+        modifiedPageIds += source.pageId
+        modifiedPageIds += dest.pageId
+    }
+
+    private fun ensureTaskPageRows(dayDate: String, pageIndex: Int): List<Task> {
+        val taskDao = db.taskDao()
+        val existing = taskDao.getTasksForPage(dayDate, pageIndex)
+        if (existing.size == 10) return existing
+
+        val pageId = existing.firstOrNull()?.pageId ?: UUID.randomUUID().toString()
+        if (db.pageDao().getById(pageId) == null) {
+            db.pageDao().create(Page(id = pageId, createdAt = Date(clock()), updatedAt = Date(clock())))
+        }
+        val existingRows = existing.mapTo(HashSet()) { it.rowIndex }
+        val toInsert = (0 until 10).filterNot { it in existingRows }.map { row ->
+            Task(dayDate = dayDate, taskPageIndex = pageIndex, rowIndex = row, pageId = pageId)
+        }
+        if (toInsert.isNotEmpty()) {
+            taskDao.insertAll(toInsert)
+        }
+        return taskDao.getTasksForPage(dayDate, pageIndex)
+    }
+
+    private fun findNextFreeSlot(dayDate: String, startPageIndex: Int, geometry: LocalDeviceGeometry): Task {
+        val taskDao = db.taskDao()
+        val maxPage = maxOf(taskDao.getMaxTaskPageIndex(dayDate) ?: -1, startPageIndex)
+        for (p in startPageIndex..maxPage) {
+            val rows = ensureTaskPageRows(dayDate, p)
+            val strokes = db.strokeDao().getAllForPage(rows.first().pageId)
+            val free = rows.firstOrNull { isRowFree(it, strokes, geometry) }
+            if (free != null) return free
+        }
+        // Check pages before startPageIndex if startPageIndex > 0
+        for (p in 0 until startPageIndex) {
+            val rows = ensureTaskPageRows(dayDate, p)
+            val strokes = db.strokeDao().getAllForPage(rows.first().pageId)
+            val free = rows.firstOrNull { isRowFree(it, strokes, geometry) }
+            if (free != null) return free
+        }
+        // All existing pages full -> allocate new task page
+        val newPageRows = ensureTaskPageRows(dayDate, maxPage + 1)
+        return newPageRows.first { it.rowIndex == 0 }
+    }
+
+    private fun isRowFree(task: Task, pageStrokes: List<Stroke>, geometry: LocalDeviceGeometry): Boolean {
+        if (task.syncTaskId != null) return false
+        if (DeviceSyncScanner.taskHasSyncableContent(task)) return false
+        val frame = geometry.rowFrame(task.rowIndex)
+        return pageStrokes.none { DeviceSyncScanner.strokeBelongsToRow(it, frame) }
+    }
+
+    private fun applyExternalTaskSyncLink(localTaskId: String, linkWire: ExternalTaskSyncLinkWire?) {
+        val taskDao = db.taskDao()
+        val taskSyncDao = db.taskSyncDao()
+        taskDao.dropSyncLink(localTaskId)
+        taskDao.dropQueuedSyncUpsert(localTaskId)
+        if (linkWire == null) return
+        // Ensure UNIQUE (provider, accountEmail, serverUrl, listId, remoteId) never collides with stale row
+        val conflict = taskSyncDao.getLinkByRemote(
+            linkWire.provider, linkWire.accountEmail, linkWire.serverUrl, linkWire.listId, linkWire.remoteId
+        )
+        if (conflict != null && conflict.taskId != localTaskId) {
+            taskDao.dropSyncLink(conflict.taskId)
+        }
+        taskSyncDao.insertLink(linkWire.toEntity(localTaskId))
+    }
+
+    // ── Strokes (OR-Set Union, 1:1 Memo Pixels, One-Time Task Row Projection) ───────────────
+
+    private fun applyStrokeAdd(
+        op: SyncWireOp,
+        remoteDeviceId: String,
+        geometry: LocalDeviceGeometry,
+        modifiedPageIds: MutableSet<String>,
+        modifiedTaskDays: MutableSet<String>
+    ): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.STROKE, op.entityId, op.hlc)) return false
+        val syncDao = db.deviceSyncDao()
+        // Strokes are immutable OR-Set elements: if already applied, skip!
+        if (syncDao.getMeta(DeviceSyncEntityType.STROKE, op.entityId) != null) return false
+
+        val payload = decodePayload<StrokePayload>(op) ?: return false
+        val sb1Bytes = runCatching { Base64.decode(payload.sb1Base64, Base64.DEFAULT) }.getOrNull() ?: return false
+        val points = runCatching { decodeStrokePoints(sb1Bytes) }.getOrNull() ?: return false
+        if (points.isEmpty()) return false
+
+        val pen = Pen.fromString(payload.pen)
+
+        if (payload.pageKind == "TASK") {
+            val syncTaskId = payload.syncTaskId ?: return false
+            val localTask = db.taskDao().getBySyncTaskId(syncTaskId) ?: return false
+            if (PagePersistenceGate.isDeleting(localTask.pageId)) return false
+
+            val targetFrame = geometry.rowFrame(localTask.rowIndex)
+            val stroke = if (payload.taskRowFrame != null) {
+                val projected = TaskStrokeProjector.projectToTargetRow(
+                    points = points,
+                    srcSize = payload.size,
+                    srcFrame = payload.taskRowFrame,
+                    targetFrame = targetFrame
+                )
+                Stroke(
+                    id = payload.id,
+                    size = projected.size,
+                    pen = pen,
+                    color = payload.color,
+                    maxPressure = payload.maxPressure,
+                    top = projected.top,
+                    bottom = projected.bottom,
+                    left = projected.left,
+                    right = projected.right,
+                    points = projected.points,
+                    pageId = localTask.pageId,
+                    createdAt = Date(payload.createdAt),
+                    updatedAt = Date(clock())
+                )
+            } else {
+                Stroke(
+                    id = payload.id,
+                    size = payload.size,
+                    pen = pen,
+                    color = payload.color,
+                    maxPressure = payload.maxPressure,
+                    top = payload.top,
+                    bottom = payload.bottom,
+                    left = payload.left,
+                    right = payload.right,
+                    points = points,
+                    pageId = localTask.pageId,
+                    createdAt = Date(payload.createdAt),
+                    updatedAt = Date(clock())
+                )
+            }
+
+            PagePersistenceGate.withWrite(localTask.pageId) {
+                db.strokeDao().create(stroke)
+            } ?: return false
+
+            val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(payload))
+            syncDao.upsertMeta(
+                SyncEntityMeta(DeviceSyncEntityType.STROKE, payload.id, op.hlc, null, hash, remoteDeviceId)
+            )
+            modifiedPageIds += localTask.pageId
+            modifiedTaskDays += localTask.dayDate
+            return true
+        }
+
+        // MEMO stroke: preserve natural 1:1 physical pixels + exact 32-bit ARGB color!
+        if (PagePersistenceGate.isDeleting(payload.pageId)) return false
+        if (db.pageDao().getById(payload.pageId) == null) {
+            db.pageDao().create(Page(id = payload.pageId, createdAt = Date(payload.createdAt), updatedAt = Date(clock())))
+        }
+        val stroke = Stroke(
+            id = payload.id,
+            size = payload.size,
+            pen = pen,
+            color = payload.color,
+            maxPressure = payload.maxPressure,
+            top = payload.top,
+            bottom = payload.bottom,
+            left = payload.left,
+            right = payload.right,
+            points = points,
+            pageId = payload.pageId,
+            createdAt = Date(payload.createdAt),
+            updatedAt = Date(clock())
+        )
+        PagePersistenceGate.withWrite(payload.pageId) {
+            db.strokeDao().create(stroke)
+        } ?: return false
+
+        val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(payload))
+        syncDao.upsertMeta(
+            SyncEntityMeta(DeviceSyncEntityType.STROKE, payload.id, op.hlc, null, hash, remoteDeviceId)
+        )
+        modifiedPageIds += payload.pageId
+        return true
+    }
+
+    private fun applyStrokeDelete(
+        op: SyncWireOp,
+        now: Long,
+        modifiedPageIds: MutableSet<String>,
+        modifiedTaskDays: MutableSet<String>
+    ): Boolean {
+        val syncDao = db.deviceSyncDao()
+        val existingStroke = runCatching { db.strokeDao().getById(op.entityId) }.getOrNull()
+        if (existingStroke != null) {
+            db.strokeDao().deleteAll(listOf(existingStroke.id))
+            modifiedPageIds += existingStroke.pageId
+            db.taskDao().getDayDateByPageId(existingStroke.pageId)?.let { modifiedTaskDays += it }
+        }
+        syncDao.deleteMeta(DeviceSyncEntityType.STROKE, op.entityId)
+        syncDao.upsertTombstone(SyncTombstone(DeviceSyncEntityType.STROKE, op.entityId, op.hlc, now))
+        return true
+    }
+
+    // ── Text Annotations, Images, Attachments ───────────────────────────────────────────────
+
+    private fun applyTextUpsert(
+        op: SyncWireOp,
+        remoteDeviceId: String,
+        modifiedPageIds: MutableSet<String>
+    ): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.TEXT_ANNOTATION, op.entityId, op.hlc)) return false
+        val payload = decodePayload<TextAnnotationPayload>(op) ?: return false
+        if (PagePersistenceGate.isDeleting(payload.pageId)) return false
+        if (db.pageDao().getById(payload.pageId) == null) {
+            db.pageDao().create(Page(id = payload.pageId, createdAt = Date(payload.createdAt), updatedAt = Date(clock())))
+        }
+        val syncDao = db.deviceSyncDao()
+        val existing = runBlocking { db.textAnnotationDao().getById(payload.id) }
+        val prevMeta = syncDao.getMeta(DeviceSyncEntityType.TEXT_ANNOTATION, payload.id)
+
+        val localModified = existing != null &&
+            prevMeta != null &&
+            prevMeta.originDeviceId == localDeviceId &&
+            existing.content != payload.content
+
+        val merge = if (existing != null && prevMeta != null) {
+            val localPayload = TextAnnotationPayload(
+                id = existing.id,
+                pageId = existing.pageId,
+                content = existing.content,
+                x = existing.x,
+                y = existing.y,
+                width = existing.width,
+                height = existing.height,
+                fontSize = existing.fontSize,
+                fontFamily = existing.fontFamily,
+                fontWeight = existing.fontWeight,
+                fontStyle = existing.fontStyle,
+                textColor = existing.textColor,
+                backgroundColor = existing.backgroundColor,
+                textAlign = existing.textAlign,
+                padding = existing.padding,
+                spans = existing.spans,
+                sourceFormat = existing.sourceFormat,
+                sourceType = existing.sourceType,
+                sourceStrokeIds = existing.sourceStrokeIds,
+                recognitionLanguage = existing.recognitionLanguage,
+                recognitionConfidence = existing.recognitionConfidence,
+                createdAt = existing.createdAt.time
+            )
+            SyncMergeEngine.mergeTextAnnotation(
+                local = localPayload,
+                localHlc = prevMeta.lastHlc,
+                localWasModifiedSinceSync = localModified,
+                remote = payload,
+                remoteHlc = op.hlc
+            )
+        } else {
+            SyncMergeEngine.TextAnnotationMergeResult(payload, op.hlc, null)
+        }
+
+        val winnerEntity = merge.winner.toEntity(clock())
+        runBlocking { db.textAnnotationDao().insert(winnerEntity) }
+        val winnerJson = json.encodeToString(merge.winner)
+        syncDao.upsertMeta(
+            SyncEntityMeta(
+                DeviceSyncEntityType.TEXT_ANNOTATION,
+                merge.winner.id,
+                merge.winnerHlc,
+                null,
+                DeviceSyncScanner.sha256Hex(winnerJson),
+                remoteDeviceId,
+                extraMetaJson = merge.winner.content
+            )
+        )
+
+        merge.conflictCopy?.let { copyPayload ->
+            val copyEntity = copyPayload.toEntity(clock())
+            runBlocking { db.textAnnotationDao().insert(copyEntity) }
+            val copyJson = json.encodeToString(copyPayload)
+            syncDao.upsertMeta(
+                SyncEntityMeta(
+                    DeviceSyncEntityType.TEXT_ANNOTATION,
+                    copyPayload.id,
+                    merge.winnerHlc,
+                    null,
+                    DeviceSyncScanner.sha256Hex(copyJson),
+                    remoteDeviceId,
+                    extraMetaJson = copyPayload.content
+                )
+            )
+        }
+        syncDao.deleteTombstone(DeviceSyncEntityType.TEXT_ANNOTATION, payload.id)
+        modifiedPageIds += payload.pageId
+        return true
+    }
+
+    private fun applyTextDelete(op: SyncWireOp, now: Long, modifiedPageIds: MutableSet<String>): Boolean {
+        val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.TEXT_ANNOTATION, op.entityId)
+        if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
+        val existing = runBlocking { db.textAnnotationDao().getById(op.entityId) }
+        if (existing != null) {
+            runBlocking { db.textAnnotationDao().deleteById(existing.id) }
+            modifiedPageIds += existing.pageId
+        }
+        db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.TEXT_ANNOTATION, op.entityId)
+        db.deviceSyncDao().upsertTombstone(
+            SyncTombstone(DeviceSyncEntityType.TEXT_ANNOTATION, op.entityId, op.hlc, now)
+        )
+        return true
+    }
+
+    private fun applyImageUpsert(
+        op: SyncWireOp,
+        remoteDeviceId: String,
+        now: Long,
+        modifiedPageIds: MutableSet<String>
+    ): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.IMAGE, op.entityId, op.hlc)) return false
+        if (isStaleEntityOp(DeviceSyncEntityType.IMAGE, op.entityId, op.hlc)) return false
+        val payload = decodePayload<ImagePayload>(op) ?: return false
+        if (PagePersistenceGate.isDeleting(payload.pageId)) return false
+        if (db.pageDao().getById(payload.pageId) == null) {
+            db.pageDao().create(Page(id = payload.pageId, createdAt = Date(payload.createdAt), updatedAt = Date(now)))
+        }
+
+        val resolvedUri = if (payload.blobSha256 != null) {
+            val safeSubpath = payload.relativeSubpath
+                ?.takeIf { !it.contains("..") && !it.startsWith("/") }
+                ?: "${payload.blobSha256}.${payload.originalExt ?: "png"}"
+            val localFile = File(File(context.filesDir, "booxdaydb/images"), safeSubpath)
+            registerPendingBlobIfMissing(
+                sha256 = payload.blobSha256,
+                kind = "IMAGE",
+                localRelPath = "images/$safeSubpath",
+                mimeType = payload.mimeType ?: "image/png",
+                file = localFile
+            )
+            Uri.fromFile(localFile).toString()
+        } else {
+            payload.externalUri
+        }
+
+        val entity = Image(
+            id = payload.id,
+            x = payload.x,
+            y = payload.y,
+            height = payload.height,
+            width = payload.width,
+            uri = resolvedUri,
+            pageId = payload.pageId,
+            createdAt = Date(payload.createdAt),
+            updatedAt = Date(now)
+        )
+        db.ImageDao().create(entity)
+        val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(payload))
+        db.deviceSyncDao().upsertMeta(
+            SyncEntityMeta(DeviceSyncEntityType.IMAGE, payload.id, op.hlc, null, hash, remoteDeviceId)
+        )
+        db.deviceSyncDao().deleteTombstone(DeviceSyncEntityType.IMAGE, payload.id)
+        modifiedPageIds += payload.pageId
+        return true
+    }
+
+    private fun applyImageDelete(op: SyncWireOp, now: Long, modifiedPageIds: MutableSet<String>): Boolean {
+        val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.IMAGE, op.entityId)
+        if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
+        val existing = runCatching { db.ImageDao().getById(op.entityId) }.getOrNull()
+        if (existing != null) {
+            db.ImageDao().deleteAll(listOf(existing.id))
+            modifiedPageIds += existing.pageId
+        }
+        db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.IMAGE, op.entityId)
+        db.deviceSyncDao().upsertTombstone(SyncTombstone(DeviceSyncEntityType.IMAGE, op.entityId, op.hlc, now))
+        return true
+    }
+
+    private fun applyAttachmentUpsert(
+        op: SyncWireOp,
+        remoteDeviceId: String,
+        modifiedPageIds: MutableSet<String>
+    ): Boolean {
+        if (isBlockedByTombstone(DeviceSyncEntityType.ATTACHMENT, op.entityId, op.hlc)) return false
+        if (isStaleEntityOp(DeviceSyncEntityType.ATTACHMENT, op.entityId, op.hlc)) return false
+        val payload = decodePayload<AttachmentPayload>(op) ?: return false
+        if (PagePersistenceGate.isDeleting(payload.pageId)) return false
+        if (db.pageDao().getById(payload.pageId) == null) {
+            db.pageDao().create(Page(id = payload.pageId, createdAt = Date(payload.createdAt), updatedAt = Date(clock())))
+        }
+        val entity = Attachment(
+            id = payload.id,
+            x = payload.x,
+            y = payload.y,
+            width = payload.width,
+            height = payload.height,
+            filePath = payload.sourceFilePath,
+            displayName = payload.displayName,
+            fileType = payload.fileType,
+            pageId = payload.pageId,
+            createdAt = Date(payload.createdAt),
+            updatedAt = Date(clock())
+        )
+        db.attachmentDao().create(entity)
+        val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(payload))
+        db.deviceSyncDao().upsertMeta(
+            SyncEntityMeta(DeviceSyncEntityType.ATTACHMENT, payload.id, op.hlc, null, hash, remoteDeviceId)
+        )
+        db.deviceSyncDao().deleteTombstone(DeviceSyncEntityType.ATTACHMENT, payload.id)
+        modifiedPageIds += payload.pageId
+        return true
+    }
+
+    private fun applyAttachmentDelete(op: SyncWireOp, now: Long, modifiedPageIds: MutableSet<String>): Boolean {
+        val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.ATTACHMENT, op.entityId)
+        if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
+        val existing = db.attachmentDao().getById(op.entityId)
+        if (existing != null) {
+            db.attachmentDao().deleteAll(listOf(existing.id))
+            modifiedPageIds += existing.pageId
+        }
+        db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.ATTACHMENT, op.entityId)
+        db.deviceSyncDao().upsertTombstone(SyncTombstone(DeviceSyncEntityType.ATTACHMENT, op.entityId, op.hlc, now))
+        return true
+    }
+
+    // ── Portable Settings & Optional OCR Reuse ──────────────────────────────────────────────
+
+    private fun applySettingsPatch(op: SyncWireOp, remoteDeviceId: String): Boolean {
+        val payload = decodePayload<SettingsPatchPayload>(op) ?: return false
+        val kvDao = db.kvDao()
+        val syncDao = db.deviceSyncDao()
+
+        return when (payload.settingKey) {
+            PortableSettingsCodec.KEY_APP_SETTINGS -> {
+                val localSettings = kvDao.get(APP_SETTINGS_KEY)?.let {
+                    runCatching { json.decodeFromString(AppSettings.serializer(), it.value) }.getOrNull()
+                } ?: AppSettings(version = 1)
+                val prevMeta = syncDao.getMeta(DeviceSyncEntityType.SETTINGS, PortableSettingsCodec.KEY_APP_SETTINGS)
+                val localHlcs = parseFieldHlcs(prevMeta?.fieldHlcsJson)
+                val remoteFieldHlcs = payload.fields.keys.associateWith {
+                    op.fieldHlcs?.get(it) ?: op.hlc
+                }
+                val (merged, mergedHlcs) = PortableSettingsCodec.mergeAppSettings(
+                    localSettings = localSettings,
+                    localFieldHlcs = localHlcs,
+                    remoteFields = payload.fields,
+                    remoteFieldHlcs = remoteFieldHlcs,
+                    fallbackRemoteHlc = op.hlc
+                )
+                kvDao.set(Kv(APP_SETTINGS_KEY, json.encodeToString(AppSettings.serializer(), merged)))
+                val fieldMap = PortableSettingsCodec.toFieldMap(merged)
+                val fieldMapJson = json.encodeToString(fieldMap)
+                val maxHlc = listOfNotNull(prevMeta?.lastHlc, op.hlc).maxWith { a, b -> HlcTimestamp.compareRaw(a, b) }
+                syncDao.upsertMeta(
+                    SyncEntityMeta(
+                        entityType = DeviceSyncEntityType.SETTINGS,
+                        entityId = PortableSettingsCodec.KEY_APP_SETTINGS,
+                        lastHlc = maxHlc,
+                        fieldHlcsJson = json.encodeToString(mergedHlcs),
+                        contentHash = DeviceSyncScanner.sha256Hex(fieldMapJson),
+                        originDeviceId = remoteDeviceId,
+                        extraMetaJson = fieldMapJson
+                    )
+                )
+                val mergedPatchJson = json.encodeToString(
+                    SettingsPatchPayload(
+                        settingKey = PortableSettingsCodec.KEY_APP_SETTINGS,
+                        fields = fieldMap
+                    )
+                )
+                syncDao.updateUnbatchedOutboxPayload(
+                    DeviceSyncEntityType.SETTINGS,
+                    PortableSettingsCodec.KEY_APP_SETTINGS,
+                    mergedPatchJson
+                )
+                true
+            }
+            PortableSettingsCodec.KEY_AI_PREFERENCES -> {
+                if (isStaleEntityOp(DeviceSyncEntityType.SETTINGS, PortableSettingsCodec.KEY_AI_PREFERENCES, op.hlc)) {
+                    return false
+                }
+                val remoteJson = payload.rawValueJson ?: return false
+                val sanitized = PortableSettingsCodec.sanitizeAiPreferences(remoteJson) ?: return false
+                kvDao.set(Kv(PortableSettingsCodec.KEY_AI_PREFERENCES, sanitized))
+                syncDao.upsertMeta(
+                    SyncEntityMeta(
+                        DeviceSyncEntityType.SETTINGS,
+                        PortableSettingsCodec.KEY_AI_PREFERENCES,
+                        op.hlc, null,
+                        DeviceSyncScanner.sha256Hex(sanitized),
+                        remoteDeviceId
+                    )
+                )
+                true
+            }
+            PortableSettingsCodec.KEY_MEMO_ACTION_ITEMS -> {
+                val remoteJson = payload.rawValueJson ?: return false
+                val localJson = kvDao.get(PortableSettingsCodec.KEY_MEMO_ACTION_ITEMS)?.value
+                val mergedJson = PortableSettingsCodec.mergeMemoActionItems(localJson, remoteJson)
+                kvDao.set(Kv(PortableSettingsCodec.KEY_MEMO_ACTION_ITEMS, mergedJson))
+                val prevMeta = syncDao.getMeta(DeviceSyncEntityType.SETTINGS, PortableSettingsCodec.KEY_MEMO_ACTION_ITEMS)
+                val maxHlc = listOfNotNull(prevMeta?.lastHlc, op.hlc).maxWith { a, b -> HlcTimestamp.compareRaw(a, b) }
+                syncDao.upsertMeta(
+                    SyncEntityMeta(
+                        DeviceSyncEntityType.SETTINGS,
+                        PortableSettingsCodec.KEY_MEMO_ACTION_ITEMS,
+                        maxHlc, null,
+                        DeviceSyncScanner.sha256Hex(mergedJson),
+                        remoteDeviceId
+                    )
+                )
+                true
+            }
+            else -> false
+        }
+    }
+
+    private fun applyOcrUpsert(op: SyncWireOp, remoteDeviceId: String): Boolean {
+        if (isStaleEntityOp(DeviceSyncEntityType.OCR, op.entityId, op.hlc)) return false
+        val payload = decodePayload<OcrPagePayload>(op) ?: return false
+        // STRICT (§2.1, §12 Phase 5): ONLY sync MEMO and TASK OCR — NEVER BOOX_NOTE!
+        if (payload.sourceType != "MEMO" && payload.sourceType != "TASK") return false
+
+        val ocrDao = db.unifiedOcrDao()
+        val existingPage = runBlocking { ocrDao.getOcrPage(payload.id) }
+        if (existingPage != null && existingPage.ocrAt >= payload.ocrAt &&
+            existingPage.status == UnifiedOcrStatus.SUCCESS.name
+        ) {
+            return false
+        }
+        val ocrPage = UnifiedOcrPage(
+            id = payload.id,
+            sourceType = payload.sourceType,
+            sourceId = payload.sourceId,
+            pageId = payload.pageId,
+            sourceCreatedAt = payload.sourceCreatedAt,
+            sourceModifiedAt = payload.sourceModifiedAt,
+            ocrVersion = payload.ocrVersion,
+            ocrAt = payload.ocrAt,
+            status = UnifiedOcrStatus.SUCCESS.name,
+            textHash = payload.textHash,
+            firstIndexedAt = existingPage?.firstIndexedAt?.takeIf { it > 0L } ?: payload.ocrAt
+        )
+        val ocrText = UnifiedOcrText(
+            id = payload.id,
+            sourceType = payload.sourceType,
+            sourceId = payload.sourceId,
+            pageId = payload.pageId,
+            text = payload.text,
+            textNormalized = payload.textNormalized,
+            cleanText = payload.text,
+            language = payload.language,
+            wordCount = payload.wordCount,
+            confidence = payload.confidence ?: 0.9f,
+            synopsis = payload.synopsis,
+            updatedAt = payload.updatedAt
+        )
+        runBlocking {
+            ocrDao.upsertOcrPage(ocrPage)
+            ocrDao.upsertOcrText(ocrText) // Room FTS4 triggers automatically update unified_ocr_fts!
+        }
+        val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(payload))
+        db.deviceSyncDao().upsertMeta(
+            SyncEntityMeta(DeviceSyncEntityType.OCR, payload.id, op.hlc, null, hash, remoteDeviceId)
+        )
+        return true
+    }
+
+    // ── Helpers ─────────────────────────────────────────────────────────────────────────────
+
+    private fun resolveIncomingBackground(
+        rawBackground: String,
+        blobSha256: String?,
+        relativePath: String?,
+        now: Long
+    ): String {
+        if (blobSha256 == null) return rawBackground
+        val safeRel = relativePath?.takeIf { !it.contains("..") && !it.startsWith("/") }
+            ?: "$blobSha256.png"
+        val bgFile = File(ensureBackgroundsFolder(context), safeRel)
+        registerPendingBlobIfMissing(
+            sha256 = blobSha256,
+            kind = "BACKGROUND",
+            localRelPath = "backgrounds/$safeRel",
+            mimeType = DeviceSyncScanner.mimeTypeForExt(safeRel.substringAfterLast('.', "")),
+            file = bgFile
+        )
+        return bgFile.absolutePath
+    }
+
+    private fun registerPendingBlobIfMissing(
+        sha256: String,
+        kind: String,
+        localRelPath: String,
+        mimeType: String,
+        file: File
+    ) {
+        val syncDao = db.deviceSyncDao()
+        val existing = syncDao.getBlobState(sha256)
+        val existsLocally = file.isFile && file.length() > 0L
+        if (existing == null) {
+            syncDao.upsertBlobState(
+                SyncBlobState(
+                    sha256 = sha256,
+                    kind = kind,
+                    localPath = localRelPath,
+                    sizeBytes = if (existsLocally) file.length() else 0L,
+                    mimeType = mimeType,
+                    uploaded = true, // Already exists in cloud (remote device uploaded it)
+                    verifiedAt = if (existsLocally) clock() else 0L // 0L signals BlobManager to download!
+                )
+            )
+        }
+    }
+
+    private fun parseFieldHlcs(raw: String?): Map<String, String> =
+        raw?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
+
+    private inline fun <reified T> decodePayload(op: SyncWireOp): T? =
+        op.payload?.let { runCatching { json.decodeFromJsonElement<T>(it) }.getOrNull() }
+
+    private fun TextAnnotationPayload.toEntity(now: Long): TextAnnotation = TextAnnotation(
+        id = id,
+        content = content,
+        x = x,
+        y = y,
+        width = width,
+        height = height,
+        fontSize = fontSize,
+        fontFamily = fontFamily,
+        fontWeight = fontWeight,
+        fontStyle = fontStyle,
+        textColor = textColor,
+        backgroundColor = backgroundColor,
+        textAlign = textAlign,
+        padding = padding,
+        spans = spans,
+        sourceFormat = sourceFormat,
+        pageId = pageId,
+        sourceType = sourceType,
+        sourceStrokeIds = sourceStrokeIds,
+        recognitionLanguage = recognitionLanguage,
+        recognitionConfidence = recognitionConfidence,
+        createdAt = Date(createdAt),
+        updatedAt = Date(now)
+    )
+
+    companion object {
+        private const val TAG = "DeviceSyncApplier"
+
+        private fun opDependencyRank(opType: String): Int = when (opType) {
+            DeviceSyncOpType.FOLDER_UPSERT,
+            DeviceSyncOpType.LOCAL_CALENDAR_UPSERT,
+            DeviceSyncOpType.RECURRING_TEMPLATE_UPSERT -> 0
+
+            DeviceSyncOpType.NOTEBOOK_UPSERT,
+            DeviceSyncOpType.PAGE_UPSERT,
+            DeviceSyncOpType.RECURRING_EXCEPTION_UPSERT,
+            DeviceSyncOpType.LOCAL_EVENT_UPSERT -> 1
+
+            DeviceSyncOpType.DAY_PAGE_UPSERT,
+            DeviceSyncOpType.TASK_UPSERT,
+            DeviceSyncOpType.TASK_MOVE -> 2
+
+            DeviceSyncOpType.STROKE_ADD,
+            DeviceSyncOpType.TEXT_UPSERT,
+            DeviceSyncOpType.IMAGE_UPSERT,
+            DeviceSyncOpType.ATTACHMENT_UPSERT,
+            DeviceSyncOpType.SETTINGS_PATCH,
+            DeviceSyncOpType.OCR_UPSERT -> 3
+
+            else -> 4 // Deletes run after upserts so HLC comparisons determine final state cleanly
+        }
+    }
+}

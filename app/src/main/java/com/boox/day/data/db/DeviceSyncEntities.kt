@@ -205,6 +205,9 @@ interface DeviceSyncDao {
     @Query("DELETE FROM sync_outbox_op WHERE entityType = :entityType AND entityId = :entityId AND batchSeq IS NULL")
     fun deleteUnbatchedOutboxForEntity(entityType: String, entityId: String)
 
+    @Query("UPDATE sync_outbox_op SET payloadJson = :payloadJson WHERE entityType = :entityType AND entityId = :entityId AND batchSeq IS NULL")
+    fun updateUnbatchedOutboxPayload(entityType: String, entityId: String, payloadJson: String)
+
     @Query("DELETE FROM sync_outbox_op")
     fun clearOutbox()
 

@@ -1,0 +1,256 @@
+package com.boox.day.devicesync
+
+import android.content.Context
+import android.util.Log
+import com.boox.day.APP_SETTINGS_KEY
+import com.boox.day.data.PageDataManager
+import com.boox.day.data.datastore.AppSettings
+import com.boox.day.data.datastore.GlobalAppSettings
+import com.boox.day.data.db.AppDatabase
+import com.boox.day.data.db.TaskRepository
+import com.boox.day.editor.DrawCanvas
+import com.boox.day.sleepscreen.SleepAgenda
+import com.boox.day.tasks.TaskPagination
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/** Summary of entities mutated by a committed remote sync apply transaction. */
+data class RemoteApplySummary(
+    val appliedOps: Int = 0,
+    val modifiedPageIds: Set<String> = emptySet(),
+    val modifiedMemoDays: Set<String> = emptySet(),
+    val modifiedTaskDays: Set<String> = emptySet(),
+    val modifiedEventDays: Set<String> = emptySet(),
+    val settingsChanged: Boolean = false
+) {
+    val hasChanges: Boolean
+        get() = appliedOps > 0 ||
+            modifiedPageIds.isNotEmpty() ||
+            modifiedMemoDays.isNotEmpty() ||
+            modifiedTaskDays.isNotEmpty() ||
+            modifiedEventDays.isNotEmpty() ||
+            settingsChanged
+}
+
+/**
+ * Safe live-UI & cache reloader after remote sync commits (§5.5, AC-12).
+ *
+ * Guarantees:
+ * - NEVER calls `PostRestore.invalidateCachesAndRestart()` (`Runtime.getRuntime().exit(0)`).
+ * - NEVER disrupts active handwriting: if `isStylusActive()` (`DrawCanvas.isStylusActiveWithin(5_000L)`)
+ *   is true or a task day is reflowed (`TaskPagination.isReflowed(day)`), canvas/page reloads are
+ *   deferred into an in-memory queue and flushed automatically via [flushDeferredIfIdle] once idle.
+ * - Cleans stale disk previews (`filesDir/pages/previews/{full,thumbs}/{pageId}*`) and refreshes
+ *   in-memory `PageDataManager` caches for affected pages.
+ */
+class LiveCanvasReloader(
+    private val context: Context,
+    private val db: AppDatabase,
+    private val isStylusActive: () -> Boolean = { DrawCanvas.isStylusActiveWithin(STYLUS_IDLE_GUARD_MS) },
+    private val isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) },
+    private val emitForceUpdate: () -> Unit = { DrawCanvas.forceUpdate.tryEmit(null) },
+    private val notifyTaskDayChanged: (String) -> Unit = { TaskRepository.notifyDayChangedBySync(it) },
+    private val onAfterUiRefresh: (RemoteApplySummary) -> Unit = { summary ->
+        if (summary.modifiedTaskDays.isNotEmpty() || summary.modifiedEventDays.isNotEmpty()) {
+            runCatching { SleepAgenda.requestRefresh(context) }
+        }
+    }
+) {
+    private val deferredPageIds = ConcurrentHashMap.newKeySet<String>()
+    private val deferredMemoDays = ConcurrentHashMap.newKeySet<String>()
+    private val deferredTaskDays = ConcurrentHashMap.newKeySet<String>()
+    private val deferredEventDays = ConcurrentHashMap.newKeySet<String>()
+    @Volatile
+    private var deferredSettingsRefresh: Boolean = false
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    fun hasDeferredReloads(): Boolean =
+        deferredPageIds.isNotEmpty() ||
+            deferredMemoDays.isNotEmpty() ||
+            deferredTaskDays.isNotEmpty() ||
+            deferredEventDays.isNotEmpty() ||
+            deferredSettingsRefresh
+
+    /**
+     * Processes post-commit invalidation & live reload for [summary].
+     * Returns `true` if live redraws ran immediately, or `false` if deferred because the stylus is active.
+     */
+    fun onRemoteApplyCommitted(summary: RemoteApplySummary): Boolean {
+        if (!summary.hasChanges) return true
+
+        // Always delete stale disk previews for modified pages safely in background
+        for (pageId in summary.modifiedPageIds) {
+            deleteDiskPreviewsForPage(pageId)
+        }
+
+        // Queue reflowed task days unconditionally until full-screen reflow exits
+        val readyTaskDays = mutableSetOf<String>()
+        for (day in summary.modifiedTaskDays) {
+            if (isDayReflowed(day)) {
+                deferredTaskDays.add(day)
+            } else {
+                readyTaskDays.add(day)
+            }
+        }
+
+        // If stylus was active within 5 s, defer live canvas/PageDataManager/UI refreshes (AC-12)
+        if (isStylusActive()) {
+            deferredPageIds.addAll(summary.modifiedPageIds)
+            deferredMemoDays.addAll(summary.modifiedMemoDays)
+            deferredTaskDays.addAll(readyTaskDays)
+            deferredEventDays.addAll(summary.modifiedEventDays)
+            if (summary.settingsChanged) deferredSettingsRefresh = true
+            return false
+        }
+
+        applyRefreshNow(
+            pageIds = summary.modifiedPageIds,
+            memoDays = summary.modifiedMemoDays,
+            taskDays = readyTaskDays,
+            eventDays = summary.modifiedEventDays,
+            settingsChanged = summary.settingsChanged
+        )
+        return true
+    }
+
+    /**
+     * Flushes any deferred reloads once the stylus is idle (and days are no longer reflowed).
+     * Returns `true` if anything was flushed.
+     */
+    fun flushDeferredIfIdle(): Boolean {
+        if (!hasDeferredReloads() || isStylusActive()) return false
+
+        val pages = HashSet<String>()
+        val iterPages = deferredPageIds.iterator()
+        while (iterPages.hasNext()) {
+            val id = iterPages.next()
+            iterPages.remove()
+            pages.add(id)
+        }
+
+        val memos = HashSet<String>()
+        val iterMemos = deferredMemoDays.iterator()
+        while (iterMemos.hasNext()) {
+            val day = iterMemos.next()
+            iterMemos.remove()
+            memos.add(day)
+        }
+
+        val readyTasks = HashSet<String>()
+        val iterTasks = deferredTaskDays.iterator()
+        while (iterTasks.hasNext()) {
+            val day = iterTasks.next()
+            if (!isDayReflowed(day)) {
+                iterTasks.remove()
+                readyTasks.add(day)
+            }
+        }
+
+        val events = HashSet<String>()
+        val iterEvents = deferredEventDays.iterator()
+        while (iterEvents.hasNext()) {
+            val day = iterEvents.next()
+            iterEvents.remove()
+            events.add(day)
+        }
+
+        val settings = deferredSettingsRefresh
+        deferredSettingsRefresh = false
+
+        if (pages.isEmpty() && memos.isEmpty() && readyTasks.isEmpty() && events.isEmpty() && !settings) {
+            return false
+        }
+
+        applyRefreshNow(pages, memos, readyTasks, events, settings)
+        return true
+    }
+
+    private fun applyRefreshNow(
+        pageIds: Set<String>,
+        memoDays: Set<String>,
+        taskDays: Set<String>,
+        eventDays: Set<String>,
+        settingsChanged: Boolean
+    ) {
+        var loadedPageTouched = false
+        for (pageId in pageIds) {
+            runCatching {
+                PageDataManager.cancelPendingPersist(pageId)
+                PageDataManager.invalidatePreviewCache(pageId)
+                PageDataManager.invalidatePageCache(pageId)
+                if (PageDataManager.isPageLoaded(pageId)) {
+                    loadedPageTouched = true
+                    val strokes = db.strokeDao().getAllForPage(pageId)
+                    val images = db.pageDao().getPageWithImagesById(pageId).images
+                    val texts = db.textAnnotationDao().getForPageNow(pageId)
+                    val attachments = db.attachmentDao().getByPageId(pageId)
+                    PageDataManager.setStrokes(pageId, strokes)
+                    PageDataManager.setImages(pageId, images)
+                    PageDataManager.setTextAnnotations(pageId, texts)
+                    PageDataManager.setAttachments(pageId, attachments)
+                }
+            }.onFailure {
+                Log.w(TAG, "Cache refresh skipped for page: ${it.javaClass.simpleName}")
+            }
+        }
+
+        if (memoDays.isNotEmpty()) {
+            _memoDaysReloaded.tryEmit(memoDays)
+        }
+
+        for (day in taskDays) {
+            runCatching { notifyTaskDayChanged(day) }
+        }
+
+        if (settingsChanged) {
+            runCatching {
+                val raw = db.kvDao().get(APP_SETTINGS_KEY)?.value
+                if (raw != null) {
+                    val updated = json.decodeFromString(AppSettings.serializer(), raw)
+                    GlobalAppSettings.update(updated)
+                }
+            }
+        }
+
+        if (loadedPageTouched || pageIds.isNotEmpty() || memoDays.isNotEmpty() || taskDays.isNotEmpty()) {
+            runCatching { emitForceUpdate() }
+        }
+
+        onAfterUiRefresh(
+            RemoteApplySummary(
+                appliedOps = pageIds.size + memoDays.size + taskDays.size + eventDays.size,
+                modifiedPageIds = pageIds,
+                modifiedMemoDays = memoDays,
+                modifiedTaskDays = taskDays,
+                modifiedEventDays = eventDays,
+                settingsChanged = settingsChanged
+            )
+        )
+    }
+
+    private fun deleteDiskPreviewsForPage(pageId: String) {
+        if (pageId.isBlank() || pageId.contains('/') || pageId.contains('\\')) return
+        val previewsRoot = File(context.filesDir, "pages/previews")
+        for (sub in arrayOf("full", "thumbs")) {
+            val dir = File(previewsRoot, sub)
+            if (!dir.isDirectory) continue
+            dir.listFiles()?.forEach { file ->
+                if (file.name == pageId || file.name.startsWith("${pageId}_") || file.name.startsWith("$pageId.")) {
+                    runCatching { file.delete() }
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val TAG = "LiveCanvasReloader"
+        const val STYLUS_IDLE_GUARD_MS = 5_000L
+
+        private val _memoDaysReloaded = MutableSharedFlow<Set<String>>(replay = 0, extraBufferCapacity = 8)
+        val memoDaysReloaded = _memoDaysReloaded.asSharedFlow()
+    }
+}
