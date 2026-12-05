@@ -24,6 +24,7 @@ import com.boox.day.devicesync.DeviceSyncRuntime
 import com.boox.day.devicesync.DeviceSyncUiStatus
 import com.boox.day.devicesync.SyncPausedReason
 import com.boox.day.devicesync.SyncProviderId
+import com.boox.day.devicesync.SyncRunResult
 import com.boox.day.devicesync.transport.SyncRootState
 import com.boox.day.ui.attention.AttentionInputs
 import com.boox.day.ui.attention.SettingsAttentionRules
@@ -90,6 +91,7 @@ class MultiDeviceSyncRenderTest {
         )
         val connectedStatus = DeviceSyncUiStatus(
             enabled = true,
+            lastSyncSummary = "Updated memos from BOOX Note Mini C",
             provider = SyncProviderId.GOOGLE_DRIVE,
             accountLabel = "alex@gmail.com",
             deviceId = "dev-go103-abcd",
@@ -118,6 +120,11 @@ class MultiDeviceSyncRenderTest {
                 googleEmail = "alex@gmail.com"
             )),
             "dashboard" to (connectedStatus to SyncDialogScreen.ConnectedDashboard),
+            "dashboard-syncing" to (connectedStatus.copy(isSyncing = true, syncPhase = "Getting updates from BOOX Note Mini C") to SyncDialogScreen.ConnectedDashboard),
+            "connected-devices" to (connectedStatus to SyncDialogScreen.ConnectedDevices),
+            "options-recovery" to (connectedStatus to SyncDialogScreen.OptionsAndRecovery),
+            "confirm-turn-off" to (connectedStatus to SyncDialogScreen.ConfirmTurnOff),
+            "confirm-remove-peer" to (connectedStatus to SyncDialogScreen.ConfirmRemovePeer(samplePeers.first())),
             "post-restore" to (connectedStatus.copy(pausedReason = SyncPausedReason.POST_RESTORE) to SyncDialogScreen.ConnectedDashboard),
             "mass-delete" to (connectedStatus.copy(pausedReason = SyncPausedReason.MASS_DELETE_GUARD, pendingMassDeleteCount = 27) to SyncDialogScreen.ConnectedDashboard),
             "trashed-folder" to (connectedStatus.copy(pausedReason = SyncPausedReason.TRASHED_FOLDER) to SyncDialogScreen.ConnectedDashboard)
@@ -198,5 +205,54 @@ class MultiDeviceSyncRenderTest {
         assertTrue(diag.contains("Device ID prefix:"))
         assertFalse(diag.contains("password", ignoreCase = true))
         assertFalse(diag.contains("Bearer", ignoreCase = true))
+    }
+
+    @Test
+    fun syncSummary_andRelativeTime_arePlainEnglish() {
+        assertEquals(
+            "Everything is up to date",
+            DeviceSyncRuntime.formatSyncSummary(
+                SyncRunResult.Success(pulledOps = 0, pushedOps = 0, pushedBatches = 0),
+                "Google Drive"
+            )
+        )
+        assertEquals(
+            "Sent your latest edits to Google Drive",
+            DeviceSyncRuntime.formatSyncSummary(
+                SyncRunResult.Success(pulledOps = 0, pushedOps = 4, pushedBatches = 1),
+                "Google Drive"
+            )
+        )
+        assertEquals(
+            "Updated memos from BOOX Note Mini C",
+            DeviceSyncRuntime.formatSyncSummary(
+                SyncRunResult.Success(
+                    pulledOps = 7,
+                    pushedOps = 0,
+                    pushedBatches = 0,
+                    updatedMemoPages = 1,
+                    pulledFromPeerNames = listOf("BOOX Note Mini C")
+                ),
+                "Google Drive"
+            )
+        )
+        assertEquals(
+            "Sent your edits and updated from BOOX Palma 3",
+            DeviceSyncRuntime.formatSyncSummary(
+                SyncRunResult.Success(
+                    pulledOps = 3,
+                    pushedOps = 2,
+                    pushedBatches = 1,
+                    updatedMemoPages = 1,
+                    pulledFromPeerNames = listOf("BOOX Palma 3")
+                ),
+                "Google Drive"
+            )
+        )
+
+        val now = 1_765_000_000_000L
+        assertEquals("just now", formatRelativeTime(now - 25_000L, now))
+        assertEquals("4 min ago", formatRelativeTime(now - 4 * 60_000L, now))
+        assertEquals("never", formatRelativeTime(0L, now))
     }
 }

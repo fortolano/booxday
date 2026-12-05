@@ -35,6 +35,8 @@ import kotlinx.coroutines.withContext
 data class DeviceSyncUiStatus(
     val enabled: Boolean = false,
     val isSyncing: Boolean = false,
+    val syncPhase: String? = null,
+    val lastSyncSummary: String? = null,
     val provider: SyncProviderId? = null,
     val accountLabel: String = "",
     val deviceId: String = "",
@@ -71,7 +73,7 @@ data class CloudPreviewInfo(
 object DeviceSyncRuntime {
     private const val TAG = "DeviceSyncRuntime"
     private const val STARTUP_DELAY_MS = 2_500L
-    private const val RESUME_PEEK_MIN_ELAPSED_MS = 15_000L
+    private const val RESUME_PEEK_MIN_ELAPSED_MS = 5_000L
     private const val FALLBACK_FULL_PULL_ELAPSED_MS = 5 * 60_000L
     private const val NETWORK_CALLBACK_GRACE_MS = 3_000L
 
@@ -106,6 +108,7 @@ object DeviceSyncRuntime {
     @Volatile private var activeDate: String? = null
     @Volatile private var activeMemoPageId: String? = null
     @Volatile private var lastStartedContext: Context? = null
+    @Volatile private var lastSyncSummary: String? = null
 
     /** Tracks the currently open calendar day and Memo page ID for safe live reload & active-page protection. */
     fun updateActiveScreen(date: String?, memoPageId: String?) {
@@ -363,7 +366,12 @@ object DeviceSyncRuntime {
                 return SyncRunResult.Paused(SyncPausedReason.AUTH_EXPIRED, message = "Cloud account isn't configured")
             }
 
-        _status.value = _status.value.copy(isSyncing = true, lastError = null)
+        val providerName = store.syncTransport?.displayName ?: "your cloud"
+        _status.value = _status.value.copy(
+            isSyncing = true,
+            syncPhase = "Checking $providerName",
+            lastError = null
+        )
         return try {
             val db = AppDatabase.getDatabase(app)
             val identity = store.ensureIdentity()
@@ -385,16 +393,25 @@ object DeviceSyncRuntime {
                 hlc = hlc,
                 activeMemoPageIdProvider = { activeMemoPageId },
                 onRemoteApplyStateChanged = { applying -> watcher?.setRemoteApplying(applying) },
+                onProgress = { phase ->
+                    _status.value = _status.value.copy(isSyncing = true, syncPhase = phase)
+                },
                 reloader = liveReloader,
                 onUploadPendingBlobs = { blobManager.uploadPendingBlobs(it) },
                 onDownloadMissingBlobs = { blobManager.downloadMissingBlobs(it) },
                 onAfterSyncCompaction = { t, m, descs -> compactionManager.compactIfNeeded(t, m, descs) }
             )
             val result = engine.syncNow(allowMassDeletes = allowMassDeletes)
-            if (result is SyncRunResult.Paused &&
-                (result.reason == SyncPausedReason.AUTH_EXPIRED || result.reason == SyncPausedReason.TRASHED_FOLDER)
-            ) {
-                clearCachedTransport()
+            when (result) {
+                is SyncRunResult.Success -> {
+                    lastSyncSummary = formatSyncSummary(result, providerName)
+                }
+                is SyncRunResult.Paused -> {
+                    if (result.reason == SyncPausedReason.AUTH_EXPIRED || result.reason == SyncPausedReason.TRASHED_FOLDER) {
+                        clearCachedTransport()
+                    }
+                }
+                else -> Unit
             }
             result
         } finally {
@@ -571,6 +588,7 @@ object DeviceSyncRuntime {
             store.lastRemotePeekFingerprint = null
             store.duplicateSeqRecoveredV1 = true
             store.pausedReason = SyncPausedReason.NONE
+            lastSyncSummary = null
             clearCachedTransport()
         }
         syncNow(app)
@@ -634,6 +652,7 @@ object DeviceSyncRuntime {
             runCatching { AccountSecretStore.get(app).delete(DeviceIdentityStore.WEBDAV_SECRET_ACCOUNT_ID) }
         }
         store.clearSyncConnection(keepDeviceIdentity = true)
+        lastSyncSummary = null
         runCatching {
             DeviceSyncSchema.setCaptureEnabled(AppDatabase.getDatabase(app), false)
         }
@@ -753,6 +772,8 @@ object DeviceSyncRuntime {
         _status.value = DeviceSyncUiStatus(
             enabled = store.syncEnabled,
             isSyncing = isSyncing,
+            syncPhase = if (isSyncing) _status.value.syncPhase else null,
+            lastSyncSummary = lastSyncSummary,
             provider = store.syncTransport,
             accountLabel = label,
             deviceId = identity.deviceId,
@@ -766,6 +787,43 @@ object DeviceSyncRuntime {
             peers = peers
         )
         _statusChanges.value = _statusChanges.value + 1
+    }
+
+    /** Formats a plain-English summary of what changed in a completed sync run (zero raw op/stroke counts). */
+    fun formatSyncSummary(result: SyncRunResult.Success, providerName: String): String {
+        val didPull = result.pulledOps > 0 || result.appliedSnapshotEpoch != null
+        val didPush = result.pushedOps > 0
+        val peerSource = when (result.pulledFromPeerNames.size) {
+            0 -> null
+            1 -> result.pulledFromPeerNames.first()
+            else -> "your other tablets"
+        }
+
+        if (didPull && didPush) {
+            return if (peerSource != null) {
+                "Sent your edits and updated from $peerSource"
+            } else {
+                "Sent your edits and pulled updates"
+            }
+        }
+        if (didPush) {
+            return "Sent your latest edits to $providerName"
+        }
+        if (didPull) {
+            val kinds = buildList {
+                if (result.updatedMemoPages > 0) add("memos")
+                if (result.updatedTaskDays > 0) add("tasks")
+                if (result.updatedEventDays > 0) add("events")
+            }
+            val what = when (kinds.size) {
+                1 -> "Updated ${kinds[0]}"
+                2 -> "Updated ${kinds[0]} and ${kinds[1]}"
+                3 -> "Updated memos, tasks, and events"
+                else -> if (result.settingsUpdated) "Updated settings" else "Got latest updates"
+            }
+            return if (peerSource != null) "$what from $peerSource" else what
+        }
+        return "Everything is up to date"
     }
 
     private fun startWatcher(context: Context, db: AppDatabase, scope: CoroutineScope, initialScan: Boolean) {

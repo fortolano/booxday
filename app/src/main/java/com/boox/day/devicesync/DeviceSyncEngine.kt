@@ -23,7 +23,12 @@ sealed class SyncRunResult {
         val pushedOps: Int,
         val pushedBatches: Int,
         val appliedSnapshotEpoch: Long? = null,
-        val uiReloadedImmediately: Boolean = true
+        val uiReloadedImmediately: Boolean = true,
+        val updatedMemoPages: Int = 0,
+        val updatedTaskDays: Int = 0,
+        val updatedEventDays: Int = 0,
+        val pulledFromPeerNames: List<String> = emptyList(),
+        val settingsUpdated: Boolean = false
     ) : SyncRunResult()
 
     data class Paused(
@@ -57,6 +62,7 @@ class DeviceSyncEngine(
     private val geometryProvider: () -> LocalDeviceGeometry = { LocalDeviceGeometry.fromDevice(context) },
     private val activeMemoPageIdProvider: () -> String? = { null },
     private val onRemoteApplyStateChanged: (Boolean) -> Unit = {},
+    private val onProgress: (String) -> Unit = {},
     private val scanner: DeviceSyncScanner = DeviceSyncScanner(
         context = context,
         db = db,
@@ -121,6 +127,7 @@ class DeviceSyncEngine(
 
         return try {
             // 1. Ensure cloud BooxDay/Sync/ root and verify syncSpaceId
+            onProgress("Checking ${transport.providerId.displayName}")
             val rootState = transport.ensureSyncRoot(identityStore.syncSpaceId)
             val syncSpaceId = when (rootState) {
                 is SyncRootState.Ready -> {
@@ -181,6 +188,7 @@ class DeviceSyncEngine(
             val allMemoDaysTouched = LinkedHashSet<String>()
             val allTaskDaysTouched = LinkedHashSet<String>()
             val allEventDaysTouched = LinkedHashSet<String>()
+            val pulledFromPeers = LinkedHashSet<String>()
             var anySettingsChanged = false
             var totalPulledOps = 0
             var appliedSnapshotEpoch: Long? = null
@@ -192,6 +200,7 @@ class DeviceSyncEngine(
                     .firstOrNull { it.epoch == manifest.latestSnapshotEpoch || it.fileName == manifest.latestSnapshotFile }
                     ?: transport.listSnapshots().maxByOrNull { it.epoch }
                 if (snapFile != null) {
+                    onProgress("Downloading notes from ${transport.providerId.displayName}")
                     val localTmp = File(tempDir, "snap_${UUID.randomUUID()}.json.gz")
                     try {
                         transport.downloadFile(snapFile.remoteIdOrPath, localTmp)
@@ -214,6 +223,15 @@ class DeviceSyncEngine(
                                 allTaskDaysTouched.addAll(out.summary.modifiedTaskDays)
                                 allEventDaysTouched.addAll(out.summary.modifiedEventDays)
                                 if (out.summary.settingsChanged) anySettingsChanged = true
+                                if (out.summary.appliedOps > 0) {
+                                    peerDescriptors
+                                        .filter { it.deviceId != deviceId }
+                                        .forEach { d ->
+                                            pulledFromPeers.add(
+                                                DeviceIdentityStore.friendlyModelName(d.displayName.ifBlank { d.model })
+                                            )
+                                        }
+                                }
                             }
                         }
                     } finally {
@@ -251,6 +269,8 @@ class DeviceSyncEngine(
                     peer.deviceId,
                     afterSeq = if (recoverLegacyDuplicates) 0L else lastAppliedSeq
                 )
+                val peerFriendlyName = DeviceIdentityStore.friendlyModelName(peer.displayName.ifBlank { peer.model })
+                var announcedPeerDownload = false
                 val bySeq = rawOpFiles.groupBy { it.seq }.toSortedMap()
                 var currentSeq = lastAppliedSeq
                 val currentSnapEpoch = cursor?.appliedSnapshotEpoch ?: appliedSnapshotEpoch ?: 0L
@@ -264,6 +284,10 @@ class DeviceSyncEngine(
                         group.drop(1)
                     } else {
                         group
+                    }
+                    if (!announcedPeerDownload && filesToApply.isNotEmpty()) {
+                        announcedPeerDownload = true
+                        onProgress("Getting updates from $peerFriendlyName")
                     }
                     for ((idx, opFile) in filesToApply.withIndex()) {
                         val isLastInGroup = idx == filesToApply.lastIndex
@@ -301,6 +325,9 @@ class DeviceSyncEngine(
                                     allTaskDaysTouched.addAll(out.summary.modifiedTaskDays)
                                     allEventDaysTouched.addAll(out.summary.modifiedEventDays)
                                     if (out.summary.settingsChanged) anySettingsChanged = true
+                                    if (out.summary.appliedOps > 0) {
+                                        pulledFromPeers.add(peerFriendlyName)
+                                    }
                                 }
                             }
                         } finally {
@@ -329,6 +356,7 @@ class DeviceSyncEngine(
                 settingsChanged = anySettingsChanged
             )
             val reloadedImmediately = if (combinedSummary.hasChanges) {
+                onProgress("Updating your pages")
                 reloader.onRemoteApplyCommitted(combinedSummary)
             } else {
                 true
@@ -345,6 +373,7 @@ class DeviceSyncEngine(
             var pushedBatches = 0
 
             if (pendingOutbox.isNotEmpty()) {
+                onProgress("Sending your latest edits")
                 val metaByKey = syncDao.getAllMeta().associateBy { it.entityType to it.entityId }
                 val fieldHlcsLookup: (String, String) -> Map<String, String>? = { type, id ->
                     metaByKey[type to id]?.fieldHlcsJson?.let { raw ->
@@ -430,12 +459,23 @@ class DeviceSyncEngine(
                 "Sync complete (${transport.providerId.wireKey}): pulled=$totalPulledOps pushed=$pushedOps batches=$pushedBatches reloaded=$reloadedImmediately in ${elapsedMs}ms"
             )
 
+            val updatedMemoCount = when {
+                allMemoDaysTouched.isNotEmpty() -> allMemoDaysTouched.size
+                allTaskDaysTouched.isEmpty() -> allPagesTouched.size
+                else -> 0
+            }
+
             SyncRunResult.Success(
                 pulledOps = totalPulledOps,
                 pushedOps = pushedOps,
                 pushedBatches = pushedBatches,
                 appliedSnapshotEpoch = appliedSnapshotEpoch,
-                uiReloadedImmediately = reloadedImmediately
+                uiReloadedImmediately = reloadedImmediately,
+                updatedMemoPages = updatedMemoCount,
+                updatedTaskDays = allTaskDaysTouched.size,
+                updatedEventDays = allEventDaysTouched.size,
+                pulledFromPeerNames = pulledFromPeers.toList(),
+                settingsUpdated = anySettingsChanged
             )
         } catch (e: CancellationException) {
             throw e

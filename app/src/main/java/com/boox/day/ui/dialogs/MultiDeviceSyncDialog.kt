@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -27,11 +26,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.sp
 import com.boox.day.data.db.SyncPeerCursor
 import com.boox.day.data.model.AccountType
 import com.boox.day.devicesync.CloudPreviewInfo
+import com.boox.day.devicesync.DeviceIdentityStore
 import com.boox.day.devicesync.DeviceSyncRuntime
 import com.boox.day.devicesync.DeviceSyncUiStatus
 import com.boox.day.devicesync.SyncPausedReason
@@ -83,6 +84,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -122,6 +124,8 @@ internal sealed class SyncDialogScreen {
         val webDavCertSha256: String? = null
     ) : SyncDialogScreen()
     data object ConnectedDashboard : SyncDialogScreen()
+    data object ConnectedDevices : SyncDialogScreen()
+    data object OptionsAndRecovery : SyncDialogScreen()
     data object ConfirmTurnOff : SyncDialogScreen()
     data class ConfirmRemovePeer(val peer: SyncPeerCursor) : SyncDialogScreen()
 }
@@ -129,8 +133,11 @@ internal sealed class SyncDialogScreen {
 /**
  * E-Ink Multi-Device Sync Dialog (`Popup` / `KeyboardSafePopup` only, never `Dialog`; §10.2).
  *
- * Registered inside `SettingsDialogsHost` via `overlayRegistry.Overlay("multi_device_sync", ...)`
- * so BOOX raw stylus input is strictly blocked while open.
+ * Follows `docs/DIALOG_RULEBOOK.md` and `EINK_UI_UX_GUIDE.md`:
+ * - Calm overview screen with 2 focused sub-screens (`ConnectedDevices`, `OptionsAndRecovery`).
+ * - Single dismiss button on bottom-left (no dual top-right X), primary action on bottom-right.
+ * - Registered inside `SettingsDialogsHost` via `overlayRegistry.Overlay("multi_device_sync", ...)`
+ *   so BOOX raw stylus input is strictly blocked while open.
  */
 @Composable
 fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
@@ -173,9 +180,19 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
     LaunchedEffect(status.enabled) {
         if (status.enabled && screen is SyncDialogScreen.ChooseCloud) {
             screen = SyncDialogScreen.ConnectedDashboard
-        } else if (!status.enabled && screen is SyncDialogScreen.ConnectedDashboard) {
+        } else if (!status.enabled &&
+            (screen is SyncDialogScreen.ConnectedDashboard ||
+                screen is SyncDialogScreen.ConnectedDevices ||
+                screen is SyncDialogScreen.OptionsAndRecovery)
+        ) {
             screen = SyncDialogScreen.ChooseCloud
         }
+    }
+
+    fun navigateTo(target: SyncDialogScreen) {
+        feedbackMessage = null
+        isErrorFeedback = false
+        screen = target
     }
 
     fun inspectGoogleDriveAccount(email: String) {
@@ -199,7 +216,7 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                         )
                     }
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 feedbackMessage = "Couldn't reach Google Drive. Check your connection and try again."
                 isErrorFeedback = true
             } finally {
@@ -268,7 +285,7 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                                 )
                             }
                         }
-                    } catch (e: Exception) {
+                    } catch (_: Exception) {
                         feedbackMessage = "Couldn't check OneDrive. Try again later."
                         isErrorFeedback = true
                     }
@@ -327,7 +344,7 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                     sha256 = e.sha256,
                     subject = e.subject
                 )
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 feedbackMessage = "Couldn't reach the WebDAV server. Check the address, username, and password."
                 isErrorFeedback = true
             } finally {
@@ -357,14 +374,8 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
             onDismiss = onDismiss,
             onSelectGoogleDrive = { connectGoogleDrive() },
             onSelectOneDrive = { connectOneDrivePersonal() },
-            onSelectWebDav = {
-                feedbackMessage = null
-                screen = SyncDialogScreen.WebDavForm
-            },
-            onBackToChooseCloud = {
-                feedbackMessage = null
-                screen = SyncDialogScreen.ChooseCloud
-            },
+            onSelectWebDav = { navigateTo(SyncDialogScreen.WebDavForm) },
+            onBackToChooseCloud = { navigateTo(SyncDialogScreen.ChooseCloud) },
             onTestWebDav = { probeWebDav(webDavHostOrUrl, webDavUsername, webDavPassword, null) },
             onTrustServerCert = { cert ->
                 probeWebDav(cert.url, cert.username, cert.password, cert.sha256)
@@ -393,7 +404,7 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
             },
             onConfirmEnableSync = { previewStep ->
                 scope.launch {
-                    busyMessage = "Starting initial sync"
+                    busyMessage = "Starting first sync"
                     feedbackMessage = null
                     val res = DeviceSyncRuntime.enableAndStartSync(
                         context = context,
@@ -410,13 +421,13 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                     busyMessage = null
                     when (res) {
                         is SyncRunResult.Success -> {
-                            feedbackMessage = "Sync complete."
+                            feedbackMessage = null
                             isErrorFeedback = false
                             screen = SyncDialogScreen.ConnectedDashboard
                         }
                         is SyncRunResult.Paused -> {
-                            feedbackMessage = res.message ?: "Sync paused for review."
-                            isErrorFeedback = true
+                            feedbackMessage = null
+                            isErrorFeedback = false
                             screen = SyncDialogScreen.ConnectedDashboard
                         }
                         is SyncRunResult.UnsupportedAccount -> {
@@ -424,7 +435,7 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                             isErrorFeedback = true
                         }
                         is SyncRunResult.Failed -> {
-                            feedbackMessage = res.message
+                            feedbackMessage = "Connected, but the first check couldn't reach your cloud. BooxDay will retry automatically."
                             isErrorFeedback = true
                             screen = SyncDialogScreen.ConnectedDashboard
                         }
@@ -436,66 +447,79 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                     feedbackMessage = null
                     when (val res = DeviceSyncRuntime.syncNow(context)) {
                         is SyncRunResult.Success -> {
-                            feedbackMessage = "Up to date (pulled ${res.pulledOps}, sent ${res.pushedOps})."
+                            // Status hero card updates directly to the plain-English lastSyncSummary
+                            feedbackMessage = null
                             isErrorFeedback = false
                         }
                         is SyncRunResult.Paused -> {
-                            feedbackMessage = res.message ?: "Sync paused."
-                            isErrorFeedback = true
+                            feedbackMessage = null
+                            isErrorFeedback = false
                         }
                         is SyncRunResult.UnsupportedAccount -> {
                             feedbackMessage = res.message
                             isErrorFeedback = true
                         }
                         is SyncRunResult.Failed -> {
-                            feedbackMessage = res.message
+                            feedbackMessage = "Couldn't reach your cloud right now. Check Wi-Fi and try again."
                             isErrorFeedback = true
                         }
                     }
                 }
             },
+            onOpenConnectedDevices = { navigateTo(SyncDialogScreen.ConnectedDevices) },
+            onOpenOptions = { navigateTo(SyncDialogScreen.OptionsAndRecovery) },
+            onBackToDashboard = { navigateTo(SyncDialogScreen.ConnectedDashboard) },
             onIntervalChange = { hours -> DeviceSyncRuntime.updateIntervalHours(context, hours) },
             onSaveDeviceName = {
-                DeviceSyncRuntime.renameThisDevice(context, deviceNameDraft)
-                feedbackMessage = "Device name saved."
+                DeviceSyncRuntime.renameThisDevice(context, deviceNameDraft.trim())
+                feedbackMessage = "Tablet name saved."
                 isErrorFeedback = false
             },
-            onRequestRemovePeer = { peer -> screen = SyncDialogScreen.ConfirmRemovePeer(peer) },
+            onRequestRemovePeer = { peer -> navigateTo(SyncDialogScreen.ConfirmRemovePeer(peer)) },
             onConfirmRemovePeer = { peer ->
                 scope.launch {
-                    busyMessage = "Removing device"
+                    busyMessage = "Removing tablet"
                     DeviceSyncRuntime.removePeerDevice(context, peer.peerDeviceId)
                     busyMessage = null
-                    screen = SyncDialogScreen.ConnectedDashboard
+                    val label = DeviceIdentityStore.friendlyModelName(peer.displayName.ifBlank { peer.model })
+                    feedbackMessage = "Removed $label from your synced list."
+                    isErrorFeedback = false
+                    screen = SyncDialogScreen.ConnectedDevices
                 }
             },
-            onCancelSubScreen = { screen = SyncDialogScreen.ConnectedDashboard },
+            onCancelRemovePeer = { navigateTo(SyncDialogScreen.ConnectedDevices) },
+            onCancelTurnOff = { navigateTo(SyncDialogScreen.OptionsAndRecovery) },
             onForceFullResync = {
                 scope.launch {
-                    busyMessage = "Re-syncing from cloud"
+                    busyMessage = "Re-syncing all notes"
                     val res = DeviceSyncRuntime.forceFullResync(context)
                     busyMessage = null
-                    feedbackMessage = if (res is SyncRunResult.Success) "Full re-sync complete." else "Re-sync finished with notice."
-                    isErrorFeedback = res !is SyncRunResult.Success
+                    if (res is SyncRunResult.Success) {
+                        feedbackMessage = "Re-sync complete. Everything is up to date."
+                        isErrorFeedback = false
+                    } else {
+                        feedbackMessage = "Re-sync couldn't finish. Check your connection and try again."
+                        isErrorFeedback = true
+                    }
                 }
             },
             onCopyDiagnostics = {
                 val diag = DeviceSyncRuntime.buildDiagnosticsText(context)
                 val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.setPrimaryClip(ClipData.newPlainText("BooxDay Sync Diagnostics", diag))
-                feedbackMessage = "Sync diagnostics copied to clipboard."
+                cm?.setPrimaryClip(ClipData.newPlainText("BooxDay Sync Log", diag))
+                feedbackMessage = "Sync log copied to clipboard."
                 isErrorFeedback = false
             },
-            onRequestTurnOff = { screen = SyncDialogScreen.ConfirmTurnOff },
+            onRequestTurnOff = { navigateTo(SyncDialogScreen.ConfirmTurnOff) },
             onConfirmTurnOff = {
                 DeviceSyncRuntime.turnOffSync(context)
-                feedbackMessage = "Multi-Device Sync turned off. Your notes stay on this tablet and in your cloud."
+                feedbackMessage = "Multi-Device Sync turned off. Your notes stay safely on this tablet and in your cloud."
                 isErrorFeedback = false
                 screen = SyncDialogScreen.ChooseCloud
             },
             onResolvePostRestore = { choice ->
                 scope.launch {
-                    busyMessage = "Applying restore choice"
+                    busyMessage = "Applying your choice"
                     DeviceSyncRuntime.resolvePostRestore(context, choice)
                     busyMessage = null
                 }
@@ -518,8 +542,8 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                 when (status.provider) {
                     SyncProviderId.GOOGLE_DRIVE -> connectGoogleDrive()
                     SyncProviderId.ONEDRIVE -> connectOneDrivePersonal()
-                    SyncProviderId.WEBDAV -> screen = SyncDialogScreen.WebDavForm
-                    null -> screen = SyncDialogScreen.ChooseCloud
+                    SyncProviderId.WEBDAV -> navigateTo(SyncDialogScreen.WebDavForm)
+                    null -> navigateTo(SyncDialogScreen.ChooseCloud)
                 }
             },
             existingGoogleEmail = existingGoogleEmail,
@@ -561,11 +585,15 @@ internal fun MultiDeviceSyncDialogCard(
     onSaveLocalBackupFirst: () -> Unit = {},
     onConfirmEnableSync: (SyncDialogScreen.MergePreview) -> Unit = {},
     onSyncNow: () -> Unit = {},
+    onOpenConnectedDevices: () -> Unit = {},
+    onOpenOptions: () -> Unit = {},
+    onBackToDashboard: () -> Unit = {},
     onIntervalChange: (Int) -> Unit = {},
     onSaveDeviceName: () -> Unit = {},
     onRequestRemovePeer: (SyncPeerCursor) -> Unit = {},
     onConfirmRemovePeer: (SyncPeerCursor) -> Unit = {},
-    onCancelSubScreen: () -> Unit = {},
+    onCancelRemovePeer: () -> Unit = {},
+    onCancelTurnOff: () -> Unit = {},
     onForceFullResync: () -> Unit = {},
     onCopyDiagnostics: () -> Unit = {},
     onRequestTurnOff: () -> Unit = {},
@@ -581,109 +609,46 @@ internal fun MultiDeviceSyncDialogCard(
     Column(
         modifier = Modifier
             .fillMaxWidth(0.92f)
-            .widthIn(max = 520.dp)
+            .widthIn(max = 500.dp)
             .heightIn(max = 680.dp)
             .background(EInkTheme.ModernDialog.background, shape)
             .border(EInkTheme.ModernDialog.borderWidth, EInkTheme.ModernDialog.borderColor, shape)
             .padding(EInkTheme.ModernDialog.padding),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Devices,
-                    contentDescription = null,
-                    tint = EInkTheme.Colors.primary,
-                    modifier = Modifier.size(22.dp)
-                )
-                Text(
-                    text = "Multi-Device Sync",
-                    fontSize = EInkTheme.Typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = EInkTheme.Colors.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(EInkTheme.Global.touchTarget)
-                    .noRippleClickable { onDismiss() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = "Close",
-                    tint = EInkTheme.Colors.primary,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-
-        // Divider
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(EInkTheme.Divider.thickness)
-                .background(EInkTheme.Divider.color)
+        SyncDialogHeader(
+            screen = screen,
+            status = status,
+            busyMessage = busyMessage
         )
 
-        // Scrollable Body
+        SyncThinDivider()
+
+        // Scrollable body
         Column(
             modifier = Modifier
                 .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (busyMessage != null || status.isSyncing) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(1.dp, EInkTheme.Colors.primary, RoundedCornerShape(6.dp))
-                        .padding(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = busyMessage ?: "Syncing with your cloud",
-                        fontSize = EInkTheme.Typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = EInkTheme.Colors.primary
-                    )
-                    EinkLoadingDotsInline()
-                }
+            // Show standalone busy banner on non-dashboard screens (dashboard hero card displays live status directly)
+            if (screen !is SyncDialogScreen.ConnectedDashboard && (busyMessage != null || status.isSyncing)) {
+                SyncInlineBusyBanner(
+                    text = busyMessage ?: status.syncPhase ?: "Checking your cloud"
+                )
             }
 
             if (!feedbackMessage.isNullOrBlank()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(
-                            width = if (isErrorFeedback) 2.dp else 1.dp,
-                            color = EInkTheme.Colors.primary,
-                            shape = RoundedCornerShape(6.dp)
-                        )
-                        .padding(10.dp)
-                ) {
-                    Text(
-                        text = feedbackMessage,
-                        fontSize = EInkTheme.Typography.bodySmall,
-                        color = EInkTheme.Colors.primary
-                    )
-                }
+                SyncFeedbackBanner(
+                    message = feedbackMessage,
+                    isError = isErrorFeedback
+                )
             }
 
-            // Actionable pause/recovery banners take top priority when Sync is enabled
-            if (status.enabled && status.pausedReason != SyncPausedReason.NONE && screen is SyncDialogScreen.ConnectedDashboard) {
+            if (status.enabled &&
+                status.pausedReason != SyncPausedReason.NONE &&
+                screen is SyncDialogScreen.ConnectedDashboard
+            ) {
                 SyncPausedRecoveryCard(
                     reason = status.pausedReason,
                     pendingMassDeletes = status.pendingMassDeleteCount,
@@ -712,63 +677,647 @@ internal fun MultiDeviceSyncDialogCard(
                     username = webDavUsername,
                     onUsernameChange = onWebDavUsernameChange,
                     password = webDavPassword,
-                    onPasswordChange = onWebDavPasswordChange,
-                    onBack = onBackToChooseCloud,
-                    onConnect = onTestWebDav
+                    onPasswordChange = onWebDavPasswordChange
                 )
 
-                is SyncDialogScreen.TrustServerCert -> TrustCertificateSection(
-                    cert = screen,
-                    onCancel = { onSelectWebDav() },
-                    onTrust = { onTrustServerCert(screen) }
-                )
+                is SyncDialogScreen.TrustServerCert -> TrustCertificateSection(cert = screen)
 
                 is SyncDialogScreen.MergePreview -> MergePreviewSection(
                     step = screen,
                     deviceName = deviceNameDraft,
                     onDeviceNameChange = onDeviceNameDraftChange,
                     backupSavedNote = backupSavedNote,
-                    onSaveLocalBackupFirst = onSaveLocalBackupFirst,
-                    onBack = onBackToChooseCloud,
-                    onStartSyncing = { onConfirmEnableSync(screen) }
+                    onSaveLocalBackupFirst = onSaveLocalBackupFirst
                 )
 
-                is SyncDialogScreen.ConnectedDashboard -> ConnectedDashboardSection(
+                is SyncDialogScreen.ConnectedDashboard -> ConnectedOverviewSection(
+                    status = status,
+                    busyMessage = busyMessage,
+                    onOpenConnectedDevices = onOpenConnectedDevices,
+                    onOpenOptions = onOpenOptions
+                )
+
+                is SyncDialogScreen.ConnectedDevices -> ConnectedDevicesSection(
                     status = status,
                     deviceNameDraft = deviceNameDraft,
                     onDeviceNameDraftChange = onDeviceNameDraftChange,
                     onSaveDeviceName = onSaveDeviceName,
-                    onSyncNow = onSyncNow,
+                    onRequestRemovePeer = onRequestRemovePeer
+                )
+
+                is SyncDialogScreen.OptionsAndRecovery -> OptionsAndRecoverySection(
+                    status = status,
                     onIntervalChange = onIntervalChange,
-                    onRequestRemovePeer = onRequestRemovePeer,
                     onForceFullResync = onForceFullResync,
                     onCopyDiagnostics = onCopyDiagnostics,
                     onRequestTurnOff = onRequestTurnOff
                 )
 
-                is SyncDialogScreen.ConfirmTurnOff -> ConfirmTurnOffSection(
-                    onCancel = onCancelSubScreen,
-                    onConfirmTurnOff = onConfirmTurnOff
-                )
+                is SyncDialogScreen.ConfirmTurnOff -> ConfirmTurnOffSection()
 
-                is SyncDialogScreen.ConfirmRemovePeer -> ConfirmRemovePeerSection(
-                    peer = screen.peer,
-                    onCancel = onCancelSubScreen,
-                    onConfirmRemove = { onConfirmRemovePeer(screen.peer) }
-                )
+                is SyncDialogScreen.ConfirmRemovePeer -> ConfirmRemovePeerSection(peer = screen.peer)
             }
         }
 
-        // Bottom Close bar on root screens
-        if (screen is SyncDialogScreen.ChooseCloud || screen is SyncDialogScreen.ConnectedDashboard) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Start
-            ) {
+        SyncThinDivider()
+
+        SyncDialogFooter(
+            screen = screen,
+            status = status,
+            busyMessage = busyMessage,
+            deviceNameDraft = deviceNameDraft,
+            webDavCanConnect = webDavHostOrUrl.isNotBlank() && webDavUsername.isNotBlank() && webDavPassword.isNotBlank(),
+            onDismiss = onDismiss,
+            onSyncNow = onSyncNow,
+            onBackToDashboard = onBackToDashboard,
+            onBackToChooseCloud = onBackToChooseCloud,
+            onSelectWebDav = onSelectWebDav,
+            onTestWebDav = onTestWebDav,
+            onTrustServerCert = onTrustServerCert,
+            onConfirmEnableSync = onConfirmEnableSync,
+            onCancelTurnOff = onCancelTurnOff,
+            onConfirmTurnOff = onConfirmTurnOff,
+            onCancelRemovePeer = onCancelRemovePeer,
+            onConfirmRemovePeer = onConfirmRemovePeer
+        )
+    }
+}
+
+@Composable
+private fun SyncDialogHeader(
+    screen: SyncDialogScreen,
+    status: DeviceSyncUiStatus,
+    busyMessage: String?
+) {
+    val (icon, title) = when (screen) {
+        is SyncDialogScreen.ChooseCloud,
+        is SyncDialogScreen.ConnectedDashboard -> Icons.Default.Devices to "Multi-Device Sync"
+        is SyncDialogScreen.WebDavForm,
+        is SyncDialogScreen.TrustServerCert,
+        is SyncDialogScreen.MergePreview -> Icons.Default.Cloud to "Connect Cloud"
+        is SyncDialogScreen.ConnectedDevices,
+        is SyncDialogScreen.ConfirmRemovePeer -> Icons.Default.Devices to "Connected Devices"
+        is SyncDialogScreen.OptionsAndRecovery,
+        is SyncDialogScreen.ConfirmTurnOff -> Icons.Default.Settings to "Sync Options"
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = EInkTheme.Colors.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = title,
+                fontSize = EInkTheme.Typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = EInkTheme.Colors.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        if (screen is SyncDialogScreen.ConnectedDashboard && status.enabled) {
+            SyncStatusBadge(status = status, isBusy = busyMessage != null || status.isSyncing)
+        }
+    }
+}
+
+@Composable
+private fun SyncStatusBadge(status: DeviceSyncUiStatus, isBusy: Boolean) {
+    val (label, solid, boldBorder) = when {
+        isBusy -> Triple("Syncing", true, false)
+        status.pausedReason != SyncPausedReason.NONE -> Triple("Action needed", false, true)
+        status.pendingOutboxCount > 0 -> Triple("Pending", false, false)
+        !status.lastError.isNullOrBlank() -> Triple("Retry needed", false, true)
+        else -> Triple("Up to date", false, false)
+    }
+    val bg = if (solid) EInkTheme.Colors.primary else EInkTheme.ModernDialog.background
+    val fg = if (solid) EInkTheme.Colors.white else EInkTheme.Colors.primary
+    val borderWidth = if (boldBorder) 2.dp else 1.dp
+
+    Box(
+        modifier = Modifier
+            .background(bg, RoundedCornerShape(14.dp))
+            .border(borderWidth, EInkTheme.Colors.primary, RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            fontSize = EInkTheme.Typography.bodySmall,
+            fontWeight = FontWeight.Bold,
+            color = fg,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SyncDialogFooter(
+    screen: SyncDialogScreen,
+    status: DeviceSyncUiStatus,
+    busyMessage: String?,
+    deviceNameDraft: String,
+    webDavCanConnect: Boolean,
+    onDismiss: () -> Unit,
+    onSyncNow: () -> Unit,
+    onBackToDashboard: () -> Unit,
+    onBackToChooseCloud: () -> Unit,
+    onSelectWebDav: () -> Unit,
+    onTestWebDav: () -> Unit,
+    onTrustServerCert: (SyncDialogScreen.TrustServerCert) -> Unit,
+    onConfirmEnableSync: (SyncDialogScreen.MergePreview) -> Unit,
+    onCancelTurnOff: () -> Unit,
+    onConfirmTurnOff: () -> Unit,
+    onCancelRemovePeer: () -> Unit,
+    onConfirmRemovePeer: (SyncPeerCursor) -> Unit
+) {
+    when (screen) {
+        is SyncDialogScreen.ChooseCloud -> {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
                 EinkSecondaryButton(text = "Close", onClick = onDismiss)
             }
         }
+
+        is SyncDialogScreen.ConnectedDashboard -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                EinkSecondaryButton(
+                    text = "Close",
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(0.42f)
+                )
+                EinkPrimaryButton(
+                    text = if (status.isSyncing) "Syncing..." else "Sync Now",
+                    onClick = onSyncNow,
+                    enabled = !status.isSyncing && busyMessage == null && status.pausedReason == SyncPausedReason.NONE,
+                    modifier = Modifier.weight(0.58f)
+                )
+            }
+        }
+
+        is SyncDialogScreen.ConnectedDevices,
+        is SyncDialogScreen.OptionsAndRecovery -> {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                EinkSecondaryButton(text = "Back", onClick = onBackToDashboard)
+            }
+        }
+
+        is SyncDialogScreen.WebDavForm -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                EinkSecondaryButton(text = "Back", onClick = onBackToChooseCloud)
+                EinkPrimaryButton(
+                    text = "Connect Server",
+                    onClick = onTestWebDav,
+                    enabled = webDavCanConnect && busyMessage == null,
+                    width = 148.dp
+                )
+            }
+        }
+
+        is SyncDialogScreen.TrustServerCert -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                EinkSecondaryButton(text = "Cancel", onClick = onSelectWebDav)
+                EinkPrimaryButton(
+                    text = "Trust This Server",
+                    onClick = { onTrustServerCert(screen) },
+                    enabled = busyMessage == null,
+                    width = 164.dp
+                )
+            }
+        }
+
+        is SyncDialogScreen.MergePreview -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                EinkSecondaryButton(text = "Back", onClick = onBackToChooseCloud)
+                EinkPrimaryButton(
+                    text = "Start Syncing",
+                    onClick = { onConfirmEnableSync(screen) },
+                    enabled = deviceNameDraft.isNotBlank() && busyMessage == null,
+                    width = 148.dp
+                )
+            }
+        }
+
+        is SyncDialogScreen.ConfirmTurnOff -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                EinkSecondaryButton(text = "Keep Sync On", onClick = onCancelTurnOff, width = 132.dp)
+                EinkPrimaryButton(text = "Turn Off Sync", onClick = onConfirmTurnOff, width = 140.dp)
+            }
+        }
+
+        is SyncDialogScreen.ConfirmRemovePeer -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                EinkSecondaryButton(text = "Cancel", onClick = onCancelRemovePeer)
+                EinkPrimaryButton(
+                    text = "Remove Device",
+                    onClick = { onConfirmRemovePeer(screen.peer) },
+                    enabled = busyMessage == null,
+                    width = 148.dp
+                )
+            }
+        }
     }
+}
+
+@Composable
+private fun ConnectedOverviewSection(
+    status: DeviceSyncUiStatus,
+    busyMessage: String?,
+    onOpenConnectedDevices: () -> Unit,
+    onOpenOptions: () -> Unit
+) {
+    ConnectedStatusHeroCard(status = status, busyMessage = busyMessage)
+
+    val totalDevices = 1 + status.peers.size
+    val tabletCountLabel = if (totalDevices == 1) "1 tablet" else "$totalDevices tablets"
+    val thisTabletName = status.deviceName.ifBlank { "This tablet" }
+
+    SyncNavigationRow(
+        icon = Icons.Default.Devices,
+        title = "Connected Devices",
+        subtitle = "$tabletCountLabel · This tablet: $thisTabletName",
+        onClick = onOpenConnectedDevices
+    )
+
+    val bgLabel = when (status.intervalHours) {
+        1 -> "Every 1h"
+        4 -> "Every 4h"
+        else -> "When opened"
+    }
+    SyncNavigationRow(
+        icon = Icons.Default.Settings,
+        title = "Sync Options & Recovery",
+        subtitle = "When closed: $bgLabel · Re-sync · Turn off",
+        onClick = onOpenOptions
+    )
+}
+
+@Composable
+private fun ConnectedStatusHeroCard(
+    status: DeviceSyncUiStatus,
+    busyMessage: String?
+) {
+    val providerName = status.provider?.displayName ?: "Cloud"
+    val isBusy = busyMessage != null || status.isSyncing
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, EInkTheme.Colors.primary, RoundedCornerShape(8.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (isBusy) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = busyMessage ?: status.syncPhase ?: "Checking $providerName",
+                    fontSize = EInkTheme.Typography.bodyLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = EInkTheme.Colors.primary,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                EinkLoadingDotsInline()
+            }
+        } else {
+            val headline = when {
+                status.pausedReason != SyncPausedReason.NONE -> "Sync is paused"
+                !status.lastSyncSummary.isNullOrBlank() -> status.lastSyncSummary
+                status.lastSyncAt > 0L -> "Everything is up to date"
+                else -> "Ready to sync"
+            }
+            Text(
+                text = headline,
+                fontSize = EInkTheme.Typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+                color = EInkTheme.Colors.primary
+            )
+        }
+
+        Text(
+            text = "$providerName · ${status.accountLabel.ifBlank { "Connected" }}",
+            fontSize = EInkTheme.Typography.bodyMedium,
+            color = EInkTheme.Colors.primary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Text(
+            text = if (status.lastSyncAt > 0L) {
+                "Last synced ${formatRelativeTime(status.lastSyncAt)}"
+            } else {
+                "Not synced yet"
+            },
+            fontSize = EInkTheme.Typography.bodySmall,
+            color = EInkTheme.Colors.darkGray
+        )
+
+        if (status.pendingOutboxCount > 0 && !isBusy) {
+            Text(
+                text = "Edits waiting to send — will upload automatically",
+                fontSize = EInkTheme.Typography.bodySmall,
+                fontWeight = FontWeight.Medium,
+                color = EInkTheme.Colors.primary
+            )
+        }
+
+        if (!status.lastError.isNullOrBlank() &&
+            status.pausedReason == SyncPausedReason.NONE &&
+            !isBusy
+        ) {
+            Text(
+                text = "Couldn't reach your cloud on the last check. BooxDay will retry automatically.",
+                fontSize = EInkTheme.Typography.bodySmall,
+                color = EInkTheme.Colors.primary
+            )
+        }
+
+        SyncThinDivider()
+
+        Text(
+            text = "Automatic sync is on — edits send a few seconds after you stop writing.",
+            fontSize = EInkTheme.Typography.bodySmall,
+            color = EInkTheme.Colors.darkGray
+        )
+    }
+}
+
+@Composable
+private fun SyncNavigationRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 60.dp)
+            .border(1.dp, EInkTheme.Colors.primary, RoundedCornerShape(8.dp))
+            .noRippleClickable { onClick() }
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = EInkTheme.Colors.primary,
+            modifier = Modifier.size(22.dp)
+        )
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = title,
+                fontSize = EInkTheme.Typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+                color = EInkTheme.Colors.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                fontSize = EInkTheme.Typography.bodySmall,
+                color = EInkTheme.Colors.darkGray,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = EInkTheme.Colors.primary,
+            modifier = Modifier.size(24.dp)
+        )
+    }
+}
+
+@Composable
+private fun ConnectedDevicesSection(
+    status: DeviceSyncUiStatus,
+    deviceNameDraft: String,
+    onDeviceNameDraftChange: (String) -> Unit,
+    onSaveDeviceName: () -> Unit,
+    onRequestRemovePeer: (SyncPeerCursor) -> Unit
+) {
+    // This tablet (inline rename)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, EInkTheme.Colors.primary, RoundedCornerShape(8.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = "This tablet",
+            fontSize = EInkTheme.Typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = EInkTheme.Colors.primary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = EInkTheme.TextField.height)
+                    .border(1.dp, EInkTheme.Colors.primary, RoundedCornerShape(6.dp))
+                    .padding(horizontal = 10.dp, vertical = 10.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                BasicTextField(
+                    value = deviceNameDraft,
+                    onValueChange = onDeviceNameDraftChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        fontSize = EInkTheme.Typography.bodyLarge,
+                        color = EInkTheme.Colors.primary
+                    ),
+                    cursorBrush = SolidColor(EInkTheme.Colors.primary),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            EinkSecondaryButton(
+                text = "Save Name",
+                onClick = onSaveDeviceName,
+                enabled = deviceNameDraft.isNotBlank() && deviceNameDraft.trim() != status.deviceName,
+                width = 108.dp
+            )
+        }
+    }
+
+    Text(
+        text = "Other tablets",
+        fontSize = EInkTheme.Typography.bodyMedium,
+        fontWeight = FontWeight.Bold,
+        color = EInkTheme.Colors.primary
+    )
+
+    if (status.peers.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, EInkTheme.Colors.gray, RoundedCornerShape(8.dp))
+                .padding(12.dp)
+        ) {
+            Text(
+                text = "No other tablets linked yet. Turn on Multi-Device Sync with the same cloud account on your second BOOX tablet.",
+                fontSize = EInkTheme.Typography.bodyMedium,
+                color = EInkTheme.Colors.darkGray
+            )
+        }
+    } else {
+        for (peer in status.peers) {
+            val friendlyName = DeviceIdentityStore.friendlyModelName(peer.displayName.ifBlank { peer.model })
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 60.dp)
+                    .border(1.dp, EInkTheme.Colors.gray, RoundedCornerShape(8.dp))
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = friendlyName,
+                        fontSize = EInkTheme.Typography.bodyLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = EInkTheme.Colors.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Last synced ${formatRelativeTime(peer.lastSeenAt)}",
+                        fontSize = EInkTheme.Typography.bodySmall,
+                        color = EInkTheme.Colors.darkGray
+                    )
+                }
+                EinkSecondaryButton(
+                    text = "Remove",
+                    onClick = { onRequestRemovePeer(peer) },
+                    width = 88.dp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionsAndRecoverySection(
+    status: DeviceSyncUiStatus,
+    onIntervalChange: (Int) -> Unit,
+    onForceFullResync: () -> Unit,
+    onCopyDiagnostics: () -> Unit,
+    onRequestTurnOff: () -> Unit
+) {
+    // How automatic sync works
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, EInkTheme.Colors.gray, RoundedCornerShape(8.dp))
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = "While BooxDay is open",
+            fontSize = EInkTheme.Typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = EInkTheme.Colors.primary
+        )
+        Text(
+            text = "Your edits upload a few seconds after you stop writing, and BooxDay quietly checks for updates from your other tablets every 15–60 seconds.",
+            fontSize = EInkTheme.Typography.bodySmall,
+            color = EInkTheme.Colors.darkGray
+        )
+    }
+
+    // Background schedule when closed
+    Text(
+        text = "When BooxDay is closed",
+        fontSize = EInkTheme.Typography.bodyMedium,
+        fontWeight = FontWeight.Bold,
+        color = EInkTheme.Colors.primary
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        SelectableChip("Every 1h", status.intervalHours == 1, { onIntervalChange(1) }, Modifier.weight(1f))
+        SelectableChip("Every 4h", status.intervalHours == 4, { onIntervalChange(4) }, Modifier.weight(1f))
+        SelectableChip("When opened", status.intervalHours == 0, { onIntervalChange(0) }, Modifier.weight(1f))
+    }
+
+    // Troubleshooting
+    Text(
+        text = "Troubleshooting",
+        fontSize = EInkTheme.Typography.bodyMedium,
+        fontWeight = FontWeight.Bold,
+        color = EInkTheme.Colors.primary
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        EinkSecondaryButton(
+            text = "Re-Sync All",
+            onClick = onForceFullResync,
+            enabled = !status.isSyncing,
+            modifier = Modifier.weight(1f)
+        )
+        EinkSecondaryButton(
+            text = "Copy Sync Log",
+            onClick = onCopyDiagnostics,
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    SyncThinDivider()
+
+    EinkSecondaryButton(
+        text = "Turn Off Sync",
+        onClick = onRequestTurnOff,
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 @Composable
@@ -823,6 +1372,7 @@ private fun CloudProviderOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 60.dp)
             .border(1.dp, EInkTheme.Colors.primary, RoundedCornerShape(8.dp))
             .noRippleClickable { onClick() }
             .padding(12.dp),
@@ -848,6 +1398,12 @@ private fun CloudProviderOptionRow(
                 color = EInkTheme.Colors.darkGray
             )
         }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = EInkTheme.Colors.primary,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
 
@@ -860,9 +1416,7 @@ private fun WebDavSetupSection(
     username: String,
     onUsernameChange: (String) -> Unit,
     password: String,
-    onPasswordChange: (String) -> Unit,
-    onBack: () -> Unit,
-    onConnect: () -> Unit
+    onPasswordChange: (String) -> Unit
 ) {
     Text(
         text = "Connect WebDAV / Nextcloud",
@@ -914,32 +1468,15 @@ private fun WebDavSetupSection(
         if (preview != null) {
             Text(
                 text = "Sync path: ${preview}BooxDay/Sync/",
-                fontSize = EInkTheme.Typography.labelSmall,
+                fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
         }
     }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        EinkSecondaryButton(text = "Back", onClick = onBack)
-        EinkPrimaryButton(
-            text = "Connect Server",
-            onClick = onConnect,
-            enabled = hostOrUrl.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
-            width = 140.dp
-        )
-    }
 }
 
 @Composable
-private fun TrustCertificateSection(
-    cert: SyncDialogScreen.TrustServerCert,
-    onCancel: () -> Unit,
-    onTrust: () -> Unit
-) {
+private fun TrustCertificateSection(cert: SyncDialogScreen.TrustServerCert) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -954,7 +1491,7 @@ private fun TrustCertificateSection(
     }
     Text(
         text = "Your server presented a self-signed or private certificate. Verify this SHA-256 fingerprint before trusting it:",
-        fontSize = EInkTheme.Typography.bodySmall,
+        fontSize = EInkTheme.Typography.bodyMedium,
         color = EInkTheme.Colors.darkGray
     )
     Box(
@@ -964,16 +1501,9 @@ private fun TrustCertificateSection(
             .padding(10.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(text = cert.subject, fontSize = EInkTheme.Typography.labelSmall, color = EInkTheme.Colors.darkGray)
-            Text(text = cert.sha256, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
+            Text(text = cert.subject, fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray)
+            Text(text = cert.sha256, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
         }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        EinkSecondaryButton(text = "Cancel", onClick = onCancel)
-        EinkPrimaryButton(text = "Trust This Server", onClick = onTrust, width = 160.dp)
     }
 }
 
@@ -983,12 +1513,14 @@ private fun MergePreviewSection(
     deviceName: String,
     onDeviceNameChange: (String) -> Unit,
     backupSavedNote: String?,
-    onSaveLocalBackupFirst: () -> Unit,
-    onBack: () -> Unit,
-    onStartSyncing: () -> Unit
+    onSaveLocalBackupFirst: () -> Unit
 ) {
     val hasCloudData = step.preview.rootState is SyncRootState.Ready
     val hasLocalData = step.preview.localPageCount > 0 || step.preview.localTaskCount > 0 || step.preview.localEventCount > 0
+    val remotePeersText = step.preview.remotePeerNames
+        .map { DeviceIdentityStore.friendlyModelName(it) }
+        .joinToString(", ")
+        .ifBlank { "your other tablet" }
 
     Text(
         text = "Ready to Sync with ${step.provider.displayName}",
@@ -998,13 +1530,13 @@ private fun MergePreviewSection(
     )
 
     val summaryText = when {
-        !hasCloudData -> "This tablet is the first device in this sync space. Your existing memos (${step.preview.localPageCount}), tasks (${step.preview.localTaskCount}), and local events (${step.preview.localEventCount}) will upload to BooxDay/Sync."
-        !hasLocalData -> "Existing synced data found from ${step.preview.remotePeerNames.joinToString(", ").ifBlank { "your other tablet" }}. Everything will download to this tablet."
-        else -> "Both this tablet and your cloud (${step.preview.remotePeerNames.joinToString(", ").ifBlank { "other device" }}) have notes. BooxDay will safely merge both without overwriting either side."
+        !hasCloudData -> "This tablet is the first device in this sync folder. Your existing memos (${step.preview.localPageCount}), tasks (${step.preview.localTaskCount}), and local events (${step.preview.localEventCount}) will upload to BooxDay/Sync."
+        !hasLocalData -> "Existing synced notes found from $remotePeersText. Everything will download to this tablet."
+        else -> "Both this tablet and your cloud ($remotePeersText) have notes. BooxDay will safely merge both without overwriting either side."
     }
     Text(
         text = summaryText,
-        fontSize = EInkTheme.Typography.bodySmall,
+        fontSize = EInkTheme.Typography.bodyMedium,
         color = EInkTheme.Colors.darkGray
     )
 
@@ -1025,24 +1557,11 @@ private fun MergePreviewSection(
             if (backupSavedNote != null) {
                 Text(
                     text = backupSavedNote,
-                    fontSize = EInkTheme.Typography.labelSmall,
+                    fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.darkGray
                 )
             }
         }
-    }
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        EinkSecondaryButton(text = "Back", onClick = onBack)
-        EinkPrimaryButton(
-            text = "Start Syncing",
-            onClick = onStartSyncing,
-            enabled = deviceName.isNotBlank(),
-            width = 140.dp
-        )
     }
 }
 
@@ -1077,7 +1596,7 @@ private fun SyncPausedRecoveryCard(
                     SyncPausedReason.AUTH_EXPIRED -> "Sign-In Needed"
                     SyncPausedReason.NONE -> ""
                 },
-                fontSize = EInkTheme.Typography.bodyMedium,
+                fontSize = EInkTheme.Typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
             )
@@ -1087,7 +1606,7 @@ private fun SyncPausedRecoveryCard(
             SyncPausedReason.POST_RESTORE -> {
                 Text(
                     text = "A backup was restored on this tablet. Choose how to proceed with your other synced tablets:",
-                    fontSize = EInkTheme.Typography.bodySmall,
+                    fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
                 EinkSecondaryButton(
@@ -1109,8 +1628,8 @@ private fun SyncPausedRecoveryCard(
 
             SyncPausedReason.MASS_DELETE_GUARD -> {
                 Text(
-                    text = "Another device deleted $pendingMassDeletes non-empty notes or tasks. Sync paused to protect your data.",
-                    fontSize = EInkTheme.Typography.bodySmall,
+                    text = "Another tablet deleted $pendingMassDeletes non-empty notes or tasks. Sync paused to protect your data.",
+                    fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
                 Row(
@@ -1133,7 +1652,7 @@ private fun SyncPausedRecoveryCard(
             SyncPausedReason.TRASHED_FOLDER -> {
                 Text(
                     text = "Your BooxDay/Sync folder was moved to Trash or deleted. Restore it in your cloud app and tap Retry, or start fresh.",
-                    fontSize = EInkTheme.Typography.bodySmall,
+                    fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
                 Row(
@@ -1156,7 +1675,7 @@ private fun SyncPausedRecoveryCard(
             SyncPausedReason.AUTH_EXPIRED -> {
                 Text(
                     text = "Your cloud sign-in expired. Reconnect your account to resume syncing.",
-                    fontSize = EInkTheme.Typography.bodySmall,
+                    fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
                 EinkPrimaryButton(
@@ -1172,208 +1691,7 @@ private fun SyncPausedRecoveryCard(
 }
 
 @Composable
-private fun ConnectedDashboardSection(
-    status: DeviceSyncUiStatus,
-    deviceNameDraft: String,
-    onDeviceNameDraftChange: (String) -> Unit,
-    onSaveDeviceName: () -> Unit,
-    onSyncNow: () -> Unit,
-    onIntervalChange: (Int) -> Unit,
-    onRequestRemovePeer: (SyncPeerCursor) -> Unit,
-    onForceFullResync: () -> Unit,
-    onCopyDiagnostics: () -> Unit,
-    onRequestTurnOff: () -> Unit
-) {
-    // Cloud status card
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, EInkTheme.Colors.primary, RoundedCornerShape(8.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            text = "${status.provider?.displayName ?: "Cloud"} — ${status.accountLabel.ifBlank { "Connected" }}",
-            fontSize = EInkTheme.Typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = EInkTheme.Colors.primary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            text = if (status.lastSyncAt > 0L) "Last synced: ${formatTimestamp(status.lastSyncAt)}" else "Not synced yet",
-            fontSize = EInkTheme.Typography.bodySmall,
-            color = EInkTheme.Colors.darkGray
-        )
-        Text(
-            text = "Syncs automatically after you write and quietly checks for changes while open.",
-            fontSize = EInkTheme.Typography.labelSmall,
-            color = EInkTheme.Colors.darkGray
-        )
-        if (status.pendingOutboxCount > 0) {
-            Text(
-                text = "Pending local changes: ${status.pendingOutboxCount}",
-                fontSize = EInkTheme.Typography.bodySmall,
-                color = EInkTheme.Colors.darkGray
-            )
-        }
-        if (!status.lastError.isNullOrBlank() && status.pausedReason == SyncPausedReason.NONE) {
-            Text(
-                text = "Last notice: ${status.lastError}",
-                fontSize = EInkTheme.Typography.labelSmall,
-                color = EInkTheme.Colors.primary
-            )
-        }
-        Spacer(Modifier.height(2.dp))
-        EinkPrimaryButton(
-            text = "Sync Now",
-            onClick = onSyncNow,
-            enabled = !status.isSyncing && status.pausedReason == SyncPausedReason.NONE,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-
-    // Interval picker
-    Text(
-        text = "Background Sync Frequency",
-        fontSize = EInkTheme.Typography.bodyMedium,
-        fontWeight = FontWeight.Bold,
-        color = EInkTheme.Colors.primary
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        SelectableChip("Every 1h", status.intervalHours == 1, { onIntervalChange(1) }, Modifier.weight(1f))
-        SelectableChip("Every 4h", status.intervalHours == 4, { onIntervalChange(4) }, Modifier.weight(1f))
-        SelectableChip("On open only", status.intervalHours == 0, { onIntervalChange(0) }, Modifier.weight(1f))
-    }
-
-    // Connected devices list
-    Text(
-        text = "Connected Devices",
-        fontSize = EInkTheme.Typography.bodyMedium,
-        fontWeight = FontWeight.Bold,
-        color = EInkTheme.Colors.primary
-    )
-
-    // This device (inline rename)
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, EInkTheme.Colors.gray, RoundedCornerShape(6.dp))
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Text(
-            text = "This tablet",
-            fontSize = EInkTheme.Typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = EInkTheme.Colors.darkGray
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .border(1.dp, EInkTheme.Colors.primary, RoundedCornerShape(6.dp))
-                    .padding(horizontal = 10.dp, vertical = 8.dp)
-            ) {
-                BasicTextField(
-                    value = deviceNameDraft,
-                    onValueChange = onDeviceNameDraftChange,
-                    singleLine = true,
-                    textStyle = TextStyle(fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary),
-                    cursorBrush = SolidColor(EInkTheme.Colors.primary),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            EinkSecondaryButton(
-                text = "Save",
-                onClick = onSaveDeviceName,
-                enabled = deviceNameDraft.isNotBlank() && deviceNameDraft.trim() != status.deviceName,
-                width = 76.dp
-            )
-        }
-    }
-
-    if (status.peers.isEmpty()) {
-        Text(
-            text = "No other tablets linked yet. Turn on Multi-Device Sync with the same cloud account on your second BOOX tablet.",
-            fontSize = EInkTheme.Typography.bodySmall,
-            color = EInkTheme.Colors.darkGray
-        )
-    } else {
-        for (peer in status.peers) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(1.dp, EInkTheme.Colors.gray, RoundedCornerShape(6.dp))
-                    .padding(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = peer.displayName.ifBlank { peer.model },
-                        fontSize = EInkTheme.Typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = EInkTheme.Colors.primary
-                    )
-                    val dims = if (peer.screenWidthPx > 0) "${peer.screenWidthPx}×${peer.screenHeightPx} • " else ""
-                    Text(
-                        text = "${dims}Last seen: ${formatTimestamp(peer.lastSeenAt)}",
-                        fontSize = EInkTheme.Typography.labelSmall,
-                        color = EInkTheme.Colors.darkGray
-                    )
-                }
-                EinkSecondaryButton(
-                    text = "Remove",
-                    onClick = { onRequestRemovePeer(peer) },
-                    width = 84.dp
-                )
-            }
-        }
-    }
-
-    // Recovery & Diagnostics
-    Text(
-        text = "Recovery & Diagnostics",
-        fontSize = EInkTheme.Typography.bodyMedium,
-        fontWeight = FontWeight.Bold,
-        color = EInkTheme.Colors.primary
-    )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        EinkSecondaryButton(
-            text = "Force Full Re-Sync",
-            onClick = onForceFullResync,
-            enabled = !status.isSyncing,
-            modifier = Modifier.weight(1f)
-        )
-        EinkSecondaryButton(
-            text = "Copy Diagnostics",
-            onClick = onCopyDiagnostics,
-            modifier = Modifier.weight(1f)
-        )
-    }
-    EinkSecondaryButton(
-        text = "Turn Off Multi-Device Sync",
-        onClick = onRequestTurnOff,
-        modifier = Modifier.fillMaxWidth()
-    )
-}
-
-@Composable
-private fun ConfirmTurnOffSection(
-    onCancel: () -> Unit,
-    onConfirmTurnOff: () -> Unit
-) {
+private fun ConfirmTurnOffSection() {
     Text(
         text = "Turn Off Multi-Device Sync?",
         fontSize = EInkTheme.Typography.bodyLarge,
@@ -1382,42 +1700,75 @@ private fun ConfirmTurnOffSection(
     )
     Text(
         text = "Your notes remain safely on this tablet and in your cloud folder, but new edits on this tablet will no longer sync with other devices.",
-        fontSize = EInkTheme.Typography.bodySmall,
+        fontSize = EInkTheme.Typography.bodyMedium,
         color = EInkTheme.Colors.darkGray
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        EinkSecondaryButton(text = "Keep Sync On", onClick = onCancel, width = 128.dp)
-        EinkPrimaryButton(text = "Turn Off Sync", onClick = onConfirmTurnOff, width = 136.dp)
-    }
 }
 
 @Composable
-private fun ConfirmRemovePeerSection(
-    peer: SyncPeerCursor,
-    onCancel: () -> Unit,
-    onConfirmRemove: () -> Unit
-) {
+private fun ConfirmRemovePeerSection(peer: SyncPeerCursor) {
+    val name = DeviceIdentityStore.friendlyModelName(peer.displayName.ifBlank { peer.model })
     Text(
-        text = "Remove ${peer.displayName.ifBlank { peer.model }}?",
+        text = "Remove $name?",
         fontSize = EInkTheme.Typography.bodyLarge,
         fontWeight = FontWeight.Bold,
         color = EInkTheme.Colors.primary
     )
     Text(
         text = "This removes the tablet from your synced device list. Its existing notes already synced to this tablet stay intact.",
-        fontSize = EInkTheme.Typography.bodySmall,
+        fontSize = EInkTheme.Typography.bodyMedium,
         color = EInkTheme.Colors.darkGray
     )
+}
+
+@Composable
+private fun SyncInlineBusyBanner(text: String) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, EInkTheme.Colors.primary, RoundedCornerShape(8.dp))
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        EinkSecondaryButton(text = "Cancel", onClick = onCancel)
-        EinkPrimaryButton(text = "Remove Device", onClick = onConfirmRemove, width = 140.dp)
+        Text(
+            text = text,
+            fontSize = EInkTheme.Typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = EInkTheme.Colors.primary
+        )
+        EinkLoadingDotsInline()
     }
+}
+
+@Composable
+private fun SyncFeedbackBanner(message: String, isError: Boolean) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(
+                width = if (isError) 2.dp else 1.dp,
+                color = EInkTheme.Colors.primary,
+                shape = RoundedCornerShape(8.dp)
+            )
+            .padding(12.dp)
+    ) {
+        Text(
+            text = message,
+            fontSize = EInkTheme.Typography.bodyMedium,
+            color = EInkTheme.Colors.primary
+        )
+    }
+}
+
+@Composable
+private fun SyncThinDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(EInkTheme.Divider.thickness)
+            .background(EInkTheme.Divider.color)
+    )
 }
 
 @Composable
@@ -1440,7 +1791,7 @@ private fun SelectableChip(
     ) {
         Text(
             text = label,
-            fontSize = EInkTheme.Typography.bodySmall,
+            fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = fg,
             maxLines = 1,
@@ -1460,20 +1811,22 @@ private fun EinkLabeledField(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = label,
-            fontSize = EInkTheme.Typography.bodySmall,
+            fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = EInkTheme.Colors.primary
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(min = EInkTheme.TextField.height)
                 .border(1.dp, EInkTheme.Colors.primary, RoundedCornerShape(6.dp))
-                .padding(horizontal = 10.dp, vertical = 10.dp)
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            contentAlignment = Alignment.CenterStart
         ) {
             if (value.isEmpty()) {
                 Text(
                     text = placeholder,
-                    fontSize = EInkTheme.Typography.bodyMedium,
+                    fontSize = EInkTheme.Typography.bodyLarge,
                     color = EInkTheme.Colors.gray
                 )
             }
@@ -1482,7 +1835,7 @@ private fun EinkLabeledField(
                 onValueChange = onValueChange,
                 singleLine = true,
                 visualTransformation = if (isPassword) PasswordVisualTransformation() else VisualTransformation.None,
-                textStyle = TextStyle(fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary),
+                textStyle = TextStyle(fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.primary),
                 cursorBrush = SolidColor(EInkTheme.Colors.primary),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1490,9 +1843,29 @@ private fun EinkLabeledField(
     }
 }
 
-private fun formatTimestamp(epochMs: Long): String {
-    if (epochMs <= 0L) return "Never"
-    return SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(epochMs))
+internal fun formatRelativeTime(epochMs: Long, nowMs: Long = System.currentTimeMillis()): String {
+    if (epochMs <= 0L) return "never"
+    val diffMs = (nowMs - epochMs).coerceAtLeast(0L)
+    if (diffMs < 60_000L) return "just now"
+    if (diffMs < 60 * 60_000L) {
+        val mins = (diffMs / 60_000L).coerceAtLeast(1L)
+        return "$mins min ago"
+    }
+    val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
+    val nowCal = Calendar.getInstance().apply { timeInMillis = nowMs }
+    val thenCal = Calendar.getInstance().apply { timeInMillis = epochMs }
+    if (nowCal.get(Calendar.YEAR) == thenCal.get(Calendar.YEAR) &&
+        nowCal.get(Calendar.DAY_OF_YEAR) == thenCal.get(Calendar.DAY_OF_YEAR)
+    ) {
+        return "today at ${timeFmt.format(Date(epochMs))}"
+    }
+    nowCal.add(Calendar.DAY_OF_YEAR, -1)
+    if (nowCal.get(Calendar.YEAR) == thenCal.get(Calendar.YEAR) &&
+        nowCal.get(Calendar.DAY_OF_YEAR) == thenCal.get(Calendar.DAY_OF_YEAR)
+    ) {
+        return "yesterday at ${timeFmt.format(Date(epochMs))}"
+    }
+    return SimpleDateFormat("MMM d, h:mm a", Locale.getDefault()).format(Date(epochMs))
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

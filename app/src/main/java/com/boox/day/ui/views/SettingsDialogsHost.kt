@@ -599,20 +599,48 @@ private fun DeviceSyncLiveBridge(
             return@LaunchedEffect
         }
         delay(600L)
-        com.boox.day.devicesync.DeviceSyncRuntime.peekAndPullIfChanged(context, minElapsedMs = 30_000L)
+        com.boox.day.devicesync.DeviceSyncRuntime.peekAndPullIfChanged(context, minElapsedMs = 10_000L)
     }
 
-    // Adaptive foreground peek + deferred pen-idle reload flush while screen is on & app is RESUMED
+    // Adaptive foreground peek (15s -> 25s -> 45s -> 60s), wake-from-sleep trigger, and deferred pen-idle reload flush
     LaunchedEffect(syncStatus.enabled, syncStatus.pausedReason) {
         if (!syncStatus.enabled || syncStatus.pausedReason != com.boox.day.devicesync.SyncPausedReason.NONE) {
             return@LaunchedEffect
         }
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            var nextPeekDelayMs = 45_000L
+            var nextPeekDelayMs = 15_000L
             var waitedSincePeekMs = 0L
+            var wasInteractive = powerManager.isInteractive
+            var lastObservedDate = activeCanvasDate
             while (true) {
                 delay(2_000L)
-                if (!powerManager.isInteractive) continue
+                val interactive = powerManager.isInteractive
+                if (!interactive) {
+                    wasInteractive = false
+                    continue
+                }
+
+                // Tablet just woke from sleep while BooxDay remained open -> check right away after Wi-Fi settles
+                if (!wasInteractive) {
+                    wasInteractive = true
+                    nextPeekDelayMs = 15_000L
+                    waitedSincePeekMs = 0L
+                    delay(1_000L)
+                    if (com.boox.day.devicesync.DeviceSyncRuntime.hasDeferredReloads()) {
+                        com.boox.day.devicesync.DeviceSyncRuntime.flushDeferredReloadsIfIdle()
+                    }
+                    com.boox.day.devicesync.DeviceSyncRuntime.peekAndPullIfChanged(
+                        context = context,
+                        minElapsedMs = 3_000L
+                    )
+                    continue
+                }
+
+                // Reset cadence to snappy 15 s whenever the user switches to a different day
+                if (activeCanvasDate != lastObservedDate) {
+                    lastObservedDate = activeCanvasDate
+                    nextPeekDelayMs = 15_000L
+                }
 
                 // Flush any live canvas reload that was deferred while stylus was active
                 if (com.boox.day.devicesync.DeviceSyncRuntime.hasDeferredReloads()) {
@@ -624,13 +652,17 @@ private fun DeviceSyncLiveBridge(
                     waitedSincePeekMs = 0L
                     val hadChanges = com.boox.day.devicesync.DeviceSyncRuntime.peekAndPullIfChanged(
                         context = context,
-                        minElapsedMs = 30_000L
+                        minElapsedMs = 12_000L
                     )
-                    // Reset to snappy 45 s if another tablet is actively syncing; gently back off to 5 min when quiet
+                    // Stay at snappy 15 s while another tablet is actively syncing; cap at 60 s when idle
                     nextPeekDelayMs = if (hadChanges) {
-                        45_000L
+                        15_000L
                     } else {
-                        minOf(nextPeekDelayMs * 2L, 300_000L)
+                        when (nextPeekDelayMs) {
+                            15_000L -> 25_000L
+                            25_000L -> 45_000L
+                            else -> 60_000L
+                        }
                     }
                 }
             }
