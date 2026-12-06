@@ -6,7 +6,11 @@ import java.io.File
 
 /** Result of verifying or initializing the cloud `BooxDay/Sync/` root folder (§6.1). */
 sealed class SyncRootState {
-    data class Ready(val syncSpaceId: String, val rootId: String) : SyncRootState()
+    data class Ready(
+        val syncSpaceId: String,
+        val rootId: String,
+        val manifest: SyncManifest? = null
+    ) : SyncRootState()
     data class FreshEmpty(val rootId: String) : SyncRootState()
     data class TrashedOrMissing(val message: String) : SyncRootState()
     data class AuthRequired(val message: String) : SyncRootState()

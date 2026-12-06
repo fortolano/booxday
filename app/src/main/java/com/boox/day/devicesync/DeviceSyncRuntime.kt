@@ -411,6 +411,11 @@ object DeviceSyncRuntime {
                         clearCachedTransport()
                     }
                 }
+                is SyncRunResult.Failed -> {
+                    if (store.consecutiveFailures >= 2) {
+                        clearCachedTransport()
+                    }
+                }
                 else -> Unit
             }
             result
@@ -839,7 +844,7 @@ object DeviceSyncRuntime {
             onQueued = {
                 if (store.syncEnabled && store.pausedReason == SyncPausedReason.NONE) {
                     if (isForeground) {
-                        runtimeScope.launch { syncNow(context) }
+                        launchForegroundPushWithRetry(context)
                     } else {
                         DeviceSyncScheduler.enqueueOneTimeFlush(context)
                     }
@@ -848,6 +853,30 @@ object DeviceSyncRuntime {
         )
         watcher = newWatcher
         newWatcher.start(initialScan = initialScan)
+    }
+
+    private fun launchForegroundPushWithRetry(context: Context) {
+        val app = context.applicationContext
+        runtimeScope.launch {
+            Log.i(TAG, "Watcher queued local edits; pushing immediately")
+            val first = syncNow(app)
+            if (first is SyncRunResult.Success || first is SyncRunResult.Paused) return@launch
+
+            // Always arm WorkManager fallback in case the tablet sleeps before retry finishes
+            DeviceSyncScheduler.enqueueOneTimeFlush(app)
+            val retryDelaysMs = longArrayOf(8_000L, 15_000L)
+            for (waitMs in retryDelaysMs) {
+                delay(waitMs)
+                val store = DeviceIdentityStore.get(app)
+                if (!store.syncEnabled || store.pausedReason != SyncPausedReason.NONE) return@launch
+                val pending = runCatching { AppDatabase.getDatabase(app).deviceSyncDao().countOutboxOps() }.getOrDefault(0)
+                if (pending <= 0) return@launch
+                if (!isNetworkAvailable(app)) continue
+                Log.i(TAG, "Retrying foreground push for $pending pending op(s)")
+                val retry = syncNow(app)
+                if (retry is SyncRunResult.Success || retry is SyncRunResult.Paused) return@launch
+            }
+        }
     }
 
     private fun isNetworkAvailable(context: Context): Boolean {

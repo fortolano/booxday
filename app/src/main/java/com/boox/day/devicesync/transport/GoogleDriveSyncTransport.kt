@@ -12,6 +12,7 @@ import com.google.api.client.googleapis.extensions.android.gms.auth.UserRecovera
 import com.google.api.client.googleapis.json.GoogleJsonResponseException
 import com.google.api.client.http.ByteArrayContent
 import com.google.api.client.http.FileContent
+import com.google.api.client.http.HttpRequestInitializer
 import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.json.gson.GsonFactory
 import com.google.api.services.drive.Drive
@@ -73,22 +74,58 @@ class GoogleDriveSyncTransport(
     override val providerId: SyncProviderId = SyncProviderId.GOOGLE_DRIVE
 
     @Volatile private var syncRootFolderId: String? = null
+    @Volatile private var verifiedSubfoldersForRootId: String? = null
+    @Volatile private var manifestFileId: String? = null
     @Volatile private var devicesFolderId: String? = null
     @Volatile private var opsFolderId: String? = null
     @Volatile private var blobsFolderId: String? = null
     @Volatile private var snapshotsFolderId: String? = null
+    @Volatile private var cachedDrive: Drive? = null
+    private val driveLock = Any()
     private val deviceOpsFolderCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val descriptorFileIds = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val descriptorBytesCache = java.util.concurrent.ConcurrentHashMap<String, Pair<String, ByteArray>>()
 
     private fun getDrive(): Drive? {
         if (driveOverride != null) return driveOverride
-        val credential = GoogleAuthManager(context).getDriveCredentialForAccount(accountEmail) ?: return null
-        return Drive.Builder(
-            NetHttpTransport(),
-            GsonFactory.getDefaultInstance(),
-            credential
-        )
-            .setApplicationName("BooxDay")
-            .build()
+        cachedDrive?.let { return it }
+        return synchronized(driveLock) {
+            cachedDrive?.let { return@synchronized it }
+            val credential = GoogleAuthManager(context).getDriveCredentialForAccount(accountEmail)
+                ?: return@synchronized null
+            val initializer = HttpRequestInitializer { req ->
+                credential.initialize(req)
+                req.connectTimeout = HTTP_CONNECT_TIMEOUT_MS
+                req.readTimeout = HTTP_READ_TIMEOUT_MS
+            }
+            Drive.Builder(
+                NetHttpTransport(),
+                GsonFactory.getDefaultInstance(),
+                initializer
+            )
+                .setApplicationName("BooxDay")
+                .build()
+                .also { cachedDrive = it }
+        }
+    }
+
+    private fun invalidateCachedDrive() {
+        synchronized(driveLock) {
+            cachedDrive = null
+        }
+    }
+
+    private fun invalidateFolderCache() {
+        syncRootFolderId = null
+        verifiedSubfoldersForRootId = null
+        manifestFileId = null
+        devicesFolderId = null
+        opsFolderId = null
+        blobsFolderId = null
+        snapshotsFolderId = null
+        deviceOpsFolderCache.clear()
+        descriptorFileIds.clear()
+        descriptorBytesCache.clear()
     }
 
     override suspend fun ensureSyncRoot(expectedSpaceId: String?): SyncRootState = withContext(Dispatchers.IO) {
@@ -97,19 +134,43 @@ class GoogleDriveSyncTransport(
             if (expectedSpaceId != null) {
                 // Previously synced device: verify cached root wasn't trashed or deleted (AC-9)
                 val cached = cachedSyncRootId()
+                var cachedAlive = false
                 if (!cached.isNullOrBlank()) {
                     val state = checkFolderStatus(drive, cached)
                     if (state == FolderStatus.TRASHED) {
+                        invalidateFolderCache()
                         return@withContext SyncRootState.TrashedOrMissing(
                             "BooxDay/Sync was moved to Google Drive Trash. Restore it from Trash or start fresh."
                         )
                     }
                     if (state == FolderStatus.ALIVE) {
                         syncRootFolderId = cached
+                        cachedAlive = true
+                    } else {
+                        invalidateFolderCache()
                     }
                 }
 
-                // Resolve canonical syncRoot by appProperties (survives renames/moves; drains duplicates)
+                // Fast path: root verified alive and all subfolder IDs already cached in this process
+                if (cachedAlive &&
+                    cached != null &&
+                    verifiedSubfoldersForRootId == cached &&
+                    devicesFolderId != null &&
+                    opsFolderId != null &&
+                    blobsFolderId != null &&
+                    snapshotsFolderId != null
+                ) {
+                    val fastManifest = readManifestFast(drive, cached)
+                    if (fastManifest != null) {
+                        return@withContext SyncRootState.Ready(
+                            syncSpaceId = fastManifest.content.syncSpaceId,
+                            rootId = cached,
+                            manifest = fastManifest.content
+                        )
+                    }
+                }
+
+                // Full discovery path: resolves by appProperties (survives renames/moves; drains duplicates)
                 val resolvedSyncRoot = resolveTaggedFolder(
                     drive = drive,
                     role = DriveFolderRoles.ROLE_SYNC_ROOT,
@@ -123,12 +184,17 @@ class GoogleDriveSyncTransport(
                 syncRootFolderId = resolvedSyncRoot
                 saveSyncRootId(resolvedSyncRoot)
                 ensureSyncSubfolders(drive, resolvedSyncRoot)
+                verifiedSubfoldersForRootId = resolvedSyncRoot
 
                 val manifest = readManifestInternal(drive, resolvedSyncRoot)
                     ?: return@withContext SyncRootState.TrashedOrMissing(
                         "BooxDay/Sync manifest.json is missing."
                     )
-                return@withContext SyncRootState.Ready(manifest.content.syncSpaceId, resolvedSyncRoot)
+                return@withContext SyncRootState.Ready(
+                    syncSpaceId = manifest.content.syncSpaceId,
+                    rootId = resolvedSyncRoot,
+                    manifest = manifest.content
+                )
             }
 
             // Initial setup (expectedSpaceId == null): ensure BooxDay/{Backup,Sync} tree
@@ -160,14 +226,16 @@ class GoogleDriveSyncTransport(
             syncRootFolderId = syncId
             saveSyncRootId(syncId)
             ensureSyncSubfolders(drive, syncId)
+            verifiedSubfoldersForRootId = syncId
 
             val existingManifest = readManifestInternal(drive, syncId)
             if (existingManifest != null) {
-                SyncRootState.Ready(existingManifest.content.syncSpaceId, syncId)
+                SyncRootState.Ready(existingManifest.content.syncSpaceId, syncId, existingManifest.content)
             } else {
                 SyncRootState.FreshEmpty(syncId)
             }
         } catch (e: SyncTransportException.AuthExpired) {
+            invalidateCachedDrive()
             SyncRootState.AuthRequired(e.message ?: "Google Drive sign-in expired")
         }
     }
@@ -193,9 +261,32 @@ class GoogleDriveSyncTransport(
         readManifestInternal(drive, syncId)
     }
 
+    private suspend fun readManifestFast(drive: Drive, syncRootId: String): RemoteFile<SyncManifest>? {
+        val knownId = manifestFileId
+        if (!knownId.isNullOrBlank()) {
+            try {
+                val bytes = downloadBytes(drive, knownId)
+                val manifest = SyncBatchCodec.decodeManifest(bytes)
+                return RemoteFile(remoteIdOrPath = knownId, content = manifest, etag = null)
+            } catch (e: GoogleJsonResponseException) {
+                if (e.statusCode == 404) {
+                    manifestFileId = null
+                } else {
+                    throw e
+                }
+            } catch (_: Exception) {
+                manifestFileId = null
+            }
+        }
+        return readManifestInternal(drive, syncRootId)
+    }
+
     private suspend fun readManifestInternal(drive: Drive, syncRootId: String): RemoteFile<SyncManifest>? {
         val matches = listAllInParentByName(drive, syncRootId, "manifest.json")
-        if (matches.isEmpty()) return null
+        if (matches.isEmpty()) {
+            manifestFileId = null
+            return null
+        }
         val sorted = matches.sortedWith(CANONICAL_ORDER)
         val target = sorted.first()
         // Self-heal duplicate manifest.json files from concurrent initial setups (keep canonical oldest)
@@ -205,6 +296,7 @@ class GoogleDriveSyncTransport(
                 runCatching { withDriveRetry { drive.files().delete(dup.id).execute() } }
             }
         }
+        manifestFileId = target.id
         val bytes = downloadBytes(drive, target.id)
         val manifest = SyncBatchCodec.decodeManifest(bytes)
         return RemoteFile(
@@ -232,6 +324,7 @@ class GoogleDriveSyncTransport(
                 .setFields("id, md5Checksum, version")
                 .execute()
         }
+        manifestFileId = created.id
         RemoteWriteResult.Written(created.id, created.md5Checksum ?: created.version?.toString())
     }
 
@@ -298,11 +391,11 @@ class GoogleDriveSyncTransport(
             DriveBackupService.listAllFiles(
                 drive = drive,
                 query = "'$devFolder' in parents and trashed=false",
-                fields = "files(id, name, size, createdTime, appProperties)",
+                fields = "files(id, name, size, createdTime, modifiedTime, md5Checksum, appProperties)",
                 pageSize = 100
             )
         }
-        // Deduplicate by filename (prefer newest modified / canonical)
+        // Deduplicate by filename (prefer canonical)
         val byName = LinkedHashMap<String, DriveFile>()
         for (f in files) {
             val name = f.name ?: continue
@@ -312,7 +405,22 @@ class GoogleDriveSyncTransport(
         byName.values.map { f ->
             val deviceId = f.appProperties?.get(DriveFolderRoles.KEY_DEVICE_ID)
                 ?: f.name.removeSuffix(".json")
-            val bytes = downloadBytes(drive, f.id)
+            descriptorFileIds[deviceId] = f.id
+            val md5 = f.md5Checksum
+            val mtime = f.modifiedTime?.value
+            val cacheTag = if (!md5.isNullOrBlank() || (mtime != null && mtime > 0L)) {
+                "${md5.orEmpty()}:${mtime ?: 0L}:${f.getSize() ?: 0L}"
+            } else {
+                null
+            }
+            val cached = cacheTag?.let { tag ->
+                descriptorBytesCache[f.id]?.takeIf { it.first == tag }?.second
+            }
+            val bytes = cached ?: downloadBytes(drive, f.id).also { fresh ->
+                if (cacheTag != null) {
+                    descriptorBytesCache[f.id] = cacheTag to fresh
+                }
+            }
             RemoteDeviceFile(
                 deviceId = deviceId,
                 remoteIdOrPath = f.id,
@@ -326,8 +434,36 @@ class GoogleDriveSyncTransport(
         val drive = requireDrive()
         val devFolder = requireDevicesFolder(drive)
         val fileName = "$deviceId.json"
-        val existing = listAllInParentByName(drive, devFolder, fileName)
         val content = ByteArrayContent("application/json", jsonBytes)
+
+        // Fast path: direct update using cached file ID (1 HTTP call instead of list + update)
+        val cachedId = descriptorFileIds[deviceId]
+        if (!cachedId.isNullOrBlank()) {
+            try {
+                val updated = withDriveRetry {
+                    drive.files().update(cachedId, DriveFile(), content)
+                        .apply { mediaHttpUploader.isDirectUploadEnabled = true }
+                        .setFields("id, md5Checksum, modifiedTime, size")
+                        .execute()
+                }
+                val tag = "${updated.md5Checksum.orEmpty()}:${updated.modifiedTime?.value ?: 0L}:${updated.getSize() ?: jsonBytes.size.toLong()}"
+                if (!updated.md5Checksum.isNullOrBlank() || (updated.modifiedTime?.value ?: 0L) > 0L) {
+                    descriptorBytesCache[cachedId] = tag to jsonBytes
+                } else {
+                    descriptorBytesCache.remove(cachedId)
+                }
+                return@withContext Unit
+            } catch (e: GoogleJsonResponseException) {
+                if (e.statusCode == 404) {
+                    descriptorFileIds.remove(deviceId)
+                    descriptorBytesCache.remove(cachedId)
+                } else {
+                    throw e
+                }
+            }
+        }
+
+        val existing = listAllInParentByName(drive, devFolder, fileName)
         if (existing.isNotEmpty()) {
             val canonical = existing.minWith(CANONICAL_ORDER)
             withDriveRetry {
@@ -336,6 +472,8 @@ class GoogleDriveSyncTransport(
                     .setFields("id")
                     .execute()
             }
+            descriptorFileIds[deviceId] = canonical.id
+            descriptorBytesCache.remove(canonical.id)
             // Clean up any duplicate descriptor files
             for (dup in existing) {
                 if (dup.id != canonical.id) {
@@ -343,7 +481,7 @@ class GoogleDriveSyncTransport(
                 }
             }
         } else {
-            withDriveRetry {
+            val created = withDriveRetry {
                 val meta = DriveFile().apply {
                     name = fileName
                     parents = listOf(devFolder)
@@ -355,6 +493,7 @@ class GoogleDriveSyncTransport(
                     .setFields("id")
                     .execute()
             }
+            descriptorFileIds[deviceId] = created.id
         }
         Unit
     }
@@ -706,12 +845,15 @@ class GoogleDriveSyncTransport(
             try {
                 return block()
             } catch (e: UserRecoverableAuthIOException) {
+                invalidateCachedDrive()
                 throw SyncTransportException.AuthExpired("Google Drive permission required", e)
             } catch (e: GoogleAuthException) {
+                invalidateCachedDrive()
                 throw SyncTransportException.AuthExpired("Google Drive authentication failed", e)
             } catch (e: GoogleJsonResponseException) {
                 val code = e.statusCode
                 if (code == 401) {
+                    invalidateCachedDrive()
                     throw SyncTransportException.AuthExpired("Google Drive token expired", e)
                 }
                 val isRateLimit = code == 429 || (code == 403 && isDriveRateLimitReason(e))
@@ -754,6 +896,8 @@ class GoogleDriveSyncTransport(
     companion object {
         private const val TAG = "GoogleDriveSyncTransport"
         private const val DIRECT_UPLOAD_LIMIT_BYTES = 4L * 1024L * 1024L
+        private const val HTTP_CONNECT_TIMEOUT_MS = 12_000
+        private const val HTTP_READ_TIMEOUT_MS = 15_000
 
         internal val CANONICAL_ORDER = compareBy<DriveFile>(
             { it.createdTime?.value ?: Long.MAX_VALUE },

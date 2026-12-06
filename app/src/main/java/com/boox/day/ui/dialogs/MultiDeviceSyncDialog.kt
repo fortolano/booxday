@@ -1265,7 +1265,7 @@ private fun OptionsAndRecoverySection(
             color = EInkTheme.Colors.primary
         )
         Text(
-            text = "Your edits upload a few seconds after you stop writing, and BooxDay quietly checks for updates from your other tablets every 15–60 seconds.",
+            text = "Your edits upload a few seconds after you stop writing, and BooxDay quietly checks for updates from your other tablets every 10–30 seconds.",
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.darkGray
         )

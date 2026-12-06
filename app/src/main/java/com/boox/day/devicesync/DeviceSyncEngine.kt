@@ -48,7 +48,8 @@ sealed class SyncRunResult {
  * - Coalesces concurrent triggers via [SingleFlight].
  * - Crash-safe & idempotent: peer cursors advance inside the same Room transaction as applied ops,
  *   and outbox rows are deleted only after their gzipped batch upload succeeds.
- * - Supports pluggable blob upload/download and compaction hooks (Phase 5).
+ * - Split into small private suspend helpers so every method stays well below ART's 16,383 JIT limit.
+ * - Skips rewriting our own device descriptor when nothing changed (prevents cross-tablet ping-pong).
  */
 class DeviceSyncEngine(
     private val context: Context,
@@ -89,6 +90,33 @@ class DeviceSyncEngine(
     private val singleFlight = SingleFlight<String, SyncRunResult>(clock)
     private val json = Json { ignoreUnknownKeys = true }
 
+    private sealed class RootInitResult {
+        data class Ready(val syncSpaceId: String, val manifest: SyncManifest) : RootInitResult()
+        data class Abort(val result: SyncRunResult) : RootInitResult()
+    }
+
+    private data class PullAccumulator(
+        val pagesTouched: LinkedHashSet<String> = LinkedHashSet(),
+        val memoDaysTouched: LinkedHashSet<String> = LinkedHashSet(),
+        val taskDaysTouched: LinkedHashSet<String> = LinkedHashSet(),
+        val eventDaysTouched: LinkedHashSet<String> = LinkedHashSet(),
+        val pulledFromPeers: LinkedHashSet<String> = LinkedHashSet(),
+        var anySettingsChanged: Boolean = false,
+        var totalPulledOps: Int = 0,
+        var appliedSnapshotEpoch: Long? = null
+    ) {
+        fun addSummary(summary: RemoteApplySummary) {
+            totalPulledOps += summary.appliedOps
+            pagesTouched.addAll(summary.modifiedPageIds)
+            memoDaysTouched.addAll(summary.modifiedMemoDays)
+            taskDaysTouched.addAll(summary.modifiedTaskDays)
+            eventDaysTouched.addAll(summary.modifiedEventDays)
+            if (summary.settingsChanged) anySettingsChanged = true
+        }
+    }
+
+    private data class PushStats(val pushedOps: Int, val pushedBatches: Int)
+
     suspend fun syncNow(
         allowMassDeletes: Boolean = false,
         forceListAllPeers: Boolean = false
@@ -103,7 +131,6 @@ class DeviceSyncEngine(
         allowMassDeletes: Boolean,
         forceListAllPeers: Boolean
     ): SyncRunResult {
-        // Respect explicit pauses (unless caller explicitly resumed mass-delete approval)
         val currentPause = identityStore.pausedReason
         if (currentPause != SyncPausedReason.NONE) {
             if (currentPause == SyncPausedReason.MASS_DELETE_GUARD && allowMassDeletes) {
@@ -115,8 +142,7 @@ class DeviceSyncEngine(
         }
 
         val startWallMs = clock()
-        val identity = identityStore.ensureIdentity()
-        val deviceId = identity.deviceId
+        val deviceId = identityStore.ensureIdentity().deviceId
         DeviceSyncSchema.setCaptureEnabled(db, true)
 
         // Capture any pending local edits/tombstones BEFORE pulling so field-level HLCs and local
@@ -126,221 +152,27 @@ class DeviceSyncEngine(
         val tempDir = File(context.cacheDir, "device_sync_tmp").apply { mkdirs() }
 
         return try {
-            // 1. Ensure cloud BooxDay/Sync/ root and verify syncSpaceId
+            // 1-2. Ensure cloud BooxDay/Sync/ root, read manifest (zero duplicate reads), and list peer descriptors
             onProgress("Checking ${transport.providerId.displayName}")
-            val rootState = transport.ensureSyncRoot(identityStore.syncSpaceId)
-            val syncSpaceId = when (rootState) {
-                is SyncRootState.Ready -> {
-                    identityStore.syncSpaceId = rootState.syncSpaceId
-                    identityStore.syncRootId = rootState.rootId
-                    rootState.syncSpaceId
-                }
-                is SyncRootState.FreshEmpty -> {
-                    val newSpaceId = identityStore.syncSpaceId ?: UUID.randomUUID().toString()
-                    val freshManifest = SyncManifest(
-                        syncSpaceId = newSpaceId,
-                        protocolVersion = SyncProtocol.VERSION,
-                        encryption = SyncProtocol.ENCRYPTION_NONE,
-                        createdAt = clock(),
-                        createdByDeviceId = deviceId
-                    )
-                    when (transport.writeManifestIfAbsent(freshManifest)) {
-                        is RemoteWriteResult.Written -> {
-                            identityStore.syncSpaceId = newSpaceId
-                            identityStore.syncRootId = rootState.rootId
-                            newSpaceId
-                        }
-                        is RemoteWriteResult.AlreadyExists, is RemoteWriteResult.PreconditionFailed -> {
-                            val existing = transport.readManifest()?.content
-                                ?: return SyncRunResult.Failed("Cloud manifest unreadable after concurrent init")
-                            identityStore.syncSpaceId = existing.syncSpaceId
-                            identityStore.syncRootId = rootState.rootId
-                            existing.syncSpaceId
-                        }
-                    }
-                }
-                is SyncRootState.TrashedOrMissing -> {
-                    identityStore.recordSyncFailure(rootState.message, SyncPausedReason.TRASHED_FOLDER)
-                    return SyncRunResult.Paused(SyncPausedReason.TRASHED_FOLDER, message = rootState.message)
-                }
-                is SyncRootState.AuthRequired -> {
-                    identityStore.recordSyncFailure(rootState.message, SyncPausedReason.AUTH_EXPIRED)
-                    return SyncRunResult.Paused(SyncPausedReason.AUTH_EXPIRED, message = rootState.message)
-                }
-                is SyncRootState.UnsupportedAccount -> {
-                    identityStore.recordSyncFailure(rootState.message)
-                    return SyncRunResult.UnsupportedAccount(rootState.message)
-                }
+            val rootInit = ensureRootAndManifest(deviceId)
+            val (syncSpaceId, manifest) = when (rootInit) {
+                is RootInitResult.Abort -> return rootInit.result
+                is RootInitResult.Ready -> rootInit.syncSpaceId to rootInit.manifest
             }
-
-            // 2. Read manifest + all peer device descriptors
-            val manifest = transport.readManifest()?.content ?: SyncManifest(
-                syncSpaceId = syncSpaceId,
-                createdAt = clock(),
-                createdByDeviceId = deviceId
-            )
             val peerDescriptors = transport.listDeviceDescriptors().mapNotNull { remote ->
                 runCatching { SyncBatchCodec.decodeDeviceDescriptor(remote.jsonBytes) }.getOrNull()
             }
 
-            val syncDao = db.deviceSyncDao()
-            val allPagesTouched = LinkedHashSet<String>()
-            val allMemoDaysTouched = LinkedHashSet<String>()
-            val allTaskDaysTouched = LinkedHashSet<String>()
-            val allEventDaysTouched = LinkedHashSet<String>()
-            val pulledFromPeers = LinkedHashSet<String>()
-            var anySettingsChanged = false
-            var totalPulledOps = 0
-            var appliedSnapshotEpoch: Long? = null
+            val pulled = PullAccumulator()
 
-            // 3. Check if a base snapshot must be applied (fresh joiner or dormant device whose needed ops were compacted)
-            val needSnapshot = shouldApplySnapshot(manifest, peerDescriptors, deviceId)
-            if (needSnapshot && manifest.latestSnapshotEpoch > 0) {
-                val snapFile = transport.listSnapshots()
-                    .firstOrNull { it.epoch == manifest.latestSnapshotEpoch || it.fileName == manifest.latestSnapshotFile }
-                    ?: transport.listSnapshots().maxByOrNull { it.epoch }
-                if (snapFile != null) {
-                    onProgress("Downloading notes from ${transport.providerId.displayName}")
-                    val localTmp = File(tempDir, "snap_${UUID.randomUUID()}.json.gz")
-                    try {
-                        transport.downloadFile(snapFile.remoteIdOrPath, localTmp)
-                        val snapshot = SyncBatchCodec.decodeSnapshotFromFile(localTmp)
-                        val cursorsFromSnapshot = buildSnapshotCursors(snapshot, peerDescriptors, deviceId)
-                        val out = runWithRemoteApplyFlag {
-                            applier.applySnapshot(snapshot, cursorsFromSnapshot, allowMassDeletes)
-                        }
-                        when (out) {
-                            is ApplyOutcome.MassDeletePaused -> {
-                                identityStore.pendingMassDeleteCount = out.nonEmptyDeleteCount
-                                identityStore.pausedReason = SyncPausedReason.MASS_DELETE_GUARD
-                                return SyncRunResult.Paused(SyncPausedReason.MASS_DELETE_GUARD, out.nonEmptyDeleteCount)
-                            }
-                            is ApplyOutcome.Applied -> {
-                                appliedSnapshotEpoch = snapshot.epoch
-                                totalPulledOps += out.summary.appliedOps
-                                allPagesTouched.addAll(out.summary.modifiedPageIds)
-                                allMemoDaysTouched.addAll(out.summary.modifiedMemoDays)
-                                allTaskDaysTouched.addAll(out.summary.modifiedTaskDays)
-                                allEventDaysTouched.addAll(out.summary.modifiedEventDays)
-                                if (out.summary.settingsChanged) anySettingsChanged = true
-                                if (out.summary.appliedOps > 0) {
-                                    peerDescriptors
-                                        .filter { it.deviceId != deviceId }
-                                        .forEach { d ->
-                                            pulledFromPeers.add(
-                                                DeviceIdentityStore.friendlyModelName(d.displayName.ifBlank { d.model })
-                                            )
-                                        }
-                                }
-                            }
-                        }
-                    } finally {
-                        localTmp.delete()
-                    }
-                }
+            // 3. Apply base snapshot if fresh joiner or dormant device
+            pullSnapshotIfNeeded(manifest, peerDescriptors, deviceId, allowMassDeletes, tempDir, pulled)?.let {
+                return it
             }
 
-            // 4. Pull incremental op batches from every other active peer device
-            // Groups sibling files sharing a seq number (self-heals any duplicate-seq files from older runs)
-            val remotePeers = peerDescriptors.filter { it.deviceId != deviceId && it.active }
-            val needDuplicateSeqRecovery = !identityStore.duplicateSeqRecoveredV1
-            for (peer in remotePeers) {
-                val cursor = syncDao.getPeerCursor(peer.deviceId)
-                val lastAppliedSeq = cursor?.lastAppliedSeq ?: 0L
-                val recoverLegacyDuplicates = needDuplicateSeqRecovery && lastAppliedSeq > 0L
-                val shouldList = forceListAllPeers || recoverLegacyDuplicates || cursor == null || peer.lastSeq > lastAppliedSeq
-                if (!shouldList) {
-                    // Refresh peer metadata (display name / lastSeenAt) if changed
-                    if (cursor.displayName != peer.displayName || cursor.lastSeenAt < peer.lastSeenAt) {
-                        syncDao.upsertPeerCursor(
-                            cursor.copy(
-                                displayName = peer.displayName,
-                                model = peer.model,
-                                lastSeenAt = peer.lastSeenAt,
-                                screenWidthPx = peer.screenWidthPx,
-                                screenHeightPx = peer.screenHeightPx
-                            )
-                        )
-                    }
-                    continue
-                }
-
-                val rawOpFiles = transport.listOpFiles(
-                    peer.deviceId,
-                    afterSeq = if (recoverLegacyDuplicates) 0L else lastAppliedSeq
-                )
-                val peerFriendlyName = DeviceIdentityStore.friendlyModelName(peer.displayName.ifBlank { peer.model })
-                var announcedPeerDownload = false
-                val bySeq = rawOpFiles.groupBy { it.seq }.toSortedMap()
-                var currentSeq = lastAppliedSeq
-                val currentSnapEpoch = cursor?.appliedSnapshotEpoch ?: appliedSnapshotEpoch ?: 0L
-
-                for ((seq, groupUnsorted) in bySeq) {
-                    val isLegacyDuplicateRecovery = seq <= currentSeq && groupUnsorted.size > 1
-                    if (seq <= currentSeq && !isLegacyDuplicateRecovery) continue
-                    val group = groupUnsorted.sortedBy { it.fileName }
-                    val filesToApply = if (isLegacyDuplicateRecovery) {
-                        // First file in alphabetical order was already applied; idempotently apply sibling files
-                        group.drop(1)
-                    } else {
-                        group
-                    }
-                    if (!announcedPeerDownload && filesToApply.isNotEmpty()) {
-                        announcedPeerDownload = true
-                        onProgress("Getting updates from $peerFriendlyName")
-                    }
-                    for ((idx, opFile) in filesToApply.withIndex()) {
-                        val isLastInGroup = idx == filesToApply.lastIndex
-                        val localTmp = File(tempDir, "op_${peer.deviceId}_${opFile.seq}_${UUID.randomUUID()}.json.gz")
-                        try {
-                            transport.downloadFile(opFile.remoteIdOrPath, localTmp)
-                            val envelope = SyncBatchCodec.decodeBatchFromFile(localTmp)
-                            val cursorUpdate = if (!isLegacyDuplicateRecovery && isLastInGroup) {
-                                SyncPeerCursor(
-                                    peerDeviceId = peer.deviceId,
-                                    displayName = peer.displayName,
-                                    model = peer.model,
-                                    lastAppliedSeq = seq,
-                                    appliedSnapshotEpoch = currentSnapEpoch,
-                                    lastSeenAt = maxOf(peer.lastSeenAt, envelope.createdAtWallMs),
-                                    screenWidthPx = peer.screenWidthPx,
-                                    screenHeightPx = peer.screenHeightPx
-                                )
-                            } else {
-                                null
-                            }
-                            val out = runWithRemoteApplyFlag {
-                                applier.applyBatch(envelope, cursorUpdate, allowMassDeletes)
-                            }
-                            when (out) {
-                                is ApplyOutcome.MassDeletePaused -> {
-                                    identityStore.pendingMassDeleteCount = out.nonEmptyDeleteCount
-                                    identityStore.pausedReason = SyncPausedReason.MASS_DELETE_GUARD
-                                    return SyncRunResult.Paused(SyncPausedReason.MASS_DELETE_GUARD, out.nonEmptyDeleteCount)
-                                }
-                                is ApplyOutcome.Applied -> {
-                                    totalPulledOps += out.summary.appliedOps
-                                    allPagesTouched.addAll(out.summary.modifiedPageIds)
-                                    allMemoDaysTouched.addAll(out.summary.modifiedMemoDays)
-                                    allTaskDaysTouched.addAll(out.summary.modifiedTaskDays)
-                                    allEventDaysTouched.addAll(out.summary.modifiedEventDays)
-                                    if (out.summary.settingsChanged) anySettingsChanged = true
-                                    if (out.summary.appliedOps > 0) {
-                                        pulledFromPeers.add(peerFriendlyName)
-                                    }
-                                }
-                            }
-                        } finally {
-                            localTmp.delete()
-                        }
-                    }
-                    if (!isLegacyDuplicateRecovery) {
-                        currentSeq = seq
-                    }
-                }
-            }
-            if (needDuplicateSeqRecovery) {
-                identityStore.duplicateSeqRecoveredV1 = true
+            // 4. Pull incremental op batches from every active remote peer
+            pullPeerBatches(peerDescriptors, deviceId, allowMassDeletes, forceListAllPeers, tempDir, pulled)?.let {
+                return it
             }
 
             // 5. Optional blob download hook (Phase 5 BlobManager)
@@ -348,12 +180,12 @@ class DeviceSyncEngine(
 
             // 6. Trigger safe live UI reload (never restarts app; defers while stylus active)
             val combinedSummary = RemoteApplySummary(
-                appliedOps = totalPulledOps,
-                modifiedPageIds = allPagesTouched,
-                modifiedMemoDays = allMemoDaysTouched,
-                modifiedTaskDays = allTaskDaysTouched,
-                modifiedEventDays = allEventDaysTouched,
-                settingsChanged = anySettingsChanged
+                appliedOps = pulled.totalPulledOps,
+                modifiedPageIds = pulled.pagesTouched,
+                modifiedMemoDays = pulled.memoDaysTouched,
+                modifiedTaskDays = pulled.taskDaysTouched,
+                modifiedEventDays = pulled.eventDaysTouched,
+                settingsChanged = pulled.anySettingsChanged
             )
             val reloadedImmediately = if (combinedSummary.hasChanges) {
                 onProgress("Updating your pages")
@@ -364,86 +196,20 @@ class DeviceSyncEngine(
 
             // 7. Scan local deltas & push outbox batches
             scanner.scan()
-
-            // Upload referenced local media blobs BEFORE uploading the op batch referencing them
             onUploadPendingBlobs?.invoke(transport)
+            val pushStats = pushOutboxBatches(syncSpaceId, deviceId, tempDir)
 
-            val pendingOutbox = syncDao.getAllOutboxOps()
-            var pushedOps = 0
-            var pushedBatches = 0
-
-            if (pendingOutbox.isNotEmpty()) {
-                onProgress("Sending your latest edits")
-                val metaByKey = syncDao.getAllMeta().associateBy { it.entityType to it.entityId }
-                val fieldHlcsLookup: (String, String) -> Map<String, String>? = { type, id ->
-                    metaByKey[type to id]?.fieldHlcsJson?.let { raw ->
-                        runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
-                    }
-                }
-                val geometry = geometryProvider()
-                val authorInfo = AuthorDeviceInfo(
-                    model = deviceModelName,
-                    canvasWidthPx = geometry.canvasWidthPx,
-                    canvasHeightPx = geometry.canvasHeightPx,
-                    physicalDpi = geometry.physicalDpi
-                )
-                val startSeq = identityStore.lastUploadedSeq + 1L
-                val batches = SyncBatchCodec.packOutboxBatches(
-                    syncSpaceId = syncSpaceId,
-                    deviceId = deviceId,
-                    startSeq = startSeq,
-                    authorDevice = authorInfo,
-                    outboxOps = pendingOutbox,
-                    nowMs = clock(),
-                    fieldHlcsLookup = fieldHlcsLookup
-                )
-                for ((envelope, rowIds) in batches) {
-                    syncDao.assignBatchSeq(rowIds, envelope.seq)
-                    val fileName = SyncBatchCodec.opFileName(envelope.seq, envelope.batchId)
-                    val localTmp = File(tempDir, "up_${envelope.seq}_${UUID.randomUUID()}.json.gz")
-                    try {
-                        SyncBatchCodec.encodeBatchToFile(envelope, localTmp)
-                        transport.uploadOpFile(deviceId, fileName, localTmp)
-                        identityStore.lastUploadedSeq = envelope.seq
-                        syncDao.deleteOutboxByIds(rowIds)
-                        pushedOps += envelope.ops.size
-                        pushedBatches++
-                    } finally {
-                        localTmp.delete()
-                    }
-                }
-            }
-
-            // 8. Publish updated device descriptor (lastSeq + peerAcks for safe compaction)
-            val geometry = geometryProvider()
-            val peerCursors = syncDao.getAllPeerCursors()
-            val peerAcks = peerCursors.associate { it.peerDeviceId to it.lastAppliedSeq }
-            val maxAppliedEpoch = maxOf(
-                appliedSnapshotEpoch ?: 0L,
-                peerCursors.maxOfOrNull { it.appliedSnapshotEpoch } ?: 0L
-            )
-            val selfDescriptor = DeviceDescriptor(
+            // 8. Publish updated device descriptor ONLY when state changed (prevents empty-sync ping-pong)
+            val selfDescriptor = publishSelfDescriptorIfNeeded(
                 deviceId = deviceId,
-                displayName = identityStore.deviceName,
-                model = deviceModelName,
-                screenWidthPx = geometry.canvasWidthPx,
-                screenHeightPx = geometry.canvasHeightPx,
-                physicalDpi = geometry.physicalDpi,
-                appVersion = appVersionName,
-                protocolVersion = SyncProtocol.VERSION,
-                lastSeq = identityStore.lastUploadedSeq,
-                appliedSnapshotEpoch = maxAppliedEpoch,
-                peerAcks = peerAcks,
-                lastSeenAt = clock(),
-                active = true
+                peerDescriptors = peerDescriptors,
+                pulled = pulled,
+                pushStats = pushStats
             )
-            transport.writeDeviceDescriptor(deviceId, SyncBatchCodec.encodeDeviceDescriptor(selfDescriptor))
 
-            // 9. Persist HLC & record success
+            // 9. Persist HLC, record success, and refresh lightweight remote peek fingerprint
             identityStore.lastHlc = hlc.current().format()
             identityStore.recordSyncSuccess(clock())
-
-            // Refresh lightweight remote peek fingerprint so subsequent foreground peeks stay zero-download
             runCatching { transport.peekPeerActivityFingerprint(deviceId) }
                 .getOrNull()
                 ?.let { identityStore.lastRemotePeekFingerprint = it }
@@ -456,26 +222,25 @@ class DeviceSyncEngine(
             val elapsedMs = (clock() - startWallMs).coerceAtLeast(0L)
             Log.i(
                 TAG,
-                "Sync complete (${transport.providerId.wireKey}): pulled=$totalPulledOps pushed=$pushedOps batches=$pushedBatches reloaded=$reloadedImmediately in ${elapsedMs}ms"
+                "Sync complete (${transport.providerId.wireKey}): pulled=${pulled.totalPulledOps} pushed=${pushStats.pushedOps} batches=${pushStats.pushedBatches} reloaded=$reloadedImmediately in ${elapsedMs}ms"
             )
 
             val updatedMemoCount = when {
-                allMemoDaysTouched.isNotEmpty() -> allMemoDaysTouched.size
-                allTaskDaysTouched.isEmpty() -> allPagesTouched.size
+                pulled.memoDaysTouched.isNotEmpty() -> pulled.memoDaysTouched.size
+                pulled.taskDaysTouched.isEmpty() -> pulled.pagesTouched.size
                 else -> 0
             }
-
             SyncRunResult.Success(
-                pulledOps = totalPulledOps,
-                pushedOps = pushedOps,
-                pushedBatches = pushedBatches,
-                appliedSnapshotEpoch = appliedSnapshotEpoch,
+                pulledOps = pulled.totalPulledOps,
+                pushedOps = pushStats.pushedOps,
+                pushedBatches = pushStats.pushedBatches,
+                appliedSnapshotEpoch = pulled.appliedSnapshotEpoch,
                 uiReloadedImmediately = reloadedImmediately,
                 updatedMemoPages = updatedMemoCount,
-                updatedTaskDays = allTaskDaysTouched.size,
-                updatedEventDays = allEventDaysTouched.size,
-                pulledFromPeerNames = pulledFromPeers.toList(),
-                settingsUpdated = anySettingsChanged
+                updatedTaskDays = pulled.taskDaysTouched.size,
+                updatedEventDays = pulled.eventDaysTouched.size,
+                pulledFromPeerNames = pulled.pulledFromPeers.toList(),
+                settingsUpdated = pulled.anySettingsChanged
             )
         } catch (e: CancellationException) {
             throw e
@@ -495,6 +260,315 @@ class DeviceSyncEngine(
         }
     }
 
+    private suspend fun ensureRootAndManifest(deviceId: String): RootInitResult {
+        return when (val rootState = transport.ensureSyncRoot(identityStore.syncSpaceId)) {
+            is SyncRootState.Ready -> {
+                identityStore.syncSpaceId = rootState.syncSpaceId
+                identityStore.syncRootId = rootState.rootId
+                val manifest = rootState.manifest
+                    ?: transport.readManifest()?.content
+                    ?: SyncManifest(
+                        syncSpaceId = rootState.syncSpaceId,
+                        createdAt = clock(),
+                        createdByDeviceId = deviceId
+                    )
+                RootInitResult.Ready(rootState.syncSpaceId, manifest)
+            }
+            is SyncRootState.FreshEmpty -> {
+                val newSpaceId = identityStore.syncSpaceId ?: UUID.randomUUID().toString()
+                val freshManifest = SyncManifest(
+                    syncSpaceId = newSpaceId,
+                    protocolVersion = SyncProtocol.VERSION,
+                    encryption = SyncProtocol.ENCRYPTION_NONE,
+                    createdAt = clock(),
+                    createdByDeviceId = deviceId
+                )
+                when (transport.writeManifestIfAbsent(freshManifest)) {
+                    is RemoteWriteResult.Written -> {
+                        identityStore.syncSpaceId = newSpaceId
+                        identityStore.syncRootId = rootState.rootId
+                        RootInitResult.Ready(newSpaceId, freshManifest)
+                    }
+                    is RemoteWriteResult.AlreadyExists, is RemoteWriteResult.PreconditionFailed -> {
+                        val existing = transport.readManifest()?.content
+                            ?: return RootInitResult.Abort(
+                                SyncRunResult.Failed("Cloud manifest unreadable after concurrent init")
+                            )
+                        identityStore.syncSpaceId = existing.syncSpaceId
+                        identityStore.syncRootId = rootState.rootId
+                        RootInitResult.Ready(existing.syncSpaceId, existing)
+                    }
+                }
+            }
+            is SyncRootState.TrashedOrMissing -> {
+                identityStore.recordSyncFailure(rootState.message, SyncPausedReason.TRASHED_FOLDER)
+                RootInitResult.Abort(SyncRunResult.Paused(SyncPausedReason.TRASHED_FOLDER, message = rootState.message))
+            }
+            is SyncRootState.AuthRequired -> {
+                identityStore.recordSyncFailure(rootState.message, SyncPausedReason.AUTH_EXPIRED)
+                RootInitResult.Abort(SyncRunResult.Paused(SyncPausedReason.AUTH_EXPIRED, message = rootState.message))
+            }
+            is SyncRootState.UnsupportedAccount -> {
+                identityStore.recordSyncFailure(rootState.message)
+                RootInitResult.Abort(SyncRunResult.UnsupportedAccount(rootState.message))
+            }
+        }
+    }
+
+    private suspend fun pullSnapshotIfNeeded(
+        manifest: SyncManifest,
+        peerDescriptors: List<DeviceDescriptor>,
+        deviceId: String,
+        allowMassDeletes: Boolean,
+        tempDir: File,
+        pulled: PullAccumulator
+    ): SyncRunResult.Paused? {
+        if (!shouldApplySnapshot(manifest, peerDescriptors, deviceId) || manifest.latestSnapshotEpoch <= 0) {
+            return null
+        }
+        val snapshots = transport.listSnapshots()
+        val snapFile = snapshots.firstOrNull {
+            it.epoch == manifest.latestSnapshotEpoch || it.fileName == manifest.latestSnapshotFile
+        } ?: snapshots.maxByOrNull { it.epoch } ?: return null
+
+        onProgress("Downloading notes from ${transport.providerId.displayName}")
+        val localTmp = File(tempDir, "snap_${UUID.randomUUID()}.json.gz")
+        try {
+            transport.downloadFile(snapFile.remoteIdOrPath, localTmp)
+            val snapshot = SyncBatchCodec.decodeSnapshotFromFile(localTmp)
+            val cursorsFromSnapshot = buildSnapshotCursors(snapshot, peerDescriptors, deviceId)
+            val out = runWithRemoteApplyFlag {
+                applier.applySnapshot(snapshot, cursorsFromSnapshot, allowMassDeletes)
+            }
+            when (out) {
+                is ApplyOutcome.MassDeletePaused -> {
+                    identityStore.pendingMassDeleteCount = out.nonEmptyDeleteCount
+                    identityStore.pausedReason = SyncPausedReason.MASS_DELETE_GUARD
+                    return SyncRunResult.Paused(SyncPausedReason.MASS_DELETE_GUARD, out.nonEmptyDeleteCount)
+                }
+                is ApplyOutcome.Applied -> {
+                    pulled.appliedSnapshotEpoch = snapshot.epoch
+                    pulled.addSummary(out.summary)
+                    if (out.summary.appliedOps > 0) {
+                        peerDescriptors
+                            .filter { it.deviceId != deviceId }
+                            .forEach { d ->
+                                pulled.pulledFromPeers.add(
+                                    DeviceIdentityStore.friendlyModelName(d.displayName.ifBlank { d.model })
+                                )
+                            }
+                    }
+                }
+            }
+        } finally {
+            localTmp.delete()
+        }
+        return null
+    }
+
+    private suspend fun pullPeerBatches(
+        peerDescriptors: List<DeviceDescriptor>,
+        deviceId: String,
+        allowMassDeletes: Boolean,
+        forceListAllPeers: Boolean,
+        tempDir: File,
+        pulled: PullAccumulator
+    ): SyncRunResult.Paused? {
+        val syncDao = db.deviceSyncDao()
+        val remotePeers = peerDescriptors.filter { it.deviceId != deviceId && it.active }
+        val needDuplicateSeqRecovery = !identityStore.duplicateSeqRecoveredV1
+
+        for (peer in remotePeers) {
+            val cursor = syncDao.getPeerCursor(peer.deviceId)
+            val lastAppliedSeq = cursor?.lastAppliedSeq ?: 0L
+            val recoverLegacyDuplicates = needDuplicateSeqRecovery && lastAppliedSeq > 0L
+            val shouldList = forceListAllPeers || recoverLegacyDuplicates || cursor == null || peer.lastSeq > lastAppliedSeq
+            if (!shouldList) {
+                if (cursor.displayName != peer.displayName || cursor.lastSeenAt < peer.lastSeenAt) {
+                    syncDao.upsertPeerCursor(
+                        cursor.copy(
+                            displayName = peer.displayName,
+                            model = peer.model,
+                            lastSeenAt = peer.lastSeenAt,
+                            screenWidthPx = peer.screenWidthPx,
+                            screenHeightPx = peer.screenHeightPx
+                        )
+                    )
+                }
+                continue
+            }
+
+            val rawOpFiles = transport.listOpFiles(
+                peer.deviceId,
+                afterSeq = if (recoverLegacyDuplicates) 0L else lastAppliedSeq
+            )
+            val peerFriendlyName = DeviceIdentityStore.friendlyModelName(peer.displayName.ifBlank { peer.model })
+            var announcedPeerDownload = false
+            val bySeq = rawOpFiles.groupBy { it.seq }.toSortedMap()
+            var currentSeq = lastAppliedSeq
+            val currentSnapEpoch = cursor?.appliedSnapshotEpoch ?: pulled.appliedSnapshotEpoch ?: 0L
+
+            for ((seq, groupUnsorted) in bySeq) {
+                val isLegacyDuplicateRecovery = seq <= currentSeq && groupUnsorted.size > 1
+                if (seq <= currentSeq && !isLegacyDuplicateRecovery) continue
+                val group = groupUnsorted.sortedBy { it.fileName }
+                val filesToApply = if (isLegacyDuplicateRecovery) group.drop(1) else group
+                if (!announcedPeerDownload && filesToApply.isNotEmpty()) {
+                    announcedPeerDownload = true
+                    onProgress("Getting updates from $peerFriendlyName")
+                }
+                for ((idx, opFile) in filesToApply.withIndex()) {
+                    val isLastInGroup = idx == filesToApply.lastIndex
+                    val localTmp = File(tempDir, "op_${peer.deviceId}_${opFile.seq}_${UUID.randomUUID()}.json.gz")
+                    try {
+                        transport.downloadFile(opFile.remoteIdOrPath, localTmp)
+                        val envelope = SyncBatchCodec.decodeBatchFromFile(localTmp)
+                        val cursorUpdate = if (!isLegacyDuplicateRecovery && isLastInGroup) {
+                            SyncPeerCursor(
+                                peerDeviceId = peer.deviceId,
+                                displayName = peer.displayName,
+                                model = peer.model,
+                                lastAppliedSeq = seq,
+                                appliedSnapshotEpoch = currentSnapEpoch,
+                                lastSeenAt = maxOf(peer.lastSeenAt, envelope.createdAtWallMs),
+                                screenWidthPx = peer.screenWidthPx,
+                                screenHeightPx = peer.screenHeightPx
+                            )
+                        } else {
+                            null
+                        }
+                        val out = runWithRemoteApplyFlag {
+                            applier.applyBatch(envelope, cursorUpdate, allowMassDeletes)
+                        }
+                        when (out) {
+                            is ApplyOutcome.MassDeletePaused -> {
+                                identityStore.pendingMassDeleteCount = out.nonEmptyDeleteCount
+                                identityStore.pausedReason = SyncPausedReason.MASS_DELETE_GUARD
+                                return SyncRunResult.Paused(SyncPausedReason.MASS_DELETE_GUARD, out.nonEmptyDeleteCount)
+                            }
+                            is ApplyOutcome.Applied -> {
+                                pulled.addSummary(out.summary)
+                                if (out.summary.appliedOps > 0) {
+                                    pulled.pulledFromPeers.add(peerFriendlyName)
+                                }
+                            }
+                        }
+                    } finally {
+                        localTmp.delete()
+                    }
+                }
+                if (!isLegacyDuplicateRecovery) {
+                    currentSeq = seq
+                }
+            }
+        }
+        if (needDuplicateSeqRecovery) {
+            identityStore.duplicateSeqRecoveredV1 = true
+        }
+        return null
+    }
+
+    private suspend fun pushOutboxBatches(
+        syncSpaceId: String,
+        deviceId: String,
+        tempDir: File
+    ): PushStats {
+        val syncDao = db.deviceSyncDao()
+        val pendingOutbox = syncDao.getAllOutboxOps()
+        if (pendingOutbox.isEmpty()) return PushStats(0, 0)
+
+        onProgress("Sending your latest edits")
+        val metaByKey = syncDao.getAllMeta().associateBy { it.entityType to it.entityId }
+        val fieldHlcsLookup: (String, String) -> Map<String, String>? = { type, id ->
+            metaByKey[type to id]?.fieldHlcsJson?.let { raw ->
+                runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
+            }
+        }
+        val geometry = geometryProvider()
+        val authorInfo = AuthorDeviceInfo(
+            model = deviceModelName,
+            canvasWidthPx = geometry.canvasWidthPx,
+            canvasHeightPx = geometry.canvasHeightPx,
+            physicalDpi = geometry.physicalDpi
+        )
+        val startSeq = identityStore.lastUploadedSeq + 1L
+        val batches = SyncBatchCodec.packOutboxBatches(
+            syncSpaceId = syncSpaceId,
+            deviceId = deviceId,
+            startSeq = startSeq,
+            authorDevice = authorInfo,
+            outboxOps = pendingOutbox,
+            nowMs = clock(),
+            fieldHlcsLookup = fieldHlcsLookup
+        )
+        var pushedOps = 0
+        var pushedBatches = 0
+        for ((envelope, rowIds) in batches) {
+            syncDao.assignBatchSeq(rowIds, envelope.seq)
+            val fileName = SyncBatchCodec.opFileName(envelope.seq, envelope.batchId)
+            val localTmp = File(tempDir, "up_${envelope.seq}_${UUID.randomUUID()}.json.gz")
+            try {
+                SyncBatchCodec.encodeBatchToFile(envelope, localTmp)
+                transport.uploadOpFile(deviceId, fileName, localTmp)
+                identityStore.lastUploadedSeq = envelope.seq
+                syncDao.deleteOutboxByIds(rowIds)
+                pushedOps += envelope.ops.size
+                pushedBatches++
+            } finally {
+                localTmp.delete()
+            }
+        }
+        return PushStats(pushedOps = pushedOps, pushedBatches = pushedBatches)
+    }
+
+    private suspend fun publishSelfDescriptorIfNeeded(
+        deviceId: String,
+        peerDescriptors: List<DeviceDescriptor>,
+        pulled: PullAccumulator,
+        pushStats: PushStats
+    ): DeviceDescriptor {
+        val geometry = geometryProvider()
+        val syncDao = db.deviceSyncDao()
+        val peerCursors = syncDao.getAllPeerCursors()
+        val peerAcks = peerCursors.associate { it.peerDeviceId to it.lastAppliedSeq }
+        val maxAppliedEpoch = maxOf(
+            pulled.appliedSnapshotEpoch ?: 0L,
+            peerCursors.maxOfOrNull { it.appliedSnapshotEpoch } ?: 0L
+        )
+        val nowMs = clock()
+        val selfDescriptor = DeviceDescriptor(
+            deviceId = deviceId,
+            displayName = identityStore.deviceName,
+            model = deviceModelName,
+            screenWidthPx = geometry.canvasWidthPx,
+            screenHeightPx = geometry.canvasHeightPx,
+            physicalDpi = geometry.physicalDpi,
+            appVersion = appVersionName,
+            protocolVersion = SyncProtocol.VERSION,
+            lastSeq = identityStore.lastUploadedSeq,
+            appliedSnapshotEpoch = maxAppliedEpoch,
+            peerAcks = peerAcks,
+            lastSeenAt = nowMs,
+            active = true
+        )
+
+        val existingSelf = peerDescriptors.firstOrNull { it.deviceId == deviceId }
+        val descriptorChanged = existingSelf == null ||
+            pushStats.pushedOps > 0 ||
+            pulled.totalPulledOps > 0 ||
+            existingSelf.displayName != selfDescriptor.displayName ||
+            existingSelf.lastSeq != selfDescriptor.lastSeq ||
+            existingSelf.appliedSnapshotEpoch != selfDescriptor.appliedSnapshotEpoch ||
+            existingSelf.peerAcks != selfDescriptor.peerAcks ||
+            !existingSelf.active ||
+            (nowMs - existingSelf.lastSeenAt) >= DESCRIPTOR_HEARTBEAT_MS
+
+        if (descriptorChanged) {
+            transport.writeDeviceDescriptor(deviceId, SyncBatchCodec.encodeDeviceDescriptor(selfDescriptor))
+        }
+        return selfDescriptor
+    }
+
     private suspend fun shouldApplySnapshot(
         manifest: SyncManifest,
         peerDescriptors: List<DeviceDescriptor>,
@@ -504,18 +578,15 @@ class DeviceSyncEngine(
         val syncDao = db.deviceSyncDao()
         val cursors = syncDao.getAllPeerCursors().associateBy { it.peerDeviceId }
 
-        // Brand-new joiner with no prior peer cursors -> jump straight to snapshot!
         if (cursors.isEmpty() && peerDescriptors.any { it.deviceId != localDeviceId }) {
             return true
         }
 
-        // Explicit restore snapshot published by another device (AC-11 Choice 3)
         val maxLocalEpoch = cursors.values.maxOfOrNull { it.appliedSnapshotEpoch } ?: 0L
         if (manifest.restoreEpoch > 0L && manifest.latestSnapshotEpoch > maxLocalEpoch) {
             return true
         }
 
-        // Dormant device check: if any peer's earliest remaining op file skips past our cursor, we need the snapshot!
         for (peer in peerDescriptors) {
             if (peer.deviceId == localDeviceId || !peer.active) continue
             val cursor = cursors[peer.deviceId]
@@ -568,5 +639,6 @@ class DeviceSyncEngine(
 
     companion object {
         private const val TAG = "DeviceSyncEngine"
+        private const val DESCRIPTOR_HEARTBEAT_MS = 30 * 60_000L
     }
 }

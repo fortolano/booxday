@@ -259,7 +259,11 @@ class LiveCanvasReloader(
             val dir = File(previewsRoot, sub)
             if (!dir.isDirectory) continue
             dir.listFiles()?.forEach { file ->
-                if (file.name == pageId || file.name.startsWith("${pageId}_") || file.name.startsWith("$pageId.")) {
+                if (file.name == pageId ||
+                    file.name.startsWith("${pageId}-") ||
+                    file.name.startsWith("${pageId}_") ||
+                    file.name.startsWith("$pageId.")
+                ) {
                     runCatching { file.delete() }
                 }
             }
