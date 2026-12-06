@@ -51,6 +51,8 @@ object PostRestoreSyncGate {
             syncDao.clearAllTombstones()
             syncDao.clearAllPeerCursors()
         }
+        // What the backup holds is "from before": newer edits in the cloud win over it.
+        identityStore.preSyncBaselinePending = true
         identityStore.postRestorePending = false
         identityStore.pausedReason = SyncPausedReason.NONE
     }
@@ -74,6 +76,8 @@ object PostRestoreSyncGate {
             syncDao.clearAllMeta()
             syncDao.clearAllTombstones()
         }
+        // Here the backup is meant to win: its content is stamped as edited now.
+        identityStore.preSyncBaselinePending = false
         val manifest = transport.readManifest()?.content ?: SyncManifest(
             syncSpaceId = identityStore.syncSpaceId ?: java.util.UUID.randomUUID().toString(),
             createdAt = clock(),

@@ -71,7 +71,9 @@ class DeviceSyncEngine(
         db = db,
         deviceId = identityStore.ensureIdentity().deviceId,
         hlc = hlc,
-        geometryProvider = geometryProvider
+        geometryProvider = geometryProvider,
+        preSyncBaselinePending = { identityStore.preSyncBaselinePending },
+        onPreSyncBaselineDone = { identityStore.preSyncBaselinePending = false }
     ),
     private val applier: DeviceSyncApplier = DeviceSyncApplier(
         context = context,
@@ -174,17 +176,37 @@ class DeviceSyncEngine(
                 runCatching { SyncBatchCodec.decodeDeviceDescriptor(remote.jsonBytes) }.getOrNull()
             }
             val ownDescriptorSeq = peerDescriptors.firstOrNull { it.deviceId == deviceId }?.lastSeq ?: 0L
+            // The cloud remembers this device's counter too (its descriptor, the last snapshot). A local
+            // value below that (lost prefs, a turn-off under an older build) is raised before the
+            // descriptor is written again, also when there is nothing to upload.
+            val knownOwnSeq = maxOf(ownDescriptorSeq, manifest.vectorClock[deviceId] ?: 0L)
+            if (knownOwnSeq > identityStore.lastUploadedSeq) identityStore.lastUploadedSeq = knownOwnSeq
 
             val pulled = PullAccumulator()
 
             // 3. Apply base snapshot if fresh joiner or dormant device
-            pullSnapshotIfNeeded(manifest, peerDescriptors, deviceId, allowMassDeletes, tempDir, pulled)?.let {
-                return it
+            val snapshotWaits = try {
+                pullSnapshotIfNeeded(manifest, peerDescriptors, deviceId, allowMassDeletes, tempDir, pulled)?.let {
+                    return it
+                }
+                snapshotFailures.remove(manifest.latestSnapshotEpoch)
+                false
+            } catch (e: SyncApplyDeferredException) {
+                // The snapshot can't be placed yet (Tasks rows never measured here). The op files build
+                // on it, so they wait too, but this tablet's own edits are still sent below.
+                Log.i(TAG, "Snapshot waits: ${e.message}")
+                pulled.peerNeedsRetry = true
+                true
+            } catch (e: SyncApplyFailedException) {
+                snapshotFailures[manifest.latestSnapshotEpoch] = (snapshotFailures[manifest.latestSnapshotEpoch] ?: 0) + 1
+                throw e
             }
 
             // 4. Pull incremental op batches from every active remote peer
-            pullPeerBatches(peerDescriptors, deviceId, allowMassDeletes, forceListAllPeers, tempDir, pulled)?.let {
-                return it
+            if (!snapshotWaits) {
+                pullPeerBatches(peerDescriptors, deviceId, allowMassDeletes, forceListAllPeers, tempDir, pulled)?.let {
+                    return it
+                }
             }
 
             // 5. Optional blob download hook (Phase 5 BlobManager)
@@ -346,6 +368,7 @@ class DeviceSyncEngine(
         if (previous != null && previous != spaceId) {
             Log.i(TAG, "Joined a different sync space: local sync bookkeeping starts over")
             resetLocalSyncTables(db)
+            identityStore.preSyncBaselinePending = true
             identityStore.lastRemotePeekFingerprint = null
         }
         if (previous != spaceId) identityStore.lastJoinedSpaceId = spaceId
@@ -376,8 +399,10 @@ class DeviceSyncEngine(
             transport.downloadFile(snapFile.remoteIdOrPath, localTmp)
             val snapshot = SyncBatchCodec.decodeSnapshotFromFile(localTmp)
             val cursorsFromSnapshot = buildSnapshotCursors(snapshot, peerDescriptors, deviceId)
+            // Strict like op files; only a snapshot that failed to write several times drops the bad op(s).
+            val skipFailingOps = (snapshotFailures[snapshot.epoch] ?: 0) >= PEER_FAILURES_BEFORE_BACKOFF
             val out = runWithRemoteApplyFlag {
-                applier.applySnapshot(snapshot, cursorsFromSnapshot, allowMassDeletes)
+                applier.applySnapshot(snapshot, cursorsFromSnapshot, allowMassDeletes, skipFailingOps)
             }
             when (out) {
                 is ApplyOutcome.MassDeletePaused -> {
@@ -418,9 +443,13 @@ class DeviceSyncEngine(
         val remotePeers = peerDescriptors.filter { it.deviceId != deviceId && it.active }
         val needDuplicateSeqRecovery = !identityStore.duplicateSeqRecoveredV1
 
+        var allPeersRead = true
         for (peer in remotePeers) {
             val retryAt = peerRetryNotBefore[peer.deviceId]
-            if (retryAt != null && clock() < retryAt) continue
+            if (retryAt != null && clock() < retryAt) {
+                allPeersRead = false
+                continue
+            }
             try {
                 pullOnePeer(peer, needDuplicateSeqRecovery, allowMassDeletes, forceListAllPeers, tempDir, pulled)
                     ?.let { return it }
@@ -428,13 +457,20 @@ class DeviceSyncEngine(
                 peerRetryNotBefore.remove(peer.deviceId)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: SyncTransportException) {
-                throw e
             } catch (e: SyncApplyDeferredException) {
                 // Nothing is wrong with the file; this device isn't ready for it. Asked again next cycle.
                 Log.i(TAG, "A peer's batch waits: ${e.message}")
                 pulled.peerNeedsRetry = true
+                allPeersRead = false
             } catch (e: Exception) {
+                // The connection itself failing ends the cycle; a single listed file that is gone
+                // (pruned between listing and download) is this one peer's matter.
+                if (e is SyncTransportException &&
+                    !(e is SyncTransportException.ServerError && e.statusCode == 404)
+                ) {
+                    throw e
+                }
+                allPeersRead = false
                 // One tablet's unreadable or unwritable file must not stop this tablet from sending
                 // its own edits or reading the other tablets. Its cursor did not move: the same file
                 // is tried again, a few times at once and then every ten minutes.
@@ -442,7 +478,7 @@ class DeviceSyncEngine(
                 peerFailures[peer.deviceId] = failures
                 Log.w(TAG, "Could not read a peer's batch (try $failures): ${e.javaClass.simpleName}")
                 pulled.peerProblem = "Couldn't read updates from ${peer.displayName.ifBlank { peer.model }}"
-                if (failures >= PEER_FAILURES_BEFORE_BACKOFF) {
+                if (failures > PEER_FAILURES_BEFORE_BACKOFF) {
                     val at = clock() + PEER_RETRY_BACKOFF_MS
                     peerRetryNotBefore[peer.deviceId] = at
                     nextPeerRetryAt = at
@@ -451,7 +487,8 @@ class DeviceSyncEngine(
                 }
             }
         }
-        if (needDuplicateSeqRecovery) {
+        // The one-time re-read of old duplicate files counts as done only if every peer was read.
+        if (needDuplicateSeqRecovery && allPeersRead) {
             identityStore.duplicateSeqRecoveredV1 = true
         }
         return null
@@ -527,10 +564,17 @@ class DeviceSyncEngine(
                         }
                         // A batch that failed to write several times is applied without the op(s) that
                         // can't be written, so a single bad op can't hold back everything after it.
-                        val skipFailingOps = (peerFailures[peer.deviceId] ?: 0) >= PEER_FAILURES_BEFORE_BACKOFF
-                        val out = runWithRemoteApplyFlag {
-                            applier.applyBatch(envelope, cursorUpdate, allowMassDeletes, skipFailingOps)
+                        val fileKey = "${peer.deviceId}/${opFile.fileName}"
+                        val skipFailingOps = (fileFailures[fileKey] ?: 0) >= PEER_FAILURES_BEFORE_BACKOFF
+                        val out = try {
+                            runWithRemoteApplyFlag {
+                                applier.applyBatch(envelope, cursorUpdate, allowMassDeletes, skipFailingOps)
+                            }
+                        } catch (e: SyncApplyFailedException) {
+                            fileFailures[fileKey] = (fileFailures[fileKey] ?: 0) + 1
+                            throw e
                         }
+                        fileFailures.remove(fileKey)
                         when (out) {
                             is ApplyOutcome.MassDeletePaused -> {
                                 identityStore.pendingMassDeleteCount = out.nonEmptyDeleteCount
@@ -788,6 +832,8 @@ class DeviceSyncEngine(
 
         // Per process: how often each peer's next batch failed, and when a peer in back-off is due again.
         private val peerFailures = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        private val fileFailures = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        private val snapshotFailures = java.util.concurrent.ConcurrentHashMap<Long, Int>()
         private val peerRetryNotBefore = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
         /** When a peer whose batch keeps failing should be tried again (0 = none); the runtime's peek watches it. */

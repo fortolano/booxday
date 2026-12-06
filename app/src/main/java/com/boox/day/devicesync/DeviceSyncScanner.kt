@@ -126,7 +126,10 @@ class DeviceSyncScanner(
     private val geometryProvider: () -> LocalDeviceGeometry = { LocalDeviceGeometry.fromDevice(context) },
     private val isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) },
     private val includeOcrReuse: Boolean = true,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** See [DeviceIdentityStore.preSyncBaselinePending]; the default is "decide from the database". */
+    private val preSyncBaselinePending: () -> Boolean? = { null },
+    private val onPreSyncBaselineDone: () -> Unit = {}
 ) {
     data class ScanResult(
         val enqueuedOps: Int,
@@ -138,7 +141,15 @@ class DeviceSyncScanner(
         encodeDefaults = true
     }
 
-    fun scan(dirtyTables: Set<String>? = null): ScanResult = db.runInTransaction<ScanResult> {
+    fun scan(dirtyTables: Set<String>? = null): ScanResult {
+        // The first look at content from before sync is always a full scan.
+        val baseline = preSyncBaselinePending() ?: (db.deviceSyncDao().countMeta() == 0)
+        val result = scanInTransaction(if (baseline) null else dirtyTables, baseline)
+        if (baseline) onPreSyncBaselineDone()
+        return result
+    }
+
+    private fun scanInTransaction(dirtyTables: Set<String>?, preSyncBaseline: Boolean): ScanResult = db.runInTransaction<ScanResult> {
         val syncDao = db.deviceSyncDao()
         val now = clock()
         val geometry = geometryProvider()
@@ -149,14 +160,15 @@ class DeviceSyncScanner(
         var enqueued = 0
         var stampedDeletes = 0
 
-        // No sync history at all: the first scan after turning sync on, after a full re-sync, or after
-        // "merge with synced data" following a restore. What is found then was not edited just now,
-        // so it must not be stamped "now": an old backup would beat everything newer in the cloud, and a
-        // tablet joining with default settings would overwrite the settings of the tablets already
-        // in sync. It gets a stamp that is below every real edit instead (see [preSyncStamp]).
-        val noSyncHistory = syncDao.countMeta() == 0
+        // The first scan after turning sync on, after a full re-sync, or after "merge with synced data"
+        // following a restore ([preSyncBaseline]). What it finds for the first time was not edited
+        // just now, so it must not be stamped "now": an old backup would beat everything newer in the
+        // cloud, and a tablet joining with default settings would overwrite the settings of the
+        // tablets already in sync. It gets a stamp that is below every real edit (see [preSyncStamp]).
+        // An item sync already knows (it has meta) was really edited and gets a real stamp.
         val preSync = preSyncStamp(now)
-        fun stamp(): String = if (noSyncHistory) preSync else hlc.tick().format()
+        fun stamp(knownToSync: Boolean): String =
+            if (preSyncBaseline && !knownToSync) preSync else hlc.tick().format()
 
         val dirtyLower = dirtyTables?.mapTo(HashSet()) { it.lowercase() }
         fun isDirty(vararg tables: String): Boolean =
@@ -186,7 +198,7 @@ class DeviceSyncScanner(
             fieldHlcsJson: String? = null,
             extraMetaJson: String? = null
         ) {
-            val ts = stamp()
+            val ts = stamp(knownToSync = existingMeta.containsKey(entityType to entityId))
             syncDao.deleteUnbatchedOutboxForEntity(entityType, entityId)
             syncDao.insertOutboxOp(
                 SyncOutboxOp(
@@ -587,7 +599,7 @@ class DeviceSyncScanner(
             val prevMeta = existingMeta[DeviceSyncEntityType.TASK to syncId]
             if (prevMeta?.contentHash != hash) {
                 val prevFieldHlcs = parseFieldHlcs(prevMeta?.fieldHlcsJson)
-                val ts = stamp()
+                val ts = stamp(knownToSync = prevMeta != null)
                 val updatedFieldHlcs = prevFieldHlcs.toMutableMap()
                 val prevPayload = prevMeta?.extraMetaJson?.let {
                     runCatching { json.decodeFromString(TaskPayload.serializer(), it) }.getOrNull()
@@ -852,7 +864,7 @@ class DeviceSyncScanner(
             val prevMeta = existingMeta[DeviceSyncEntityType.LOCAL_EVENT to evt.id]
             if (prevMeta?.contentHash != hash) {
                 val prevFieldHlcs = parseFieldHlcs(prevMeta?.fieldHlcsJson)
-                val ts = stamp()
+                val ts = stamp(knownToSync = prevMeta != null)
                 val updatedFieldHlcs = prevFieldHlcs.toMutableMap()
                 val prevPayload = prevMeta?.extraMetaJson?.let {
                     runCatching { json.decodeFromString(LocalEventPayload.serializer(), it) }.getOrNull()
@@ -905,7 +917,7 @@ class DeviceSyncScanner(
                     val prevHlcs = parseFieldHlcs(prevMeta?.fieldHlcsJson).toMutableMap()
                     // Settings this device has never synced are its defaults (or its own old choices),
                     // not a change made now: they must not replace the settings of tablets already in sync.
-                    val ts = if (prevMeta == null) preSync else stamp()
+                    val ts = if (prevMeta == null) preSync else hlc.tick().format()
                     val changedFields = linkedMapOf<String, JsonElement>()
                     for ((k, v) in fieldMap) {
                         if (prevFields[k] != v || prevMeta == null) {

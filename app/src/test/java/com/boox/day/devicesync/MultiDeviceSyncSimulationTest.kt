@@ -117,7 +117,9 @@ class MultiDeviceSyncSimulationTest {
             hlc = hlc,
             geometryProvider = { geometry },
             isDayReflowed = { false },
-            clock = { wallClock.get() }
+            clock = { wallClock.get() },
+            preSyncBaselinePending = { identityStore.preSyncBaselinePending },
+            onPreSyncBaselineDone = { identityStore.preSyncBaselinePending = false }
         )
 
         val applier = DeviceSyncApplier(
@@ -884,7 +886,11 @@ class MultiDeviceSyncSimulationTest {
         palma.identityStore.syncEnabled = true
         assertEquals("The upload counter belongs to the device id, not to the connection", seqBefore, palma.identityStore.lastUploadedSeq)
 
-        // Even with the counter lost altogether, the files already in the cloud folder set the next number
+        // A counter lost altogether (a turn-off under the older build) comes back from the cloud, also
+        // in a cycle with nothing to send: the descriptor must not be rewritten with a lower number
+        palma.identityStore.lastUploadedSeq = 0L
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        assertEquals(seqBefore, palma.identityStore.lastUploadedSeq)
         palma.identityStore.lastUploadedSeq = 0L
         palma.wallClock.addAndGet(5_000L)
         palma.db.strokeDao().create(makeStroke("s2", "p1", 20f, 20f, 120f, 120f))
@@ -1077,6 +1083,38 @@ class MultiDeviceSyncSimulationTest {
             miniC.db.deviceSyncDao().getAllOutboxOps().none { it.opType == DeviceSyncOpType.TASK_DELETE }
         )
         assertNotNull(go103)
+    }
+
+    /** Ink written offline on a page that the other tablet deleted meanwhile must not be thrown away. */
+    @Test
+    fun offlineInkOnAPageDeletedElsewhere_isKept_andThePageComesBack() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val palma = SimDevice("dev-palma", "BOOX Palma 3", geomPalma3, cloud)
+        val miniC = SimDevice("dev-minic", "BOOX Note Mini C", geomNoteMiniC, cloud)
+
+        palma.db.pageDao().create(Page(id = "p1"))
+        palma.db.dayPageDao().insert(DayPage(date = "2026-12-05", pageIds = listOf("p1"), openPageId = "p1"))
+        palma.db.strokeDao().create(makeStroke("s1", "p1", 10f, 10f, 100f, 100f))
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+
+        // The Mini C deletes the page; the Palma, offline, keeps writing on it
+        miniC.wallClock.addAndGet(5_000L)
+        miniC.db.dayPageDao().delete("2026-12-05")
+        miniC.db.pageDao().delete("p1")
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        palma.wallClock.addAndGet(10_000L)
+        palma.db.strokeDao().create(makeStroke("s-offline", "p1", 20f, 200f, 120f, 300f))
+
+        assertTrue(palma.sync(allowMassDeletes = true) is SyncRunResult.Success)
+        assertNotNull("The page with unsent ink must survive the delete", palma.db.pageDao().getById("p1"))
+        assertTrue(hasStroke(palma, "s-offline"))
+        assertEquals(listOf("p1"), palma.db.dayPageDao().getByDate("2026-12-05")?.pageIds)
+
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertEquals("Writing wins over the delete on the other tablet too", listOf("p1"), miniC.db.dayPageDao().getByDate("2026-12-05")?.pageIds)
+        assertTrue(hasStroke(miniC, "s-offline"))
+        assertTrue(hasStroke(miniC, "s1"))
     }
 
     private fun hasStroke(dev: SimDevice, strokeId: String): Boolean =

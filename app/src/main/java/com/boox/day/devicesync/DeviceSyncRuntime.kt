@@ -628,12 +628,25 @@ object DeviceSyncRuntime {
         val app = context.applicationContext
         val db = AppDatabase.getDatabase(app)
         val store = DeviceIdentityStore.get(app)
+        // Edits still waiting to be sent go out first, with their real time stamps: after the
+        // bookkeeping is cleared everything local counts as "from before", and an edit made a minute
+        // ago would lose to an older version in the cloud.
+        val flushed = syncNow(app)
+        val stillPending = runCatching { db.deviceSyncDao().countOutboxOps() }.getOrDefault(0)
+        if (flushed !is SyncRunResult.Success || stillPending > 0) {
+            return@async if (flushed is SyncRunResult.Success) {
+                SyncRunResult.Failed("Edits are still waiting to be sent")
+            } else {
+                flushed
+            }
+        }
         syncMutex.withLock {
             db.runInTransaction {
                 val syncDao = db.deviceSyncDao()
                 syncDao.clearAllPeerCursors()
                 syncDao.clearAllMeta()
             }
+            store.preSyncBaselinePending = true
             store.pausedReason = SyncPausedReason.NONE
             store.pendingMassDeleteCount = 0
             store.lastRemotePeekFingerprint = null
@@ -650,6 +663,7 @@ object DeviceSyncRuntime {
         val store = DeviceIdentityStore.get(app)
         syncMutex.withLock {
             DeviceSyncEngine.resetLocalSyncTables(db)
+            store.preSyncBaselinePending = true
             store.syncSpaceId = null
             store.syncRootId = null
             // The upload counter is NOT reset: other tablets remember how far they read this device.
@@ -929,7 +943,11 @@ object DeviceSyncRuntime {
         val store = DeviceIdentityStore.get(context)
         val identity = store.ensureIdentity()
         val hlc = getOrCreateHlc(identity, store)
-        val scanner = DeviceSyncScanner(context, db, identity.deviceId, hlc)
+        val scanner = DeviceSyncScanner(
+            context, db, identity.deviceId, hlc,
+            preSyncBaselinePending = { store.preSyncBaselinePending },
+            onPreSyncBaselineDone = { store.preSyncBaselinePending = false }
+        )
         val newWatcher = DeviceSyncWatcher(
             db = db,
             scope = scope,

@@ -98,6 +98,17 @@ class CompactionManager(
         val ownOpFiles = transport.listOpFiles(deviceId, afterSeq = 0L)
         val currentRemoteManifest = transport.readManifest()
         val baseManifest = currentRemoteManifest?.content ?: manifest
+        if (!bumpRestoreEpoch) {
+            // A snapshot replaces the previous one for every tablet that joins later, so it may only be
+            // made from a database that holds at least what the previous one held: the restored backup
+            // it stands for must be loaded here, and every peer applied at least as far.
+            if (baseManifest.restoreEpoch > identityStore.appliedRestoreEpoch) return CompactionResult.Skipped
+            val applied = db.deviceSyncDao().getAllPeerCursors().associate { it.peerDeviceId to it.lastAppliedSeq }
+            val behind = baseManifest.vectorClock.any { (peerId, seq) ->
+                peerId != deviceId && (applied[peerId] ?: 0L) < seq
+            }
+            if (behind) return CompactionResult.Skipped
+        }
         val nextEpoch = baseManifest.latestSnapshotEpoch + 1L
         val nextRestoreEpoch = if (bumpRestoreEpoch) baseManifest.restoreEpoch + 1L else baseManifest.restoreEpoch
 
@@ -291,9 +302,37 @@ class CompactionManager(
         val taskLinksByTaskId = db.taskSyncDao().getAllLinks().associateBy { it.taskId }
         val taskIdToSyncId = allTasks.mapNotNull { t -> t.syncTaskId?.let { t.id to it } }.toMap()
 
-        // Pages (non-task)
-        for (p in db.pageDao().getAllPages()) {
+        // Pages (non-task). As in the scanner, a blank page made here that was never sent stays out,
+        // unless its day would be left with no page at all.
+        val strokeDaoForBlank = db.strokeDao()
+        val allPagesById = db.pageDao().getAllPages().associateBy { it.id }
+        val attachmentPageIds = db.attachmentDao().getAllAttachments().mapTo(HashSet()) { it.pageId }
+        val localOnlyBlankCache = HashMap<String, Boolean>()
+        fun isLocalOnlyBlank(pageId: String): Boolean = localOnlyBlankCache.getOrPut(pageId) {
+            val page = allPagesById[pageId]
+            page != null &&
+                !metaMap.containsKey(DeviceSyncEntityType.PAGE to pageId) &&
+                page.notebookId == null &&
+                page.parentFolderId == null &&
+                page.linkedEventId == null &&
+                page.background == "blank" &&
+                page.backgroundType == "native" &&
+                pageId !in attachmentPageIds &&
+                !strokeDaoForBlank.pageHasAnyContent(pageId)
+        }
+        val allDayPagesForSnapshot = db.dayPageDao().getAllDayPages()
+        // A day that is only this tablet's untouched blank page was never sent: not in a snapshot either.
+        val unsentBlankDays = allDayPagesForSnapshot.filter { dp ->
+            dp.pageIds.size == 1 && isLocalOnlyBlank(dp.pageIds[0]) &&
+                !metaMap.containsKey(DeviceSyncEntityType.DAY_PAGE to dp.date)
+        }.mapTo(HashSet()) { it.date }
+        val sharedIdsByDate = allDayPagesForSnapshot.filter { it.date !in unsentBlankDays }.associate { dp ->
+            dp.date to DayPageSyncView.sharedPageIds(dp.pageIds, ::isLocalOnlyBlank)
+        }
+        val keptBlankIds = sharedIdsByDate.values.flatMapTo(HashSet()) { it }
+        for (p in allPagesById.values) {
             if (p.id in taskPageIds) continue
+            if (isLocalOnlyBlank(p.id) && p.id !in keptBlankIds) continue
             val bgBlob = findBlobForBackground(p.background, bgDir)
             val linkedRef = PortableEventRef.export(
                 linkedEventId = p.linkedEventId,
@@ -324,15 +363,16 @@ class CompactionManager(
 
         // DayPages
         val strokeDao = db.strokeDao()
-        for (dp in db.dayPageDao().getAllDayPages()) {
-            val isEmptySingle = dp.pageIds.size == 1 && !strokeDao.pageHasAnyContent(dp.pageIds[0])
+        for (dp in allDayPagesForSnapshot) {
+            val sharedIds = sharedIdsByDate[dp.date] ?: continue
+            val isEmptySingle = sharedIds.size == 1 && !strokeDao.pageHasAnyContent(sharedIds[0])
             addOp(
                 DeviceSyncOpType.DAY_PAGE_UPSERT, DeviceSyncEntityType.DAY_PAGE, dp.date,
                 json.encodeToJsonElement(
                     DayPagePayload(
                         date = dp.date,
-                        pageIds = dp.pageIds,
-                        entries = dp.pageIds.map { pid -> DayPageEntryWire(pid, hlcOf(DeviceSyncEntityType.PAGE, pid)) },
+                        pageIds = sharedIds,
+                        entries = sharedIds.map { pid -> DayPageEntryWire(pid, hlcOf(DeviceSyncEntityType.PAGE, pid)) },
                         isAutoCreatedEmpty = isEmptySingle,
                         createdAt = dp.createdAt.time
                     )

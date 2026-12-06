@@ -267,6 +267,20 @@ interface DeviceSyncDao {
     )
     fun countUntrackedStrokesOnPage(pageId: String): Int
 
+    /**
+     * Ink on a page the tablet that deleted the page cannot have seen: strokes whose add is still
+     * waiting in the outbox, or stamped later than the delete ([sinceHlc]; stamps are fixed-width,
+     * so text order is time order).
+     */
+    @Query(
+        "SELECT COUNT(*) FROM stroke s WHERE s.pageId = :pageId AND (" +
+            "EXISTS (SELECT 1 FROM sync_outbox_op o WHERE o.entityType = 'STROKE' AND o.entityId = s.id " +
+            "AND o.opType = 'STROKE_ADD') OR " +
+            "EXISTS (SELECT 1 FROM sync_entity_meta m WHERE m.entityType = 'STROKE' AND m.entityId = s.id " +
+            "AND m.lastHlc > :sinceHlc))"
+    )
+    fun countStrokesUnseenByDelete(pageId: String, sinceHlc: String): Int
+
     /** Forgets that a page's strokes were sent, so the next scan sends them all again. */
     @Query(
         "DELETE FROM sync_entity_meta WHERE entityType = 'STROKE' AND entityId IN (" +

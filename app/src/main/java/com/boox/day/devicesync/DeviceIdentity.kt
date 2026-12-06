@@ -114,6 +114,7 @@ class DeviceIdentityStore internal constructor(
             remove(KEY_LAST_JOINED_SPACE_ID)
             remove(KEY_DESCRIPTOR_DIRTY)
             remove(KEY_APPLIED_RESTORE_EPOCH)
+            remove(KEY_PRE_SYNC_BASELINE_PENDING)
             commit()
         }
         return DeviceIdentityState(freshId, deviceName, wasClonedReset = wasClonedReset)
@@ -231,6 +232,20 @@ class DeviceIdentityStore internal constructor(
         get() = prefs.getLong(KEY_LAST_COMPACTION_AT, 0L)
         set(value) { prefs.edit().putLong(KEY_LAST_COMPACTION_AT, value).apply() }
 
+    /**
+     * True while the next full scan is the first look at content that existed before this device
+     * had any sync history (sync just turned on for the first time, a different space joined,
+     * full re-sync, "merge with synced data" after a restore). Null: never decided on this install.
+     */
+    var preSyncBaselinePending: Boolean?
+        get() = if (prefs.contains(KEY_PRE_SYNC_BASELINE_PENDING)) prefs.getBoolean(KEY_PRE_SYNC_BASELINE_PENDING, false) else null
+        set(value) {
+            prefs.edit().apply {
+                if (value == null) remove(KEY_PRE_SYNC_BASELINE_PENDING) else putBoolean(KEY_PRE_SYNC_BASELINE_PENDING, value)
+                commit()
+            }
+        }
+
     /** The newest "restored backup replaces everything" snapshot this device has loaded (or made). */
     var appliedRestoreEpoch: Long
         get() = prefs.getLong(KEY_APPLIED_RESTORE_EPOCH, 0L)
@@ -292,6 +307,7 @@ class DeviceIdentityStore internal constructor(
         val hlc = prefs.getString(KEY_LAST_HLC, null)
         val space = prefs.getString(KEY_LAST_JOINED_SPACE_ID, null)
         val restoreEpoch = prefs.getLong(KEY_APPLIED_RESTORE_EPOCH, 0L)
+        val baseline = if (prefs.contains(KEY_PRE_SYNC_BASELINE_PENDING)) prefs.getBoolean(KEY_PRE_SYNC_BASELINE_PENDING, false) else null
         prefs.edit().clear().apply {
             if (keepDeviceIdentity && id != null) {
                 putString(KEY_DEVICE_ID, id)
@@ -301,6 +317,7 @@ class DeviceIdentityStore internal constructor(
                 if (hlc != null) putString(KEY_LAST_HLC, hlc)
                 if (space != null) putString(KEY_LAST_JOINED_SPACE_ID, space)
                 putLong(KEY_APPLIED_RESTORE_EPOCH, restoreEpoch)
+                if (baseline != null) putBoolean(KEY_PRE_SYNC_BASELINE_PENDING, baseline)
             }
             commit()
         }
@@ -342,6 +359,7 @@ class DeviceIdentityStore internal constructor(
         private const val KEY_LAST_JOINED_SPACE_ID = "last_joined_space_id"
         private const val KEY_DESCRIPTOR_DIRTY = "descriptor_dirty"
         private const val KEY_APPLIED_RESTORE_EPOCH = "applied_restore_epoch"
+        private const val KEY_PRE_SYNC_BASELINE_PENDING = "pre_sync_baseline_pending"
 
         fun get(context: Context): DeviceIdentityStore = DeviceIdentityStore(
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),

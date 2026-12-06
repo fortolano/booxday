@@ -74,7 +74,13 @@ object SyncBatchCodec {
         var currentSeq = startSeq
         val wireEntries = outboxOps.map { row ->
             val payloadElem = runCatching { json.parseToJsonElement(row.payloadJson) }.getOrNull()
-            val fHlcs = fieldHlcsLookup(row.entityType, row.entityId)?.takeIf { it.isNotEmpty() }
+            // Field stamps are read now, but the payload is from when the op was queued. A field edited
+            // again since then has a later stamp that belongs to the LATER op: sent with this (older)
+            // payload it would tie with the newer value and the receiver could keep the old one.
+            // So no field stamp of an op is ever later than the op itself.
+            val fHlcs = fieldHlcsLookup(row.entityType, row.entityId)
+                ?.mapValues { (_, fieldHlc) -> if (HlcTimestamp.compareRaw(fieldHlc, row.hlc) > 0) row.hlc else fieldHlc }
+                ?.takeIf { it.isNotEmpty() }
             row.id to SyncWireOp(
                 opId = row.opId,
                 type = row.opType,
