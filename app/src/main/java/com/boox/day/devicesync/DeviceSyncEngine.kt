@@ -149,6 +149,7 @@ class DeviceSyncEngine(
         }
 
         val startWallMs = clock()
+        applier.beginCycle()
         val deviceId = identityStore.ensureIdentity().deviceId
         DeviceSyncSchema.setCaptureEnabled(db, true)
 

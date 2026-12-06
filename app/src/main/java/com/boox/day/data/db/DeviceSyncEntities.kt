@@ -275,11 +275,16 @@ interface DeviceSyncDao {
     @Query(
         "SELECT COUNT(*) FROM stroke s WHERE s.pageId = :pageId AND (" +
             "EXISTS (SELECT 1 FROM sync_outbox_op o WHERE o.entityType = 'STROKE' AND o.entityId = s.id " +
-            "AND o.opType = 'STROKE_ADD') OR " +
+            "AND o.opType = 'STROKE_ADD' AND o.hlc > :realStampFloor) OR " +
             "EXISTS (SELECT 1 FROM sync_entity_meta m WHERE m.entityType = 'STROKE' AND m.entityId = s.id " +
             "AND m.lastHlc > :sinceHlc))"
     )
-    fun countStrokesUnseenByDelete(pageId: String, sinceHlc: String): Int
+    fun countStrokesUnseenByDelete(
+        pageId: String,
+        sinceHlc: String,
+        /** Queued adds stamped "from before sync" (a restored backup's old ink) are not new writing. */
+        realStampFloor: String = "1000000000000"
+    ): Int
 
     /** Forgets that a page's strokes were sent, so the next scan sends them all again. */
     @Query(

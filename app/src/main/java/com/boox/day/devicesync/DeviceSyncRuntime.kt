@@ -623,30 +623,21 @@ object DeviceSyncRuntime {
         refreshStatusSnapshot(app)
     }.await()
 
-    /** Clears local cursors & entity metadata (never user content!) and runs a full reconciliation sync. */
+    /**
+     * Reads every other tablet's op files again from the start (never touches user content).
+     * What this tablet knows about its own items (their time stamps) is kept: with it, an old file
+     * read again changes nothing that is newer here, and anything that was missed before is filled in.
+     * (Clearing that knowledge too, as before, let an older cloud version replace an edit this tablet
+     * had already sent, because a tablet does not read its own files back.)
+     */
     suspend fun forceFullResync(context: Context): SyncRunResult = runtimeScope.async {
         val app = context.applicationContext
         val db = AppDatabase.getDatabase(app)
         val store = DeviceIdentityStore.get(app)
-        // Edits still waiting to be sent go out first, with their real time stamps: after the
-        // bookkeeping is cleared everything local counts as "from before", and an edit made a minute
-        // ago would lose to an older version in the cloud.
-        val flushed = syncNow(app)
-        val stillPending = runCatching { db.deviceSyncDao().countOutboxOps() }.getOrDefault(0)
-        if (flushed !is SyncRunResult.Success || stillPending > 0) {
-            return@async if (flushed is SyncRunResult.Success) {
-                SyncRunResult.Failed("Edits are still waiting to be sent")
-            } else {
-                flushed
-            }
-        }
         syncMutex.withLock {
             db.runInTransaction {
-                val syncDao = db.deviceSyncDao()
-                syncDao.clearAllPeerCursors()
-                syncDao.clearAllMeta()
+                db.deviceSyncDao().clearAllPeerCursors()
             }
-            store.preSyncBaselinePending = true
             store.pausedReason = SyncPausedReason.NONE
             store.pendingMassDeleteCount = 0
             store.lastRemotePeekFingerprint = null

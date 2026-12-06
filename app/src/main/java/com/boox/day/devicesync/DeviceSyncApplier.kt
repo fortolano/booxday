@@ -201,7 +201,6 @@ class DeviceSyncApplier(
 
         val pendingParentTaskLinks = mutableListOf<Pair<String, String?>>() // (childSyncTaskId, parentSyncTaskId)
         val pendingDayMeta = LinkedHashMap<String, PendingDayMeta>()
-        pagesKeptAgainstDelete.clear()
 
         DeviceSyncSchema.runWithRemoteApplyGuard(db) {
             val syncDao = db.deviceSyncDao()
@@ -610,6 +609,7 @@ class DeviceSyncApplier(
                 syncDaoForDelete.deleteMeta(DeviceSyncEntityType.DAY_PAGE, it)
             }
             pagesKeptAgainstDelete += op.entityId
+            HlcTimestamp.parse(op.hlc)?.let { hlc.advancePast(it) }
             return false
         }
 
@@ -640,8 +640,17 @@ class DeviceSyncApplier(
         return true
     }
 
-    /** Pages a PAGE_DELETE of the batch being applied did not remove (see applyPageDelete). */
+    /**
+     * Pages a PAGE_DELETE of this pull did not remove (see applyPageDelete). Kept for the whole pull,
+     * not one file: the deletes of a page's ink and of its day can be in later files. After the pull
+     * the scan gives page, ink and day new stamps, and older deletes are then refused on those.
+     */
     private val pagesKeptAgainstDelete = HashSet<String>()
+
+    /** Called by the engine at the start of each sync cycle. */
+    fun beginCycle() {
+        pagesKeptAgainstDelete.clear()
+    }
 
     /** What the peers hold for a day after a DAY_PAGE op, kept until the batch's pages and ink are in. */
     private class PendingDayMeta(val remotePageIds: List<String>, val hlc: String, val remoteDeviceId: String)

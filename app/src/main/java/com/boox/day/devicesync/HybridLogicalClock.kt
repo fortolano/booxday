@@ -136,6 +136,19 @@ class HybridLogicalClock(
         ReceiveResult(HlcTimestamp(lastWallMs, lastCounter, deviceId), skewDetected)
     }
 
+    /**
+     * Moves the clock past [remote] without the future-drift clamp, for the one case where the next
+     * local stamp MUST beat a known remote one: a page kept against a delete is sent again, and the
+     * peer only takes it back if its stamp is later than its own delete, however wrong its clock is.
+     */
+    fun advancePast(remote: HlcTimestamp) = synchronized(lock) {
+        if (remote.wallMs > lastWallMs || (remote.wallMs == lastWallMs && remote.counter >= lastCounter)) {
+            lastWallMs = remote.wallMs
+            lastCounter = remote.counter
+            advanceCounterLocked()
+        }
+    }
+
     fun receiveRaw(rawHlc: String): ReceiveResult? {
         val parsed = HlcTimestamp.parse(rawHlc) ?: return null
         return receive(parsed)
