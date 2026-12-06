@@ -14,8 +14,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.coroutineContext
 
 /**
- * Watches all 14 Tier 1 synced Room tables and runs [DeviceSyncScanner] off the main thread after
- * a 10 s debounce AND 10 s ink quiet AND `!DrawCanvas.isStylusActiveWithin(5_000L)` (§5.5).
+ * Watches the synced Room tables and runs [DeviceSyncScanner] off the main thread after
+ * a 4 s debounce AND 5 s ink quiet AND `!DrawCanvas.isStylusActiveWithin(5_000L)` (§5.5).
  *
  * Mirrors [com.boox.day.tasksync.TaskSyncWatcher]'s proven architecture with zero code added to
  * stylus hot paths (`onRawDrawingTouchPointMoveReceived` or `handleDraw`).
@@ -44,9 +44,13 @@ class DeviceSyncWatcher(
 
     private val observer = object : InvalidationTracker.Observer(WATCHED_TABLES) {
         override fun onInvalidated(tables: Set<String>) {
-            if (isRemoteApplying) return
-            if (remoteApplyEndedAt > 0L && (clock() - remoteApplyEndedAt) < REMOTE_APPLY_SETTLE_MS) return
-            if (tables.any { it.equals("Stroke", ignoreCase = true) }) {
+            // A change notice is never thrown away, also not while a remote batch is being applied:
+            // the user may be writing at that very moment, and Room does not say whose change it was.
+            // What the remote batch wrote is recognised by the scanner (same content hash) and costs
+            // one quick scan that queues nothing.
+            val remote = isRemoteApplying ||
+                (remoteApplyEndedAt > 0L && (clock() - remoteApplyEndedAt) < REMOTE_APPLY_SETTLE_MS)
+            if (!remote && tables.any { it.equals("Stroke", ignoreCase = true) }) {
                 lastInkAt = clock()
             }
             synchronized(lock) {
@@ -75,11 +79,7 @@ class DeviceSyncWatcher(
     /** Suppresses watcher re-scheduling while a remote batch is being applied locally. */
     fun setRemoteApplying(applying: Boolean) {
         isRemoteApplying = applying
-        if (applying) {
-            synchronized(lock) {
-                pendingDirtyTables.clear()
-            }
-        } else {
+        if (!applying) {
             remoteApplyEndedAt = clock()
         }
     }
@@ -105,6 +105,8 @@ class DeviceSyncWatcher(
             pending = scope.launch(Dispatchers.IO) {
                 if (afterMs > 0L) delay(afterMs)
                 waitUntilPenQuiet()
+                // Scan after the remote batch is in, not in the middle of it.
+                while (isRemoteApplying) delay(250L)
                 val self = coroutineContext[Job]
                 val dirtySnapshot: Set<String>? = synchronized(lock) {
                     if (pending === self) pending = null
@@ -115,11 +117,14 @@ class DeviceSyncWatcher(
                         HashSet(pendingDirtyTables).also { pendingDirtyTables.clear() }
                     }
                 }
-                if (isRemoteApplying) return@launch
                 val result = try {
                     scanning.withLock { scanner.scan(dirtyTables = dirtySnapshot) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "Device sync scan failed: ${e.javaClass.simpleName}")
+                    // The tables stay dirty so the next change (or the next cycle's own scan) covers them.
+                    if (dirtySnapshot != null) synchronized(lock) { pendingDirtyTables.addAll(dirtySnapshot) }
                     return@launch
                 }
                 if (result.enqueuedOps > 0 || result.stampedTombstones > 0) {

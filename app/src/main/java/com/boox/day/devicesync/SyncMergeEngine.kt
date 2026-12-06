@@ -55,13 +55,13 @@ object SyncMergeEngine {
             return DayPageMergeResult(liveLocal, emptySet())
         }
 
-        // Case 3: Both have content (or multi-page) -> deterministic ordered union, dropping redundant blank-only pages
+        // Case 3: Both have content (or several pages) -> deterministic ordered union. Nothing is
+        // dropped here: a blank page in a day with other pages is one the user added (possibly a
+        // moment ago, about to write on it), and a remote list may simply be older than the local one.
+        // Deleted pages are already out through their tombstones.
         val union = (liveLocal + liveRemote).distinct()
-        val nonEmpty = union.filter { pageHasContent(it) || it in liveRemote && !remoteIsAutoCreatedEmpty }
-        val kept = if (nonEmpty.isNotEmpty()) nonEmpty else listOf(union.min())
-        val sorted = kept.sortedWith(compareBy<String>({ pageOrderHlc[it].orEmpty() }, { it }))
-        val droppedLocal = liveLocal.filter { it !in sorted && !pageHasContent(it) }.toSet()
-        return DayPageMergeResult(sorted, droppedLocal)
+        val sorted = union.sortedWith(compareBy<String>({ pageOrderHlc[it].orEmpty() }, { it }))
+        return DayPageMergeResult(sorted, emptySet())
     }
 
     /**

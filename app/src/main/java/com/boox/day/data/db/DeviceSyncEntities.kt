@@ -211,6 +211,12 @@ interface DeviceSyncDao {
     @Query("DELETE FROM sync_outbox_op")
     fun clearOutbox()
 
+    @Query("SELECT COUNT(*) FROM sync_outbox_op WHERE entityType = :entityType AND entityId = :entityId")
+    fun countOutboxForEntity(entityType: String, entityId: String): Int
+
+    @Query("SELECT MAX(hlc) FROM sync_outbox_op")
+    fun maxOutboxHlc(): String?
+
     // ── Entity Metadata ─────────────────────────────────────────────────────────────────────
 
     @Upsert
@@ -228,6 +234,17 @@ interface DeviceSyncDao {
     @Query("SELECT * FROM sync_entity_meta")
     fun getAllMeta(): List<SyncEntityMeta>
 
+    /** Everything but one type: strokes have one row each and are by far the most (see [getUntrackedStrokeIds]). */
+    @Query("SELECT * FROM sync_entity_meta WHERE entityType != :excludedType")
+    fun getAllMetaExcept(excludedType: String): List<SyncEntityMeta>
+
+    /** Strokes sync has never seen (no meta row), found in SQL instead of loading every stroke's meta. */
+    @Query(
+        "SELECT s.id FROM stroke s WHERE NOT EXISTS (" +
+            "SELECT 1 FROM sync_entity_meta m WHERE m.entityType = 'STROKE' AND m.entityId = s.id)"
+    )
+    fun getUntrackedStrokeIds(): List<String>
+
     @Query("SELECT * FROM sync_entity_meta WHERE entityType = :entityType AND extraMetaJson IS NOT NULL")
     fun getMetaWithExtra(entityType: String): List<SyncEntityMeta>
 
@@ -236,6 +253,26 @@ interface DeviceSyncDao {
 
     @Query("DELETE FROM sync_entity_meta")
     fun clearAllMeta()
+
+    @Query("SELECT COUNT(*) FROM sync_entity_meta")
+    fun countMeta(): Int
+
+    @Query("SELECT MAX(lastHlc) FROM sync_entity_meta")
+    fun maxMetaHlc(): String?
+
+    /** Strokes on a page that sync has never seen: ink no other tablet has. */
+    @Query(
+        "SELECT COUNT(*) FROM stroke s WHERE s.pageId = :pageId AND NOT EXISTS (" +
+            "SELECT 1 FROM sync_entity_meta m WHERE m.entityType = 'STROKE' AND m.entityId = s.id)"
+    )
+    fun countUntrackedStrokesOnPage(pageId: String): Int
+
+    /** Forgets that a page's strokes were sent, so the next scan sends them all again. */
+    @Query(
+        "DELETE FROM sync_entity_meta WHERE entityType = 'STROKE' AND entityId IN (" +
+            "SELECT id FROM stroke WHERE pageId = :pageId)"
+    )
+    fun deleteStrokeMetaForPage(pageId: String)
 
     // ── Tombstones ──────────────────────────────────────────────────────────────────────────
 

@@ -35,6 +35,10 @@ class FakeSyncTransport(
     val failNextUploads = AtomicInteger(0)
     val failNextDownloads = AtomicInteger(0)
     @Volatile var corruptNextDownload: Boolean = false
+    /** The next op upload is stored in the cloud but the reply is "lost" (the caller sees a network error). */
+    val loseReplyOfNextUploads = AtomicInteger(0)
+    /** Runs once, right after the next descriptor listing: a peer doing something while this cycle is under way. */
+    @Volatile var afterNextDescriptorListing: (suspend () -> Unit)? = null
 
     // Telemetry counters
     val uploadOpCallCount = AtomicInteger(0)
@@ -83,16 +87,32 @@ class FakeSyncTransport(
         RemoteWriteResult.Written("manifest.json", manifestTag)
     }
 
-    override suspend fun listDeviceDescriptors(): List<RemoteDeviceFile> = synchronized(lock) {
-        checkAuth()
-        deviceFiles.map { (devId, bytes) ->
-            RemoteDeviceFile(
-                deviceId = devId,
-                remoteIdOrPath = "devices/$devId.json",
-                fileName = "$devId.json",
-                jsonBytes = bytes.copyOf()
-            )
+    override suspend fun listDeviceDescriptors(): List<RemoteDeviceFile> {
+        val listed = synchronized(lock) {
+            checkAuth()
+            deviceFiles.map { (devId, bytes) ->
+                RemoteDeviceFile(
+                    deviceId = devId,
+                    remoteIdOrPath = "devices/$devId.json",
+                    fileName = "$devId.json",
+                    jsonBytes = bytes.copyOf()
+                )
+            }
         }
+        afterNextDescriptorListing?.let { hook ->
+            afterNextDescriptorListing = null
+            hook()
+        }
+        return listed
+    }
+
+    /** Like the real transports: changes exactly when another device's descriptor is rewritten. */
+    override suspend fun peekPeerActivityFingerprint(localDeviceId: String): String? = synchronized(lock) {
+        checkAuth()
+        deviceFiles.entries
+            .filter { it.key != localDeviceId }
+            .sortedBy { it.key }
+            .joinToString(";") { "${it.key}:${it.value.contentHashCode()}:${it.value.size}" }
     }
 
     override suspend fun writeDeviceDescriptor(deviceId: String, jsonBytes: ByteArray) = synchronized(lock) {
@@ -155,7 +175,14 @@ class FakeSyncTransport(
             val map = opFiles.getOrPut(deviceId) { LinkedHashMap() }
             map[fileName] = data
         }
+        if (loseReplyOfNextUploads.get() > 0 && loseReplyOfNextUploads.decrementAndGet() >= 0) {
+            throw SyncTransportException.Offline("Injected lost reply for $fileName")
+        }
         return "ops/$deviceId/$fileName"
+    }
+
+    fun opFileSeqsForDevice(deviceId: String): List<Long> = synchronized(lock) {
+        opFiles[deviceId]?.keys?.mapNotNull { SyncBatchCodec.parseOpFileSeq(it) }?.sorted().orEmpty()
     }
 
     override suspend fun deleteFile(remoteIdOrPath: String) = synchronized(lock) {

@@ -61,9 +61,14 @@ class BlobManager(
                 Log.w(TAG, "Blob skipped (HTTP 413 too large): kind=${blob.kind} bytes=${file.length()}")
                 tooLarge++
                 failed++
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Blob upload failed: ${e.javaClass.simpleName}")
                 failed++
+                // No network, sign-in gone or the cloud asking to slow down: the next file would fail
+                // the same way after the same long wait. Stop; the next cycle carries on.
+                if (stopsTheRun(e)) break
             }
         }
         return BlobSyncStats(
@@ -92,7 +97,11 @@ class BlobManager(
 
         var downloaded = 0
         var failed = 0
+        val now = clock()
         for (blob in ordered) {
+            // A file the cloud doesn't have (yet) is asked for again later, not on every cycle.
+            val missedAt = notInCloudAt[blob.sha256]
+            if (missedAt != null && (now - missedAt) in 0 until RETRY_MISSING_AFTER_MS) continue
             val dest = resolveSafeLocalFile(blob.localPath) ?: continue
             dest.parentFile?.mkdirs()
             val tmp = File(dest.parentFile, "${dest.name}.sync.tmp")
@@ -117,11 +126,19 @@ class BlobManager(
                         verifiedAt = clock()
                     )
                 )
+                notInCloudAt.remove(blob.sha256)
                 downloaded++
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                tmp.delete()
+                throw e
             } catch (e: Exception) {
                 tmp.delete()
                 Log.w(TAG, "Blob download failed: ${e.javaClass.simpleName}")
                 failed++
+                if (e is SyncTransportException.ServerError && e.statusCode == 404) {
+                    notInCloudAt[blob.sha256] = now
+                }
+                if (stopsTheRun(e)) break
             }
         }
         return BlobSyncStats(downloadedCount = downloaded, failedCount = failed)
@@ -165,7 +182,15 @@ class BlobManager(
         return paths
     }
 
+    private fun stopsTheRun(e: Exception): Boolean =
+        e is SyncTransportException.Offline ||
+            e is SyncTransportException.AuthExpired ||
+            e is SyncTransportException.RateLimited ||
+            e is SyncTransportException.TrashedRoot
+
     companion object {
         private const val TAG = "BlobManager"
+        private const val RETRY_MISSING_AFTER_MS = 10 * 60_000L
+        private val notInCloudAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     }
 }

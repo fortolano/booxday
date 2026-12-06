@@ -74,9 +74,17 @@ class DeviceIdentityStore internal constructor(
         val existingName = prefs.getString(KEY_DEVICE_NAME, null)?.trim()?.takeIf { it.isNotEmpty() }
             ?: defaultModelName()
 
-        if (existingId != null && existingHmac != null) {
+        if (existingId != null) {
+            // The Keystore can fail for a moment (busy, locked). That is "can't check", not "cloned":
+            // minting a new id then would turn this tablet into a second device with a new op folder.
             val expected = computeBindingHmac(existingId)
-            if (expected != null && MessageDigest.isEqual(
+                ?: return DeviceIdentityState(existingId, existingName, wasClonedReset = false)
+            if (existingHmac == null) {
+                // Minted while the Keystore was unavailable: bind it now that it works.
+                prefs.edit().putString(KEY_KEYSTORE_BINDING_HMAC, expected).commit()
+                return DeviceIdentityState(existingId, existingName, wasClonedReset = false)
+            }
+            if (MessageDigest.isEqual(
                     expected.toByteArray(Charsets.UTF_8),
                     existingHmac.toByteArray(Charsets.UTF_8)
                 )
@@ -88,9 +96,8 @@ class DeviceIdentityStore internal constructor(
             return mintFreshIdentity(existingName, wasClonedReset = true)
         }
 
-        // Fresh install or missing binding => mint new identity
-        val cloned = existingId != null && existingHmac == null
-        return mintFreshIdentity(existingName, wasClonedReset = cloned)
+        // Fresh install => mint new identity
+        return mintFreshIdentity(existingName, wasClonedReset = false)
     }
 
     private fun mintFreshIdentity(deviceName: String, wasClonedReset: Boolean): DeviceIdentityState {
@@ -103,6 +110,10 @@ class DeviceIdentityStore internal constructor(
             else remove(KEY_KEYSTORE_BINDING_HMAC)
             putLong(KEY_LAST_UPLOADED_SEQ, 0L)
             remove(KEY_SYNC_ROOT_ID)
+            remove(KEY_LAST_HLC)
+            remove(KEY_LAST_JOINED_SPACE_ID)
+            remove(KEY_DESCRIPTOR_DIRTY)
+            remove(KEY_APPLIED_RESTORE_EPOCH)
             commit()
         }
         return DeviceIdentityState(freshId, deviceName, wasClonedReset = wasClonedReset)
@@ -163,9 +174,29 @@ class DeviceIdentityStore internal constructor(
         get() = prefs.getString(KEY_SYNC_ROOT_ID, null)?.takeIf { it.isNotBlank() }
         set(value) { prefs.edit().putString(KEY_SYNC_ROOT_ID, value).apply() }
 
+    /**
+     * Highest op-file number this device has ever uploaded. It only goes up, for the whole life of
+     * the device id: peers skip every file at or below the number they applied, so a reused number
+     * is a batch they never read. Written with `commit()` (off the main thread) so a crash right
+     * after an upload can't lose it.
+     */
     var lastUploadedSeq: Long
         get() = prefs.getLong(KEY_LAST_UPLOADED_SEQ, 0L)
-        set(value) { prefs.edit().putLong(KEY_LAST_UPLOADED_SEQ, value).apply() }
+        set(value) { prefs.edit().putLong(KEY_LAST_UPLOADED_SEQ, value).commit() }
+
+    /** The sync space the local cursors, entity hashes and outbox belong to (kept when sync is turned off). */
+    var lastJoinedSpaceId: String?
+        get() = prefs.getString(KEY_LAST_JOINED_SPACE_ID, null)?.takeIf { it.isNotBlank() }
+        set(value) { prefs.edit().putString(KEY_LAST_JOINED_SPACE_ID, value).commit() }
+
+    /**
+     * True from the moment an op file is uploaded (or peer ops are applied) until this device's
+     * descriptor in the cloud says so. Peers only look for new op files when the descriptor changes,
+     * so a descriptor write that failed must be repeated even when there is nothing else to sync.
+     */
+    var descriptorDirty: Boolean
+        get() = prefs.getBoolean(KEY_DESCRIPTOR_DIRTY, false)
+        set(value) { prefs.edit().putBoolean(KEY_DESCRIPTOR_DIRTY, value).commit() }
 
     var lastHlc: String?
         get() = prefs.getString(KEY_LAST_HLC, null)?.takeIf { it.isNotBlank() }
@@ -200,6 +231,11 @@ class DeviceIdentityStore internal constructor(
         get() = prefs.getLong(KEY_LAST_COMPACTION_AT, 0L)
         set(value) { prefs.edit().putLong(KEY_LAST_COMPACTION_AT, value).apply() }
 
+    /** The newest "restored backup replaces everything" snapshot this device has loaded (or made). */
+    var appliedRestoreEpoch: Long
+        get() = prefs.getLong(KEY_APPLIED_RESTORE_EPOCH, 0L)
+        set(value) { prefs.edit().putLong(KEY_APPLIED_RESTORE_EPOCH, value).apply() }
+
     var pendingMassDeleteCount: Int
         get() = prefs.getInt(KEY_PENDING_MASS_DELETE_COUNT, 0)
         set(value) { prefs.edit().putInt(KEY_PENDING_MASS_DELETE_COUNT, value).apply() }
@@ -211,7 +247,8 @@ class DeviceIdentityStore internal constructor(
 
     /** Cached lightweight metadata fingerprint of remote peer descriptors (zero-download foreground peek). */
     var lastRemotePeekFingerprint: String?
-        get() = prefs.getString(KEY_LAST_REMOTE_PEEK_FP, null)?.takeIf { it.isNotBlank() }
+        // An empty string is a real value ("no other tablet yet"); dropping it made every peek look changed.
+        get() = prefs.getString(KEY_LAST_REMOTE_PEEK_FP, null)
         set(value) {
             prefs.edit().apply {
                 if (value != null) putString(KEY_LAST_REMOTE_PEEK_FP, value)
@@ -241,15 +278,29 @@ class DeviceIdentityStore internal constructor(
             .apply()
     }
 
+    /**
+     * Forgets the cloud connection. With [keepDeviceIdentity] the device id stays, and so does
+     * everything that belongs to the id rather than to the connection: the upload counter (the
+     * id's op folder in the cloud still holds the old files, and peers remember how far they read),
+     * the clock, and which space the local sync tables describe.
+     */
     fun clearSyncConnection(keepDeviceIdentity: Boolean = true) {
         val id = prefs.getString(KEY_DEVICE_ID, null)
         val name = prefs.getString(KEY_DEVICE_NAME, null)
         val hmac = prefs.getString(KEY_KEYSTORE_BINDING_HMAC, null)
+        val seq = prefs.getLong(KEY_LAST_UPLOADED_SEQ, 0L)
+        val hlc = prefs.getString(KEY_LAST_HLC, null)
+        val space = prefs.getString(KEY_LAST_JOINED_SPACE_ID, null)
+        val restoreEpoch = prefs.getLong(KEY_APPLIED_RESTORE_EPOCH, 0L)
         prefs.edit().clear().apply {
             if (keepDeviceIdentity && id != null) {
                 putString(KEY_DEVICE_ID, id)
                 if (name != null) putString(KEY_DEVICE_NAME, name)
                 if (hmac != null) putString(KEY_KEYSTORE_BINDING_HMAC, hmac)
+                putLong(KEY_LAST_UPLOADED_SEQ, seq)
+                if (hlc != null) putString(KEY_LAST_HLC, hlc)
+                if (space != null) putString(KEY_LAST_JOINED_SPACE_ID, space)
+                putLong(KEY_APPLIED_RESTORE_EPOCH, restoreEpoch)
             }
             commit()
         }
@@ -288,6 +339,9 @@ class DeviceIdentityStore internal constructor(
         private const val KEY_PENDING_MASS_DELETE_COUNT = "pending_mass_delete_count"
         private const val KEY_DUPLICATE_SEQ_RECOVERED_V1 = "duplicate_seq_recovered_v1"
         private const val KEY_LAST_REMOTE_PEEK_FP = "last_remote_peek_fp"
+        private const val KEY_LAST_JOINED_SPACE_ID = "last_joined_space_id"
+        private const val KEY_DESCRIPTOR_DIRTY = "descriptor_dirty"
+        private const val KEY_APPLIED_RESTORE_EPOCH = "applied_restore_epoch"
 
         fun get(context: Context): DeviceIdentityStore = DeviceIdentityStore(
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),

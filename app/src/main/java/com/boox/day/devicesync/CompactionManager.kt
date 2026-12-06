@@ -79,31 +79,37 @@ class CompactionManager(
         val identity = identityStore.ensureIdentity()
         val deviceId = identity.deviceId
 
-        // List own op files (and count total across active peers to check threshold)
-        val ownOpFiles = transport.listOpFiles(deviceId, afterSeq = 0L)
         if (!force) {
-            var totalOpFiles = ownOpFiles.size
-            for (desc in allDescriptors) {
-                if (desc.deviceId == deviceId || !desc.active) continue
-                totalOpFiles += transport.listOpFiles(desc.deviceId, afterSeq = 0L).size
+            // This runs after EVERY sync cycle, so "nothing to do" must cost no network call: the op
+            // files not yet covered by a snapshot are counted from what the cycle already read
+            // (each device's last number minus the number the last snapshot covers).
+            val uncompacted = allDescriptors.sumOf { desc ->
+                if (!desc.active && desc.deviceId != deviceId) 0L
+                else (desc.lastSeq - (manifest.vectorClock[desc.deviceId] ?: 0L)).coerceAtLeast(0L)
             }
-            if (totalOpFiles < minOpFilesToCompact) {
+            if (uncompacted < minOpFilesToCompact) return CompactionResult.Skipped
+            // A try that failed (another tablet got there first, upload refused) is not repeated every cycle.
+            if (lastAttemptAt > 0L && (now - lastAttemptAt) in 0 until RETRY_AFTER_FAILED_ATTEMPT_MS) {
                 return CompactionResult.Skipped
             }
         }
+        lastAttemptAt = now
 
+        val ownOpFiles = transport.listOpFiles(deviceId, afterSeq = 0L)
         val currentRemoteManifest = transport.readManifest()
         val baseManifest = currentRemoteManifest?.content ?: manifest
         val nextEpoch = baseManifest.latestSnapshotEpoch + 1L
         val nextRestoreEpoch = if (bumpRestoreEpoch) baseManifest.restoreEpoch + 1L else baseManifest.restoreEpoch
 
-        // Build combined vector clock from our applied peer cursors + our own lastUploadedSeq
+        // The clock says exactly what THIS database holds: our own uploads and what we applied of each
+        // peer. Numbers from the previous manifest are not carried over: another tablet may have
+        // applied more of a peer than we have, and a snapshot that claims those ops without holding
+        // them makes every device that loads it skip them for good.
         val syncDao = db.deviceSyncDao()
         val vectorClock = LinkedHashMap<String, Long>()
-        vectorClock.putAll(baseManifest.vectorClock)
-        vectorClock[deviceId] = maxOf(vectorClock[deviceId] ?: 0L, identityStore.lastUploadedSeq)
+        vectorClock[deviceId] = identityStore.lastUploadedSeq
         for (cursor in syncDao.getAllPeerCursors()) {
-            vectorClock[cursor.peerDeviceId] = maxOf(vectorClock[cursor.peerDeviceId] ?: 0L, cursor.lastAppliedSeq)
+            vectorClock[cursor.peerDeviceId] = cursor.lastAppliedSeq
         }
 
         // Prune local tombstones older than retention window before snapshotting
@@ -185,7 +191,16 @@ class CompactionManager(
             }
         }
 
+        // Keep the new snapshot and the one before it; older ones (and leftovers of failed tries) go.
+        runCatching {
+            for (old in transport.listSnapshots()) {
+                if (old.epoch < nextEpoch - 1L) transport.deleteFile(old.remoteIdOrPath)
+            }
+        }.onFailure { Log.w(TAG, "Old snapshot cleanup skipped: ${it.javaClass.simpleName}") }
+
+        identityStore.appliedRestoreEpoch = maxOf(identityStore.appliedRestoreEpoch, nextRestoreEpoch)
         identityStore.lastCompactionAt = now
+        lastAttemptAt = 0L
         return CompactionResult.Compacted(
             epoch = nextEpoch,
             snapshotOpsCount = snapshotOps.size,
@@ -204,7 +219,8 @@ class CompactionManager(
         val fallbackHlc = hlc.current().format().takeIf { it.isNotBlank() } ?: hlc.tick().format()
         val ops = mutableListOf<SyncWireOp>()
 
-        fun hlcOf(type: String, id: String): String = metaMap[type to id]?.lastHlc ?: fallbackHlc
+        fun hlcOf(type: String, id: String): String =
+            metaMap[type to id]?.lastHlc?.takeIf { it.isNotEmpty() } ?: fallbackHlc
         fun fieldHlcsOf(type: String, id: String): Map<String, String>? =
             metaMap[type to id]?.fieldHlcsJson?.let { raw ->
                 runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
@@ -567,5 +583,9 @@ class CompactionManager(
         const val DEFAULT_MIN_OP_FILES = 150
         const val DEFAULT_MIN_INTERVAL_MS = 24L * 60L * 60L * 1000L
         const val DEFAULT_RETENTION_MS = 90L * 24L * 60L * 60L * 1000L
+        private const val RETRY_AFTER_FAILED_ATTEMPT_MS = 60L * 60L * 1000L
+
+        /** When this process last started a compaction that has not finished well (0 = none). */
+        @Volatile private var lastAttemptAt = 0L
     }
 }

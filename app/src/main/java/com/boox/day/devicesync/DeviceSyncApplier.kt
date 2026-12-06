@@ -41,6 +41,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.util.Date
 import java.util.UUID
@@ -49,6 +51,12 @@ sealed class ApplyOutcome {
     data class Applied(val summary: RemoteApplySummary) : ApplyOutcome()
     data class MassDeletePaused(val nonEmptyDeleteCount: Int) : ApplyOutcome()
 }
+
+/** A batch could not be written. Nothing of it was kept and the peer's cursor did not move: it is tried again. */
+class SyncApplyFailedException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** A batch can't be placed yet (the Tasks rows were never measured on this device); tried again later. */
+class SyncApplyDeferredException(message: String) : Exception(message)
 
 /**
  * Transactional, idempotent, echo-safe remote operation applier (§5.5, §7).
@@ -69,23 +77,34 @@ class DeviceSyncApplier(
     private val geometryProvider: () -> LocalDeviceGeometry = { LocalDeviceGeometry.fromDevice(context) },
     private val activeMemoPageIdProvider: () -> String? = { null },
     private val serializeWrites: Boolean = true,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** The pen touched the screen moments ago: ink may still be in memory, not in the database. */
+    private val isStylusActive: () -> Boolean = {
+        com.boox.day.editor.DrawCanvas.isStylusActiveWithin(LiveCanvasReloader.STYLUS_IDLE_GUARD_MS)
+    }
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
     }
 
+    /**
+     * @param skipFailingOps false: an op that can't be written aborts the whole batch (cursor stays,
+     *   the batch is tried again). true: such an op is logged and left out, used only after the same
+     *   batch failed repeatedly, so one bad op can't block a peer forever.
+     */
     suspend fun applyBatch(
         envelope: SyncBatchEnvelope,
         peerCursorUpdate: SyncPeerCursor? = null,
-        allowMassDeletes: Boolean = false
+        allowMassDeletes: Boolean = false,
+        skipFailingOps: Boolean = false
     ): ApplyOutcome = applyInternal(
         remoteDeviceId = envelope.deviceId,
         ops = envelope.ops,
         tombstones = emptyList(),
         peerCursorUpdate = peerCursorUpdate,
-        allowMassDeletes = allowMassDeletes
+        allowMassDeletes = allowMassDeletes,
+        skipFailingOps = skipFailingOps
     )
 
     suspend fun applySnapshot(
@@ -107,25 +126,39 @@ class DeviceSyncApplier(
         tombstones: List<SyncTombstoneWire>,
         peerCursorUpdate: SyncPeerCursor?,
         extraPeerCursors: List<SyncPeerCursor> = emptyList(),
-        allowMassDeletes: Boolean
+        allowMassDeletes: Boolean,
+        skipFailingOps: Boolean = true
     ): ApplyOutcome {
-        var outcome: ApplyOutcome = ApplyOutcome.Applied(RemoteApplySummary())
+        // "Applied" is only ever reported by applyBlocking itself. The write queue swallows what a
+        // write throws, so the failure is carried out by hand: reporting a rolled-back batch as
+        // applied let the next file move the cursor past it, and its ops were gone for good.
+        var outcome: ApplyOutcome? = null
+        var failure: Throwable? = null
         val work: () -> Unit = {
-            outcome = applyBlocking(
-                remoteDeviceId = remoteDeviceId,
-                ops = ops,
-                tombstones = tombstones,
-                peerCursorUpdate = peerCursorUpdate,
-                extraPeerCursors = extraPeerCursors,
-                allowMassDeletes = allowMassDeletes
-            )
+            try {
+                outcome = applyBlocking(
+                    remoteDeviceId = remoteDeviceId,
+                    ops = ops,
+                    tombstones = tombstones,
+                    peerCursorUpdate = peerCursorUpdate,
+                    extraPeerCursors = extraPeerCursors,
+                    allowMassDeletes = allowMassDeletes,
+                    skipFailingOps = skipFailingOps
+                )
+            } catch (t: Throwable) {
+                failure = t
+            }
         }
         if (serializeWrites) {
             PagePersistenceWriter.submit("device-sync-apply") { work() }.join()
         } else {
             work()
         }
-        return outcome
+        failure?.let { t ->
+            if (t is SyncApplyDeferredException || t is kotlinx.coroutines.CancellationException) throw t
+            throw SyncApplyFailedException("Remote batch could not be written: ${t.javaClass.simpleName}", t)
+        }
+        return outcome ?: throw SyncApplyFailedException("Remote batch was not written")
     }
 
     private fun applyBlocking(
@@ -134,7 +167,8 @@ class DeviceSyncApplier(
         tombstones: List<SyncTombstoneWire>,
         peerCursorUpdate: SyncPeerCursor?,
         extraPeerCursors: List<SyncPeerCursor>,
-        allowMassDeletes: Boolean
+        allowMassDeletes: Boolean,
+        skipFailingOps: Boolean
     ): ApplyOutcome {
         // 1. Pre-check Mass-Delete Circuit Breaker before mutating DB (AC-5, §7.2)
         if (!allowMassDeletes) {
@@ -161,11 +195,17 @@ class DeviceSyncApplier(
         var appliedCount = 0
 
         val pendingParentTaskLinks = mutableListOf<Pair<String, String?>>() // (childSyncTaskId, parentSyncTaskId)
+        val pendingDayMeta = LinkedHashMap<String, PendingDayMeta>()
 
         DeviceSyncSchema.runWithRemoteApplyGuard(db) {
             val syncDao = db.deviceSyncDao()
             val geometry = geometryProvider()
             val now = clock()
+            if (!geometry.tasksMeasured && orderedOps.any { it.type == DeviceSyncOpType.STROKE_ADD && isTaskStroke(it) }) {
+                // Task ink is fitted into this device's rows once, when it arrives. With guessed rows it
+                // would be placed wrong for good, so the batch waits until the Tasks screen was shown once.
+                throw SyncApplyDeferredException("Tasks layout not measured yet")
+            }
 
             // Observe incoming HLCs so local HLC stays causally ahead
             for (op in orderedOps) {
@@ -207,7 +247,7 @@ class DeviceSyncApplier(
                         DeviceSyncOpType.PAGE_DELETE -> applyPageDelete(op, now, modifiedPageIds, modifiedMemoDays)
 
                         DeviceSyncOpType.DAY_PAGE_UPSERT -> applyDayPageUpsert(
-                            op, remoteDeviceId, modifiedPageIds, modifiedMemoDays
+                            op, remoteDeviceId, modifiedPageIds, modifiedMemoDays, pendingDayMeta
                         )
                         DeviceSyncOpType.DAY_PAGE_DELETE -> applyDayPageDelete(op, now, modifiedMemoDays)
 
@@ -260,9 +300,15 @@ class DeviceSyncApplier(
                     }
                     if (didApply) appliedCount++
                 } catch (e: Exception) {
+                    // Leaving the op out while the cursor moves on would lose it for good, so the whole
+                    // batch is rolled back and tried again; only a batch that keeps failing drops the op.
+                    if (!skipFailingOps) throw e
                     Log.w(TAG, "Skipped remote op type=${op.type}: ${e.javaClass.simpleName}")
                 }
             }
+
+            // Day hashes are settled after the batch's pages and ink are in (see finalizeDayPageMeta).
+            finalizeDayPageMeta(pendingDayMeta)
 
             // Second pass: resolve Task parentSyncTaskId -> local parentTaskId now that all tasks exist
             for ((childSyncId, parentSyncId) in pendingParentTaskLinks) {
@@ -536,6 +582,24 @@ class DeviceSyncApplier(
         val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.PAGE, op.entityId)
         if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
 
+        // The page's own HLC is from when it was made, so it says nothing about ink added since.
+        // If this tablet has ink the other one never saw (not sent yet, or the pen is on the page
+        // right now), the page is kept and sent again in full: writing wins over a delete made elsewhere.
+        val syncDaoForDelete = db.deviceSyncDao()
+        val penOnThisPage = activeMemoPageIdProvider() == op.entityId && isStylusActive()
+        // (Only for a page this tablet has synced before: with no history at all, e.g. merging an old
+        // restored backup, every stroke is "unseen" and a page deleted since would come back.)
+        if (db.pageDao().getById(op.entityId) != null &&
+            (penOnThisPage || (meta != null && syncDaoForDelete.countUntrackedStrokesOnPage(op.entityId) > 0))
+        ) {
+            syncDaoForDelete.deleteMeta(DeviceSyncEntityType.PAGE, op.entityId)
+            syncDaoForDelete.deleteStrokeMetaForPage(op.entityId)
+            db.dayPageDao().getDateByPageId(op.entityId)?.let {
+                syncDaoForDelete.deleteMeta(DeviceSyncEntityType.DAY_PAGE, it)
+            }
+            return false
+        }
+
         // Remove page reference from any DayPage or Notebook first
         for (dp in db.dayPageDao().getAllDayPages()) {
             if (op.entityId in dp.pageIds) {
@@ -563,11 +627,15 @@ class DeviceSyncApplier(
         return true
     }
 
+    /** What the peers hold for a day after a DAY_PAGE op, kept until the batch's pages and ink are in. */
+    private class PendingDayMeta(val remotePageIds: List<String>, val hlc: String, val remoteDeviceId: String)
+
     private fun applyDayPageUpsert(
         op: SyncWireOp,
         remoteDeviceId: String,
         modifiedPageIds: MutableSet<String>,
-        modifiedMemoDays: MutableSet<String>
+        modifiedMemoDays: MutableSet<String>,
+        pendingDayMeta: MutableMap<String, PendingDayMeta>
     ): Boolean {
         if (isBlockedByTombstone(DeviceSyncEntityType.DAY_PAGE, op.entityId, op.hlc)) return false
         val payload = decodePayload<DayPagePayload>(op) ?: return false
@@ -585,18 +653,22 @@ class DeviceSyncApplier(
         }
         existing?.pageIds?.forEach { pid ->
             if (pid !in orderHlcs) {
-                orderHlcs[pid] = syncDao.getMeta(DeviceSyncEntityType.PAGE, pid)?.lastHlc ?: op.hlc
+                orderHlcs[pid] = syncDao.getMeta(DeviceSyncEntityType.PAGE, pid)?.lastHlc?.takeIf { it.isNotEmpty() } ?: op.hlc
             }
         }
 
+        // The page under the pen may hold ink that is still only in memory: it is never judged "blank".
+        val activeOpenPageId = activeMemoPageIdProvider()
+        val pageUnderPen = activeOpenPageId?.takeIf { isStylusActive() }
+        val liveRemoteIds = payload.pageIds.filterNot { it in tombstonedPages }.distinct()
+
         val mergeResult = if (existing == null) {
-            val filtered = payload.pageIds.filterNot { it in tombstonedPages }.distinct()
-            SyncMergeEngine.DayPageMergeResult(filtered, emptySet())
+            SyncMergeEngine.DayPageMergeResult(liveRemoteIds, emptySet())
         } else {
             SyncMergeEngine.mergeDayPages(
                 localPageIds = existing.pageIds,
                 remotePageIds = payload.pageIds,
-                pageHasContent = { pid -> strokeDao.pageHasAnyContent(pid) },
+                pageHasContent = { pid -> pid == pageUnderPen || strokeDao.pageHasAnyContent(pid) },
                 remoteIsAutoCreatedEmpty = payload.isAutoCreatedEmpty,
                 tombstonedPageIds = tombstonedPages,
                 pageOrderHlc = orderHlcs
@@ -605,20 +677,30 @@ class DeviceSyncApplier(
 
         if (mergeResult.mergedPageIds.isEmpty()) return false
 
+        // Same pages as the peer (apart from blanks only this tablet has): take the peer's order, so two
+        // tablets that sort differently can't send the day back and forth.
+        val remoteIdSet = liveRemoteIds.toSet()
+        val extras = mergeResult.mergedPageIds.filter { it !in remoteIdSet }
+        val mergedIds = if (mergeResult.mergedPageIds.containsAll(liveRemoteIds) &&
+            extras.all { isLocalOnlyBlankPage(it, strokeDao) }
+        ) {
+            liveRemoteIds + extras
+        } else {
+            mergeResult.mergedPageIds
+        }
+
         // Ensure every kept pageId exists in Page table before persisting DayPage
-        for (pid in mergeResult.mergedPageIds) {
-            if (db.pageDao().getById(pid) == null) {
-                db.pageDao().create(Page(id = pid, createdAt = Date(payload.createdAt), updatedAt = Date(clock())))
-            }
+        for (pid in mergedIds) {
+            ensurePageRow(pid, payload.createdAt, remoteDeviceId)
         }
 
         val newOpen = when {
-            existing?.openPageId != null && existing.openPageId in mergeResult.mergedPageIds -> existing.openPageId
-            else -> mergeResult.mergedPageIds.first()
+            existing?.openPageId != null && existing.openPageId in mergedIds -> existing.openPageId
+            else -> mergedIds.first()
         }
         val dayEntity = DayPage(
             date = payload.date,
-            pageIds = mergeResult.mergedPageIds,
+            pageIds = mergedIds,
             openPageId = newOpen,
             createdAt = existing?.createdAt ?: Date(payload.createdAt),
             updatedAt = Date(clock())
@@ -630,7 +712,6 @@ class DeviceSyncApplier(
         // in the millisecond before MainScreen swaps to the new page ID, deleting the Page row causes
         // PageView.saveStrokesToPersistLayer to silently drop every stroke. Leave the row intact while
         // mounted; LiveCanvasReloader immediately switches MainScreen to the canonical page ID.
-        val activeOpenPageId = activeMemoPageIdProvider()
         for (droppedId in mergeResult.droppedEmptyLocalPageIds) {
             if (droppedId != activeOpenPageId) {
                 db.pageDao().delete(droppedId)
@@ -639,40 +720,84 @@ class DeviceSyncApplier(
             syncDao.deleteUnbatchedOutboxForEntity(DeviceSyncEntityType.PAGE, droppedId)
         }
 
-        val isEmptySingle = mergeResult.mergedPageIds.size == 1 && !strokeDao.pageHasAnyContent(mergeResult.mergedPageIds[0])
-        val hash = DeviceSyncScanner.sha256Hex("${payload.date}|${mergeResult.mergedPageIds.joinToString(",")}|$isEmptySingle")
-        val prevMeta = syncDao.getMeta(DeviceSyncEntityType.DAY_PAGE, payload.date)
-        val mergedHlc = if (prevMeta != null && HlcTimestamp.compareRaw(prevMeta.lastHlc, op.hlc) > 0) {
-            prevMeta.lastHlc
-        } else {
-            op.hlc
-        }
-        syncDao.upsertMeta(
-            SyncEntityMeta(DeviceSyncEntityType.DAY_PAGE, payload.date, mergedHlc, null, hash, remoteDeviceId)
-        )
-        if (mergeResult.mergedPageIds == payload.pageIds) {
-            syncDao.deleteUnbatchedOutboxForEntity(DeviceSyncEntityType.DAY_PAGE, payload.date)
-        } else {
-            val mergedDayPayload = DayPagePayload(
-                date = payload.date,
-                pageIds = mergeResult.mergedPageIds,
-                entries = mergeResult.mergedPageIds.map { pid ->
-                    DayPageEntryWire(pid, orderHlcs[pid] ?: mergedHlc)
-                },
-                isAutoCreatedEmpty = isEmptySingle,
-                createdAt = dayEntity.createdAt.time
-            )
-            syncDao.updateUnbatchedOutboxPayload(
-                DeviceSyncEntityType.DAY_PAGE,
-                payload.date,
-                json.encodeToString(mergedDayPayload)
-            )
-        }
+        pendingDayMeta[payload.date] = PendingDayMeta(liveRemoteIds, op.hlc, remoteDeviceId)
         syncDao.deleteTombstone(DeviceSyncEntityType.DAY_PAGE, payload.date)
         modifiedMemoDays += payload.date
-        modifiedPageIds.addAll(mergeResult.mergedPageIds)
+        modifiedPageIds.addAll(mergedIds)
         return true
     }
+
+    /**
+     * Records, for each day a DAY_PAGE op touched, what the PEERS hold. Done at the end of the batch,
+     * when the pages and ink that came with it are in, so "is this page still a blank of ours" is
+     * judged on the final state.
+     * - This tablet's day (as peers should see it) equals the peer's list: the hash of that list is
+     *   stored and the next scan sends nothing.
+     * - It differs (this tablet has a page the peer doesn't): the hash of the PEER's list is stored,
+     *   so the next scan sees a difference and sends the merged day. Storing the merged hash here
+     *   (as before) marked a page the peer never heard of as already shared.
+     */
+    private fun finalizeDayPageMeta(pending: Map<String, PendingDayMeta>) {
+        if (pending.isEmpty()) return
+        val syncDao = db.deviceSyncDao()
+        val strokeDao = db.strokeDao()
+        for ((date, info) in pending) {
+            val day = db.dayPageDao().getByDate(date) ?: continue
+            val shared = DayPageSyncView.sharedPageIds(day.pageIds) { pid -> isLocalOnlyBlankPage(pid, strokeDao) }
+            val prevMeta = syncDao.getMeta(DeviceSyncEntityType.DAY_PAGE, date)
+            val mergedHlc = if (prevMeta != null && HlcTimestamp.compareRaw(prevMeta.lastHlc, info.hlc) > 0) {
+                prevMeta.lastHlc
+            } else {
+                info.hlc
+            }
+            val peersHoldTheSame = shared == info.remotePageIds
+            syncDao.upsertMeta(
+                SyncEntityMeta(
+                    DeviceSyncEntityType.DAY_PAGE,
+                    date,
+                    mergedHlc,
+                    null,
+                    DayPageSyncView.hash(date, if (peersHoldTheSame) shared else info.remotePageIds),
+                    info.remoteDeviceId
+                )
+            )
+            // A queued day op of ours is out of date either way: equal lists need none, and for a
+            // difference the scan that follows every pull queues the merged day.
+            syncDao.deleteUnbatchedOutboxForEntity(DeviceSyncEntityType.DAY_PAGE, date)
+        }
+    }
+
+    /** Same rule as the scanner: a blank page made here that no other tablet has heard of. */
+    private fun isLocalOnlyBlankPage(pageId: String, strokeDao: com.boox.day.data.db.StrokeDao): Boolean {
+        if (db.deviceSyncDao().getMeta(DeviceSyncEntityType.PAGE, pageId) != null) return false
+        val page = db.pageDao().getById(pageId) ?: return false
+        return page.notebookId == null &&
+            page.parentFolderId == null &&
+            page.linkedEventId == null &&
+            page.background == "blank" &&
+            page.backgroundType == "native" &&
+            db.attachmentDao().getByPageId(pageId).isEmpty() &&
+            !strokeDao.pageHasAnyContent(pageId)
+    }
+
+    /**
+     * Makes the page row a remote day, stroke, text or image needs when its own PAGE op has not
+     * arrived. The marker meta tells the scanner the page is another tablet's: it is not treated as
+     * a local blank and not sent from here with this screen's size on it.
+     */
+    private fun ensurePageRow(pageId: String, createdAt: Long, remoteDeviceId: String) {
+        if (db.pageDao().getById(pageId) != null) return
+        db.pageDao().create(Page(id = pageId, createdAt = Date(createdAt), updatedAt = Date(clock())))
+        val syncDao = db.deviceSyncDao()
+        if (syncDao.getMeta(DeviceSyncEntityType.PAGE, pageId) == null) {
+            syncDao.upsertMeta(
+                SyncEntityMeta(DeviceSyncEntityType.PAGE, pageId, "", null, DayPageSyncView.BARE_PAGE_HASH, remoteDeviceId)
+            )
+        }
+    }
+
+    private fun isTaskStroke(op: SyncWireOp): Boolean =
+        runCatching { op.payload?.jsonObject?.get("pageKind")?.jsonPrimitive?.content == "TASK" }.getOrDefault(false)
 
     private fun applyDayPageDelete(op: SyncWireOp, now: Long, modifiedMemoDays: MutableSet<String>): Boolean {
         val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.DAY_PAGE, op.entityId)
@@ -1413,10 +1538,16 @@ class DeviceSyncApplier(
     ): Boolean {
         if (isBlockedByTombstone(DeviceSyncEntityType.STROKE, op.entityId, op.hlc)) return false
         val syncDao = db.deviceSyncDao()
-        // Strokes are immutable OR-Set elements: if already applied, skip!
-        if (syncDao.getMeta(DeviceSyncEntityType.STROKE, op.entityId) != null) return false
-
         val payload = decodePayload<StrokePayload>(op) ?: return false
+        // A stroke keeps its id when it is moved with the lasso (removed and added again), so the
+        // same id can arrive with new points. Same content, or an older op: nothing to do.
+        // Newer and different: the stroke is replaced below.
+        val knownStroke = syncDao.getMeta(DeviceSyncEntityType.STROKE, op.entityId)
+        if (knownStroke != null) {
+            if (HlcTimestamp.compareRaw(op.hlc, knownStroke.lastHlc) <= 0) return false
+            if (knownStroke.contentHash == DeviceSyncScanner.sha256Hex(json.encodeToString(payload))) return false
+        }
+
         val sb1Bytes = runCatching { Base64.decode(payload.sb1Base64, Base64.DEFAULT) }.getOrNull() ?: return false
         val points = runCatching { decodeStrokePoints(sb1Bytes) }.getOrNull() ?: return false
         if (points.isEmpty()) return false
@@ -1484,9 +1615,7 @@ class DeviceSyncApplier(
 
         // MEMO stroke: preserve natural 1:1 physical pixels + exact 32-bit ARGB color!
         if (PagePersistenceGate.isDeleting(payload.pageId)) return false
-        if (db.pageDao().getById(payload.pageId) == null) {
-            db.pageDao().create(Page(id = payload.pageId, createdAt = Date(payload.createdAt), updatedAt = Date(clock())))
-        }
+        ensurePageRow(payload.pageId, payload.createdAt, remoteDeviceId)
         val stroke = Stroke(
             id = payload.id,
             size = payload.size,
@@ -1523,6 +1652,10 @@ class DeviceSyncApplier(
         modifiedTaskDays: MutableSet<String>
     ): Boolean {
         val syncDao = db.deviceSyncDao()
+        // Deletes run after the adds of a batch: a delete older than the stroke we hold belongs to
+        // the stroke's earlier life (it was moved, i.e. removed and added again) and must not take it.
+        val knownStroke = syncDao.getMeta(DeviceSyncEntityType.STROKE, op.entityId)
+        if (knownStroke != null && HlcTimestamp.compareRaw(op.hlc, knownStroke.lastHlc) < 0) return false
         val existingStroke = runCatching { db.strokeDao().getById(op.entityId) }.getOrNull()
         if (existingStroke != null) {
             db.strokeDao().deleteAll(listOf(existingStroke.id))
@@ -1546,17 +1679,18 @@ class DeviceSyncApplier(
         if (isBlockedByTombstone(DeviceSyncEntityType.TEXT_ANNOTATION, op.entityId, op.hlc)) return false
         val payload = decodePayload<TextAnnotationPayload>(op) ?: return false
         if (PagePersistenceGate.isDeleting(payload.pageId)) return false
-        if (db.pageDao().getById(payload.pageId) == null) {
-            db.pageDao().create(Page(id = payload.pageId, createdAt = Date(payload.createdAt), updatedAt = Date(clock())))
-        }
+        ensurePageRow(payload.pageId, payload.createdAt, remoteDeviceId)
         val syncDao = db.deviceSyncDao()
         val existing = runBlocking { db.textAnnotationDao().getById(payload.id) }
         val prevMeta = syncDao.getMeta(DeviceSyncEntityType.TEXT_ANNOTATION, payload.id)
 
+        // "Changed here since the last sync" means an edit of ours is still waiting to be sent.
+        // (Judged by "we wrote it last and the text differs", every edit made on the other tablet
+        // to a box written here produced a "[Conflict copy]".)
         val localModified = existing != null &&
             prevMeta != null &&
-            prevMeta.originDeviceId == localDeviceId &&
-            existing.content != payload.content
+            existing.content != payload.content &&
+            syncDao.countOutboxForEntity(DeviceSyncEntityType.TEXT_ANNOTATION, payload.id) > 0
 
         val merge = if (existing != null && prevMeta != null) {
             val localPayload = TextAnnotationPayload(
@@ -1663,9 +1797,7 @@ class DeviceSyncApplier(
         if (isStaleEntityOp(DeviceSyncEntityType.IMAGE, op.entityId, op.hlc)) return false
         val payload = decodePayload<ImagePayload>(op) ?: return false
         if (PagePersistenceGate.isDeleting(payload.pageId)) return false
-        if (db.pageDao().getById(payload.pageId) == null) {
-            db.pageDao().create(Page(id = payload.pageId, createdAt = Date(payload.createdAt), updatedAt = Date(now)))
-        }
+        ensurePageRow(payload.pageId, payload.createdAt, remoteDeviceId)
 
         val resolvedUri = if (payload.blobSha256 != null) {
             val safeSubpath = payload.relativeSubpath
@@ -1735,9 +1867,7 @@ class DeviceSyncApplier(
         if (isStaleEntityOp(DeviceSyncEntityType.ATTACHMENT, op.entityId, op.hlc)) return false
         val payload = decodePayload<AttachmentPayload>(op) ?: return false
         if (PagePersistenceGate.isDeleting(payload.pageId)) return false
-        if (db.pageDao().getById(payload.pageId) == null) {
-            db.pageDao().create(Page(id = payload.pageId, createdAt = Date(payload.createdAt), updatedAt = Date(clock())))
-        }
+        ensurePageRow(payload.pageId, payload.createdAt, remoteDeviceId)
         val entity = Attachment(
             id = payload.id,
             x = payload.x,
@@ -1955,7 +2085,19 @@ class DeviceSyncApplier(
     ) {
         val syncDao = db.deviceSyncDao()
         val existing = syncDao.getBlobState(sha256)
-        val existsLocally = file.isFile && file.length() > 0L
+        var existsLocally = file.isFile && file.length() > 0L
+        if (existing != null && !existsLocally && existing.localPath != localRelPath) {
+            // The same picture is already on this tablet under another name (one blob row per
+            // content): copy it, or this second place would stay empty forever.
+            val known = File(File(context.filesDir, "booxdaydb"), existing.localPath)
+            if (known.isFile && known.length() > 0L) {
+                runCatching {
+                    file.parentFile?.mkdirs()
+                    known.copyTo(file, overwrite = true)
+                }
+                existsLocally = file.isFile && file.length() > 0L
+            }
+        }
         if (existing == null) {
             syncDao.upsertBlobState(
                 SyncBlobState(

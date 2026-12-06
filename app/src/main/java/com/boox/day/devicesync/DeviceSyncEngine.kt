@@ -5,7 +5,9 @@ import android.os.Build
 import android.util.Log
 import com.boox.day.BuildConfig
 import com.boox.day.data.db.AppDatabase
+import com.boox.day.data.db.DeviceSyncEntityType
 import com.boox.day.data.db.DeviceSyncSchema
+import com.boox.day.data.db.SyncOutboxOp
 import com.boox.day.data.db.SyncPeerCursor
 import com.boox.day.devicesync.transport.RemoteWriteResult
 import com.boox.day.devicesync.transport.SyncRootState
@@ -103,7 +105,10 @@ class DeviceSyncEngine(
         val pulledFromPeers: LinkedHashSet<String> = LinkedHashSet(),
         var anySettingsChanged: Boolean = false,
         var totalPulledOps: Int = 0,
-        var appliedSnapshotEpoch: Long? = null
+        var appliedSnapshotEpoch: Long? = null,
+        /** A peer's batch was left for the next cycle: the peers must not be recorded as "seen". */
+        var peerNeedsRetry: Boolean = false,
+        var peerProblem: String? = null
     ) {
         fun addSummary(summary: RemoteApplySummary) {
             totalPulledOps += summary.appliedOps
@@ -147,6 +152,8 @@ class DeviceSyncEngine(
 
         // Capture any pending local edits/tombstones BEFORE pulling so field-level HLCs and local
         // outbox ops exist during conflict merge (AC-3, AC-4, concurrent edit-vs-delete protection).
+        // (On a device with no sync history the scanner stamps what it finds as "from before sync",
+        // not as edited now: see DeviceSyncScanner.scan.)
         scanner.scan()
 
         val tempDir = File(context.cacheDir, "device_sync_tmp").apply { mkdirs() }
@@ -159,9 +166,14 @@ class DeviceSyncEngine(
                 is RootInitResult.Abort -> return rootInit.result
                 is RootInitResult.Ready -> rootInit.syncSpaceId to rootInit.manifest
             }
+            // Taken BEFORE the descriptors are read: a peer that uploads while this cycle runs must
+            // still look "changed" at the next peek. (Taken after the pull, as it was, the new upload
+            // was recorded as seen without ever being read, and stayed unread until that peer's next edit.)
+            val peekBeforePull = runCatching { transport.peekPeerActivityFingerprint(deviceId) }.getOrNull()
             val peerDescriptors = transport.listDeviceDescriptors().mapNotNull { remote ->
                 runCatching { SyncBatchCodec.decodeDeviceDescriptor(remote.jsonBytes) }.getOrNull()
             }
+            val ownDescriptorSeq = peerDescriptors.firstOrNull { it.deviceId == deviceId }?.lastSeq ?: 0L
 
             val pulled = PullAccumulator()
 
@@ -197,7 +209,7 @@ class DeviceSyncEngine(
             // 7. Scan local deltas & push outbox batches
             scanner.scan()
             onUploadPendingBlobs?.invoke(transport)
-            val pushStats = pushOutboxBatches(syncSpaceId, deviceId, tempDir)
+            val pushStats = pushOutboxBatches(syncSpaceId, deviceId, tempDir, ownDescriptorSeq)
 
             // 8. Publish updated device descriptor ONLY when state changed (prevents empty-sync ping-pong)
             val selfDescriptor = publishSelfDescriptorIfNeeded(
@@ -207,12 +219,16 @@ class DeviceSyncEngine(
                 pushStats = pushStats
             )
 
-            // 9. Persist HLC, record success, and refresh lightweight remote peek fingerprint
+            // 9. Persist HLC, record success, and remember what the peers looked like before the pull
             identityStore.lastHlc = hlc.current().format()
             identityStore.recordSyncSuccess(clock())
-            runCatching { transport.peekPeerActivityFingerprint(deviceId) }
-                .getOrNull()
-                ?.let { identityStore.lastRemotePeekFingerprint = it }
+            // The cycle itself worked, but one tablet's updates could not be read: keep that visible.
+            pulled.peerProblem?.let { identityStore.lastSyncError = it }
+            if (pulled.peerNeedsRetry) {
+                identityStore.lastRemotePeekFingerprint = null
+            } else {
+                peekBeforePull?.let { identityStore.lastRemotePeekFingerprint = it }
+            }
 
             // 10. Optional opportunistic compaction hook (Phase 5 CompactionManager)
             val allDescriptors = peerDescriptors.filterNot { it.deviceId == deviceId } + selfDescriptor
@@ -253,6 +269,11 @@ class DeviceSyncEngine(
         } catch (e: SyncTransportException.UnsupportedAccount) {
             identityStore.recordSyncFailure(e.message ?: "Unsupported account")
             SyncRunResult.UnsupportedAccount(e.message ?: "Unsupported account")
+        } catch (e: SyncTransportException.Offline) {
+            // No network is normal on a tablet: the edits wait in the outbox. It is not counted
+            // toward the "couldn't reach your cloud" badge.
+            Log.i(TAG, "Sync postponed: offline")
+            SyncRunResult.Failed(e.message ?: "Offline", e)
         } catch (e: Exception) {
             Log.w(TAG, "Sync failed: ${e.javaClass.simpleName}")
             identityStore.recordSyncFailure(e.message ?: e.javaClass.simpleName)
@@ -263,7 +284,7 @@ class DeviceSyncEngine(
     private suspend fun ensureRootAndManifest(deviceId: String): RootInitResult {
         return when (val rootState = transport.ensureSyncRoot(identityStore.syncSpaceId)) {
             is SyncRootState.Ready -> {
-                identityStore.syncSpaceId = rootState.syncSpaceId
+                adoptSpace(rootState.syncSpaceId)
                 identityStore.syncRootId = rootState.rootId
                 val manifest = rootState.manifest
                     ?: transport.readManifest()?.content
@@ -285,7 +306,7 @@ class DeviceSyncEngine(
                 )
                 when (transport.writeManifestIfAbsent(freshManifest)) {
                     is RemoteWriteResult.Written -> {
-                        identityStore.syncSpaceId = newSpaceId
+                        adoptSpace(newSpaceId)
                         identityStore.syncRootId = rootState.rootId
                         RootInitResult.Ready(newSpaceId, freshManifest)
                     }
@@ -294,7 +315,7 @@ class DeviceSyncEngine(
                             ?: return RootInitResult.Abort(
                                 SyncRunResult.Failed("Cloud manifest unreadable after concurrent init")
                             )
-                        identityStore.syncSpaceId = existing.syncSpaceId
+                        adoptSpace(existing.syncSpaceId)
                         identityStore.syncRootId = rootState.rootId
                         RootInitResult.Ready(existing.syncSpaceId, existing)
                     }
@@ -315,6 +336,22 @@ class DeviceSyncEngine(
         }
     }
 
+    /**
+     * The local cursors, entity hashes, tombstones and outbox describe ONE sync space. Joining another
+     * (a different cloud account, or a fresh space after the folder was deleted) with the old ones
+     * would skip the new peers' files and never upload what the old space already had.
+     */
+    private fun adoptSpace(spaceId: String) {
+        val previous = identityStore.lastJoinedSpaceId
+        if (previous != null && previous != spaceId) {
+            Log.i(TAG, "Joined a different sync space: local sync bookkeeping starts over")
+            resetLocalSyncTables(db)
+            identityStore.lastRemotePeekFingerprint = null
+        }
+        if (previous != spaceId) identityStore.lastJoinedSpaceId = spaceId
+        identityStore.syncSpaceId = spaceId
+    }
+
     private suspend fun pullSnapshotIfNeeded(
         manifest: SyncManifest,
         peerDescriptors: List<DeviceDescriptor>,
@@ -327,9 +364,11 @@ class DeviceSyncEngine(
             return null
         }
         val snapshots = transport.listSnapshots()
-        val snapFile = snapshots.firstOrNull {
-            it.epoch == manifest.latestSnapshotEpoch || it.fileName == manifest.latestSnapshotFile
-        } ?: snapshots.maxByOrNull { it.epoch } ?: return null
+        // The manifest names the file; a same-epoch file may be the leftover of a tablet that lost the race.
+        val snapFile = snapshots.firstOrNull { it.fileName == manifest.latestSnapshotFile }
+            ?: snapshots.firstOrNull { it.epoch == manifest.latestSnapshotEpoch }
+            ?: snapshots.maxByOrNull { it.epoch }
+            ?: return null
 
         onProgress("Downloading notes from ${transport.providerId.displayName}")
         val localTmp = File(tempDir, "snap_${UUID.randomUUID()}.json.gz")
@@ -347,6 +386,7 @@ class DeviceSyncEngine(
                     return SyncRunResult.Paused(SyncPausedReason.MASS_DELETE_GUARD, out.nonEmptyDeleteCount)
                 }
                 is ApplyOutcome.Applied -> {
+                    identityStore.appliedRestoreEpoch = maxOf(identityStore.appliedRestoreEpoch, snapshot.restoreEpoch)
                     pulled.appliedSnapshotEpoch = snapshot.epoch
                     pulled.addSummary(out.summary)
                     if (out.summary.appliedOps > 0) {
@@ -379,6 +419,54 @@ class DeviceSyncEngine(
         val needDuplicateSeqRecovery = !identityStore.duplicateSeqRecoveredV1
 
         for (peer in remotePeers) {
+            val retryAt = peerRetryNotBefore[peer.deviceId]
+            if (retryAt != null && clock() < retryAt) continue
+            try {
+                pullOnePeer(peer, needDuplicateSeqRecovery, allowMassDeletes, forceListAllPeers, tempDir, pulled)
+                    ?.let { return it }
+                peerFailures.remove(peer.deviceId)
+                peerRetryNotBefore.remove(peer.deviceId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SyncTransportException) {
+                throw e
+            } catch (e: SyncApplyDeferredException) {
+                // Nothing is wrong with the file; this device isn't ready for it. Asked again next cycle.
+                Log.i(TAG, "A peer's batch waits: ${e.message}")
+                pulled.peerNeedsRetry = true
+            } catch (e: Exception) {
+                // One tablet's unreadable or unwritable file must not stop this tablet from sending
+                // its own edits or reading the other tablets. Its cursor did not move: the same file
+                // is tried again, a few times at once and then every ten minutes.
+                val failures = (peerFailures[peer.deviceId] ?: 0) + 1
+                peerFailures[peer.deviceId] = failures
+                Log.w(TAG, "Could not read a peer's batch (try $failures): ${e.javaClass.simpleName}")
+                pulled.peerProblem = "Couldn't read updates from ${peer.displayName.ifBlank { peer.model }}"
+                if (failures >= PEER_FAILURES_BEFORE_BACKOFF) {
+                    val at = clock() + PEER_RETRY_BACKOFF_MS
+                    peerRetryNotBefore[peer.deviceId] = at
+                    nextPeerRetryAt = at
+                } else {
+                    pulled.peerNeedsRetry = true
+                }
+            }
+        }
+        if (needDuplicateSeqRecovery) {
+            identityStore.duplicateSeqRecoveredV1 = true
+        }
+        return null
+    }
+
+    private suspend fun pullOnePeer(
+        peer: DeviceDescriptor,
+        needDuplicateSeqRecovery: Boolean,
+        allowMassDeletes: Boolean,
+        forceListAllPeers: Boolean,
+        tempDir: File,
+        pulled: PullAccumulator
+    ): SyncRunResult.Paused? {
+        val syncDao = db.deviceSyncDao()
+        run {
             val cursor = syncDao.getPeerCursor(peer.deviceId)
             val lastAppliedSeq = cursor?.lastAppliedSeq ?: 0L
             val recoverLegacyDuplicates = needDuplicateSeqRecovery && lastAppliedSeq > 0L
@@ -395,7 +483,7 @@ class DeviceSyncEngine(
                         )
                     )
                 }
-                continue
+                return null
             }
 
             val rawOpFiles = transport.listOpFiles(
@@ -437,8 +525,11 @@ class DeviceSyncEngine(
                         } else {
                             null
                         }
+                        // A batch that failed to write several times is applied without the op(s) that
+                        // can't be written, so a single bad op can't hold back everything after it.
+                        val skipFailingOps = (peerFailures[peer.deviceId] ?: 0) >= PEER_FAILURES_BEFORE_BACKOFF
                         val out = runWithRemoteApplyFlag {
-                            applier.applyBatch(envelope, cursorUpdate, allowMassDeletes)
+                            applier.applyBatch(envelope, cursorUpdate, allowMassDeletes, skipFailingOps)
                         }
                         when (out) {
                             is ApplyOutcome.MassDeletePaused -> {
@@ -462,26 +553,44 @@ class DeviceSyncEngine(
                 }
             }
         }
-        if (needDuplicateSeqRecovery) {
-            identityStore.duplicateSeqRecoveredV1 = true
-        }
         return null
     }
 
+    /**
+     * Uploads the outbox as numbered op files. Three rules keep peers from ever missing one:
+     * - A number is never used twice. The next number comes from the highest of: what this device
+     *   remembers, what its descriptor in the cloud says, and the files already in its cloud folder.
+     * - A batch keeps its rows and its number once it is formed (`batchSeq`), and its file name is
+     *   derived from them. A retry after a lost reply finds the file already there and skips it;
+     *   edits made in between go into the NEXT file instead of a second file with the same number.
+     * - A batch whose number turns out to be taken by other content gets a new number.
+     */
     private suspend fun pushOutboxBatches(
         syncSpaceId: String,
         deviceId: String,
-        tempDir: File
+        tempDir: File,
+        ownDescriptorSeq: Long
     ): PushStats {
         val syncDao = db.deviceSyncDao()
-        val pendingOutbox = syncDao.getAllOutboxOps()
-        if (pendingOutbox.isEmpty()) return PushStats(0, 0)
+        if (syncDao.countOutboxOps() == 0) return PushStats(0, 0)
 
         onProgress("Sending your latest edits")
-        val metaByKey = syncDao.getAllMeta().associateBy { it.entityType to it.entityId }
+        val remoteOwn = transport.listOpFiles(deviceId, afterSeq = 0L)
+        val remoteNames = remoteOwn.mapTo(HashSet()) { it.fileName }
+        var lastSeq = maxOf(
+            identityStore.lastUploadedSeq,
+            ownDescriptorSeq,
+            remoteOwn.maxOfOrNull { it.seq } ?: 0L
+        )
+        if (lastSeq != identityStore.lastUploadedSeq) identityStore.lastUploadedSeq = lastSeq
+
         val fieldHlcsLookup: (String, String) -> Map<String, String>? = { type, id ->
-            metaByKey[type to id]?.fieldHlcsJson?.let { raw ->
-                runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
+            if (type == DeviceSyncEntityType.STROKE) {
+                null
+            } else {
+                syncDao.getMeta(type, id)?.fieldHlcsJson?.let { raw ->
+                    runCatching { json.decodeFromString<Map<String, String>>(raw) }.getOrNull()
+                }
             }
         }
         val geometry = geometryProvider()
@@ -491,32 +600,62 @@ class DeviceSyncEngine(
             canvasHeightPx = geometry.canvasHeightPx,
             physicalDpi = geometry.physicalDpi
         )
-        val startSeq = identityStore.lastUploadedSeq + 1L
-        val batches = SyncBatchCodec.packOutboxBatches(
-            syncSpaceId = syncSpaceId,
-            deviceId = deviceId,
-            startSeq = startSeq,
-            authorDevice = authorInfo,
-            outboxOps = pendingOutbox,
-            nowMs = clock(),
-            fieldHlcsLookup = fieldHlcsLookup
-        )
         var pushedOps = 0
         var pushedBatches = 0
-        for ((envelope, rowIds) in batches) {
-            syncDao.assignBatchSeq(rowIds, envelope.seq)
+
+        suspend fun upload(envelope: SyncBatchEnvelope, rowIds: List<Long>) {
             val fileName = SyncBatchCodec.opFileName(envelope.seq, envelope.batchId)
             val localTmp = File(tempDir, "up_${envelope.seq}_${UUID.randomUUID()}.json.gz")
             try {
+                syncDao.assignBatchSeq(rowIds, envelope.seq)
+                identityStore.descriptorDirty = true
                 SyncBatchCodec.encodeBatchToFile(envelope, localTmp)
                 transport.uploadOpFile(deviceId, fileName, localTmp)
                 identityStore.lastUploadedSeq = envelope.seq
                 syncDao.deleteOutboxByIds(rowIds)
+                lastSeq = envelope.seq
                 pushedOps += envelope.ops.size
                 pushedBatches++
             } finally {
                 localTmp.delete()
             }
+        }
+
+        fun pack(startSeq: Long, rows: List<SyncOutboxOp>) = SyncBatchCodec.packOutboxBatches(
+            syncSpaceId = syncSpaceId,
+            deviceId = deviceId,
+            startSeq = startSeq,
+            authorDevice = authorInfo,
+            outboxOps = rows,
+            nowMs = clock(),
+            fieldHlcsLookup = fieldHlcsLookup
+        ).map { (envelope, rowIds) ->
+            envelope.copy(batchId = stableBatchId(deviceId, envelope.seq, envelope.ops.map { it.opId })) to rowIds
+        }
+
+        // 1. Batches formed by an earlier try: the upload may or may not have arrived.
+        val formed = syncDao.getAllOutboxOps().filter { it.batchSeq != null }.groupBy { it.batchSeq!! }.toSortedMap()
+        for ((seq, rows) in formed) {
+            val rowIds = rows.map { it.id }
+            val fileName = SyncBatchCodec.opFileName(seq, stableBatchId(deviceId, seq, rows.map { it.opId }))
+            val repacked = if (seq == lastSeq + 1L) pack(seq, rows).singleOrNull() else null
+            when {
+                fileName in remoteNames -> {
+                    // It did arrive: only the reply was lost.
+                    identityStore.descriptorDirty = true
+                    syncDao.deleteOutboxByIds(rowIds)
+                    pushedOps += rows.size
+                    pushedBatches++
+                }
+                repacked != null -> upload(repacked.first, repacked.second)
+                else -> syncDao.assignBatchSeq(rowIds, null)
+            }
+        }
+
+        // 2. Everything that is not in a batch yet
+        val unbatched = syncDao.getAllOutboxOps().filter { it.batchSeq == null }
+        for ((envelope, rowIds) in pack(lastSeq + 1L, unbatched)) {
+            upload(envelope, rowIds)
         }
         return PushStats(pushedOps = pushedOps, pushedBatches = pushedBatches)
     }
@@ -554,6 +693,7 @@ class DeviceSyncEngine(
 
         val existingSelf = peerDescriptors.firstOrNull { it.deviceId == deviceId }
         val descriptorChanged = existingSelf == null ||
+            identityStore.descriptorDirty ||
             pushStats.pushedOps > 0 ||
             pulled.totalPulledOps > 0 ||
             existingSelf.displayName != selfDescriptor.displayName ||
@@ -564,7 +704,9 @@ class DeviceSyncEngine(
             (nowMs - existingSelf.lastSeenAt) >= DESCRIPTOR_HEARTBEAT_MS
 
         if (descriptorChanged) {
+            identityStore.descriptorDirty = true
             transport.writeDeviceDescriptor(deviceId, SyncBatchCodec.encodeDeviceDescriptor(selfDescriptor))
+            identityStore.descriptorDirty = false
         }
         return selfDescriptor
     }
@@ -583,7 +725,8 @@ class DeviceSyncEngine(
         }
 
         val maxLocalEpoch = cursors.values.maxOfOrNull { it.appliedSnapshotEpoch } ?: 0L
-        if (manifest.restoreEpoch > 0L && manifest.latestSnapshotEpoch > maxLocalEpoch) {
+        // A restored backup was published for everyone: load it once (not every later snapshot too).
+        if (manifest.restoreEpoch > identityStore.appliedRestoreEpoch && manifest.latestSnapshotEpoch > maxLocalEpoch) {
             return true
         }
 
@@ -640,5 +783,36 @@ class DeviceSyncEngine(
     companion object {
         private const val TAG = "DeviceSyncEngine"
         private const val DESCRIPTOR_HEARTBEAT_MS = 30 * 60_000L
+        private const val PEER_FAILURES_BEFORE_BACKOFF = 3
+        private const val PEER_RETRY_BACKOFF_MS = 10 * 60_000L
+
+        // Per process: how often each peer's next batch failed, and when a peer in back-off is due again.
+        private val peerFailures = java.util.concurrent.ConcurrentHashMap<String, Int>()
+        private val peerRetryNotBefore = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+        /** When a peer whose batch keeps failing should be tried again (0 = none); the runtime's peek watches it. */
+        @Volatile var nextPeerRetryAt: Long = 0L
+            private set
+
+        fun peerRetryStarted() { nextPeerRetryAt = 0L }
+
+        /** The same rows under the same number always give the same file name, so a retry can be recognised. */
+        internal fun stableBatchId(deviceId: String, seq: Long, opIds: List<String>): String =
+            UUID.nameUUIDFromBytes("$deviceId|$seq|${opIds.joinToString(",")}".toByteArray(Charsets.UTF_8)).toString()
+
+        /**
+         * Empties the device-local sync bookkeeping (never user content): the next scan queues
+         * everything again and the next pull reads every peer from the start.
+         */
+        fun resetLocalSyncTables(db: AppDatabase) {
+            db.runInTransaction {
+                val syncDao = db.deviceSyncDao()
+                syncDao.clearOutbox()
+                syncDao.clearAllMeta()
+                syncDao.clearAllTombstones()
+                syncDao.clearAllPeerCursors()
+                syncDao.clearAllBlobStates()
+            }
+        }
     }
 }

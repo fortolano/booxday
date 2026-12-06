@@ -504,11 +504,13 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                 }
             },
             onCopyDiagnostics = {
-                val diag = DeviceSyncRuntime.buildDiagnosticsText(context)
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                cm?.setPrimaryClip(ClipData.newPlainText("BooxDay Sync Log", diag))
-                feedbackMessage = "Sync log copied to clipboard."
-                isErrorFeedback = false
+                scope.launch {
+                    val diag = withContext(Dispatchers.IO) { DeviceSyncRuntime.buildDiagnosticsText(context) }
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                    cm?.setPrimaryClip(ClipData.newPlainText("BooxDay Sync Log", diag))
+                    feedbackMessage = "Sync log copied to clipboard."
+                    isErrorFeedback = false
+                }
             },
             onRequestTurnOff = { navigateTo(SyncDialogScreen.ConfirmTurnOff) },
             onConfirmTurnOff = {

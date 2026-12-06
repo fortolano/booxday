@@ -69,6 +69,7 @@ class LiveCanvasReloader(
     private var deferredSettingsRefresh: Boolean = false
 
     private val json = Json { ignoreUnknownKeys = true }
+    private val refreshLock = Any()
 
     fun hasDeferredReloads(): Boolean =
         deferredPageIds.isNotEmpty() ||
@@ -81,7 +82,7 @@ class LiveCanvasReloader(
      * Processes post-commit invalidation & live reload for [summary].
      * Returns `true` if live redraws ran immediately, or `false` if deferred because the stylus is active.
      */
-    fun onRemoteApplyCommitted(summary: RemoteApplySummary): Boolean {
+    fun onRemoteApplyCommitted(summary: RemoteApplySummary): Boolean = synchronized(refreshLock) {
         if (!summary.hasChanges) return true
 
         // Always delete stale disk previews for modified pages safely in background
@@ -106,7 +107,7 @@ class LiveCanvasReloader(
             deferredTaskDays.addAll(readyTaskDays)
             deferredEventDays.addAll(summary.modifiedEventDays)
             if (summary.settingsChanged) deferredSettingsRefresh = true
-            return false
+            return@synchronized false
         }
 
         applyRefreshNow(
@@ -116,14 +117,14 @@ class LiveCanvasReloader(
             eventDays = summary.modifiedEventDays,
             settingsChanged = summary.settingsChanged
         )
-        return true
+        true
     }
 
     /**
      * Flushes any deferred reloads once the stylus is idle (and days are no longer reflowed).
      * Returns `true` if anything was flushed.
      */
-    fun flushDeferredIfIdle(): Boolean {
+    fun flushDeferredIfIdle(): Boolean = synchronized(refreshLock) {
         if (!hasDeferredReloads() || isStylusActive()) return false
 
         val pages = HashSet<String>()
@@ -168,7 +169,7 @@ class LiveCanvasReloader(
         }
 
         applyRefreshNow(pages, memos, readyTasks, events, settings)
-        return true
+        true
     }
 
     private fun applyRefreshNow(

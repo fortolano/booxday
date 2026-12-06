@@ -8,11 +8,15 @@ import com.boox.day.devicesync.SyncProviderId
 import com.boox.day.sync.DriveBackupService
 import com.boox.day.sync.GoogleAuthManager
 import com.google.android.gms.auth.GoogleAuthException
+import com.google.android.gms.auth.GoogleAuthUtil
+import com.google.android.gms.auth.UserRecoverableAuthException
 import com.google.api.client.googleapis.extensions.android.gms.auth.UserRecoverableAuthIOException
 import com.google.api.client.googleapis.json.GoogleJsonResponseException
 import com.google.api.client.http.ByteArrayContent
 import com.google.api.client.http.FileContent
+import com.google.api.client.http.HttpExecuteInterceptor
 import com.google.api.client.http.HttpRequestInitializer
+import com.google.api.client.http.HttpUnsuccessfulResponseHandler
 import com.google.api.client.http.javanet.NetHttpTransport
 import com.google.api.client.json.gson.GsonFactory
 import com.google.api.services.drive.Drive
@@ -93,8 +97,24 @@ class GoogleDriveSyncTransport(
             cachedDrive?.let { return@synchronized it }
             val credential = GoogleAuthManager(context).getDriveCredentialForAccount(accountEmail)
                 ?: return@synchronized null
+            val tokens = CachedAccessToken(
+                fetch = { credential.token },
+                discard = { bad -> runCatching { GoogleAuthUtil.clearToken(context, bad) } }
+            )
             val initializer = HttpRequestInitializer { req ->
-                credential.initialize(req)
+                var retriedAfter401 = false
+                req.interceptor = HttpExecuteInterceptor { r ->
+                    r.headers.authorization = "Bearer " + tokens.get()
+                }
+                req.unsuccessfulResponseHandler = HttpUnsuccessfulResponseHandler { _, response, _ ->
+                    if (response.statusCode == 401 && !retriedAfter401) {
+                        retriedAfter401 = true
+                        tokens.discardCurrent()
+                        true
+                    } else {
+                        false
+                    }
+                }
                 req.connectTimeout = HTTP_CONNECT_TIMEOUT_MS
                 req.readTimeout = HTTP_READ_TIMEOUT_MS
             }
@@ -844,6 +864,14 @@ class GoogleDriveSyncTransport(
         while (true) {
             try {
                 return block()
+            } catch (e: AccessTokenUnavailable) {
+                // Google Play services could not hand out a token right now (it reports this when it
+                // has no network itself). Repeating it inside this call only adds its timeout several
+                // times over; the caller tries the whole cycle again a few seconds later.
+                throw SyncTransportException.Offline("Google sign-in is not reachable right now", e)
+            } catch (e: UserRecoverableAuthException) {
+                invalidateCachedDrive()
+                throw SyncTransportException.AuthExpired("Google Drive permission required", e)
             } catch (e: UserRecoverableAuthIOException) {
                 invalidateCachedDrive()
                 throw SyncTransportException.AuthExpired("Google Drive permission required", e)
@@ -873,7 +901,9 @@ class GoogleDriveSyncTransport(
                 }
                 throw e
             } catch (e: IOException) {
-                if (attempt < maxRetries) {
+                // A dead connection costs a full timeout per try, so two more tries are the limit here;
+                // the runtime repeats the whole cycle with its own, longer waits.
+                if (attempt < min(maxRetries, MAX_NETWORK_RETRIES)) {
                     val baseMs = min(8_000L, 400L * (1L shl attempt))
                     delayFn(baseMs)
                     attempt++
@@ -896,12 +926,56 @@ class GoogleDriveSyncTransport(
     companion object {
         private const val TAG = "GoogleDriveSyncTransport"
         private const val DIRECT_UPLOAD_LIMIT_BYTES = 4L * 1024L * 1024L
-        private const val HTTP_CONNECT_TIMEOUT_MS = 12_000
+        private const val HTTP_CONNECT_TIMEOUT_MS = 10_000
         private const val HTTP_READ_TIMEOUT_MS = 15_000
+        private const val MAX_NETWORK_RETRIES = 2
 
         internal val CANONICAL_ORDER = compareBy<DriveFile>(
             { it.createdTime?.value ?: Long.MAX_VALUE },
             { it.id.orEmpty() }
         )
+    }
+}
+
+/** Google Play services could not give an access token for a reason that is not about the account. */
+internal class AccessTokenUnavailable(cause: Throwable) : IOException("Access token unavailable", cause)
+
+/**
+ * Keeps the Google access token for [maxAgeMs] instead of asking Google Play services before every
+ * request. On BOOX that question is the weak link: Play services is often asleep or without network
+ * (`NETWORK_ERROR`), and with one question per Drive call a single cycle asked ten times.
+ * A token Drive refuses (401) is discarded and fetched again once.
+ */
+internal class CachedAccessToken(
+    private val fetch: () -> String?,
+    private val discard: (String) -> Unit,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val maxAgeMs: Long = 40 * 60_000L
+) {
+    private var token: String? = null
+    private var fetchedAt = 0L
+
+    @Synchronized
+    fun get(): String {
+        val now = clock()
+        token?.takeIf { now - fetchedAt in 0 until maxAgeMs }?.let { return it }
+        val fresh = try {
+            fetch()
+        } catch (e: UserRecoverableAuthException) {
+            throw e
+        } catch (e: GoogleAuthException) {
+            throw e
+        } catch (e: IOException) {
+            throw AccessTokenUnavailable(e)
+        } ?: throw AccessTokenUnavailable(IllegalStateException("no token"))
+        token = fresh
+        fetchedAt = now
+        return fresh
+    }
+
+    @Synchronized
+    fun discardCurrent() {
+        token?.let(discard)
+        token = null
     }
 }

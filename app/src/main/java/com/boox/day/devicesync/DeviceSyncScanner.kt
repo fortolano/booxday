@@ -57,7 +57,13 @@ data class LocalDeviceGeometry(
     val physicalDpi: Int = 300,
     val tasksCanvasHeightPx: Float,
     val tasksTopOffsetPx: Float,
-    val tasksControlColumnPx: Float
+    val tasksControlColumnPx: Float,
+    /**
+     * False when the Tasks rows were never laid out on this device (a fresh install, or a background
+     * job before the screen was ever shown) and the numbers above are a guess. With a guess, ink
+     * can't be matched to task rows: nothing about handwritten tasks is decided or sent then.
+     */
+    val tasksMeasured: Boolean = true
 ) {
     val tasksRowHeightPx: Float
         get() = ((tasksCanvasHeightPx - tasksTopOffsetPx).coerceAtLeast(100f)) / 10f
@@ -81,9 +87,9 @@ data class LocalDeviceGeometry(
             val metrics = context.resources.displayMetrics
             val w = (if (SCREEN_WIDTH > 0) SCREEN_WIDTH else metrics.widthPixels).coerceAtLeast(320)
             val h = (if (SCREEN_HEIGHT > 0) SCREEN_HEIGHT else metrics.heightPixels).coerceAtLeast(320)
-            val measuredTaskH = GlobalAppSettings.tasksCanvasHeight.takeIf { it > 100f }
+            val knownTaskH = GlobalAppSettings.tasksCanvasHeight.takeIf { it > 100f }
                 ?: GlobalAppSettings.current.tasksInkCanvasHeight.takeIf { it > 100f }
-                ?: (h * 0.62f)
+            val measuredTaskH = knownTaskH ?: (h * 0.62f)
             val measuredTop = GlobalAppSettings.tasksTopOffsetPx.takeIf { it > 0f }
                 ?: GlobalAppSettings.current.tasksInkTopOffset.takeIf { it > 0f }
                 ?: tasksTopOffset()
@@ -95,7 +101,8 @@ data class LocalDeviceGeometry(
                 physicalDpi = metrics.densityDpi.takeIf { it > 0 } ?: 300,
                 tasksCanvasHeightPx = measuredTaskH,
                 tasksTopOffsetPx = measuredTop,
-                tasksControlColumnPx = controlCol
+                tasksControlColumnPx = controlCol,
+                tasksMeasured = knownTaskH != null
             )
         }
     }
@@ -135,9 +142,21 @@ class DeviceSyncScanner(
         val syncDao = db.deviceSyncDao()
         val now = clock()
         val geometry = geometryProvider()
-        val existingMeta = syncDao.getAllMeta().associateBy { it.entityType to it.entityId }.toMutableMap()
+        // Stroke meta is left out: one row per stroke, tens of thousands on a long-used tablet, and this
+        // runs seconds after the pen rests. New strokes are found in SQL (getUntrackedStrokeIds).
+        val existingMeta = syncDao.getAllMetaExcept(DeviceSyncEntityType.STROKE)
+            .associateBy { it.entityType to it.entityId }.toMutableMap()
         var enqueued = 0
         var stampedDeletes = 0
+
+        // No sync history at all: the first scan after turning sync on, after a full re-sync, or after
+        // "merge with synced data" following a restore. What is found then was not edited just now,
+        // so it must not be stamped "now": an old backup would beat everything newer in the cloud, and a
+        // tablet joining with default settings would overwrite the settings of the tablets already
+        // in sync. It gets a stamp that is below every real edit instead (see [preSyncStamp]).
+        val noSyncHistory = syncDao.countMeta() == 0
+        val preSync = preSyncStamp(now)
+        fun stamp(): String = if (noSyncHistory) preSync else hlc.tick().format()
 
         val dirtyLower = dirtyTables?.mapTo(HashSet()) { it.lowercase() }
         fun isDirty(vararg tables: String): Boolean =
@@ -167,7 +186,7 @@ class DeviceSyncScanner(
             fieldHlcsJson: String? = null,
             extraMetaJson: String? = null
         ) {
-            val ts = hlc.tick().format()
+            val ts = stamp()
             syncDao.deleteUnbatchedOutboxForEntity(entityType, entityId)
             syncDao.insertOutboxOp(
                 SyncOutboxOp(
@@ -320,28 +339,42 @@ class DeviceSyncScanner(
                     page.id !in attachmentPageIds &&
                     !strokeDao.pageHasAnyContent(page.id)
 
+            // A blank page made here and never sent (no PAGE meta) stays local until it has content.
+            val localOnlyBlankCache = HashMap<String, Boolean>()
+            fun isLocalOnlyBlank(pageId: String): Boolean = localOnlyBlankCache.getOrPut(pageId) {
+                val page = pageById[pageId]
+                page != null &&
+                    !existingMeta.containsKey(DeviceSyncEntityType.PAGE to pageId) &&
+                    isUntouchedBlankPage(page)
+            }
+
             val skippedBlankPageIds = HashSet<String>()
             val skippedBlankDayDates = HashSet<String>()
+            val sharedIdsByDate = HashMap<String, List<String>>()
             val referencedPageIds = HashSet<String>()
             for (nb in allNotebooks) referencedPageIds.addAll(nb.pageIds)
             for (dp in allDayPages) {
                 referencedPageIds.addAll(dp.pageIds)
                 if (dp.pageIds.size == 1 &&
                     !existingMeta.containsKey(DeviceSyncEntityType.DAY_PAGE to dp.date) &&
-                    !existingMeta.containsKey(DeviceSyncEntityType.PAGE to dp.pageIds[0])
+                    isLocalOnlyBlank(dp.pageIds[0])
                 ) {
-                    val onlyPage = pageById[dp.pageIds[0]]
-                    if (onlyPage != null && isUntouchedBlankPage(onlyPage)) {
-                        skippedBlankDayDates += dp.date
-                        skippedBlankPageIds += onlyPage.id
-                    }
+                    skippedBlankDayDates += dp.date
+                    skippedBlankPageIds += dp.pageIds[0]
+                    continue
                 }
+                val shared = DayPageSyncView.sharedPageIds(dp.pageIds, ::isLocalOnlyBlank)
+                sharedIdsByDate[dp.date] = shared
+                for (pid in dp.pageIds) if (pid !in shared) skippedBlankPageIds += pid
             }
 
             // 4. Pages (skip internal task stroke container pages and untouched blank day/orphan pages)
             for (page in allPages) {
                 if (page.id in taskPageIds) continue
                 if (page.id in skippedBlankPageIds) continue
+                // A row made only because a remote day or stroke named the page: its real PAGE op
+                // belongs to the tablet that made it, and sending ours would stamp this screen's size on it.
+                if (existingMeta[DeviceSyncEntityType.PAGE to page.id]?.contentHash == DayPageSyncView.BARE_PAGE_HASH) continue
                 if (page.id !in referencedPageIds &&
                     !existingMeta.containsKey(DeviceSyncEntityType.PAGE to page.id) &&
                     isUntouchedBlankPage(page)
@@ -389,12 +422,13 @@ class DeviceSyncScanner(
             for (dayPage in allDayPages) {
                 if (dayPage.date in skippedBlankDayDates) continue
                 val prevMeta = existingMeta[DeviceSyncEntityType.DAY_PAGE to dayPage.date]
-                val isEmptySingle = dayPage.pageIds.size == 1 && !strokeDao.pageHasAnyContent(dayPage.pageIds[0])
+                val sharedIds = sharedIdsByDate[dayPage.date] ?: dayPage.pageIds
+                val isEmptySingle = sharedIds.size == 1 && !strokeDao.pageHasAnyContent(sharedIds[0])
                 val payload = DayPagePayload(
                     date = dayPage.date,
-                    pageIds = dayPage.pageIds,
-                    entries = dayPage.pageIds.map { pid ->
-                        val pageHlc = existingMeta[DeviceSyncEntityType.PAGE to pid]?.lastHlc
+                    pageIds = sharedIds,
+                    entries = sharedIds.map { pid ->
+                        val pageHlc = existingMeta[DeviceSyncEntityType.PAGE to pid]?.lastHlc?.takeIf { it.isNotEmpty() }
                             ?: prevMeta?.lastHlc
                             ?: hlc.current().format()
                         DayPageEntryWire(pid, pageHlc)
@@ -402,8 +436,10 @@ class DeviceSyncScanner(
                     isAutoCreatedEmpty = isEmptySingle,
                     createdAt = dayPage.createdAt.time
                 )
-                // Hash ignores entry HLC churn, tracking only real date + ordered pageIds + emptiness
-                val hash = sha256Hex("${dayPage.date}|${dayPage.pageIds.joinToString(",")}|$isEmptySingle")
+                // Only the date and the ordered pages peers should see. "Empty or not" is left out on
+                // purpose: it flips when the first stroke lands, and a day op for that alone made the
+                // other tablet reload the page being written on, once per new day.
+                val hash = DayPageSyncView.hash(dayPage.date, sharedIds)
                 if (prevMeta?.contentHash != hash) {
                     emitOp(
                         DeviceSyncEntityType.DAY_PAGE, dayPage.date, DeviceSyncOpType.DAY_PAGE_UPSERT,
@@ -475,10 +511,17 @@ class DeviceSyncScanner(
             if (isDayReflowed(task.dayDate)) continue
             val pageStrokes = strokesByPageId[task.pageId].orEmpty()
             val rowFrame = geometry.rowFrame(task.rowIndex)
-            val rowHasInk = pageStrokes.any { strokeBelongsToRow(it, rowFrame) }
+            val rowHasInk = geometry.tasksMeasured && pageStrokes.any { strokeBelongsToRow(it, rowFrame) }
             val hasContent = taskHasSyncableContent(task) || rowHasInk
             if (!hasContent && task.syncTaskId == null) continue
             if (!hasContent && task.syncTaskId != null) {
+                // "The row looks empty" deletes the task on every tablet, so it has to be certain:
+                // - the rows must be measured (a guessed layout matches no ink to any row), and
+                // - the task must be one this tablet last wrote. A task that came from another tablet
+                //   looks empty here until its ink arrives (the ink can be in a later file), and
+                //   deleting it then would wipe it on the tablet it was written on.
+                val taskMeta = existingMeta[DeviceSyncEntityType.TASK to task.syncTaskId]
+                if (!geometry.tasksMeasured || taskMeta == null || taskMeta.originDeviceId != deviceId) continue
                 // Slot became empty without clearTaskMetadata (e.g. erased): emit TASK_DELETE and detach
                 val syncId = task.syncTaskId
                 db.taskDao().setSyncTaskId(task.id, null)
@@ -544,7 +587,7 @@ class DeviceSyncScanner(
             val prevMeta = existingMeta[DeviceSyncEntityType.TASK to syncId]
             if (prevMeta?.contentHash != hash) {
                 val prevFieldHlcs = parseFieldHlcs(prevMeta?.fieldHlcsJson)
-                val ts = hlc.tick().format()
+                val ts = stamp()
                 val updatedFieldHlcs = prevFieldHlcs.toMutableMap()
                 val prevPayload = prevMeta?.extraMetaJson?.let {
                     runCatching { json.decodeFromString(TaskPayload.serializer(), it) }.getOrNull()
@@ -594,19 +637,16 @@ class DeviceSyncScanner(
         // 8. Strokes (immutable OR-Set; NEVER re-upload unmodified remote strokes!)
         // Fast ID-only diff avoids loading & decoding SB1 point blobs for already-synced strokes!
         if (scanStrokes) {
-            val newStrokeIds = strokeDao.getAllStrokeIds().filter { id ->
-                !existingMeta.containsKey(DeviceSyncEntityType.STROKE to id)
-            }
+            val newStrokeIds = syncDao.getUntrackedStrokeIds()
             for (stroke in strokeDao.getByIds(newStrokeIds)) {
                 if (stroke.isUndecodable || stroke.points.isEmpty()) continue
-                val existingStrokeMeta = existingMeta[DeviceSyncEntityType.STROKE to stroke.id]
-                if (existingStrokeMeta != null) continue
 
             val isTaskPage = stroke.pageId in taskPageIds
             if (isTaskPage) {
                 val pageTasks = tasksByPageId[stroke.pageId].orEmpty()
                 val dayDate = pageTasks.firstOrNull()?.dayDate
                 if (dayDate != null && isDayReflowed(dayDate)) continue
+                if (!geometry.tasksMeasured) continue
                 val matchedTask = pageTasks.firstOrNull { strokeBelongsToRow(stroke, geometry.rowFrame(it.rowIndex)) }
                     ?: continue
                 val syncTaskId = taskIdToSyncTaskId[matchedTask.id] ?: matchedTask.syncTaskId ?: continue
@@ -812,7 +852,7 @@ class DeviceSyncScanner(
             val prevMeta = existingMeta[DeviceSyncEntityType.LOCAL_EVENT to evt.id]
             if (prevMeta?.contentHash != hash) {
                 val prevFieldHlcs = parseFieldHlcs(prevMeta?.fieldHlcsJson)
-                val ts = hlc.tick().format()
+                val ts = stamp()
                 val updatedFieldHlcs = prevFieldHlcs.toMutableMap()
                 val prevPayload = prevMeta?.extraMetaJson?.let {
                     runCatching { json.decodeFromString(LocalEventPayload.serializer(), it) }.getOrNull()
@@ -863,7 +903,9 @@ class DeviceSyncScanner(
                         runCatching { json.decodeFromString<Map<String, JsonElement>>(it) }.getOrNull()
                     }.orEmpty()
                     val prevHlcs = parseFieldHlcs(prevMeta?.fieldHlcsJson).toMutableMap()
-                    val ts = hlc.tick().format()
+                    // Settings this device has never synced are its defaults (or its own old choices),
+                    // not a change made now: they must not replace the settings of tablets already in sync.
+                    val ts = if (prevMeta == null) preSync else stamp()
                     val changedFields = linkedMapOf<String, JsonElement>()
                     for ((k, v) in fieldMap) {
                         if (prevFields[k] != v || prevMeta == null) {
@@ -1020,7 +1062,23 @@ class DeviceSyncScanner(
     private fun parseFieldHlcs(raw: String?): Map<String, String> =
         raw?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
 
+    /**
+     * The stamp for content that existed before this device had any sync history.
+     * - It is far below any real edit (real stamps are the wall clock, about 1.7e12 ms; this is below
+     *   1e12), so anything actually edited, on any tablet, at any time, wins over it.
+     * - Between two tablets that both bring such content for the same item, the one that joined
+     *   EARLIER gets the higher stamp and wins: the tablets already in sync keep their version.
+     */
+    private fun preSyncStamp(nowMs: Long): String =
+        HlcTimestamp(
+            wallMs = (PRE_SYNC_STAMP_CEILING_MS - nowMs / 1000L).coerceAtLeast(0L),
+            counter = 0,
+            deviceId = deviceId
+        ).format()
+
     companion object {
+        private const val PRE_SYNC_STAMP_CEILING_MS = 1_000_000_000_000L
+
         private val NATIVE_BACKGROUNDS = setOf("blank", "dotted", "lined", "squared", "hexed", "iris")
 
         /** Tier 1 local-only event guard (§2.1, §6.5): excludes every synced/external calendar event. */

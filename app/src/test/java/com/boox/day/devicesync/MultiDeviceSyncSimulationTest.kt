@@ -11,6 +11,8 @@ import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.CalendarEvent
 import com.boox.day.data.db.ConnectedAccountEntity
 import com.boox.day.data.db.DayPage
+import com.boox.day.data.db.DeviceSyncEntityType
+import com.boox.day.data.db.DeviceSyncOpType
 import com.boox.day.data.db.DeviceSyncSchema
 import com.boox.day.data.db.Kv
 import com.boox.day.data.db.LocalCalendar
@@ -29,6 +31,7 @@ import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -125,7 +128,8 @@ class MultiDeviceSyncSimulationTest {
             geometryProvider = { geometry },
             activeMemoPageIdProvider = { activeMemoPageId },
             serializeWrites = false,
-            clock = { wallClock.get() }
+            clock = { wallClock.get() },
+            isStylusActive = { stylusActive }
         )
 
         val reloader = LiveCanvasReloader(
@@ -629,8 +633,13 @@ class MultiDeviceSyncSimulationTest {
         cloud.failNextDownloads.set(1)
         assertTrue(devB.sync() is SyncRunResult.Failed)
 
+        // A corrupt file from one tablet no longer fails the whole cycle (this tablet must still be
+        // able to send its own edits): nothing of it is applied, the cursor stays, and it is read again.
         cloud.corruptNextDownload = true
-        assertTrue("Corrupt SHA-256/gzip must fail integrity check", devB.sync() is SyncRunResult.Failed)
+        val corrupt = devB.sync()
+        assertTrue("A corrupt peer file must not stop the cycle", corrupt is SyncRunResult.Success)
+        assertEquals("Nothing of a corrupt file may be applied", 0, (corrupt as SyncRunResult.Success).pulledOps)
+        assertEquals(0, devB.db.strokeDao().getAllStrokes().size)
 
         // Clean retry converges 100% of all 50 items with zero duplicates!
         val okPull = devB.sync() as SyncRunResult.Success
@@ -703,6 +712,9 @@ class MultiDeviceSyncSimulationTest {
                 )
             )
         )
+        // Device B joins a minute after A: what a tablet brings when it joins never replaces the
+        // settings of the tablets already in sync.
+        devB.wallClock.addAndGet(60_000L)
         assertTrue(devB.sync() is SyncRunResult.Success)
 
         // Verify Device B received portable firstDayOfWeek=Monday while preserving its own local tasksInkCanvasHeight=1250f!
@@ -849,4 +861,224 @@ class MultiDeviceSyncSimulationTest {
             tmpDir.deleteRecursively()
         }
     }
+
+    // ── Live-test failures of Dec 2026 (Palma 3 + Note Mini C): each test is one way edits got lost ──
+
+    /** Turning sync off and on again must not restart the op-file numbers: peers skip numbers they have read. */
+    @Test
+    fun syncOffAndOn_keepsUploadNumbers_soThePeerStillReceives() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val palma = SimDevice("dev-palma", "BOOX Palma 3", geomPalma3, cloud)
+        val miniC = SimDevice("dev-minic", "BOOX Note Mini C", geomNoteMiniC, cloud)
+
+        palma.db.pageDao().create(Page(id = "p1"))
+        palma.db.dayPageDao().insert(DayPage(date = "2026-12-05", pageIds = listOf("p1"), openPageId = "p1"))
+        palma.db.strokeDao().create(makeStroke("s1", "p1", 10f, 10f, 100f, 100f))
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        val seqBefore = palma.identityStore.lastUploadedSeq
+        assertTrue(seqBefore >= 1L)
+
+        // Sync is turned off and on again on the Palma (what the Sync dialog's Turn Off does to the prefs)
+        palma.identityStore.clearSyncConnection(keepDeviceIdentity = true)
+        palma.identityStore.syncEnabled = true
+        assertEquals("The upload counter belongs to the device id, not to the connection", seqBefore, palma.identityStore.lastUploadedSeq)
+
+        // Even with the counter lost altogether, the files already in the cloud folder set the next number
+        palma.identityStore.lastUploadedSeq = 0L
+        palma.wallClock.addAndGet(5_000L)
+        palma.db.strokeDao().create(makeStroke("s2", "p1", 20f, 20f, 120f, 120f))
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        val seqs = cloud.opFileSeqsForDevice("dev-palma")
+        assertEquals("No op-file number may be used twice", seqs.distinct(), seqs)
+        assertTrue(seqs.last() > seqBefore)
+
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertTrue("The edit made after sync was turned on again must arrive", hasStroke(miniC, "s2"))
+    }
+
+    /** An upload that arrived while its reply was lost must be recognised on retry, not sent again under the same number with more ops in it. */
+    @Test
+    fun lostUploadReply_thenMoreEdits_peerThatReadTheFirstFileStillGetsTheRest() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val palma = SimDevice("dev-palma", "BOOX Palma 3", geomPalma3, cloud)
+        val miniC = SimDevice("dev-minic", "BOOX Note Mini C", geomNoteMiniC, cloud)
+
+        palma.db.pageDao().create(Page(id = "p1"))
+        palma.db.dayPageDao().insert(DayPage(date = "2026-12-05", pageIds = listOf("p1"), openPageId = "p1"))
+        palma.db.strokeDao().create(makeStroke("s1", "p1", 10f, 10f, 100f, 100f))
+        cloud.loseReplyOfNextUploads.set(1)
+        assertTrue("The Palma sees a network error", palma.sync() is SyncRunResult.Failed)
+        assertEquals("The file did arrive", listOf(1L), cloud.opFileSeqsForDevice("dev-palma"))
+
+        // More writing on the Palma before its retry
+        palma.wallClock.addAndGet(5_000L)
+        palma.db.strokeDao().create(makeStroke("s2", "p1", 20f, 20f, 120f, 120f))
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        val seqs = cloud.opFileSeqsForDevice("dev-palma")
+        assertEquals("The retry must not put a second file under a used number", seqs.distinct(), seqs)
+        assertEquals(0, palma.db.deviceSyncDao().countOutboxOps())
+
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertTrue(hasStroke(miniC, "s1"))
+        assertTrue("The stroke written before the retry must reach the peer", hasStroke(miniC, "s2"))
+        assertEquals("Each stroke exactly once", 2, miniC.db.strokeDao().getAllStrokes().size)
+    }
+
+    /** A peer that uploads while this tablet's cycle is under way must still look "changed" at the next peek. */
+    @Test
+    fun peerUploadDuringOurCycle_isNotRecordedAsSeen() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val palma = SimDevice("dev-palma", "BOOX Palma 3", geomPalma3, cloud)
+        val miniC = SimDevice("dev-minic", "BOOX Note Mini C", geomNoteMiniC, cloud)
+
+        palma.db.pageDao().create(Page(id = "p1"))
+        palma.db.dayPageDao().insert(DayPage(date = "2026-12-05", pageIds = listOf("p1"), openPageId = "p1"))
+        palma.db.strokeDao().create(makeStroke("s1", "p1", 10f, 10f, 100f, 100f))
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+
+        // While the Mini C's next cycle runs (after it read the descriptors), the Palma uploads again
+        palma.wallClock.addAndGet(5_000L)
+        palma.db.strokeDao().create(makeStroke("s2", "p1", 20f, 20f, 120f, 120f))
+        cloud.afterNextDescriptorListing = { assertTrue(palma.sync() is SyncRunResult.Success) }
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertFalse("This cycle listed before the upload, so it can't have it yet", hasStroke(miniC, "s2"))
+
+        assertNotEquals(
+            "The peek must still see a change, or the upload stays unread until the Palma's next edit",
+            cloud.peekPeerActivityFingerprint("dev-minic"),
+            miniC.identityStore.lastRemotePeekFingerprint
+        )
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertTrue(hasStroke(miniC, "s2"))
+        assertEquals(cloud.peekPeerActivityFingerprint("dev-minic"), miniC.identityStore.lastRemotePeekFingerprint)
+    }
+
+    /** A blank page the user added stays, is not sent while blank, and a pull causes no upload of its own. */
+    @Test
+    fun addedBlankPage_survivesAPull_staysLocal_andPullsDoNotEcho() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val palma = SimDevice("dev-palma", "BOOX Palma 3", geomPalma3, cloud)
+        val miniC = SimDevice("dev-minic", "BOOX Note Mini C", geomNoteMiniC, cloud)
+
+        miniC.db.pageDao().create(Page(id = "p1"))
+        miniC.db.dayPageDao().insert(DayPage(date = "2026-12-05", pageIds = listOf("p1"), openPageId = "p1"))
+        miniC.db.strokeDao().create(makeStroke("s1", "p1", 10f, 10f, 100f, 100f))
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+
+        // The Palma looked at the day before the first pull: BooxDay made it a blank page of its own
+        palma.db.pageDao().create(Page(id = "palma-blank"))
+        palma.db.dayPageDao().insert(DayPage(date = "2026-12-05", pageIds = listOf("palma-blank"), openPageId = "palma-blank"))
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        assertEquals("The untouched blank page gives way to the page with ink", listOf("p1"), palma.db.dayPageDao().getByDate("2026-12-05")!!.pageIds)
+        assertEquals("What was pulled must not be sent back", 0, (palma.sync() as SyncRunResult.Success).pushedOps)
+        assertEquals("No extra blank page may reach the other tablet", listOf("p1"), run {
+            assertTrue(miniC.sync() is SyncRunResult.Success)
+            miniC.db.dayPageDao().getByDate("2026-12-05")!!.pageIds
+        })
+
+        // The user adds page 2 on the Palma and has not written on it yet
+        palma.db.pageDao().create(Page(id = "p2-added"))
+        palma.db.dayPageDao().update(palma.db.dayPageDao().getByDate("2026-12-05")!!.copy(pageIds = listOf("p1", "p2-added")))
+        palma.wallClock.addAndGet(5_000L)
+        assertTrue(palma.sync() is SyncRunResult.Success)
+
+        // The Mini C writes more on page 1; the Palma pulls a day op that does not know page 2
+        miniC.wallClock.addAndGet(10_000L)
+        miniC.db.strokeDao().create(makeStroke("s2", "p1", 20f, 20f, 120f, 120f))
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertEquals("A blank page is not sent to other tablets", listOf("p1"), miniC.db.dayPageDao().getByDate("2026-12-05")!!.pageIds)
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        assertEquals(listOf("p1", "p2-added"), palma.db.dayPageDao().getByDate("2026-12-05")!!.pageIds)
+        assertNotNull("The page the user added must still exist", palma.db.pageDao().getById("p2-added"))
+
+        // Once written on, page 2 goes to the other tablet
+        palma.wallClock.addAndGet(5_000L)
+        palma.db.strokeDao().create(makeStroke("s3", "p2-added", 10f, 10f, 100f, 100f))
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertEquals(listOf("p1", "p2-added"), miniC.db.dayPageDao().getByDate("2026-12-05")!!.pageIds)
+        assertTrue(hasStroke(miniC, "s3"))
+
+        // Settled: neither tablet has anything left to send
+        assertEquals(0, (palma.sync() as SyncRunResult.Success).pushedOps)
+        assertEquals(0, (miniC.sync() as SyncRunResult.Success).pushedOps)
+        assertEquals(0, (palma.sync() as SyncRunResult.Success).pushedOps)
+    }
+
+    /** Ink moved with the lasso keeps its stroke ids (removed, added again): the new position must reach the peer. */
+    @Test
+    fun lassoMovedStroke_sameId_arrivesAtItsNewPlace() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val palma = SimDevice("dev-palma", "BOOX Palma 3", geomPalma3, cloud)
+        val miniC = SimDevice("dev-minic", "BOOX Note Mini C", geomNoteMiniC, cloud)
+
+        palma.db.pageDao().create(Page(id = "p1"))
+        palma.db.dayPageDao().insert(DayPage(date = "2026-12-05", pageIds = listOf("p1"), openPageId = "p1"))
+        palma.db.strokeDao().create(makeStroke("s1", "p1", 10f, 10f, 100f, 100f))
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertEquals(10f, miniC.db.strokeDao().getById("s1").left, 0.5f)
+
+        // SelectionState's move: remove the strokes, add them again displaced, same ids
+        palma.wallClock.addAndGet(5_000L)
+        palma.db.strokeDao().deleteAll(listOf("s1"))
+        palma.db.strokeDao().create(makeStroke("s1", "p1", 310f, 410f, 400f, 500f))
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertTrue("The moved stroke must not be deleted on the peer", hasStroke(miniC, "s1"))
+        assertEquals("The peer must show the stroke at its new place", 310f, miniC.db.strokeDao().getById("s1").left, 0.5f)
+    }
+
+    /** A handwritten task whose ink has not arrived yet looks empty; that must not delete it everywhere. */
+    @Test
+    fun remoteInkOnlyTask_withoutItsInkYet_isNotDeletedByTheNextScan() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val go103 = SimDevice("dev-go103", "Go 10.3", geomGo103, cloud)
+        val miniC = SimDevice("dev-minic", "Note Mini C", geomNoteMiniC, cloud)
+        miniC.createTaskPage("2026-12-05", 0)
+
+        // The task op arrives in one file; the file with its ink is still on its way
+        val taskOnly = SyncBatchCodec.buildEnvelope(
+            syncSpaceId = "space",
+            deviceId = "dev-go103",
+            seq = 1L,
+            authorDevice = AuthorDeviceInfo("Go 10.3", geomGo103.canvasWidthPx, geomGo103.canvasHeightPx, 300),
+            ops = listOf(
+                SyncWireOp(
+                    opId = "op-task",
+                    type = DeviceSyncOpType.TASK_UPSERT,
+                    entityType = DeviceSyncEntityType.TASK,
+                    entityId = "ink-only-task",
+                    hlc = "1765000000000-0000-dev-go103",
+                    payload = json.encodeToJsonElement(
+                        TaskPayload.serializer(),
+                        TaskPayload(
+                            syncTaskId = "ink-only-task",
+                            dayDate = "2026-12-05",
+                            preferredPageIndex = 0,
+                            preferredRowIndex = 2,
+                            createdAt = 1_765_000_000_000L
+                        )
+                    )
+                )
+            ),
+            nowMs = 1_765_000_000_000L
+        )
+        assertTrue(miniC.applier.applyBatch(taskOnly) is ApplyOutcome.Applied)
+        assertNotNull(miniC.db.taskDao().getBySyncTaskId("ink-only-task"))
+
+        miniC.wallClock.addAndGet(5_000L)
+        miniC.scanner.scan()
+        assertNotNull("The task must keep its sync id while its ink is on the way", miniC.db.taskDao().getBySyncTaskId("ink-only-task"))
+        assertTrue(
+            "No delete may be queued for a task another tablet wrote",
+            miniC.db.deviceSyncDao().getAllOutboxOps().none { it.opType == DeviceSyncOpType.TASK_DELETE }
+        )
+        assertNotNull(go103)
+    }
+
+    private fun hasStroke(dev: SimDevice, strokeId: String): Boolean =
+        dev.db.strokeDao().getAllStrokes().any { it.id == strokeId }
 }
