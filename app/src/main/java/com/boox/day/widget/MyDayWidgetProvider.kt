@@ -8,15 +8,15 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.graphics.Typeface
-import android.os.Build
 import android.os.Bundle
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.util.Log
-import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -51,31 +51,22 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.concurrent.TimeUnit
 
+/** The three My Day widgets in the picker. Each keeps its own look whatever its size. */
+enum class WidgetLook { COMPACT, TALL, WIDE }
+
 /**
- * BooxDay "My Day" Interactive Daily Planner home-screen widget provider.
+ * BooxDay "My Day" home-screen widget provider: the Tall widget (4 x 4). [MyDayCompactWidgetProvider]
+ * and [MyDayWideWidgetProvider] are the other two; each tablet offers only those that fit its screen
+ * ([MyDayWidget.offeredLooks]).
  *
  * Updates strictly on data changes, event transitions, midnight rollover, and screen unlock
- * (zero 30-minute battery polling). Also handles direct task checkbox completion taps.
+ * (zero 30-minute battery polling). Task box taps go to [MyDayWidgetActionReceiver].
  */
-class MyDayWidgetProvider : AppWidgetProvider() {
+open class MyDayWidgetProvider : AppWidgetProvider() {
+
+    protected open val look: WidgetLook = WidgetLook.TALL
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == MyDayWidget.ACTION_COMPLETE_TASK) {
-            val taskId = intent.getStringExtra(MyDayWidget.EXTRA_TASK_ID)
-            if (!taskId.isNullOrBlank()) {
-                val pending = goAsync()
-                MyDayWidget.widgetScope.launch {
-                    try {
-                        withTimeoutOrNull(UPDATE_TIMEOUT_MS) {
-                            MyDayWidget.completeTask(context, taskId)
-                        }
-                    } finally {
-                        pending.finish()
-                    }
-                }
-            }
-            return
-        }
         super.onReceive(context, intent)
         when (intent.action) {
             Intent.ACTION_DATE_CHANGED,
@@ -92,7 +83,7 @@ class MyDayWidgetProvider : AppWidgetProvider() {
         MyDayWidget.widgetScope.launch {
             try {
                 withTimeoutOrNull(UPDATE_TIMEOUT_MS) {
-                    MyDayWidget.updateWidgetIds(context, appWidgetManager, appWidgetIds)
+                    MyDayWidget.updateWidgetIds(context, appWidgetManager, appWidgetIds, look)
                 }
             } finally {
                 pending.finish()
@@ -110,7 +101,7 @@ class MyDayWidgetProvider : AppWidgetProvider() {
         MyDayWidget.widgetScope.launch {
             try {
                 withTimeoutOrNull(UPDATE_TIMEOUT_MS) {
-                    MyDayWidget.updateWidgetIds(context, appWidgetManager, intArrayOf(appWidgetId))
+                    MyDayWidget.updateWidgetIds(context, appWidgetManager, intArrayOf(appWidgetId), look)
                 }
             } finally {
                 pending.finish()
@@ -124,11 +115,44 @@ class MyDayWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onDisabled(context: Context) {
-        MyDayWidget.stopFollowing(context)
+        // Called when the last widget of THIS kind goes; keep following while another kind is placed
+        if (!MyDayWidget.hasActiveWidgets(context)) MyDayWidget.stopFollowing(context)
     }
 
-    companion object {
-        private const val UPDATE_TIMEOUT_MS = 8_000L
+    internal companion object {
+        const val UPDATE_TIMEOUT_MS = 8_000L
+    }
+}
+
+/** My Day, compact (4 x 2): the next two events and the task count. Offered on every tablet. */
+class MyDayCompactWidgetProvider : MyDayWidgetProvider() {
+    override val look: WidgetLook = WidgetLook.COMPACT
+}
+
+/** My Day, wide: schedule and tasks side by side. Offered on 10-inch and larger screens. */
+class MyDayWideWidgetProvider : MyDayWidgetProvider() {
+    override val look: WidgetLook = WidgetLook.WIDE
+}
+
+/**
+ * Task box taps from any My Day widget. Its own receiver, never disabled, so a tap still lands on a
+ * tablet where one of the widget kinds is switched off.
+ */
+class MyDayWidgetActionReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != MyDayWidget.ACTION_COMPLETE_TASK) return
+        val taskId = intent.getStringExtra(MyDayWidget.EXTRA_TASK_ID)
+        if (taskId.isNullOrBlank()) return
+        val pending = goAsync()
+        MyDayWidget.widgetScope.launch {
+            try {
+                withTimeoutOrNull(MyDayWidgetProvider.UPDATE_TIMEOUT_MS) {
+                    MyDayWidget.completeTask(context, taskId)
+                }
+            } finally {
+                pending.finish()
+            }
+        }
     }
 }
 
@@ -149,8 +173,10 @@ object MyDayWidget {
     private const val REQUEST_COMPLETE_TASK_BASE = 5210
     private const val REQUEST_FOCUS_TASK_BASE = 5220
 
-    private const val TALL_MIN_HEIGHT_DP = 220
-    private const val WIDE_MIN_WIDTH_DP = 500
+    /** Screens smaller than this (Palma, Go 6, Go 7) offer only the compact widget. */
+    internal const val TALL_MIN_DIAGONAL_INCHES = 7.5
+    /** Screens this big or bigger (Go 10.3, Note Air) offer all three. */
+    internal const val WIDE_MIN_DIAGONAL_INCHES = 9.5
 
     const val ACTION_OPEN_TODAY = "com.boox.day.action.OPEN_TODAY"
     const val ACTION_NEW_EVENT = "com.boox.day.action.WIDGET_NEW_EVENT"
@@ -181,11 +207,60 @@ object MyDayWidget {
     @Volatile
     private var unlockReceiver: BroadcastReceiver? = null
 
-    fun activeWidgetIds(context: Context): IntArray = runCatching {
+    private fun providerClass(look: WidgetLook): Class<out MyDayWidgetProvider> = when (look) {
+        WidgetLook.COMPACT -> MyDayCompactWidgetProvider::class.java
+        WidgetLook.TALL -> MyDayWidgetProvider::class.java
+        WidgetLook.WIDE -> MyDayWideWidgetProvider::class.java
+    }
+
+    /** Placed widgets of one kind. */
+    fun widgetIds(context: Context, look: WidgetLook): IntArray = runCatching {
         val app = context.applicationContext ?: return IntArray(0)
         val manager = AppWidgetManager.getInstance(app) ?: return IntArray(0)
-        manager.getAppWidgetIds(ComponentName(app, MyDayWidgetProvider::class.java))
+        manager.getAppWidgetIds(ComponentName(app, providerClass(look)))
     }.getOrDefault(IntArray(0))
+
+    /** Placed widgets of every kind. */
+    fun activeWidgetIds(context: Context): IntArray =
+        WidgetLook.entries.flatMap { widgetIds(context, it).asList() }.toIntArray()
+
+    /** Which widgets a screen of [diagonalInches] offers in the widget picker. */
+    internal fun offeredLooks(diagonalInches: Double): Set<WidgetLook> = when {
+        diagonalInches < TALL_MIN_DIAGONAL_INCHES -> setOf(WidgetLook.COMPACT)
+        diagonalInches < WIDE_MIN_DIAGONAL_INCHES -> setOf(WidgetLook.COMPACT, WidgetLook.TALL)
+        else -> WidgetLook.entries.toSet()
+    }
+
+    /** The panel's real size (BooxDay rewrites its own density, not the system's). */
+    private fun screenDiagonalInches(): Double? = runCatching {
+        val m = Resources.getSystem().displayMetrics
+        val xdpi = m.xdpi.takeIf { it in 100f..600f } ?: m.densityDpi.toFloat()
+        val ydpi = m.ydpi.takeIf { it in 100f..600f } ?: m.densityDpi.toFloat()
+        val w = m.widthPixels / xdpi
+        val h = m.heightPixels / ydpi
+        Math.sqrt((w * w + h * h).toDouble())
+    }.getOrNull()?.takeIf { it in 3.0..40.0 }
+
+    /**
+     * Shows in the widget picker only the widgets that fit this screen. A kind that is already
+     * placed stays on (switching it off would take it off the home screen).
+     */
+    internal fun syncOfferedWidgets(context: Context) {
+        val app = context.applicationContext ?: return
+        val diagonal = screenDiagonalInches() ?: return
+        val offered = offeredLooks(diagonal)
+        val pm = app.packageManager
+        for (look in WidgetLook.entries) {
+            val wanted = look in offered || widgetIds(app, look).isNotEmpty()
+            val state = if (wanted) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            val component = ComponentName(app, providerClass(look))
+            runCatching {
+                if (pm.getComponentEnabledSetting(component) != state) {
+                    pm.setComponentEnabledSetting(component, state, PackageManager.DONT_KILL_APP)
+                }
+            }.onFailure { Log.w(TAG, "Could not set widget $look offered=$wanted", it) }
+        }
+    }
 
     fun hasActiveWidgets(context: Context): Boolean = activeWidgetIds(context).isNotEmpty()
 
@@ -204,6 +279,7 @@ object MyDayWidget {
         appContext = app
         appScope = scope
         scope.launch(Dispatchers.IO) {
+            syncOfferedWidgets(app)
             if (hasActiveWidgets(app)) {
                 withContext(Dispatchers.Main) { startFollowing(app) }
                 if (isStale(app)) requestRefresh(app)
@@ -344,57 +420,60 @@ object MyDayWidget {
 
     internal suspend fun updateAllWidgets(context: Context): Boolean {
         val app = context.applicationContext ?: return false
-        val ids = activeWidgetIds(app)
-        if (ids.isEmpty()) return true
+        val byLook = WidgetLook.entries.associateWith { widgetIds(app, it) }.filterValues { it.isNotEmpty() }
+        if (byLook.isEmpty()) return true
         val manager = AppWidgetManager.getInstance(app) ?: return false
-        return updateWidgetIds(app, manager, ids)
+        val nowMs = System.currentTimeMillis()
+        val snapshot = MyDayWidgetData.load(app, today = LocalDate.now(), nowMs = nowMs)
+        for ((look, ids) in byLook) drawWidgets(app, manager, ids, look, snapshot)
+        recordShown(app, snapshot, nowMs)
+        return true
     }
 
     internal suspend fun updateWidgetIds(
         context: Context,
         manager: AppWidgetManager,
         appWidgetIds: IntArray,
+        look: WidgetLook,
     ): Boolean {
         val app = context.applicationContext ?: return false
         val nowMs = System.currentTimeMillis()
         val snapshot = MyDayWidgetData.load(app, today = LocalDate.now(), nowMs = nowMs)
+        drawWidgets(app, manager, appWidgetIds, look, snapshot)
+        recordShown(app, snapshot, nowMs)
+        return true
+    }
+
+    private fun drawWidgets(
+        app: Context,
+        manager: AppWidgetManager,
+        appWidgetIds: IntArray,
+        look: WidgetLook,
+        snapshot: MyDayWidgetSnapshot,
+    ) {
+        val views = buildViews(app, snapshot, look)
         for (widgetId in appWidgetIds) {
-            val options = runCatching { manager.getAppWidgetOptions(widgetId) }.getOrNull()
-            val views = buildViews(app, snapshot, options)
             runCatching { manager.updateAppWidget(widgetId, views) }
                 .onFailure { Log.w(TAG, "Failed to update widget $widgetId", it) }
         }
+    }
+
+    private fun recordShown(app: Context, snapshot: MyDayWidgetSnapshot, nowMs: Long) {
         app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_SHOWN_DATE, snapshot.date.toString())
             .putLong(KEY_NEXT_TRANSITION_MS, snapshot.nextTransitionAtMs ?: -1L)
             .apply()
         scheduleNextTransition(app, snapshot.nextTransitionAtMs, nowMs)
-        return true
     }
 
     internal fun buildViews(
         context: Context,
         snapshot: MyDayWidgetSnapshot,
-        options: Bundle?,
-    ): RemoteViews {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val compact = bindCompact(context, snapshot)
-            val tall = bindTall(context, snapshot)
-            val wide = bindWide(context, snapshot)
-            val mapping = mapOf(
-                SizeF(180f, 110f) to compact,
-                SizeF(240f, TALL_MIN_HEIGHT_DP.toFloat()) to tall,
-                SizeF(WIDE_MIN_WIDTH_DP.toFloat(), 170f) to wide,
-            )
-            return RemoteViews(mapping)
-        }
-        val minW = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
-        val minH = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
-        return when {
-            minW >= WIDE_MIN_WIDTH_DP -> bindWide(context, snapshot)
-            minH >= TALL_MIN_HEIGHT_DP || minH == 0 -> bindTall(context, snapshot)
-            else -> bindCompact(context, snapshot)
-        }
+        look: WidgetLook,
+    ): RemoteViews = when (look) {
+        WidgetLook.COMPACT -> bindCompact(context, snapshot)
+        WidgetLook.TALL -> bindTall(context, snapshot)
+        WidgetLook.WIDE -> bindWide(context, snapshot)
     }
 
     internal fun bindCompact(context: Context, snapshot: MyDayWidgetSnapshot): RemoteViews {
@@ -698,7 +777,7 @@ object MyDayWidget {
     }
 
     internal fun completeTaskPendingIntent(context: Context, taskId: String, requestCode: Int): PendingIntent {
-        val intent = Intent(context, MyDayWidgetProvider::class.java).apply {
+        val intent = Intent(context, MyDayWidgetActionReceiver::class.java).apply {
             action = ACTION_COMPLETE_TASK
             putExtra(EXTRA_TASK_ID, taskId)
         }

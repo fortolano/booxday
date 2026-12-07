@@ -212,11 +212,28 @@
             </intent-filter>
         </receiver>
 
-        <!-- Home-screen widget: My Day -->
+        <!-- Home-screen widgets: My Day in three sizes. Each tablet offers only those that fit its
+             screen (MyDayWidget.syncOfferedWidgets turns the others off at app start). -->
+        <receiver
+            android:name=".widget.MyDayCompactWidgetProvider"
+            android:enabled="true"
+            android:exported="true"
+            android:label="@string/widget_my_day_compact_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/my_day_widget_compact_info" />
+        </receiver>
         <receiver
             android:name=".widget.MyDayWidgetProvider"
+            android:enabled="true"
             android:exported="true"
-            android:label="@string/widget_my_day_label">
+            android:label="@string/widget_my_day_tall_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.DATE_CHANGED" />
@@ -227,6 +244,25 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/my_day_widget_info" />
         </receiver>
+        <receiver
+            android:name=".widget.MyDayWideWidgetProvider"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/widget_my_day_wide_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/my_day_widget_wide_info" />
+        </receiver>
+        <!-- Task box taps from any My Day widget (never switched off) -->
+        <receiver
+            android:name=".widget.MyDayWidgetActionReceiver"
+            android:exported="false" />
 
     </application>
 

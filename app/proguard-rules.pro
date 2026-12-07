@@ -175,6 +175,9 @@
 -keep class com.boox.day.notifications.EventAlarmReceiver { *; }
 -keep class com.boox.day.notifications.TimeZoneChangeReceiver { *; }
 -keep class com.boox.day.widget.MyDayWidgetProvider { *; }
+-keep class com.boox.day.widget.MyDayCompactWidgetProvider { *; }
+-keep class com.boox.day.widget.MyDayWideWidgetProvider { *; }
+-keep class com.boox.day.widget.MyDayWidgetActionReceiver { *; }
 
 # FileProvider
 -keep class com.boox.day.editor.utils.Provider { *; }

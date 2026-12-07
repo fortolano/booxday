@@ -252,4 +252,13 @@ class MyDayWidgetDataTest {
         assertEquals("slot-0", focusReq?.taskId)
         assertEquals("2026-12-05", focusReq?.dayDate)
     }
+
+    /** Owner's choice (7 Dec 2026): each tablet offers only the widgets that fit its screen. */
+    @Test
+    fun widgetPickerOffersOnlyWhatFitsTheScreen() {
+        assertEquals(setOf(WidgetLook.COMPACT), MyDayWidget.offeredLooks(6.13)) // Palma 3, Go 6
+        assertEquals(setOf(WidgetLook.COMPACT), MyDayWidget.offeredLooks(7.0)) // Go 7
+        assertEquals(setOf(WidgetLook.COMPACT, WidgetLook.TALL), MyDayWidget.offeredLooks(8.2)) // Note Mini C
+        assertEquals(WidgetLook.entries.toSet(), MyDayWidget.offeredLooks(10.3)) // Go 10.3, Note Air 6C
+    }
 }
