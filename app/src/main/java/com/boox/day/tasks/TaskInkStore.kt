@@ -8,11 +8,11 @@ import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.StrokePoint
 import com.boox.day.data.db.Task
 import com.boox.day.data.db.TaskInkOrigin
+import com.boox.day.data.db.TaskInkRemoved
 import com.boox.day.data.db.TaskInkSchema
 import com.boox.day.data.db.decodeStrokePoints
 import com.boox.day.data.db.encodeStrokePoints
 import com.boox.day.data.db.isUndecodable
-import com.boox.day.devicesync.HlcTimestamp
 import com.boox.day.editor.utils.Pen
 import com.boox.day.editor.utils.getDominantRowIndex
 import java.util.Date
@@ -50,17 +50,26 @@ data class TaskRows(
  * writes the originals and the only code that builds fitted copies from them:
  *
  * - [adoptNewInk]: ink written here (the pen, eraser pieces, a stroke put back by undo or the lasso)
- *   gets its original by undoing the task's fit on this tablet.
+ *   gets its original by undoing the task's fit on this tablet. A copy this tablet holds of a
+ *   stroke another tablet wrote is never taken for an original.
  * - [storeRemote] / [fitTask]: ink from another tablet is stored as it arrives, then fitted here.
  * - [carry]: a moved, sorted or copied task takes its originals along to its new stroke ids.
  * - [refitAll] / [fitWaitingInk]: this tablet's rows changed, or became known for the first time.
  *
  * Nothing here runs on the pen's path. Every function is a few indexed queries when there is
- * nothing to do. Callers run it off the main thread, inside their own transaction when they have one.
+ * nothing to do. Callers run it off the main thread.
+ *
+ * Locks: a fitted copy is written with the page's lock taken first and the database transaction
+ * inside it ([fitTask]), the order the editor saves pen strokes in. A caller that already holds a
+ * transaction must be the app's one page writer (sync's applier is), or the two could wait for
+ * each other.
  */
 object TaskInkStore {
     private const val TAG = "TaskInkStore"
     private const val CHUNK = 500
+
+    /** How long a removed original is kept for the strokes that replace it ([TaskInkRemoved]). */
+    private const val REMOVED_KEPT_MS = 30L * 24 * 60 * 60 * 1000
 
     /** A fitted copy that was written: [before] null when it did not exist. */
     class Refit(val before: Stroke?, val after: Stroke)
@@ -101,45 +110,88 @@ object TaskInkStore {
      * written. Nothing is written here.
      *
      * [rows] must be the rows the strokes were placed with. Days on full screen pages are left for
-     * later ([isDayReflowed]).
+     * later ([isDayReflowed], and any page of more than ten rows: its rows are laid out differently).
      */
     fun newInk(
         db: AppDatabase,
         rows: TaskRows,
         isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) }
-    ): List<NewInk> {
+    ): List<NewInk> = findNewInk(db, rows, isDayReflowed).ink
+
+    private class Found(val ink: List<NewInk>, val leftPages: Boolean)
+
+    private fun findNewInk(db: AppDatabase, rows: TaskRows, isDayReflowed: (String) -> Boolean): Found {
         val origins = db.taskInkOriginDao()
         val newIds = origins.getTaskStrokeIdsWithoutOrigin()
-        if (newIds.isEmpty()) return emptyList()
+        if (newIds.isEmpty()) return Found(emptyList(), false)
         val taskDao = db.taskDao()
         val found = mutableListOf<NewInk>()
-        val strokes = db.strokeDao().getByIds(newIds).filter { !it.isUndecodable && it.points.isNotEmpty() }
+        var leftPages = false
+        val strokes = newIds.chunked(CHUNK).flatMap { db.strokeDao().getByIds(it) }
+            .filter { !it.isUndecodable && it.points.isNotEmpty() }
+        val removedById = newIds.chunked(CHUNK).flatMap { origins.getRemovedByIds(it) }.associateBy { it.strokeId }
         for ((pageId, pageStrokes) in strokes.groupBy { it.pageId }) {
             val pageTasks = taskDao.getTasksForPageId(pageId)
             val day = pageTasks.firstOrNull()?.dayDate ?: continue
-            if (isDayReflowed(day)) continue
+            if (isDayReflowed(day) || pageTasks.any { it.rowIndex >= TaskRows.ROWS }) {
+                leftPages = true
+                continue
+            }
             val taskOfRow = pageTasks.associateBy { it.rowIndex }
             for ((rowIndex, rowStrokes) in pageStrokes.groupBy { rows.rowOf(it) }) {
                 val task = taskOfRow[rowIndex] ?: continue
-                val known = task.syncTaskId?.let { origins.getForTask(it) }.orEmpty()
                 val row = rows.row(rowIndex)
-                // The fit the ink on screen was built with; a task with no ink yet is written in this row's box
-                val box = boxOf(known) ?: Box(rows.writingWidth, rows.rowHeight)
-                val scale = known.firstNotNullOfOrNull { it.fittedScale }
-                    ?: fitOf(known, row)?.scale
+                val known = task.syncTaskId?.let { origins.getForTask(it) }.orEmpty()
+                // Every stroke of the task was just replaced (the eraser on its only stroke, the
+                // lasso, undo): what was removed still says which box its ink is in and at what
+                // scale it is shown here. Without it the new strokes would be taken as written at
+                // this size, and the task would shrink for good on the tablet that wrote it.
+                val reference = known.ifEmpty {
+                    task.syncTaskId?.let { id -> origins.getRemovedForTask(id).map { it.toOrigin() } }.orEmpty()
+                }
+                // A task with no ink at all is written in this row's box
+                val box = boxOf(reference) ?: Box(rows.writingWidth, rows.rowHeight)
+                val scale = reference.firstNotNullOfOrNull { it.fittedScale }
+                    ?: fitOf(reference, row)?.scale
                     ?: 1f
                 val fit = TaskInkFit.Fit(scale, row)
                 for (stroke in rowStrokes) {
-                    found += NewInk(task, originOf(stroke, task.syncTaskId.orEmpty(), fit, box) ?: continue)
+                    // A stroke that is back as it was (undo) gets its original back byte for byte
+                    val origin = removedById[stroke.id]?.let { unchanged(stroke, it, row) }
+                        ?: originOf(stroke, fit, box)
+                        ?: continue
+                    found += NewInk(task, origin.copy(syncTaskId = task.syncTaskId.orEmpty()))
                 }
             }
         }
-        return found
+        return Found(found, leftPages)
+    }
+
+    /** [removed]'s original, when [stroke] is its fitted copy again, unchanged. */
+    private fun unchanged(stroke: Stroke, removed: TaskInkRemoved, row: TaskInkFit.Row): TaskInkOrigin? {
+        if (removed.strokeId != stroke.id) return null
+        val scale = removed.fittedScale ?: return null
+        val points = runCatching { decodeStrokePoints(removed.points) }.getOrNull() ?: return null
+        val fit = TaskInkFit.Fit(scale, row)
+        val asFitted = stroke.copy(
+            size = fit.rowSize(removed.size),
+            pen = Pen.fromString(removed.pen),
+            color = removed.color,
+            maxPressure = removed.maxPressure,
+            points = points.map { fit.toRow(it, removed.frameHeight) }
+        )
+        return if (sameInk(stroke, asFitted)) removed.toOrigin() else null
     }
 
     /**
-     * Gives every stroke on a task page that has no original one ([newInk]) and stores it. A row
-     * with ink gets a `syncTaskId` if it has none. Returns the number of strokes adopted.
+     * Gives every stroke on a task page that has no original one ([newInk]) and stores it, not
+     * sent yet. A row with ink gets a `syncTaskId` if it has none. Returns the number of strokes
+     * adopted.
+     *
+     * A stroke sync knows as written by another tablet is left alone: it is this tablet's fitted
+     * copy of that stroke, kept from a build before originals. It stays as it is shown and is
+     * never sent; the writer's original takes its place when it arrives (DeviceSyncApplier). A
+     * stroke this tablet wrote and an older build sent is adopted and sent once more, as written.
      */
     fun adoptNewInk(
         db: AppDatabase,
@@ -150,32 +202,45 @@ object TaskInkStore {
         val origins = db.taskInkOriginDao()
         // A task cleared or deleted here leaves no originals behind; ink still in its row is new ink of that row
         origins.deleteWithoutTask()
-        if (origins.getTaskStrokeIdsWithoutOrigin().isEmpty()) return 0
+        origins.pruneRemoved(System.currentTimeMillis() - REMOVED_KEPT_MS)
+        if (origins.getTaskStrokeIdsWithoutOrigin().isEmpty()) {
+            origins.clearRemoved()
+            return 0
+        }
         TaskInkSchema.createTriggers(db.openHelper.writableDatabase)
         return db.runInTransaction<Int> {
             val taskDao = db.taskDao()
             val syncDao = db.deviceSyncDao()
             val idOfTask = HashMap<String, String>()
-            val found = newInk(db, rows, isDayReflowed)
-            for (ink in found) {
+            val found = findNewInk(db, rows, isDayReflowed)
+            var adopted = 0
+            for (ink in found.ink) {
+                val strokeId = ink.origin.strokeId
+                val meta = syncDao.getMeta(DeviceSyncEntityType.STROKE, strokeId)
+                if (meta != null && meta.originDeviceId != localDeviceId) {
+                    // Deleted here and put back (undo, the lasso) since sync last looked: it is this tablet's ink now
+                    val putBackHere = syncDao.getTombstone(DeviceSyncEntityType.STROKE, strokeId)?.deletedHlc?.isEmpty() == true
+                    if (!putBackHere) continue
+                }
                 val syncTaskId = idOfTask.getOrPut(ink.task.id) {
                     ink.task.syncTaskId ?: newSyncTaskId(ink.task).also { taskDao.setSyncTaskId(ink.task.id, it) }
                 }
-                // A stroke sync already knows (ink from an older build) keeps where it came from
-                val meta = syncDao.getMeta(DeviceSyncEntityType.STROKE, ink.origin.strokeId)
                 origins.upsert(
                     ink.origin.copy(
                         syncTaskId = syncTaskId,
-                        originDeviceId = meta?.originDeviceId ?: localDeviceId,
-                        hlc = meta?.lastHlc.orEmpty()
+                        originDeviceId = ink.origin.originDeviceId.ifEmpty { localDeviceId },
+                        hlc = ""
                     )
                 )
+                adopted++
             }
-            found.size
+            // What was removed has served the strokes that replaced it, unless some were left for later
+            if (!found.leftPages) origins.clearRemoved()
+            adopted
         }
     }
 
-    private fun originOf(stroke: Stroke, syncTaskId: String, fit: TaskInkFit.Fit, box: Box): TaskInkOrigin? {
+    private fun originOf(stroke: Stroke, fit: TaskInkFit.Fit, box: Box): TaskInkOrigin? {
         val inkPoints = stroke.points.map { fit.toInk(it, box.height) }
         val blob = runCatching { encodeStrokePoints(inkPoints) }.getOrElse {
             Log.w(TAG, "A task stroke could not be stored as an original: ${it.javaClass.simpleName}")
@@ -183,7 +248,7 @@ object TaskInkStore {
         }
         return TaskInkOrigin(
             strokeId = stroke.id,
-            syncTaskId = syncTaskId,
+            syncTaskId = "",
             points = blob,
             size = fit.inkSize(stroke.size),
             frameWidth = box.width,
@@ -270,24 +335,39 @@ object TaskInkStore {
      * `Stroke` rows and moves the ones that are not where the fit puts them (same ids, no delete).
      * Nothing is written for a copy that is already right, so on the tablet that wrote the ink this
      * changes nothing. Returns what was written, for the caller's caches.
+     *
+     * The page's lock is taken first and the transaction inside it (see the class comment); the
+     * task's ink is read inside both, so a stroke the pen erases meanwhile is not put back.
      */
     fun fitTask(db: AppDatabase, rows: TaskRows, syncTaskId: String, now: Date = Date()): List<Refit> {
+        if (!db.taskInkOriginDao().taskHasInk(syncTaskId)) return emptyList()
+        val pageId = db.taskDao().getBySyncTaskId(syncTaskId)?.pageId ?: return emptyList()
+        // No stroke is written to a page that is being deleted
+        return PagePersistenceGate.withWrite(pageId) {
+            db.runInTransaction<List<Refit>> { fitTaskOnPage(db, rows, syncTaskId, pageId, now) }
+        } ?: emptyList()
+    }
+
+    private fun fitTaskOnPage(db: AppDatabase, rows: TaskRows, syncTaskId: String, pageId: String, now: Date): List<Refit> {
         val origins = db.taskInkOriginDao()
+        val taskDao = db.taskDao()
+        val task = taskDao.getBySyncTaskId(syncTaskId)?.takeIf { it.pageId == pageId } ?: return emptyList()
         val ink = origins.getForTask(syncTaskId)
-        if (ink.isEmpty()) return emptyList()
-        val task = db.taskDao().getBySyncTaskId(syncTaskId) ?: return emptyList()
-        if (PagePersistenceGate.isDeleting(task.pageId)) return emptyList()
         val fit = fitOf(ink, rows.row(task.rowIndex)) ?: return emptyList()
         val strokeDao = db.strokeDao()
-        val existing = strokeDao.getByIds(ink.map { it.strokeId }).associateBy { it.id }
+        val existing = ink.map { it.strokeId }.chunked(CHUNK).flatMap { strokeDao.getByIds(it) }.associateBy { it.id }
+        val isTaskPage = HashMap<String, Boolean>()
         val written = mutableListOf<Refit>()
         val fittedIds = mutableListOf<String>()
-        // No stroke is written to a page that is being deleted
-        PagePersistenceGate.withWrite(task.pageId) {
         for (origin in ink) {
             val points = runCatching { decodeStrokePoints(origin.points) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: continue
             val before = existing[origin.strokeId]
             if (before?.isUndecodable == true) continue
+            // A stroke with this id on a page that is not a Tasks page is someone else's ink (a
+            // damaged backup could say so): it is never moved
+            if (before != null && before.pageId != pageId &&
+                !isTaskPage.getOrPut(before.pageId) { taskDao.getTasksForPageId(before.pageId).isNotEmpty() }
+            ) continue
             val after = Stroke(
                 id = origin.strokeId,
                 size = fit.rowSize(origin.size),
@@ -299,7 +379,7 @@ object TaskInkStore {
                 left = fit.rowX(origin.left),
                 right = fit.rowX(origin.right),
                 points = points.map { fit.toRow(it, origin.frameHeight) },
-                pageId = task.pageId,
+                pageId = pageId,
                 createdAt = Date(origin.createdAt),
                 updatedAt = now
             )
@@ -309,23 +389,16 @@ object TaskInkStore {
             written += Refit(before, after)
         }
         fittedIds.chunked(CHUNK).forEach { origins.setFittedScale(it, fit.scale) }
-        } ?: return emptyList()
         return written
     }
 
     /** Fits the ink that arrived before this tablet's rows were known. */
-    fun fitWaitingInk(db: AppDatabase, rows: TaskRows, isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) }): List<Refit> {
-        val waiting = db.taskInkOriginDao().getTasksWithUnfittedInk()
-        if (waiting.isEmpty()) return emptyList()
-        return db.runInTransaction<List<Refit>> { waiting.flatMap { fitUnlessReflowed(db, rows, it, isDayReflowed) } }
-    }
+    fun fitWaitingInk(db: AppDatabase, rows: TaskRows, isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) }): List<Refit> =
+        db.taskInkOriginDao().getTasksWithUnfittedInk().flatMap { fitUnlessReflowed(db, rows, it, isDayReflowed) }
 
     /** Fits every task's ink again: this tablet's rows changed. */
-    fun refitAll(db: AppDatabase, rows: TaskRows, isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) }): List<Refit> {
-        val tasks = db.taskInkOriginDao().getTasksWithInk()
-        if (tasks.isEmpty()) return emptyList()
-        return db.runInTransaction<List<Refit>> { tasks.flatMap { fitUnlessReflowed(db, rows, it, isDayReflowed) } }
-    }
+    fun refitAll(db: AppDatabase, rows: TaskRows, isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) }): List<Refit> =
+        db.taskInkOriginDao().getTasksWithInk().flatMap { fitUnlessReflowed(db, rows, it, isDayReflowed) }
 
     private fun fitUnlessReflowed(db: AppDatabase, rows: TaskRows, syncTaskId: String, isDayReflowed: (String) -> Boolean): List<Refit> {
         val day = db.taskDao().getBySyncTaskId(syncTaskId)?.dayDate ?: return emptyList()
@@ -353,7 +426,7 @@ object TaskInkStore {
                 val points = runCatching { decodeStrokePoints(origin.points) }.getOrNull() ?: continue
                 val fit = TaskInkFit.Fit(origin.fittedScale!!, row)
                 val expected = stroke.copy(points = points.map { fit.toRow(it, origin.frameHeight) }, size = fit.rowSize(origin.size))
-                if (!sameInk(stroke, expected)) drifted++
+                if (!samePlace(stroke, expected)) drifted++
             }
         }
         return drifted
@@ -386,6 +459,7 @@ object TaskInkStore {
         val origins = db.taskInkOriginDao()
         val ids = origins.getForTask(syncTaskId).map { it.strokeId }
         if (ids.isNotEmpty()) origins.deleteForTask(syncTaskId)
+        origins.deleteRemovedForTask(syncTaskId)
         return ids
     }
 
@@ -394,17 +468,14 @@ object TaskInkStore {
     private class Box(val width: Float, val height: Float)
 
     /**
-     * The row box a task was written in: the box of its earliest stroke. Two tablets that both
-     * wrote a task's first ink while offline agree on it once they have each other's strokes.
+     * The row box a task was written in: the box of its earliest stroke, by the time it was
+     * written. That time is the stroke's own and travels with it, so every tablet picks the same
+     * box, and a move, a sort, a copy or a restore (which give strokes new ids and send them
+     * again) does not change the pick.
      */
     private fun boxOf(ink: List<TaskInkOrigin>): Box? =
-        ink.minWithOrNull(
-            Comparator<TaskInkOrigin> { a, b ->
-                // Ink not sent yet has no sync time: it sorts after everything that has one
-                if (a.hlc.isEmpty() != b.hlc.isEmpty()) return@Comparator if (a.hlc.isEmpty()) 1 else -1
-                HlcTimestamp.compareRaw(a.hlc, b.hlc)
-            }.thenBy { it.strokeId }
-        )?.let { Box(it.frameWidth, it.frameHeight) }
+        ink.minWithOrNull(compareBy<TaskInkOrigin> { it.createdAt }.thenBy { it.frameHeight }.thenBy { it.frameWidth })
+            ?.let { Box(it.frameWidth, it.frameHeight) }
 
     private fun fitOf(ink: List<TaskInkOrigin>, row: TaskInkFit.Row): TaskInkFit.Fit? {
         val box = boxOf(ink) ?: return null
@@ -414,8 +485,21 @@ object TaskInkStore {
         )
     }
 
-    /** The fitted copy is where the fit puts it (points are stored to a hundredth of a pixel). */
+    /** The fitted copy is the stroke the fit gives: the same place, and the same pen, colour and pressure. */
     private fun sameInk(a: Stroke, b: Stroke): Boolean {
+        if (a.pen != b.pen || a.color != b.color || a.maxPressure != b.maxPressure || !samePlace(a, b)) return false
+        for (i in a.points.indices) {
+            val p = a.points[i]
+            val q = b.points[i]
+            if (p.tiltX != q.tiltX || p.tiltY != q.tiltY || p.dt != q.dt) return false
+            // Pressure is stored as a whole number
+            if ((p.pressure == null) != (q.pressure == null) || abs((p.pressure ?: 0f) - (q.pressure ?: 0f)) >= 1f) return false
+        }
+        return true
+    }
+
+    /** Where the fit puts it (points are stored to a hundredth of a pixel). */
+    private fun samePlace(a: Stroke, b: Stroke): Boolean {
         if (a.pageId != b.pageId || a.points.size != b.points.size || abs(a.size - b.size) > 0.001f) return false
         for (i in a.points.indices) {
             if (abs(a.points[i].x - b.points[i].x) > SAME_POINT_PX || abs(a.points[i].y - b.points[i].y) > SAME_POINT_PX) return false

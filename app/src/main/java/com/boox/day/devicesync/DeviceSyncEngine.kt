@@ -859,6 +859,8 @@ class DeviceSyncEngine(
                 syncDao.clearAllTombstones()
                 syncDao.clearAllPeerCursors()
                 syncDao.clearAllBlobStates()
+                // Task ink is sent from its originals: all of them are to be sent again
+                db.taskInkOriginDao().clearAllHlc()
             }
         }
     }

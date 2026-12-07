@@ -201,8 +201,8 @@ class DeviceSyncScanner(
         val scanNotebooks = isDirty("Notebook")
         val scanPagesAndDays = isDirty("Page", "DayPage", "Stroke", "text_annotations", "Image", "Attachment")
         val scanRecurring = isDirty("recurring_task_template", "recurring_task_exception")
-        val scanTasks = isDirty("task", "Stroke")
-        val scanStrokes = isDirty("Stroke", "task")
+        val scanTasks = isDirty("task", "Stroke", "task_ink_origin")
+        val scanStrokes = isDirty("Stroke", "task", "task_ink_origin")
         val scanTexts = isDirty("text_annotations")
         val scanImages = isDirty("Image")
         val scanAttachments = isDirty("Attachment")
@@ -360,10 +360,23 @@ class DeviceSyncScanner(
             inkOrigins.deleteWithoutTask()
             geometry.taskRowsOrNull()?.let { TaskInkStore.adoptNewInk(db, it, deviceId, isDayReflowed) }
         }
-        val tasksWithInk: Set<String> = if (scanTasks) inkOrigins.getTasksWithInk().toHashSet() else emptySet()
         val allTasks = if (needTasksLookup) db.taskDao().getAllTasks() else emptyList()
         val taskPageIds = allTasks.mapTo(HashSet()) { it.pageId }
         val tasksByPageId = allTasks.groupBy { it.pageId }
+        // A task has ink when it has originals. Ink in its row that has none counts too (a copy
+        // kept from a build before originals, a stroke that could not be stored): a task must
+        // never look empty, and be deleted on every tablet, while handwriting sits in its row.
+        val tasksWithInk = HashSet<String>()
+        if (scanTasks) {
+            tasksWithInk += inkOrigins.getTasksWithInk()
+            geometry.taskRowsOrNull()?.let { rows ->
+                val loose = inkOrigins.getTaskStrokeIdsWithoutOrigin()
+                for (stroke in loose.chunked(500).flatMap { db.strokeDao().getByIds(it) }) {
+                    val row = rows.rowOf(stroke)
+                    tasksByPageId[stroke.pageId]?.firstOrNull { it.rowIndex == row }?.syncTaskId?.let { tasksWithInk += it }
+                }
+            }
+        }
         val taskLinksByTaskId = if (scanTasks) db.taskSyncDao().getAllLinks().associateBy { it.taskId } else emptyMap()
 
         val strokeDao = db.strokeDao()
@@ -677,23 +690,31 @@ class DeviceSyncScanner(
         // 8. Strokes (immutable OR-Set; NEVER re-upload unmodified remote strokes!)
         // Fast ID-only diff avoids loading & decoding SB1 point blobs for already-synced strokes!
         if (scanStrokes) {
+            // Task ink is sent from its originals alone, never from the copies this tablet shows:
+            // every original not sent yet (written, moved, copied or restored here, or all of
+            // them after sync started over). That needs no fitted copy, so a tablet whose Tasks
+            // rows were never laid out sends the ink it holds too. An original whose task is not
+            // here, or is on full screen pages for now, waits.
+            val taskOfSyncId = allTasks.filter { it.syncTaskId != null }.associateBy { it.syncTaskId }
+            for (origin in inkOrigins.getUnsent()) {
+                val task = taskOfSyncId[origin.syncTaskId] ?: continue
+                if (isDayReflowed(task.dayDate)) continue
+                val payloadJson = json.encodeToString(origin.toStrokePayload())
+                val sentAt = emitOp(
+                    DeviceSyncEntityType.STROKE, origin.strokeId, DeviceSyncOpType.STROKE_ADD,
+                    payloadJson, sha256Hex(payloadJson)
+                )
+                inkOrigins.setHlc(origin.strokeId, sentAt)
+            }
+
             val newStrokeIds = syncDao.getUntrackedStrokeIds()
             for (stroke in strokeDao.getByIds(newStrokeIds)) {
                 if (stroke.isUndecodable || stroke.points.isEmpty()) continue
 
             val isTaskPage = stroke.pageId in taskPageIds
             if (isTaskPage) {
-                val dayDate = tasksByPageId[stroke.pageId]?.firstOrNull()?.dayDate
-                if (dayDate != null && isDayReflowed(dayDate)) continue
-                // Only the original is ever sent: a stroke without one (it could not be matched to
-                // a row yet) waits, it is never sent as this tablet happens to show it
-                val origin = inkOrigins.get(stroke.id) ?: continue
-                val payloadJson = json.encodeToString(origin.toStrokePayload())
-                val sentAt = emitOp(
-                    DeviceSyncEntityType.STROKE, stroke.id, DeviceSyncOpType.STROKE_ADD,
-                    payloadJson, sha256Hex(payloadJson)
-                )
-                inkOrigins.setHlc(stroke.id, sentAt)
+                // Sent above from its original, or not at all
+                continue
             } else {
                 val sb1Bytes = encodeStrokePoints(stroke.points, computeStrokeMask(stroke.points))
                 val payload = StrokePayload(

@@ -283,7 +283,8 @@ class DeviceSyncApplier(
                         DeviceSyncOpType.LOCAL_EVENT_DELETE -> applyLocalEventDelete(op, now, modifiedEventDays)
 
                         DeviceSyncOpType.TASK_UPSERT, DeviceSyncOpType.TASK_MOVE -> applyTaskUpsert(
-                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedTaskDays, pendingParentTaskLinks
+                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedTaskDays, pendingParentTaskLinks,
+                            inkChangedTasks
                         )
                         DeviceSyncOpType.TASK_DELETE -> applyTaskDelete(
                             op, geometry, now, modifiedPageIds, modifiedTaskDays
@@ -1170,7 +1171,8 @@ class DeviceSyncApplier(
         geometry: LocalDeviceGeometry,
         modifiedPageIds: MutableSet<String>,
         modifiedTaskDays: MutableSet<String>,
-        pendingParentTaskLinks: MutableList<Pair<String, String?>>
+        pendingParentTaskLinks: MutableList<Pair<String, String?>>,
+        inkChangedTasks: MutableSet<String>
     ): Boolean {
         val remotePayload = decodePayload<TaskPayload>(op) ?: return false
         val taskDao = db.taskDao()
@@ -1313,6 +1315,8 @@ class DeviceSyncApplier(
         syncDao.deleteTombstone(DeviceSyncEntityType.TASK, merged.syncTaskId)
         modifiedPageIds += updatedRow.pageId
         modifiedTaskDays += updatedRow.dayDate
+        // Its ink is fitted to the row it sits in now (also ink that arrived before the task did)
+        inkChangedTasks += merged.syncTaskId
         return true
     }
 
@@ -1361,6 +1365,9 @@ class DeviceSyncApplier(
             taskDao.setSyncTaskId(existing.id, null)
             modifiedPageIds += existing.pageId
             modifiedTaskDays += existing.dayDate
+        } else {
+            // Ink that arrived before its task and waited for it goes with the task
+            TaskInkStore.removeTask(db, op.entityId)
         }
         syncDao.deleteMeta(DeviceSyncEntityType.TASK, op.entityId)
         syncDao.upsertTombstone(SyncTombstone(DeviceSyncEntityType.TASK, op.entityId, op.hlc, now))
@@ -1647,8 +1654,15 @@ class DeviceSyncApplier(
         // same id can arrive with new points. Same content, or an older op: nothing to do.
         // Newer and different: the stroke is replaced below.
         val knownStroke = syncDao.getMeta(DeviceSyncEntityType.STROKE, op.entityId)
+        // Task ink this tablet shows without holding its original (a copy fitted by a build before
+        // originals): the same add, read again, fills it in
+        val missingOriginal = knownStroke != null && payload.pageKind == "TASK" &&
+            db.taskInkOriginDao().get(op.entityId) == null
         if (knownStroke != null) {
-            if (HlcTimestamp.compareRaw(op.hlc, knownStroke.lastHlc) <= 0) return false
+            val order = HlcTimestamp.compareRaw(op.hlc, knownStroke.lastHlc)
+            if (order < 0 || (order == 0 && !missingOriginal)) return false
+        }
+        if (knownStroke != null && !missingOriginal) {
             if (knownStroke.contentHash == DeviceSyncScanner.sha256Hex(json.encodeToString(payload))) {
                 // Same ink, added again later: remember the later time, or a delete from in between
                 // (arriving after this) would still remove it.
@@ -1665,15 +1679,25 @@ class DeviceSyncApplier(
 
         if (payload.pageKind == "TASK") {
             val syncTaskId = payload.syncTaskId ?: return false
-            val localTask = db.taskDao().getBySyncTaskId(syncTaskId) ?: return false
-            if (PagePersistenceGate.isDeleting(localTask.pageId)) return false
+            // The task may not be here yet: it is in another tablet's file, read after this one
+            // (one tablet made the task, another wrote on it). The original is kept by the task's
+            // id and waits for it; dropping it here would lose it for good, since this file is not
+            // read again. Only a task that was deleted after the stroke was written takes it along.
+            val localTask = db.taskDao().getBySyncTaskId(syncTaskId)
+            if (localTask == null) {
+                val deleted = syncDao.getTombstone(DeviceSyncEntityType.TASK, syncTaskId)
+                if (deleted != null && HlcTimestamp.compareRaw(deleted.deletedHlc, op.hlc) >= 0) return false
+            }
+            if (localTask != null && PagePersistenceGate.isDeleting(localTask.pageId)) return false
 
             // The stroke is kept as it was written (tasks/TaskInkStore): an original arrives with its
             // row box at 0/0, a payload of an older build with the row's place on the sender's page.
             // This tablet's copy is fitted at the end of the batch, with the rest of the task's ink.
-            val frame = payload.taskRowFrame ?: geometry.taskRowsOrNull()?.row(localTask.rowIndex)?.let {
-                // No box at all (never sent by any build): read as written in this tablet's row
-                TaskRowFrameWire(localTask.rowIndex, it.top, it.height, it.left, it.width)
+            val frame = payload.taskRowFrame ?: localTask?.let { task ->
+                geometry.taskRowsOrNull()?.row(task.rowIndex)?.let {
+                    // No box at all (never sent by any build): read as written in this tablet's row
+                    TaskRowFrameWire(task.rowIndex, it.top, it.height, it.left, it.width)
+                }
             } ?: return false
             val previousTask = db.taskInkOriginDao().get(payload.id)?.syncTaskId
             val stored = TaskInkStore.storeRemote(
@@ -1707,7 +1731,7 @@ class DeviceSyncApplier(
             syncDao.upsertMeta(
                 SyncEntityMeta(DeviceSyncEntityType.STROKE, payload.id, op.hlc, null, hash, remoteDeviceId)
             )
-            modifiedTaskDays += localTask.dayDate
+            localTask?.let { modifiedTaskDays += it.dayDate }
             return true
         }
 
@@ -1771,6 +1795,8 @@ class DeviceSyncApplier(
             db.taskInkOriginDao().delete(listOf(op.entityId))
             inkChangedTasks += inkOrigin.syncTaskId
         }
+        // Deleted on another tablet: nothing here replaces it, so nothing is kept of it
+        db.taskInkOriginDao().deleteRemoved(listOf(op.entityId))
         syncDao.deleteMeta(DeviceSyncEntityType.STROKE, op.entityId)
         val knownTombstone = syncDao.getTombstone(DeviceSyncEntityType.STROKE, op.entityId)
         if (knownTombstone == null || HlcTimestamp.compareRaw(op.hlc, knownTombstone.deletedHlc) > 0) {

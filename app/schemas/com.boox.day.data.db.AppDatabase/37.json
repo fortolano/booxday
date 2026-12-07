@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 37,
-    "identityHash": "7481a54499e4734c754d5aafed50d7c3",
+    "identityHash": "4320b1063177464f45c8a5dfcbb622a1",
     "entities": [
       {
         "tableName": "Folder",
@@ -3967,11 +3967,135 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_task_ink_origin_syncTaskId` ON `${TABLE_NAME}` (`syncTaskId`)"
           }
         ]
+      },
+      {
+        "tableName": "task_ink_removed",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`strokeId` TEXT NOT NULL, `syncTaskId` TEXT NOT NULL, `points` BLOB NOT NULL, `size` REAL NOT NULL, `frameWidth` REAL NOT NULL, `frameHeight` REAL NOT NULL, `originDeviceId` TEXT NOT NULL, `pen` TEXT NOT NULL, `color` INTEGER NOT NULL, `maxPressure` INTEGER NOT NULL, `top` REAL NOT NULL, `bottom` REAL NOT NULL, `left` REAL NOT NULL, `right` REAL NOT NULL, `createdAt` INTEGER NOT NULL, `fittedScale` REAL, `removedAt` INTEGER NOT NULL, PRIMARY KEY(`strokeId`))",
+        "fields": [
+          {
+            "fieldPath": "strokeId",
+            "columnName": "strokeId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncTaskId",
+            "columnName": "syncTaskId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "points",
+            "columnName": "points",
+            "affinity": "BLOB",
+            "notNull": true
+          },
+          {
+            "fieldPath": "size",
+            "columnName": "size",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "frameWidth",
+            "columnName": "frameWidth",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "frameHeight",
+            "columnName": "frameHeight",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originDeviceId",
+            "columnName": "originDeviceId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pen",
+            "columnName": "pen",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "color",
+            "columnName": "color",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maxPressure",
+            "columnName": "maxPressure",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "top",
+            "columnName": "top",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bottom",
+            "columnName": "bottom",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "left",
+            "columnName": "left",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "right",
+            "columnName": "right",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "createdAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fittedScale",
+            "columnName": "fittedScale",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "removedAt",
+            "columnName": "removedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "strokeId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_task_ink_removed_syncTaskId",
+            "unique": false,
+            "columnNames": [
+              "syncTaskId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_task_ink_removed_syncTaskId` ON `${TABLE_NAME}` (`syncTaskId`)"
+          }
+        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7481a54499e4734c754d5aafed50d7c3')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4320b1063177464f45c8a5dfcbb622a1')"
     ]
   }
 }

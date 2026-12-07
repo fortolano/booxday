@@ -64,6 +64,45 @@ data class TaskInkOrigin(
     override fun hashCode(): Int = 31 * strokeId.hashCode() + points.contentHashCode()
 }
 
+/**
+ * The original of a task stroke whose `Stroke` row was deleted since `TaskInkStore` last looked
+ * ([TaskInkSchema] moves it here). The eraser, the lasso and undo delete strokes and put others in
+ * their place; when every stroke of a task goes at once, this is what still says which box the
+ * task's ink was written in and at what scale this tablet showed it, so the strokes that replace
+ * them get their originals at the right size. A stroke that comes back unchanged under its own id
+ * (undo) gets its original back byte for byte.
+ *
+ * Short-lived: emptied by the next look at new ink, and by age.
+ */
+@Entity(tableName = "task_ink_removed", indices = [Index("syncTaskId")])
+class TaskInkRemoved(
+    @PrimaryKey val strokeId: String,
+    val syncTaskId: String,
+    @ColumnInfo(typeAffinity = ColumnInfo.BLOB) val points: ByteArray,
+    val size: Float,
+    val frameWidth: Float,
+    val frameHeight: Float,
+    val originDeviceId: String,
+    val pen: String,
+    val color: Int,
+    val maxPressure: Int,
+    val top: Float,
+    val bottom: Float,
+    val left: Float,
+    val right: Float,
+    val createdAt: Long,
+    val fittedScale: Float?,
+    val removedAt: Long
+) {
+    /** The original as it was, not sent yet (its stroke is new to sync again). */
+    fun toOrigin(syncTaskId: String = this.syncTaskId): TaskInkOrigin = TaskInkOrigin(
+        strokeId = strokeId, syncTaskId = syncTaskId, points = points, size = size,
+        frameWidth = frameWidth, frameHeight = frameHeight, originDeviceId = originDeviceId, hlc = "",
+        pen = pen, color = color, maxPressure = maxPressure, top = top, bottom = bottom, left = left,
+        right = right, createdAt = createdAt, fittedScale = fittedScale
+    )
+}
+
 @Dao
 interface TaskInkOriginDao {
     @Upsert
@@ -112,35 +151,100 @@ interface TaskInkOriginDao {
     @Query("UPDATE task_ink_origin SET hlc = :hlc WHERE strokeId = :strokeId")
     fun setHlc(strokeId: String, hlc: String)
 
+    /** Originals not sent yet: written, moved, copied or restored here since the last sync. */
+    @Query("SELECT * FROM task_ink_origin WHERE hlc = '' ORDER BY createdAt, strokeId")
+    fun getUnsent(): List<TaskInkOrigin>
+
+    /** Sync starts over (another sync space, a restore): every original is to be sent again. */
+    @Query("UPDATE task_ink_origin SET hlc = ''")
+    fun clearAllHlc()
+
     @Query("DELETE FROM task_ink_origin WHERE strokeId IN (:strokeIds)")
     fun delete(strokeIds: List<String>)
 
     @Query("DELETE FROM task_ink_origin WHERE syncTaskId = :syncTaskId")
     fun deleteForTask(syncTaskId: String)
 
-    /** Originals whose task is on no row any more (the task was cleared or deleted here). */
-    @Query("DELETE FROM task_ink_origin WHERE syncTaskId NOT IN (SELECT syncTaskId FROM task WHERE syncTaskId IS NOT NULL)")
+    /**
+     * Originals whose task is on no row any more because it was cleared or deleted here: ones this
+     * tablet had placed in a row, and ones of a task sync knows as deleted. An original that
+     * arrived before its task (the task is in another tablet's file) is kept: it waits for it.
+     */
+    @Query(
+        "DELETE FROM task_ink_origin WHERE syncTaskId NOT IN (SELECT syncTaskId FROM task WHERE syncTaskId IS NOT NULL) " +
+            "AND (fittedScale IS NOT NULL OR EXISTS (" +
+            "SELECT 1 FROM sync_tombstone t WHERE t.entityType = 'TASK' AND t.entityId = task_ink_origin.syncTaskId))"
+    )
     fun deleteWithoutTask(): Int
 
     @Query("DELETE FROM task_ink_origin")
     fun deleteAll()
+
+    // ── Originals of strokes deleted since the last look ([TaskInkRemoved]) ─────────────────────
+
+    @Query("SELECT * FROM task_ink_removed WHERE syncTaskId = :syncTaskId")
+    fun getRemovedForTask(syncTaskId: String): List<TaskInkRemoved>
+
+    /** At most 500 ids per call. */
+    @Query("SELECT * FROM task_ink_removed WHERE strokeId IN (:strokeIds)")
+    fun getRemovedByIds(strokeIds: List<String>): List<TaskInkRemoved>
+
+    @Query("SELECT COUNT(*) FROM task_ink_removed")
+    fun countRemoved(): Int
+
+    @Query("DELETE FROM task_ink_removed WHERE strokeId IN (:strokeIds)")
+    fun deleteRemoved(strokeIds: List<String>)
+
+    @Query("DELETE FROM task_ink_removed WHERE syncTaskId = :syncTaskId")
+    fun deleteRemovedForTask(syncTaskId: String)
+
+    @Query("DELETE FROM task_ink_removed WHERE removedAt < :before")
+    fun pruneRemoved(before: Long)
+
+    @Query("DELETE FROM task_ink_removed")
+    fun clearRemoved()
 }
 
 /**
  * The original goes with its stroke: deleting a `Stroke` row (the eraser, the lasso, a cleared
  * task, a removed page, a restore) removes its `task_ink_origin` row. A stroke that comes back
- * under the same id (lasso move, undo) is then new ink and gets a new original from where it is.
+ * under the same id (lasso move, undo) or in pieces (the eraser) is then new ink and gets a new
+ * original. So that it gets the right one, the removed original is kept in `task_ink_removed`
+ * until `TaskInkStore` has looked at the new ink ([TaskInkRemoved]); only an original this tablet
+ * had placed in a row is kept that way.
  *
  * Created by the migration to v37, at every open ([CALLBACK]) and again by `TaskInkStore` before it
  * writes an original, so a database never holds originals without it.
  */
 object TaskInkSchema {
+    private const val COLUMNS = "`strokeId`, `syncTaskId`, `points`, `size`, `frameWidth`, `frameHeight`, " +
+        "`originDeviceId`, `pen`, `color`, `maxPressure`, `top`, `bottom`, `left`, `right`, `createdAt`, `fittedScale`"
+
+    const val CREATE_ORIGIN_TABLE = "CREATE TABLE IF NOT EXISTS `task_ink_origin` (" +
+        "`strokeId` TEXT NOT NULL, `syncTaskId` TEXT NOT NULL, `points` BLOB NOT NULL, " +
+        "`size` REAL NOT NULL, `frameWidth` REAL NOT NULL, `frameHeight` REAL NOT NULL, " +
+        "`originDeviceId` TEXT NOT NULL, `hlc` TEXT NOT NULL, `pen` TEXT NOT NULL, " +
+        "`color` INTEGER NOT NULL, `maxPressure` INTEGER NOT NULL, `top` REAL NOT NULL, " +
+        "`bottom` REAL NOT NULL, `left` REAL NOT NULL, `right` REAL NOT NULL, " +
+        "`createdAt` INTEGER NOT NULL, `fittedScale` REAL, PRIMARY KEY(`strokeId`))"
+
+    const val CREATE_REMOVED_TABLE = "CREATE TABLE IF NOT EXISTS `task_ink_removed` (" +
+        "`strokeId` TEXT NOT NULL, `syncTaskId` TEXT NOT NULL, `points` BLOB NOT NULL, " +
+        "`size` REAL NOT NULL, `frameWidth` REAL NOT NULL, `frameHeight` REAL NOT NULL, " +
+        "`originDeviceId` TEXT NOT NULL, `pen` TEXT NOT NULL, " +
+        "`color` INTEGER NOT NULL, `maxPressure` INTEGER NOT NULL, `top` REAL NOT NULL, " +
+        "`bottom` REAL NOT NULL, `left` REAL NOT NULL, `right` REAL NOT NULL, " +
+        "`createdAt` INTEGER NOT NULL, `fittedScale` REAL, `removedAt` INTEGER NOT NULL, PRIMARY KEY(`strokeId`))"
+
     fun createTriggers(db: SupportSQLiteDatabase) {
         db.execSQL(
             """
             CREATE TRIGGER IF NOT EXISTS `task_ink_origin_stroke_deleted`
             AFTER DELETE ON `Stroke`
             BEGIN
+                INSERT OR REPLACE INTO `task_ink_removed` ($COLUMNS, `removedAt`)
+                    SELECT $COLUMNS, CAST(strftime('%s', 'now') AS INTEGER) * 1000
+                    FROM `task_ink_origin` WHERE `strokeId` = old.`id` AND `fittedScale` IS NOT NULL;
                 DELETE FROM `task_ink_origin` WHERE `strokeId` = old.`id`;
             END
             """.trimIndent()

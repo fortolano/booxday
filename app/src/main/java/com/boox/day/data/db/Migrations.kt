@@ -957,16 +957,10 @@ val MIGRATION_35_36 = object : Migration(35, 36) {
  */
 val MIGRATION_36_37 = object : Migration(36, 37) {
     override fun migrate(db: SupportSQLiteDatabase) {
-        db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `task_ink_origin` (" +
-                "`strokeId` TEXT NOT NULL, `syncTaskId` TEXT NOT NULL, `points` BLOB NOT NULL, " +
-                "`size` REAL NOT NULL, `frameWidth` REAL NOT NULL, `frameHeight` REAL NOT NULL, " +
-                "`originDeviceId` TEXT NOT NULL, `hlc` TEXT NOT NULL, `pen` TEXT NOT NULL, " +
-                "`color` INTEGER NOT NULL, `maxPressure` INTEGER NOT NULL, `top` REAL NOT NULL, " +
-                "`bottom` REAL NOT NULL, `left` REAL NOT NULL, `right` REAL NOT NULL, " +
-                "`createdAt` INTEGER NOT NULL, `fittedScale` REAL, PRIMARY KEY(`strokeId`))"
-        )
+        db.execSQL(TaskInkSchema.CREATE_ORIGIN_TABLE)
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_task_ink_origin_syncTaskId` ON `task_ink_origin` (`syncTaskId`)")
+        db.execSQL(TaskInkSchema.CREATE_REMOVED_TABLE)
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_task_ink_removed_syncTaskId` ON `task_ink_removed` (`syncTaskId`)")
         TaskInkSchema.createTriggers(db)
     }
 }

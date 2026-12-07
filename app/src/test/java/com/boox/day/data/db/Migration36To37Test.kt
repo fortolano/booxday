@@ -18,6 +18,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,6 +103,18 @@ class Migration36To37Test {
         // The original goes with its stroke, also while a remote change is being applied
         migrated.strokeDao().deleteAll(listOf("stroke-1"))
         assertNull(origins.get("stroke-1"))
+        assertEquals("an original that was never placed in a row leaves nothing behind", 0, origins.countRemoved())
+
+        // One this tablet had placed in a row is kept for the strokes that replace it (eraser pieces, undo)
+        migrated.strokeDao().create(stroke.copy(id = "stroke-1b", updatedAt = Date()))
+        origins.upsert(TaskInkOrigin("stroke-1b", "sync-task-1", blob, 5f, 1494.25f, 138.4f, "dev-a", "", "BALLPEN", -16777216, 4096, 9.69f, 31.19f, 34.25f, 274.5f, 1000L, fittedScale = 0.5f))
+        migrated.strokeDao().deleteAll(listOf("stroke-1b"))
+        assertNull(origins.get("stroke-1b"))
+        val removed = origins.getRemovedForTask("sync-task-1").single()
+        assertArrayEquals(blob, removed.points)
+        assertEquals(0.5f, removed.fittedScale!!, 0f)
+        assertTrue("when it was removed", removed.removedAt > 0L)
+        origins.clearRemoved()
 
         migrated.strokeDao().create(stroke.copy(id = "stroke-2", updatedAt = Date()))
         origins.upsert(origins.run { TaskInkOrigin("stroke-2", "sync-task-1", blob, 5f, 1494.25f, 138.4f, "dev-a", "", "BALLPEN", -16777216, 4096, 9.69f, 31.19f, 34.25f, 274.5f, 1000L) })

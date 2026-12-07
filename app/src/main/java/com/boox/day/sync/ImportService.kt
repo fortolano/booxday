@@ -10,6 +10,8 @@ import com.boox.day.data.db.DeviceSyncSchema
 import com.boox.day.data.db.Folder
 import com.boox.day.devicesync.PostRestoreSyncGate
 import com.boox.day.data.db.Image
+import com.boox.day.APP_SETTINGS_KEY
+import kotlinx.serialization.json.jsonObject
 import com.boox.day.data.db.Kv
 import com.boox.day.data.db.LocalCalendar
 import com.boox.day.data.db.LocalEvent
@@ -353,9 +355,13 @@ class ImportService(
                     // brings its own back; a file from before originals leaves none, and its task
                     // strokes get theirs from where they are, the next time they are looked at.
                     TaskInkSchema.createTriggers(sql)
-                    if (clearExisting && ("tasks" in check.present || "strokes" in check.present || "taskInkOrigins" in check.present)) {
+                    // (When only strokes are replaced, each original goes with its stroke; ones not
+                    // placed in a row yet belong to tasks that stay, and stay with them.)
+                    if (clearExisting && ("tasks" in check.present || "taskInkOrigins" in check.present)) {
                         db.taskInkOriginDao().deleteAll()
                     }
+                    // Sync starts over after a restore: every original left is to be sent again
+                    db.taskInkOriginDao().clearAllHlc()
                     if (clearExisting) {
                         for (section in CLEAR_ORDER) {
                             if (section in check.present) {
@@ -366,6 +372,8 @@ class ImportService(
                     val writer = BackupWriter(db, context, extractedMedia)
                     readBackupFile({ BackupArchive.openJsonStream(spooled) }) { key, reader -> writer.read(key, reader) }
                     writer.finishTaskInk()
+                    // The strokes this restore deleted are replaced by the file's, not by new ink
+                    db.taskInkOriginDao().clearRemoved()
                     for (section in check.present) {
                         sql.query("PRAGMA foreign_key_check(`${SECTION_TABLES.getValue(section)}`)").use { cursor ->
                             if (cursor.moveToFirst()) {
@@ -389,7 +397,17 @@ class ImportService(
             // once when the rows are known (the file can come from a tablet of another size);
             // otherwise the first time they are laid out (TasksInkLayout), as for ink that syncs in.
             runCatching {
-                taskRows()?.let { TaskInkStore.fitWaitingInk(db, it) }
+                taskRows()?.let { rows ->
+                    TaskInkStore.fitWaitingInk(db, rows)
+                    // The file's settings say which rows ITS tablet's ink was laid out for. Every
+                    // task stroke has just been placed in this tablet's rows from its original, so
+                    // that record now has to say this tablet's rows: a background sync reads it.
+                    // (A file from before originals keeps its record: its ink is still laid out
+                    // for those rows, and is moved to this tablet's at the next start.)
+                    if ("settings" in check.present && db.taskInkOriginDao().getTaskStrokeIdsWithoutOrigin().isEmpty()) {
+                        recordInkRows(db, rows)
+                    }
+                }
             }.onFailure { Log.w(TAG, "Task ink not fitted after the restore: ${it.javaClass.simpleName}") }
 
             // Pause Multi-Device Sync if enabled so restart prompts the user before pushing/pulling (AC-11)
@@ -424,6 +442,20 @@ class ImportService(
     /**
      * Pass 1. Decodes every row and records what the import pass will need, without writing.
      */
+    /** The rows the restored task ink is laid out for, in the restored settings (AppSettings.tasksInk*). */
+    private fun recordInkRows(db: AppDatabase, rows: TaskRows) {
+        val kvDao = db.kvDao()
+        val stored = kvDao.get(APP_SETTINGS_KEY)?.value ?: return
+        val settings = runCatching { Json.parseToJsonElement(stored).jsonObject }.getOrNull() ?: return
+        val updated = JsonObject(
+            settings + mapOf(
+                "tasksInkCanvasHeight" to JsonPrimitive(rows.canvasHeight),
+                "tasksInkTopOffset" to JsonPrimitive(rows.topOffset)
+            )
+        )
+        kvDao.set(Kv(APP_SETTINGS_KEY, updated.toString()))
+    }
+
     private class BackupCheck(private val db: AppDatabase, private val clearExisting: Boolean) {
         val present = LinkedHashSet<String>()
         var version = 0

@@ -17,6 +17,7 @@ import com.boox.day.devicesync.transport.SyncTransport
 import com.boox.day.ocr.model.UnifiedOcrStatus
 import com.boox.day.sync.BackupArchive
 import com.boox.day.tasks.TaskInkStore
+import com.boox.day.tasks.TaskPagination
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -56,7 +57,9 @@ class CompactionManager(
     private val minIntervalBetweenCompactionsMs: Long = DEFAULT_MIN_INTERVAL_MS,
     private val activePeerWindowMs: Long = DEFAULT_RETENTION_MS,
     private val tombstoneRetentionMs: Long = DEFAULT_RETENTION_MS,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Days on full screen pages now (their tasks sit on other pages and rows for the moment). */
+    private val reflowedDays: () -> Set<String> = { TaskPagination.reflowedDays() }
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -75,6 +78,12 @@ class CompactionManager(
             (now - identityStore.lastCompactionAt) < minIntervalBetweenCompactionsMs
         ) {
             return CompactionResult.Skipped
+        }
+        // A snapshot says where every task sits. A day on full screen pages has its tasks on other
+        // pages and rows for now (page 2, row 4 is page 1, row 14 there): a tablet joining from
+        // such a snapshot would put them in the wrong rows. It is made once the day is back.
+        if (reflowedDays().isNotEmpty()) {
+            return if (force) CompactionResult.Aborted("A Tasks day is open in full screen") else CompactionResult.Skipped
         }
 
         val identity = identityStore.ensureIdentity()
@@ -298,6 +307,7 @@ class CompactionManager(
 
         // Tasks lookup. Ink written here that has no original yet gets one first (a snapshot can be
         // made right after a restore, before any scan), so no handwriting is left out.
+        db.taskInkOriginDao().deleteWithoutTask()
         geometry.taskRowsOrNull()?.let { TaskInkStore.adoptNewInk(db, it, identityStore.ensureIdentity().deviceId) }
         val allTasks = db.taskDao().getAllTasks()
         val taskPageIds = allTasks.mapTo(HashSet()) { it.pageId }
@@ -492,9 +502,9 @@ class CompactionManager(
         // Task ink, as it was written (tasks/TaskInkStore): a tablet that joins from this snapshot
         // gets each writer's original, whichever tablet made the snapshot and whether or not that
         // tablet has ever placed the ink in a row
-        val syncedTaskIds = taskIdToSyncId.values.toHashSet()
+        // Also an original still waiting for its task (the task is in a file this tablet has not
+        // read): this snapshot stands for the file the stroke came in, so it has to carry it on
         for (origin in db.taskInkOriginDao().getAllOrigins()) {
-            if (origin.syncTaskId !in syncedTaskIds) continue
             addOp(
                 DeviceSyncOpType.STROKE_ADD, DeviceSyncEntityType.STROKE, origin.strokeId,
                 json.encodeToJsonElement(origin.toStrokePayload())

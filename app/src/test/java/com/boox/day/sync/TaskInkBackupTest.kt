@@ -1,6 +1,9 @@
 package com.boox.day.sync
 
 import android.app.Application
+import com.boox.day.data.db.Kv
+import com.boox.day.data.datastore.AppSettings
+import com.boox.day.APP_SETTINGS_KEY
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.boox.day.data.db.Stroke
@@ -122,6 +125,10 @@ class TaskInkBackupTest {
         go103.writeTask(1, "t-long", listOf(40f to 40f, 700f to 70f, 1400f to 100f))
         // This Go 10.3 has never synced: its ink has no stored originals, the backup works them out
         assertEquals(0, go103.db.taskInkOriginDao().count())
+        // Its settings say which rows its ink is laid out for; they travel in the backup
+        go103.db.kvDao().set(
+            Kv(APP_SETTINGS_KEY, Json.encodeToString(AppSettings.serializer(), AppSettings(version = 1).copy(tasksInkCanvasHeight = 1520f, tasksInkTopOffset = 120f)))
+        )
         val shortRow = go103.db.taskDao().getBySyncTaskId("t-short")!!.id
         val longRow = go103.db.taskDao().getBySyncTaskId("t-long")!!.id
         val backup = export(go103)
@@ -149,6 +156,13 @@ class TaskInkBackupTest {
         assertTrue("inside the Palma 3's first row", short.left >= row0.drawLeftPx && short.top >= row0.rowTopPx && short.bottom <= row0.rowTopPx + row0.rowHeightPx)
         assertEquals("the long task ends at the end of the Palma 3's row", row1.drawLeftPx + row1.drawWidthPx, long.right, 0.5f)
         assertTrue("inside the Palma 3's second row", long.top >= row1.rowTopPx && long.bottom <= row1.rowTopPx + row1.rowHeightPx)
+        // The restored settings must not say the Go 10.3's rows on a Palma 3: sync reads them with the app closed
+        val restored = Json.parseToJsonElement(palma.db.kvDao().get(APP_SETTINGS_KEY)!!.value).jsonObject
+        assertEquals(
+            "the rows the restored ink is laid out for", SimScreens.palma3.tasksCanvasHeightPx,
+            restored.getValue("tasksInkCanvasHeight").toString().toFloat(), 0.01f
+        )
+        assertEquals(SimScreens.palma3.tasksTopOffsetPx, restored.getValue("tasksInkTopOffset").toString().toFloat(), 0.01f)
 
         // "Update other devices from this backup": the Go 7 gets the Go 10.3's ink as written, not the Palma's copy
         palma.wallClock.addAndGet(5_000L)

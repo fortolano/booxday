@@ -58,7 +58,7 @@ internal open class SyncSimDevice(
     initialWallMs: Long = 1_765_000_000_000L,
     database: AppDatabase? = null,
     /** Days on full screen pages on this tablet (the app's tablet passes `TaskPagination.reflowedDays()`). */
-    reflowedDays: () -> Set<String> = { emptySet() }
+    private val reflowedDays: () -> Set<String> = { emptySet() }
 ) {
     private val isDayReflowed: (String) -> Boolean = { it in reflowedDays() }
 
@@ -152,7 +152,8 @@ internal open class SyncSimDevice(
             geometryProvider = { this.geometry },
             minOpFilesToCompact = 1,
             minIntervalBetweenCompactionsMs = 0L,
-            clock = { wallClock.get() }
+            clock = { wallClock.get() },
+            reflowedDays = reflowedDays
         )
     }
 
