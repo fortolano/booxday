@@ -972,6 +972,19 @@ class TaskRepository(internal val context: Context) {
             _dayChangedBySync.tryEmit(date)
         }
 
+        /**
+         * Forgets the remembered task pages of [date]. For code that changes task rows without a
+         * repository (Multi-Device Sync writes them through the DAO): until then a day that was
+         * already read keeps showing its old rows, e.g. a priority set on another tablet.
+         */
+        fun forgetCachedDay(date: String) {
+            // Keys are copied under the lock, then removed outside it
+            val keysToRemove = synchronized(taskPageCache) {
+                taskPageCache.keys.filter { it.startsWith("$date:") }.toList()
+            }
+            keysToRemove.forEach { taskPageCache.remove(it) }
+        }
+
         // PERFORMANCE: Cache for task page queries (saves ~25-260ms per cached hit).
         // One cache for the whole process (plan §13.2-6, Oct 2026): the app creates several
         // TaskRepository instances, and per-instance caches missed each other's invalidations.
@@ -1386,11 +1399,7 @@ class TaskRepository(internal val context: Context) {
      */
     fun invalidateTaskCache(date: String? = null) {
         if (date != null) {
-            // SAFE: Snapshot keys under lock, then remove outside lock
-            val keysToRemove = synchronized(taskPageCache) {
-                taskPageCache.keys.filter { it.startsWith("$date:") }.toList()
-            }
-            keysToRemove.forEach { taskPageCache.remove(it) }
+            forgetCachedDay(date)
         } else {
             taskPageCache.clear()
         }

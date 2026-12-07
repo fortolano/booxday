@@ -59,7 +59,8 @@ class LiveCanvasReloader(
         if (summary.modifiedTaskDays.isNotEmpty() || summary.modifiedEventDays.isNotEmpty()) {
             runCatching { SleepAgenda.requestRefresh(context) }
         }
-    }
+    },
+    private val forgetCachedTaskDay: (String) -> Unit = { TaskRepository.forgetCachedDay(it) }
 ) {
     private val deferredPageIds = ConcurrentHashMap.newKeySet<String>()
     private val deferredMemoDays = ConcurrentHashMap.newKeySet<String>()
@@ -88,6 +89,12 @@ class LiveCanvasReloader(
         // Always delete stale disk previews for modified pages safely in background
         for (pageId in summary.modifiedPageIds) {
             deleteDiskPreviewsForPage(pageId)
+        }
+
+        // The rows are already changed in the database: nothing may go on reading the pages the app
+        // remembered before, whether the screen is redrawn now or later
+        for (day in summary.modifiedTaskDays) {
+            runCatching { forgetCachedTaskDay(day) }
         }
 
         // Queue reflowed task days unconditionally until full-screen reflow exits

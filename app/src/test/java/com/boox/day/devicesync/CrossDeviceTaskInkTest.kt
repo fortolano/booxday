@@ -235,6 +235,29 @@ class CrossDeviceTaskInkTest {
         assertEquals("the round trip leaves the Go 10.3 nothing to send", 0, (go103.sync() as SyncRunResult.Success).pushedOps)
     }
 
+    /**
+     * A row detail set on another tablet (here the priority) shows on a day this tablet already had open.
+     * The app remembers each tasks page it has read, and sync writes the rows without the code that forgets them.
+     */
+    @Test
+    fun priorityChangedOnAnotherTablet_showsOnADayAlreadyOpenHere() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val miniC = appDevice("dev-minic", "Note Mini C", SimScreens.noteMiniC, startsLaterMs = 1_000L)
+        val repo = TaskRepository(context)
+        fun shownOnTheMiniC() = repo.getOrCreateTasksForPage(DAY, 0).first.first { it.syncTaskId == "t-prio" }.priority
+        go103.writeTask(DAY, 0, "t-prio", listOf(40f to 40f, 300f to 80f))
+        syncAll(go103, miniC)
+        assertEquals("priority on the Mini C's Tasks screen at first", "", shownOnTheMiniC())
+
+        go103.wallClock.addAndGet(5_000L)
+        val task = go103.db.taskDao().getBySyncTaskId("t-prio")!!
+        go103.db.taskDao().update(task.copy(priority = "A", updatedAt = java.util.Date(go103.wallClock.get())))
+        syncAll(go103, miniC)
+
+        assertEquals("priority saved on the Mini C", "A", miniC.db.taskDao().getBySyncTaskId("t-prio")?.priority)
+        assertEquals("priority on the Mini C's Tasks screen after the sync", "A", shownOnTheMiniC())
+    }
+
     /** A copy of a task is a task of its own with the same handwriting, at its real size on the tablet that wrote it. */
     @Test
     fun taskCopiedOnAnotherTablet_keepsTheOriginalInk() = runBlocking {
