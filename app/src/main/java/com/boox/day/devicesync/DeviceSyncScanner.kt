@@ -88,11 +88,17 @@ data class LocalDeviceGeometry(
             val metrics = context.resources.displayMetrics
             val w = (if (SCREEN_WIDTH > 0) SCREEN_WIDTH else metrics.widthPixels).coerceAtLeast(320)
             val h = (if (SCREEN_HEIGHT > 0) SCREEN_HEIGHT else metrics.heightPixels).coerceAtLeast(320)
-            val knownTaskH = GlobalAppSettings.tasksCanvasHeight.takeIf { it > 100f }
-                ?: GlobalAppSettings.current.tasksInkCanvasHeight.takeIf { it > 100f }
+            // The rows the stored task ink is laid out for: the ones TasksInkLayout last fitted it to
+            // and saved. Only TasksInkLayout moves ink to newly measured rows, a moment after they
+            // are laid out; until then the ink is still on the saved ones, and reading it with the
+            // new measurement would give a stroke the wrong row and a wrong original. The
+            // measurement stands in only while nothing has been saved yet.
+            val saved = savedSettings()
+            val hasSavedRows = saved.tasksInkCanvasHeight > 100f
+            val knownTaskH = if (hasSavedRows) saved.tasksInkCanvasHeight else GlobalAppSettings.tasksCanvasHeight.takeIf { it > 100f }
             val measuredTaskH = knownTaskH ?: (h * 0.62f)
-            val measuredTop = GlobalAppSettings.tasksTopOffsetPx.takeIf { it > 0f }
-                ?: GlobalAppSettings.current.tasksInkTopOffset.takeIf { it > 0f }
+            val measuredTop = (if (hasSavedRows) saved.tasksInkTopOffset.takeIf { it > 0f } else null)
+                ?: GlobalAppSettings.tasksTopOffsetPx.takeIf { it > 0f }
                 ?: tasksTopOffset()
             val controlCol = runCatching { convertDpToPixel(TASKS_CONTROL_COLUMN_WIDTH, context) }
                 .getOrElse { w * 0.2f }
@@ -106,6 +112,22 @@ data class LocalDeviceGeometry(
                 tasksMeasured = knownTaskH != null
             )
         }
+
+        /**
+         * The saved settings: the ones the screen loaded, or, in a process that never showed the
+         * screen (a background sync with BooxDay closed), read from the open database. So a
+         * background run knows this tablet's rows and places arriving task ink at once.
+         */
+        private fun savedSettings(): AppSettings {
+            if (GlobalAppSettings.loaded) return GlobalAppSettings.current
+            val stored = runCatching {
+                AppDatabase.openOrNull()?.kvDao()?.get(APP_SETTINGS_KEY)?.value
+                    ?.let { savedSettingsJson.decodeFromString(AppSettings.serializer(), it) }
+            }.getOrNull()
+            return stored ?: GlobalAppSettings.current
+        }
+
+        private val savedSettingsJson = Json { ignoreUnknownKeys = true }
     }
 }
 

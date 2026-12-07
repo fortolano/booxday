@@ -1,6 +1,8 @@
 package com.boox.day.devicesync
 
 import android.app.Application
+import com.boox.day.data.db.Kv
+import com.boox.day.APP_SETTINGS_KEY
 import android.content.Context
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
@@ -313,6 +315,45 @@ class CrossDeviceTaskInkTest {
         miniC.geometry = shorter
 
         assertEquals("ops sent by the Mini C after its rows changed", 0, (miniC.sync() as SyncRunResult.Success).pushedOps)
+    }
+
+    /**
+     * For a moment after its rows change, a tablet's stored ink is still on the rows it was last
+     * fitted to. Sync reads the ink with those rows, or it would take a stroke for another row's.
+     */
+    @Test
+    fun rowsJustMeasuredAnew_doNotChangeHowSyncReadsTheStoredInk() {
+        val previous = GlobalAppSettings.current
+        val previousHeight = GlobalAppSettings.tasksCanvasHeight
+        try {
+            GlobalAppSettings.loaded = true
+            GlobalAppSettings.update(previous.copy(tasksInkCanvasHeight = 1250f, tasksInkTopOffset = 100f))
+            GlobalAppSettings.setTasksCanvasHeight(1150f)
+            val rows = LocalDeviceGeometry.fromDevice(context).taskRowsOrNull()
+            assertEquals("the rows the stored ink is on", 1250f, rows?.canvasHeight)
+            assertEquals(100f, rows?.topOffset)
+
+            // Nothing saved yet (the first start): the rows as measured
+            GlobalAppSettings.update(previous.copy(tasksInkCanvasHeight = 0f, tasksInkTopOffset = 0f))
+            assertEquals(1150f, LocalDeviceGeometry.fromDevice(context).taskRowsOrNull()?.canvasHeight)
+
+            // Neither known (Tasks never laid out here): no rows, the ink waits
+            GlobalAppSettings.setTasksCanvasHeight(0f)
+            assertEquals(null, LocalDeviceGeometry.fromDevice(context).taskRowsOrNull())
+
+            // A background sync with BooxDay closed: the screen never loaded the settings, the saved rows are read
+            GlobalAppSettings.loaded = false
+            val closedApp = appDevice("dev-closed", "Note Mini C", SimScreens.noteMiniC)
+            closedApp.db.kvDao().set(
+                Kv(APP_SETTINGS_KEY, Json.encodeToString(AppSettings.serializer(), previous.copy(tasksInkCanvasHeight = 1250f, tasksInkTopOffset = 100f)))
+            )
+            GlobalAppSettings.setTasksCanvasHeight(0f)
+            assertEquals("the saved rows, with the app closed", 1250f, LocalDeviceGeometry.fromDevice(context).taskRowsOrNull()?.canvasHeight)
+        } finally {
+            GlobalAppSettings.loaded = false
+            GlobalAppSettings.update(previous)
+            GlobalAppSettings.setTasksCanvasHeight(previousHeight)
+        }
     }
 
     // ── W7: ink from two tablets in one task stays lined up ─────────────────────────────────────
