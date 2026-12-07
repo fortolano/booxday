@@ -1,6 +1,6 @@
 # BooxDay: Cross-Device Content Plan
 
-**Status:** approved by the owner on 7 Dec 2026, with decisions A to J taken as recommended and K and L decided the same day (section 4). Phase 0 is done (7 Dec 2026); phase 1 is next. No app code has changed yet.
+**Status:** approved by the owner on 7 Dec 2026, with decisions A to J taken as recommended and K and L decided the same day (section 4). Phase 0 is done (7 Dec 2026). Phase 1 is built, tested and reviewed on branch `cross-device-phase1` (7 Dec 2026); its checks on tablets are still open, so it is not on `main` yet.
 **Baseline:** `main` at `2890c18` (version 1.0.67, database v36). Multi-Device Sync is merged and switched on in release builds, but no release with it has gone out.
 **Research behind it:** `docs/CROSS_DEVICE_CONTENT_RESEARCH.html` (open it in a browser; it has the device table, the comparison with other apps and the pictures). Private copy: https://claude.ai/artifact/EYRfupEzZSWhoXtMHLi5FQ
 **Related:** `BOOXDAY_MULTI_DEVICE_SYNC_PLAN.md` (repo root). This plan keeps the memo half of its decision D2 and proposes changing the tasks half.
@@ -35,7 +35,7 @@ Paths are relative to `app/src/main/java/com/boox/day/` unless they start with `
 | Phase | Name | Size (estimate) | Blocked by | Status |
 |---|---|---|---|---|
 | 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | **Done 7 Dec 2026.** W3, W4, W6, W7, W8 confirmed, W4 on the owner's tablets (2.6); the Note Mini C measured and the test set collected (2.7). Carried over: the Go 10.3's `authorDpi`, read once it has joined sync with the phase 1 build |
-| 1 | One true copy of task ink | Medium to large | Phase 0's checks | Not started |
+| 1 | One true copy of task ink | Medium to large | Phase 0's checks | **Built, tested and reviewed 7 Dec 2026** (branch `cross-device-phase1`, database v37). Open: the checks on tablets in its "done when" list. See "What was built" under phase 1 |
 | 2 | Sheet geometry groundwork | Small to medium | none | Not started |
 | 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | Not started |
 | 4 | Writing across sizes | Medium | Phase 3 | Not started |
@@ -163,7 +163,7 @@ All report 4,096 pressure levels. Sources and what was not verified are in the r
 | W7 | Task ink of different writers in one row is fitted with different scales, so it loses its alignment | **Confirmed** (test, 7 Dec 2026): a tick joined to the end of a Go 10.3 line on the Palma 3 lands 480 px away from it on the Go 10.3 | Phase 1 |
 | W8 | A device that never showed Tasks holds back every batch that contains task ink, memo changes included, until the user opens Tasks once. It also sends no task ink until then | **Confirmed** (test, 7 Dec 2026): neither the memo nor the task of such a batch arrives. Not seen on a tablet (that needs a fresh install, which wipes the tablet's data): the fix is checked on a tablet in phase 1 | Phase 1 (decision K: remove the hold) |
 
-The tests are `devicesync/CrossDeviceTaskInkTest` (branch `cross-device-phase1`): seven cases, each failing on the baseline for the weak spot it names. Phase 1 makes them pass.
+The tests are `devicesync/CrossDeviceTaskInkTest` (branch `cross-device-phase1`): seven cases, each failing on the baseline for the weak spot it names. Phase 1 makes them pass (the class has twelve cases now; `devicesync/TaskInkHardCasesTest` holds the twelve from the independent review).
 
 ### 2.7 Phase 0 measurements (7 Dec 2026)
 
@@ -349,31 +349,56 @@ Decisions C, D and H are taken. Independent review: yes (sync, data).
 
 **Done when**
 
-- [ ] Task ink sent A → B → A is byte-for-byte unchanged on A, including after B moved the task to another day and sorted the day.
-- [ ] A third device that joins from B's snapshot gets A's original, not B's fitted copy.
-- [ ] After B's Tasks canvas height changes, B uploads no stroke ops.
-- [ ] Ink that pokes outside its row keeps its shape on every device.
-- [ ] A two-word Go 10.3 task shows at scale 1 on the Palma 3 profile; `ac3` still holds (inside the row, clear of the control column, inside the screen).
-- [ ] Strokes two devices added to one task stay aligned with each other on both.
-- [ ] A remote task change that arrives while that day is in full screen is applied after full screen closes, in the right row.
-- [ ] An older-build payload (page-pixel points with its frame) is accepted and shown.
-- [ ] A device that has never shown Tasks applies a batch holding a memo and a handwritten task at once: the memo is on screen, the task exists with its text, and its ink origin is stored. Opening Tasks later shows the handwriting, fitted, with no further sync.
-- [ ] The same device, still without ever showing Tasks, is the source of a snapshot: a third device joining from it gets the task ink originals.
-- [ ] A background sync with the app closed applies task ink without waiting for the app to be opened.
+- [x] Task ink sent A → B → A is byte-for-byte unchanged on A, including after B moved the task to another day and sorted the day.
+- [x] A third device that joins from B's snapshot gets A's original, not B's fitted copy.
+- [x] After B's Tasks canvas height changes, B uploads no stroke ops.
+- [x] Ink that pokes outside its row keeps its shape on every device.
+- [x] A two-word Go 10.3 task shows at scale 1 on the Palma 3 profile; `ac3` still holds (inside the row, clear of the control column, inside the screen).
+- [x] Strokes two devices added to one task stay aligned with each other on both.
+- [x] A remote task change that arrives while that day is in full screen is applied after full screen closes, in the right row.
+- [x] An older-build payload (page-pixel points with its frame) is accepted and shown.
+- [x] A device that has never shown Tasks applies a batch holding a memo and a handwritten task at once: the memo is on screen, the task exists with its text, and its ink origin is stored. Opening Tasks later shows the handwriting, fitted, with no further sync.
+- [x] The same device, still without ever showing Tasks, is the source of a snapshot: a third device joining from it gets the task ink originals.
+- [x] A background sync with the app closed applies task ink without waiting for the app to be opened. (By test: the saved rows are read from the database when the screen never loaded the settings, and a tablet with unknown rows stores the originals at once. Not yet seen on a tablet.)
 - [ ] On tablets: a fresh install with sync on that stays on Memos receives another tablet's memo and task; the task and its handwriting are there the first time Tasks is opened.
-- [ ] A backup and restore on the same device brings every task ink original back byte-for-byte.
-- [ ] A Go 10.3 backup restored on the Palma 3 profile shows its handwritten tasks fitted to the Palma's rows, and "update other devices from this backup" sends the originals, not the fitted copies.
-- [ ] A backup made before this change restores as it does today.
-- [ ] A backup with the new section decodes with the previous version's schema (the section is skipped, nothing else is lost).
+- [x] A backup and restore on the same device brings every task ink original back byte-for-byte.
+- [x] A Go 10.3 backup restored on the Palma 3 profile shows its handwritten tasks fitted to the Palma's rows, and "update other devices from this backup" sends the originals, not the fitted copies.
+- [x] A backup made before this change restores as it does today.
+- [x] A backup with the new section decodes with the previous version's schema (the section is skipped, nothing else is lost).
 - [ ] One real backup and restore on a tablet, with a handwritten task that came from another tablet.
 - [ ] On two tablets: write, sync, move, sort, sync back; the ink looks unchanged on the writer.
-- [ ] Wider test group once: `devicesync.*`, `tasks.*`, `data.db.*`.
+- [x] Wider test group once: `devicesync.*`, `tasks.*`, `data.db.*`.
+
+**What was built (7 Dec 2026), and the rulings made on the way**
+
+Code: `tasks/TaskInkFit.kt` (S5), `tasks/TaskInkStore.kt` (S7), `data/db/TaskInkOrigin.kt` (S6, with `TaskInkSchema`), `devicesync/TaskInkWire.kt`, and the changes in `DeviceSyncScanner`, `DeviceSyncApplier`, `CompactionManager`, `TasksInkLayout`, `data/db/Task.kt`, `ExportService`, `ImportService`. Tests: `TaskInkFitTest`, `Migration36To37Test`, `CrossDeviceTaskInkTest`, `TaskInkHardCasesTest`, `TaskInkBackupTest`, and `ac3` on six screens.
+
+Where the build differs from the design above (each is a ruling; none changes what the owner decided):
+
+1. **More columns than listed.** `task_ink_origin` also keeps the pen, colour, pressure range, bounds and creation time (a fitted copy has to be rebuilt from the original alone), and `fittedScale`, which stays on the tablet: the scale its copy was last built with (null: no copy built here yet).
+2. **A second small table, `task_ink_removed`** (also v37). The delete trigger on `Stroke` moves a removed original there until `TaskInkStore` has looked at the new ink. Without it, erasing the only stroke of a shrunken task in pieces, moving all its ink with the lasso, or undo made the task smaller for good on the tablet that wrote it. Pieces go back through the fit the task had; a stroke put back unchanged gets its original back byte for byte. Emptied at the next look, and by age (30 days).
+3. **The fit is sticky.** Ink written on a tablet is taken back through the scale its task is shown at there (`fittedScale`, decision H). A re-fit happens when ink arrives, when the rows change, after a restore and at the first layout.
+4. **The task's box is picked by when its strokes were written** (their own creation time), not by sync time as rule 6 above says: a move, a sort, a copy or a restore gives strokes new ids and sends them again, and the pick must not change with that.
+5. **Task ink is sent from the originals that have not been sent yet**, not from `Stroke` rows: a tablet that never laid out Tasks sends what it holds too. A sync reset and a restore mark every original unsent.
+6. **Copies from a build before originals (task 7).** A copy this tablet fitted of a stroke another tablet wrote is left as shown and is never sent, in ops or snapshots. The writer's tablet, once on this build, sends each of its own task strokes once more, as written, and that takes the copy's place. **No Re-sync is needed**, and none should be done to "repair" things on a tablet that only holds copies. A task whose only ink is such a copy still counts as having ink (it must not look empty and be deleted everywhere).
+7. **Ink that arrives before its task** (one tablet made the task, another wrote on it, a third reads the second one's file first) is kept by the task's id and fitted when the task arrives; a snapshot carries it on.
+8. **A day on full screen pages:** a batch that touches it waits as a whole (W6), no snapshot is made meanwhile, and ink on a page of more than ten rows is not given an original until the day is back on pages of ten.
+9. **The rows sync reads stored ink with** are the ones `TasksInkLayout` last fitted it to and saved, not a fresh measurement (the ink has not moved to that yet); a background run with the app closed reads them from the database.
+10. **Backups** (decision L): the section is keyed by the task's row id (a backup holds no sync ids); the export writes stored originals and works out the missing ones without storing anything; a restore gives each task with handwriting a new sync id, fits the ink to this tablet's rows when they are known and then records these rows in the restored settings.
+11. **Locks:** a fitted copy is written with the page's lock taken first and the transaction inside it, the order the editor saves pen strokes in.
+
+**Independent review** (GPT 6.2 Astra, 7 Dec 2026): 15 findings. Fixed, each with a test that failed first: 1, 2, 3, 5, 7, 8, 9, 12, 13, 14 and the unsafe half of 10. Left as they are:
+
+- Finding 10, the rest: a backup made while a day is on full screen pages holds that day's newest ink as strokes only, without originals (it is restored as ink from before originals).
+- Finding 11: in the first seconds after the very first start, a task whose ink is not placed yet is skipped by bulk move, copy and Break Down.
+- Finding 15: the smallest scale (0.05) is a floor for damaged data, not reachable with real ink.
+- Findings 4 and 6 are about Multi-Device Sync as it is on `main`, for all content and not task ink: a tablet that was away longer than the 90-day window keeps what was erased meanwhile, and "Merge with current synced data" after a restore gives restored tasks new sync ids. Put to the owner as work of its own.
 
 **Risks**
 
 | Risk | Guard |
 |---|---|
-| A fitted copy and its origin drift apart after a path this plan missed | A debug-only check that rebuilds the fitted copy from the origin and compares; log, never crash |
+| A fitted copy and its origin drift apart after a path this plan missed | A debug-only check that rebuilds the fitted copy from the origin and compares; log, never crash (`TaskInkStore.countDrifted`, run by `TasksInkLayout` once per start) |
 | Task ink loses its origin through a code path that deletes and recreates strokes | `createMigratedStrokes` is the only id-changing path today (Confirmed); add a test that fails if a task stroke exists without an origin after each repository move |
 | Hash or batch rejection on an older build | The marker is inside the payload only (2.5); covered by the older-build test |
 
@@ -554,9 +579,9 @@ The PC has one USB port for tablets, so the owner swaps them. Judge by what arri
 |---|---|
 | Existing memos | Unchanged. Their pixels are already sheet units |
 | Existing handwritten tasks on the tablet that wrote them | Unchanged. An origin row is made for each stroke the first time sync scans it |
-| Fitted task ink already received from another tablet | Kept. Replaced by the original at the next Re-sync from the tablet that wrote it |
+| Fitted task ink already received from another tablet | Kept as shown and never sent. Replaced by the original when the tablet that wrote it next syncs with this build (it sends its own task strokes once more); no Re-sync needed |
 | A tablet on an older sync build | Keeps syncing. It reads the new task payloads with its current code. Before the first sync release this means only the owner's tablets |
-| Database | v36 → v37, one new table, no changes to existing rows |
+| Database | v36 → v37, two new tables (`task_ink_origin`, `task_ink_removed`), no changes to existing rows |
 | Sync format | No protocol number change. One optional marker inside the stroke payload |
 | Backups and restore | Unchanged for memos. Backups gain an added section with the original task ink (decision L); the format number stays, older backups restore as today, and older app versions skip the section |
 | Exports | Unchanged |
