@@ -238,6 +238,37 @@ class TaskInkHardCasesTest {
     }
 
     /**
+     * A tablet that read the writer's re-sent strokes while still on the older build holds copies
+     * and is not sent them again. Its own Re-sync repairs it: what it sends first is stamped below
+     * every real edit, so the writer keeps its ink, and reading the writer's files again brings
+     * the originals.
+     */
+    @Test
+    fun tabletLeftWithCopies_getsTheOriginalsByItsOwnReSync_andTheWriterKeepsItsInk() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val palma = device("dev-palma", "Palma 3", SimScreens.palma3, startsLaterMs = 1_000L)
+        go103.writeTask(DAY, 0, "t-long", listOf(40f to 60f, 700f to 70f, 1400f to 80f))
+        syncAll(go103, palma)
+        val written = go103.originalInk("t-long")
+        val shownOnWriter = go103.inkInRow("t-long")
+        // The Palma 3 read the stroke with a build before originals: the copy and what sync knows of it, no original
+        palma.db.taskInkOriginDao().deleteAll()
+
+        palma.wallClock.addAndGet(60_000L)
+        DeviceSyncEngine.resetLocalSyncTables(palma.db)
+        palma.identityStore.preSyncBaselinePending = true
+        syncAll(palma)
+        go103.wallClock.addAndGet(120_000L)
+        syncAll(go103)
+        palma.wallClock.addAndGet(180_000L)
+        syncAll(palma)
+
+        assertEquals("the writer's originals", written, go103.originalInk("t-long"))
+        assertSameInk("the writer's ink on its own screen", shownOnWriter, go103.inkInRow("t-long"), within = 0.001f)
+        assertEquals("the Palma 3 holds the writer's originals", written, palma.originalInk("t-long"))
+    }
+
+    /**
      * The same tablet, having last changed that task itself: with no original for the ink in the
      * task's row, the task must still not look empty, or it would be deleted on every tablet.
      */
