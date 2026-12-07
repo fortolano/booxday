@@ -213,7 +213,7 @@
 
                 <TextView
                     android:id="@+id/widget_event_time_1"
-                    android:layout_width="56dp"
+                    android:layout_width="66dp"
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:includeFontPadding="false"
@@ -269,7 +269,7 @@
 
                 <TextView
                     android:id="@+id/widget_event_time_2"
-                    android:layout_width="56dp"
+                    android:layout_width="66dp"
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:includeFontPadding="false"
@@ -325,7 +325,7 @@
 
                 <TextView
                     android:id="@+id/widget_event_time_3"
-                    android:layout_width="56dp"
+                    android:layout_width="66dp"
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:includeFontPadding="false"
@@ -381,7 +381,7 @@
 
                 <TextView
                     android:id="@+id/widget_event_time_4"
-                    android:layout_width="56dp"
+                    android:layout_width="66dp"
                     android:layout_height="wrap_content"
                     android:gravity="end"
                     android:includeFontPadding="false"
@@ -432,7 +432,7 @@
                 android:ellipsize="end"
                 android:includeFontPadding="false"
                 android:maxLines="1"
-                android:paddingStart="83dp"
+                android:paddingStart="93dp"
                 android:paddingTop="2dp"
                 android:textColor="#FF000000"
                 android:textSize="12sp"

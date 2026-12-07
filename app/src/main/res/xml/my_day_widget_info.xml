@@ -5,7 +5,7 @@
     android:maxResizeHeight="640dp"
     android:maxResizeWidth="480dp"
     android:minHeight="300dp"
-    android:minResizeHeight="260dp"
+    android:minResizeHeight="300dp"
     android:minResizeWidth="180dp"
     android:minWidth="240dp"
     android:previewLayout="@layout/widget_my_day_preview"

@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Resources
+import android.os.Build
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.SpannableString
@@ -17,6 +18,7 @@ import android.text.Spanned
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
 import android.util.Log
+import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -177,6 +179,15 @@ object MyDayWidget {
     internal const val TALL_MIN_DIAGONAL_INCHES = 7.5
     /** Screens this big or bigger (Go 10.3, Note Air) offer all three. */
     internal const val WIDE_MIN_DIAGONAL_INCHES = 9.5
+
+    /**
+     * Below these sizes a look would be cut off (the tall look loses its buttons under about 300 dp),
+     * so a Tall or Wide widget squeezed smaller (placed before the split, or a home screen that ignores
+     * the size limits) shows the next smaller look instead.
+     */
+    private const val TALL_FITS_HEIGHT_DP = 300f
+    private const val WIDE_FITS_WIDTH_DP = 500f
+    private const val WIDE_FITS_HEIGHT_DP = 220f
 
     const val ACTION_OPEN_TODAY = "com.boox.day.action.OPEN_TODAY"
     const val ACTION_NEW_EVENT = "com.boox.day.action.WIDGET_NEW_EVENT"
@@ -451,8 +462,10 @@ object MyDayWidget {
         look: WidgetLook,
         snapshot: MyDayWidgetSnapshot,
     ) {
-        val views = buildViews(app, snapshot, look)
         for (widgetId in appWidgetIds) {
+            val options = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) null
+            else runCatching { manager.getAppWidgetOptions(widgetId) }.getOrNull()
+            val views = buildViews(app, snapshot, look, options)
             runCatching { manager.updateAppWidget(widgetId, views) }
                 .onFailure { Log.w(TAG, "Failed to update widget $widgetId", it) }
         }
@@ -466,14 +479,33 @@ object MyDayWidget {
         scheduleNextTransition(app, snapshot.nextTransitionAtMs, nowMs)
     }
 
+    /**
+     * The widget's own look, or a smaller one when it is placed too small for it (never cut off).
+     * Android 12+ picks per size itself; older versions go by the size the home screen reports.
+     */
     internal fun buildViews(
         context: Context,
         snapshot: MyDayWidgetSnapshot,
         look: WidgetLook,
-    ): RemoteViews = when (look) {
-        WidgetLook.COMPACT -> bindCompact(context, snapshot)
-        WidgetLook.TALL -> bindTall(context, snapshot)
-        WidgetLook.WIDE -> bindWide(context, snapshot)
+        options: Bundle? = null,
+    ): RemoteViews {
+        if (look == WidgetLook.COMPACT) return bindCompact(context, snapshot)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val sizes = buildMap {
+                put(SizeF(0f, 0f), bindCompact(context, snapshot))
+                put(SizeF(0f, TALL_FITS_HEIGHT_DP), bindTall(context, snapshot))
+                if (look == WidgetLook.WIDE) put(SizeF(WIDE_FITS_WIDTH_DP, WIDE_FITS_HEIGHT_DP), bindWide(context, snapshot))
+            }
+            return RemoteViews(sizes)
+        }
+        val w = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0) ?: 0
+        val h = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) ?: 0
+        if (w == 0 || h == 0) return if (look == WidgetLook.WIDE) bindWide(context, snapshot) else bindTall(context, snapshot)
+        return when {
+            look == WidgetLook.WIDE && w >= WIDE_FITS_WIDTH_DP && h >= WIDE_FITS_HEIGHT_DP -> bindWide(context, snapshot)
+            h >= TALL_FITS_HEIGHT_DP -> bindTall(context, snapshot)
+            else -> bindCompact(context, snapshot)
+        }
     }
 
     internal fun bindCompact(context: Context, snapshot: MyDayWidgetSnapshot): RemoteViews {
