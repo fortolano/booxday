@@ -34,7 +34,7 @@ Paths are relative to `app/src/main/java/com/boox/day/` unless they start with `
 
 | Phase | Name | Size (estimate) | Blocked by | Status |
 |---|---|---|---|---|
-| 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | **Done 7 Dec 2026.** W3, W4, W6, W7, W8 confirmed, W4 on the owner's tablets (2.6); the Note Mini C measured (2.7). Carried over: the Go 10.3's `authorDpi` and a copy of its data, both at the phase 1 tablet check (2.7) |
+| 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | **Done 7 Dec 2026.** W3, W4, W6, W7, W8 confirmed, W4 on the owner's tablets (2.6); the Note Mini C measured and the test set collected (2.7). Carried over: the Go 10.3's `authorDpi`, read once it has joined sync with the phase 1 build |
 | 1 | One true copy of task ink | Medium to large | Phase 0's checks | Not started |
 | 2 | Sheet geometry groundwork | Small to medium | none | Not started |
 | 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | Not started |
@@ -169,8 +169,8 @@ The tests are `devicesync/CrossDeviceTaskInkTest` (branch `cross-device-phase1`)
 
 - **Note Mini C panel.** A line traced along the long edge of a bank card (85.6 mm, straight for 79.2 mm between its rounded corners) is 974 px long. At 300 ppi that is 82.5 mm, between the two; at 320 ppi it would be 77.3 mm, shorter than the straight part of the edge. So the panel is 300 ppi as listed, and the 320 the tablet reports is not its real density. Either way it is inside the 10% band of 3.1. No ruler was at hand; phase 4's 100 mm check needs one.
 - **Device table for S2.** All six devices are taken as 300 ppi (2.1). Only the Note Mini C was in doubt and it is settled above.
-- **Test set.** `..\booxday-release\cross-device-test-set\` (out of git), with a README that lists each page's content width and each handwritten task: the Note Mini C as copied on 7 Dec 2026 (9 memo pages with ink, 6 written on it up to 1,468 px wide and 3 from the Palma 3 up to 771 px; 4 handwritten tasks), plus copies of the Go 10.3 and the Go 6 from 23 Oct 2026 (3 memo pages and 1 or 2 task pages each). 15 memo pages and 7 handwritten task rows in all: short of the 30 + 30 asked for, because the owner's tablets hold little real writing. Phase 7's test needs more real pages before it can run.
-- **Go 10.3, carried over.** On 7 Dec 2026 it ran the public 1.0.63 release, whose data can't be read over the cable, and it is not in sync. It stays out of sync until the phase 1 build exists (the current build would spread fitted copies of its handwritten tasks). At the phase 1 tablet check it gets a test build: copy its data into the test set then, and read `authorDpi` once it has synced (W2).
+- **Test set.** `..\booxday-release\cross-device-test-set\` (out of git), with a README that lists each page's content width and each handwritten task. Four tablets: the Note Mini C and the Go 10.3 as copied on 7 Dec 2026, and copies of the Go 10.3 and the Go 6 from 23 Oct 2026. 17 memo pages with ink (up to 1,835 px wide) and about 26 handwritten task rows (the longest 1,244 px of writing, wider than the Palma 3's whole writing area). Short of the 30 memo pages asked for: the owner's tablets hold little real writing, and most Go 10.3 ink is the promo demo data. Phase 7's test needs more real pages before it can run.
+- **Go 10.3.** On 7 Dec 2026 it got a debug build of main (1.0.67) over the 1.0.63 release, in place, with the owner's word that all the tablets are for development. It is not in sync, and stays out until the phase 1 build exists (the current build would spread fitted copies of its handwritten tasks). Its `authorDpi` (W2) is read once it has synced.
 
 `CLAUDE.md` rule 2 applies: a confirmed bug is fixed in the same work. Rule 4 applies too: state the root cause with evidence before each fix.
 
