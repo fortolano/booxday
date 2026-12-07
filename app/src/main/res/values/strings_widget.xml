@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_my_day_label">My Day</string>
+    <string name="widget_my_day_description">Today\'s schedule, interactive tasks, and quick jumps to Events, Memos, and Tasks from BooxDay.</string>
+    <string name="widget_action_add_event">+ Event</string>
+    <string name="widget_action_memos">Memos</string>
+    <string name="widget_action_tasks">Tasks</string>
+    <string name="widget_section_schedule">SCHEDULE</string>
+    <string name="widget_section_tasks">TASKS</string>
+    <string name="widget_today_aside">Today</string>
+    <string name="widget_tap_to_tick">Tap box to complete</string>
+    <string name="widget_complete_task_cd">Complete task</string>
+    <string name="widget_linked_note_badge">B</string>
+    <string name="widget_nothing_scheduled">Nothing planned today</string>
+    <string name="widget_no_events_today">No events today</string>
+    <string name="widget_no_more_events">No more events today</string>
+    <string name="widget_all_day">All day</string>
+    <string name="widget_all_day_pill">All day · %1$s</string>
+    <string name="widget_all_day_pill_more">All day · %1$s (+%2$d)</string>
+    <string name="widget_event_now">Now</string>
+    <string name="widget_more_events">+%1$d more today</string>
+    <string name="widget_earlier_events">%1$d earlier</string>
+    <string name="widget_handwritten_task">Handwritten task</string>
+    <string name="widget_handwritten_task_numbered">Handwritten task (line %1$d)</string>
+    <string name="widget_no_tasks">No tasks</string>
+    <string name="widget_all_tasks_done">All done</string>
+    <string name="widget_all_tasks_done_detail">All tasks done for today</string>
+    <string name="widget_week_progress">Week %1$d · %2$d of %3$d tasks done</string>
+    <string name="widget_week_only">Week %1$d</string>
+    <plurals name="widget_events_count">
+        <item quantity="one">%1$d event</item>
+        <item quantity="other">%1$d events</item>
+    </plurals>
+    <plurals name="widget_tasks_left">
+        <item quantity="one">%1$d task left</item>
+        <item quantity="other">%1$d tasks left</item>
+    </plurals>
+    <plurals name="widget_more_tasks">
+        <item quantity="one">+%1$d more task</item>
+        <item quantity="other">+%1$d more tasks</item>
+    </plurals>
+    <string name="widget_preview_day_num">4</string>
+    <string name="widget_preview_weekday">Friday</string>
+    <string name="widget_preview_month_year">December 2026</string>
+    <string name="widget_preview_events_summary">4 events</string>
+    <string name="widget_preview_tasks_badge">3 tasks left</string>
+    <string name="widget_preview_all_day">All day · Conference prep</string>
+    <string name="widget_preview_event_1_time">1:30 PM</string>
+    <string name="widget_preview_event_1_title">Weekly planning</string>
+    <string name="widget_preview_event_2_time">3:30 PM</string>
+    <string name="widget_preview_event_2_title">Dentist appointment</string>
+    <string name="widget_preview_task_1">Prepare Sunday lesson outline</string>
+    <string name="widget_preview_task_2">Send budget notes to Anna</string>
+</resources>

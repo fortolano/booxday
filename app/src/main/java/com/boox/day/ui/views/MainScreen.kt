@@ -1813,6 +1813,11 @@ fun MainScreen(
                 if (day.year != viewingCalendar.get(Calendar.YEAR) || day.monthValue - 1 != viewingCalendar.get(Calendar.MONTH)) {
                     showMonthAndSync(day.year, day.monthValue - 1)
                 }
+                when (request.tab) {
+                    AppSettings.StartTab.Memos -> tabManager.switchToMemos(request.date, null)
+                    AppSettings.StartTab.Tasks -> tabManager.switchToTasks(request.date, null)
+                    null -> Unit
+                }
             }
             is com.boox.day.ui.MainScreenRequest.ShowEvent -> eventDraftState.openEventDetails(request.event)
             is com.boox.day.ui.MainScreenRequest.NewEvent -> eventDraftState.openNewEvent(request.date)

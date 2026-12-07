@@ -25,6 +25,7 @@ class AppUpdatedReceiver : BroadcastReceiver() {
     @OptIn(ExperimentalAnimationApi::class, ExperimentalComposeUiApi::class, ExperimentalFoundationApi::class)
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        com.boox.day.widget.MyDayWidget.onSystemChanged(context)
         try {
             NotificationChannelManager.createChannels(context)
             val manager = NotificationManagerCompat.from(context)

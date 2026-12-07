@@ -10,8 +10,11 @@ import kotlinx.coroutines.channels.Channel
 
 /** Things only MainScreen can do, asked for from outside it (Nov 2026). */
 sealed interface MainScreenRequest {
-    /** Shows the day on the current tab and moves the month grid to it. */
-    data class ShowDay(val date: String) : MainScreenRequest
+    /** Shows the day (optionally switching to [tab]) and moves the month grid to it. */
+    data class ShowDay(
+        val date: String,
+        val tab: com.boox.day.data.datastore.AppSettings.StartTab? = null,
+    ) : MainScreenRequest
     data class ShowEvent(val event: CalendarEvent) : MainScreenRequest
     /** The Add Event dialog, with this date filled in. */
     data class NewEvent(val date: String) : MainScreenRequest

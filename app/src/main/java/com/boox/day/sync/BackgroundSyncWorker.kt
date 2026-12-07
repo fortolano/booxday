@@ -64,6 +64,7 @@ class BackgroundSyncWorker(
         if (com.boox.day.tasksync.TaskSync.isOn(applicationContext)) {
             Log.i(TAG, "Task sync: " + com.boox.day.tasksync.TaskSyncRun.run(applicationContext))
         }
+        com.boox.day.widget.MyDayWidget.requestRefresh(applicationContext)
         // Offline or a failed account: the next period tries again (no retry backoff on top)
         return Result.success()
     }

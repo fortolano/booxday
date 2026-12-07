@@ -184,6 +184,7 @@ class SyncWorker(
 
             // Update last sync time
             authManager.setLastSyncTime(System.currentTimeMillis())
+            com.boox.day.widget.MyDayWidget.requestRefresh(applicationContext)
 
             // Build result message
             val message = buildString {

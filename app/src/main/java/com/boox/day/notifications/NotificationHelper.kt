@@ -299,8 +299,57 @@ class NotificationHelper(private val appContext: Context) {
  * or [com.boox.day.ui.MainScreenRequests] (event reminders) without recreating MainActivity.
  */
 internal object NotificationNavigation {
-    fun handleIntent(intent: Intent?): Boolean {
-        val date = intent?.getStringExtra(NotificationHelper.EXTRA_NAVIGATE_TO_DATE)
+    fun handleIntent(
+        intent: Intent?,
+        todayProvider: () -> java.time.LocalDate = { java.time.LocalDate.now() },
+    ): Boolean {
+        if (intent == null) return false
+        if (com.boox.day.widget.MyDayWidget.isWidgetLaunchIntent(intent)) {
+            val today = todayProvider().toString()
+            com.boox.day.week.WeekUi.close()
+            com.boox.day.ui.FullScreenState.collapse()
+            when (intent.action) {
+                com.boox.day.widget.MyDayWidget.ACTION_NEW_EVENT -> {
+                    com.boox.day.ui.MainScreenRequests.request(
+                        com.boox.day.ui.MainScreenRequest.ShowDay(today)
+                    )
+                    com.boox.day.ui.MainScreenRequests.request(
+                        com.boox.day.ui.MainScreenRequest.NewEvent(today)
+                    )
+                }
+                com.boox.day.widget.MyDayWidget.ACTION_OPEN_MEMOS -> {
+                    com.boox.day.ui.MainScreenRequests.request(
+                        com.boox.day.ui.MainScreenRequest.ShowDay(
+                            today,
+                            com.boox.day.data.datastore.AppSettings.StartTab.Memos,
+                        )
+                    )
+                }
+                com.boox.day.widget.MyDayWidget.ACTION_OPEN_TASKS -> {
+                    val taskId = intent.getStringExtra(com.boox.day.widget.MyDayWidget.EXTRA_TASK_ID)
+                    if (!taskId.isNullOrBlank()) {
+                        com.boox.day.ui.TaskFocusRequests.request(
+                            com.boox.day.ui.TaskFocusRequest(taskId = taskId, dayDate = today)
+                        )
+                    } else {
+                        com.boox.day.ui.MainScreenRequests.request(
+                            com.boox.day.ui.MainScreenRequest.ShowDay(
+                                today,
+                                com.boox.day.data.datastore.AppSettings.StartTab.Tasks,
+                            )
+                        )
+                    }
+                }
+                else -> {
+                    com.boox.day.ui.MainScreenRequests.request(
+                        com.boox.day.ui.MainScreenRequest.ShowDay(today)
+                    )
+                }
+            }
+            return true
+        }
+
+        val date = intent.getStringExtra(NotificationHelper.EXTRA_NAVIGATE_TO_DATE)
             ?.takeIf { it.isNotBlank() } ?: return false
         if (runCatching { java.time.LocalDate.parse(date) }.isFailure) return false
 

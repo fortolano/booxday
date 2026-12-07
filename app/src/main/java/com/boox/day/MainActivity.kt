@@ -244,6 +244,7 @@ class MainActivity : ComponentActivity() {
 //        val intentData = intent.data?.lastPathSegment
 
         com.boox.day.notifications.NotificationNavigation.handleIntent(intent)
+        refreshWidgetIfLaunchedFromWidget(intent)
         handleBooxDayDeepLink(intent)
         setBooxDayContent(snackState)
 
@@ -257,7 +258,14 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         com.boox.day.notifications.NotificationNavigation.handleIntent(intent)
+        refreshWidgetIfLaunchedFromWidget(intent)
         handleBooxDayDeepLink(intent)
+    }
+
+    private fun refreshWidgetIfLaunchedFromWidget(intent: Intent?) {
+        if (com.boox.day.widget.MyDayWidget.isWidgetLaunchIntent(intent)) {
+            com.boox.day.widget.MyDayWidget.requestRefresh(this)
+        }
     }
 
     /** Routes exported `booxday://page-<id>` links to the page's date in MainScreen (M7(5)). */
@@ -400,6 +408,7 @@ class MainActivity : ComponentActivity() {
         PageDataManager.flushAllPendingPersists()
         // The tablet is often put to sleep right after: bring the sleep-screen agenda up to date
         com.boox.day.sleepscreen.SleepAgenda.onAppBackground(this)
+        com.boox.day.widget.MyDayWidget.onAppBackground(this)
         // Enqueue one-time WorkManager flush so pending multi-device sync edits upload before freeze
         com.boox.day.devicesync.DeviceSyncRuntime.onActivityStopped(this)
     }

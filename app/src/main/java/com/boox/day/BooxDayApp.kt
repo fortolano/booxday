@@ -114,6 +114,8 @@ class BooxDayApp : Application() {
         runSafeStartupStep("Sleep screen agenda") { com.boox.day.sleepscreen.SleepAgenda.onAppStart(this, applicationScope) }
         // Markdown daily notes, when turned on (export/DailyNotes)
         runSafeStartupStep("Daily notes") { com.boox.day.export.DailyNotes.onAppStart(this, applicationScope) }
+        // Home-screen widget: My Day (widget/MyDayWidget)
+        runSafeStartupStep("My Day widget") { com.boox.day.widget.MyDayWidget.onAppStart(this, applicationScope) }
         com.boox.day.diagnostics.StartReport.mark("App.onCreate done")
     }
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pure black outlined pill for secondary widget actions (Memos, Tasks) and compact task counter. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#FFFFFFFF" />
+    <stroke
+        android:width="1.5dp"
+        android:color="#FF000000" />
+    <corners android:radius="100dp" />
+</shape>

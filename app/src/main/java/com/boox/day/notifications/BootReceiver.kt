@@ -24,5 +24,6 @@ class BootReceiver : BroadcastReceiver() {
 
         Log.i(TAG, "Device booted - enqueueing reminder reschedule worker")
         NotificationRescheduleWorker.enqueue(context, NotificationRescheduleWorker.REASON_BOOT)
+        com.boox.day.widget.MyDayWidget.onSystemChanged(context)
     }
 }

@@ -210,11 +210,13 @@ internal fun SettingsDialogsHost(
             onDateFormatChanged = { newValue ->
                 appRepository.kvProxy.setAppSettings(GlobalAppSettings.current.copy(dateFormat = newValue))
                 SetupChecklistStore.mark(context) { it.copy(preferencesReviewed = true) }
+                com.boox.day.widget.MyDayWidget.requestRefresh(context)
             },
             timeFormat = timeFormatSetting,
             onTimeFormatChanged = { newValue ->
                 appRepository.kvProxy.setAppSettings(GlobalAppSettings.current.copy(timeFormat = newValue))
                 SetupChecklistStore.mark(context) { it.copy(preferencesReviewed = true) }
+                com.boox.day.widget.MyDayWidget.requestRefresh(context)
             },
             startTab = startTabSetting,
             onStartTabChanged = { newValue ->

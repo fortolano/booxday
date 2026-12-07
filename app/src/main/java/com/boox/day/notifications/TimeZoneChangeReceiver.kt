@@ -24,5 +24,6 @@ class TimeZoneChangeReceiver : BroadcastReceiver() {
 
         Log.i(TAG, "Timezone changed - enqueueing reminder reschedule worker")
         NotificationRescheduleWorker.enqueue(context, NotificationRescheduleWorker.REASON_TIMEZONE)
+        com.boox.day.widget.MyDayWidget.onSystemChanged(context)
     }
 }

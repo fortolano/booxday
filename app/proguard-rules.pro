@@ -164,6 +164,7 @@
 -keep class com.boox.day.notifications.NotificationRescheduleWorker { *; }
 -keep class com.boox.day.ocr.semantic.EventSemanticIndexingWorker { *; }
 -keep class com.boox.day.sync.SyncWorker { *; }
+-keep class com.boox.day.widget.MyDayWidgetWorker { *; }
 
 #==============================================================================
 # MANIFEST COMPONENTS - Instantiated by Android framework via reflection
@@ -173,6 +174,7 @@
 -keep class com.boox.day.notifications.DueDateAlarmReceiver { *; }
 -keep class com.boox.day.notifications.EventAlarmReceiver { *; }
 -keep class com.boox.day.notifications.TimeZoneChangeReceiver { *; }
+-keep class com.boox.day.widget.MyDayWidgetProvider { *; }
 
 # FileProvider
 -keep class com.boox.day.editor.utils.Provider { *; }
