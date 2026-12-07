@@ -1,6 +1,6 @@
 # BooxDay: Cross-Device Content Plan
 
-**Status:** approved by the owner on 7 Dec 2026, with decisions A to J taken as recommended (section 4). Nothing in this plan is built yet.
+**Status:** approved by the owner on 7 Dec 2026, with decisions A to J taken as recommended and K and L decided the same day (section 4). Phase 0 is under way (see the table below); no app code has changed yet.
 **Baseline:** `main` at `2890c18` (version 1.0.67, database v36). Multi-Device Sync is merged and switched on in release builds, but no release with it has gone out.
 **Research behind it:** `docs/CROSS_DEVICE_CONTENT_RESEARCH.html` (open it in a browser; it has the device table, the comparison with other apps and the pictures). Private copy: https://claude.ai/artifact/EYRfupEzZSWhoXtMHLi5FQ
 **Related:** `BOOXDAY_MULTI_DEVICE_SYNC_PLAN.md` (repo root). This plan keeps the memo half of its decision D2 and proposes changing the tasks half.
@@ -34,7 +34,7 @@ Paths are relative to `app/src/main/java/com/boox/day/` unless they start with `
 
 | Phase | Name | Size (estimate) | Blocked by | Status |
 |---|---|---|---|---|
-| 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | Not started |
+| 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | **In progress (7 Dec 2026).** Done: W3, W4, W6, W7, W8 confirmed (2.6), the Note Mini C measured and copied. Left: a copy of the Go 10.3's data for the test set |
 | 1 | One true copy of task ink | Medium to large | Phase 0's checks | Not started |
 | 2 | Sheet geometry groundwork | Small to medium | none | Not started |
 | 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | Not started |
@@ -100,7 +100,7 @@ Sizes: small is days, medium a week or two, large several weeks. The owner appro
 |---|---|---|---|---|---|---|
 | Go 10.3 | 1860 × 2480 | 300 | 157.5 × 210.0 | 100% | 133% | Wacom-type (first model) or InkSense Plus (Gen II) |
 | Note Air6 C | 1860 × 2480 | 300 (colour 150) | 157.5 × 210.0 | 100% | 133% | Pen3 with tilt |
-| Note Mini C | 1536 × 2048 | 300 listed, about 320 reported by the tablet | 130.0 × 173.4 (122 × 163 if 320) | 83% | 110% | InkSight, in the box |
+| Note Mini C | 1536 × 2048 | 300 (the tablet reports 320; a line traced along a bank card on 7 Dec 2026 fits 300, see 2.7) | 130.0 × 173.4 | 83% | 110% | InkSight, in the box |
 | Go 7 | 1264 × 1680 | 300 | 107.0 × 142.2 | 68% | 90% | Optional InkSense / InkSense Plus |
 | Go 6 | 1072 × 1448 | 300 | 90.8 × 122.6 | 58% | 78% | None on the first model; optional InkSense Plus on Gen II |
 | Palma 3 | 824 × 1648 | 300 | 69.8 × 139.5 | 44% | 89% | Optional InkSense Plus |
@@ -155,13 +155,20 @@ All report 4,096 pressure levels. Sources and what was not verified are in the r
 | # | Weak spot | Evidence | Fixed in |
 |---|---|---|---|
 | W1 | No sign of ink off to the right; page map is debug-only | Confirmed | Phase 3 |
-| W2 | `authorDpi` records the app's layout density, not the panel's | Confirmed in code; check the value on a Go 10.3 | Phase 2 |
-| W3 | Task ink is rewritten on arrival, with a row-based shrink and clamping | Confirmed, Measured | Phase 1 |
-| W4 | Fitted task ink is sent back out on move, sort, copy, rescale and in snapshots | Confirmed in code; not seen on tablets | Phase 1 |
-| W5 | Page templates stay at the first writer's width | Inferred | Phase 2 |
-| W6 | A Tasks day open in full screen is not protected when remote task changes arrive | Confirmed in code (no check exists); effect Inferred | Phase 1 |
-| W7 | Task ink of different writers in one row is fitted with different scales, so it loses its alignment | Inferred from W3 | Phase 1 |
-| W8 | A device that never showed Tasks holds back every batch that contains task ink, memo changes included, until the user opens Tasks once. It also sends no task ink until then | Confirmed in code; not seen on a tablet | Phase 1 (decision K: remove the hold) |
+| W2 | `authorDpi` records the app's layout density, not the panel's | Confirmed in code. Measured on the Note Mini C: its pages hold 300 (the layout density) while its panel reports 320. The Go 10.3's value (expect 385) can only be read once it has joined sync, which waits for the phase 1 build | Phase 2 |
+| W3 | Task ink is rewritten on arrival, with a row-based shrink and clamping | **Confirmed** (test, 7 Dec 2026): a short Go 10.3 task arrives on the Palma 3 with a 2.21 px line (44%); a tail below the row line is flattened (height ÷ width 5.5 becomes 4.0). Measured: Palma ink is 5.42 px on the Mini C | Phase 1 |
+| W4 | Fitted task ink is sent back out on move, sort, copy, rescale and in snapshots | **Confirmed on tablets** (7 Dec 2026): "Task I", written on the Note Mini C, was moved to another day on the Palma 3. The Mini C's 12 original strokes were deleted by the Palma and replaced by its copies: pen line 5.0 px became 2.85 px, the writing 440 px wide became 245 px (56%). **Confirmed** (tests): the same after a move in the simulation (4.91 px line back on the writer), and a tablet whose Tasks rows change height sends its re-fitted ink out. Snapshots: confirmed in code | Phase 1 |
+| W5 | Page templates stay at the first writer's width | Confirmed in code (`resolveBackgroundWidthPx`): picture and PDF backgrounds only; lined and grid pages are not affected. Not seen on a tablet | Phase 2 |
+| W6 | A Tasks day open in full screen is not protected when remote task changes arrive | **Confirmed** (test, 7 Dec 2026): a task sent for page 2, row 3 lands in row 10 of that page once full screen is closed | Phase 1 |
+| W7 | Task ink of different writers in one row is fitted with different scales, so it loses its alignment | **Confirmed** (test, 7 Dec 2026): a tick joined to the end of a Go 10.3 line on the Palma 3 lands 480 px away from it on the Go 10.3 | Phase 1 |
+| W8 | A device that never showed Tasks holds back every batch that contains task ink, memo changes included, until the user opens Tasks once. It also sends no task ink until then | **Confirmed** (test, 7 Dec 2026): neither the memo nor the task of such a batch arrives. Not seen on a tablet (that needs a fresh install, which wipes the tablet's data): the fix is checked on a tablet in phase 1 | Phase 1 (decision K: remove the hold) |
+
+The tests are `devicesync/CrossDeviceTaskInkTest` (branch `cross-device-phase1`): seven cases, each failing on the baseline for the weak spot it names. Phase 1 makes them pass.
+
+### 2.7 Phase 0 measurements (7 Dec 2026)
+
+- **Note Mini C panel.** A line traced along the long edge of a bank card (85.6 mm, straight for 79.2 mm between its rounded corners) is 974 px long. At 300 ppi that is 82.5 mm, between the two; at 320 ppi it would be 77.3 mm, shorter than the straight part of the edge. So the panel is 300 ppi as listed, and the 320 the tablet reports is not its real density. Either way it is inside the 10% band of 3.1. No ruler was at hand; phase 4's 100 mm check needs one.
+- **Test set.** `..\booxday-release\cross-device-test-set\` (out of git), with a README that lists each page's content width and each handwritten task. So far the Note Mini C: 9 memo pages with ink (6 written on it, up to 1,468 px wide; 3 from the Palma 3, up to 771 px) and 4 handwritten tasks. The Go 10.3 is still to be copied.
 
 `CLAUDE.md` rule 2 applies: a confirmed bug is fixed in the same work. Rule 4 applies too: state the root cause with evidence before each fix.
 
