@@ -1,6 +1,6 @@
 # BooxDay: Cross-Device Content Plan
 
-**Status:** approved by the owner on 7 Dec 2026, with decisions A to J taken as recommended and K and L decided the same day (section 4). Phase 0 is under way (see the table below); no app code has changed yet.
+**Status:** approved by the owner on 7 Dec 2026, with decisions A to J taken as recommended and K and L decided the same day (section 4). Phase 0 is done (7 Dec 2026); phase 1 is next. No app code has changed yet.
 **Baseline:** `main` at `2890c18` (version 1.0.67, database v36). Multi-Device Sync is merged and switched on in release builds, but no release with it has gone out.
 **Research behind it:** `docs/CROSS_DEVICE_CONTENT_RESEARCH.html` (open it in a browser; it has the device table, the comparison with other apps and the pictures). Private copy: https://claude.ai/artifact/EYRfupEzZSWhoXtMHLi5FQ
 **Related:** `BOOXDAY_MULTI_DEVICE_SYNC_PLAN.md` (repo root). This plan keeps the memo half of its decision D2 and proposes changing the tasks half.
@@ -34,7 +34,7 @@ Paths are relative to `app/src/main/java/com/boox/day/` unless they start with `
 
 | Phase | Name | Size (estimate) | Blocked by | Status |
 |---|---|---|---|---|
-| 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | **In progress (7 Dec 2026).** Done: W3, W4, W6, W7, W8 confirmed (2.6), the Note Mini C measured and copied. Left: a copy of the Go 10.3's data for the test set |
+| 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | **Done 7 Dec 2026.** W3, W4, W6, W7, W8 confirmed, W4 on the owner's tablets (2.6); the Note Mini C measured (2.7). Carried over: the Go 10.3's `authorDpi` and a copy of its data, both at the phase 1 tablet check (2.7) |
 | 1 | One true copy of task ink | Medium to large | Phase 0's checks | Not started |
 | 2 | Sheet geometry groundwork | Small to medium | none | Not started |
 | 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | Not started |
@@ -168,7 +168,9 @@ The tests are `devicesync/CrossDeviceTaskInkTest` (branch `cross-device-phase1`)
 ### 2.7 Phase 0 measurements (7 Dec 2026)
 
 - **Note Mini C panel.** A line traced along the long edge of a bank card (85.6 mm, straight for 79.2 mm between its rounded corners) is 974 px long. At 300 ppi that is 82.5 mm, between the two; at 320 ppi it would be 77.3 mm, shorter than the straight part of the edge. So the panel is 300 ppi as listed, and the 320 the tablet reports is not its real density. Either way it is inside the 10% band of 3.1. No ruler was at hand; phase 4's 100 mm check needs one.
-- **Test set.** `..\booxday-release\cross-device-test-set\` (out of git), with a README that lists each page's content width and each handwritten task. So far the Note Mini C: 9 memo pages with ink (6 written on it, up to 1,468 px wide; 3 from the Palma 3, up to 771 px) and 4 handwritten tasks. The Go 10.3 is still to be copied.
+- **Device table for S2.** All six devices are taken as 300 ppi (2.1). Only the Note Mini C was in doubt and it is settled above.
+- **Test set.** `..\booxday-release\cross-device-test-set\` (out of git), with a README that lists each page's content width and each handwritten task: the Note Mini C as copied on 7 Dec 2026 (9 memo pages with ink, 6 written on it up to 1,468 px wide and 3 from the Palma 3 up to 771 px; 4 handwritten tasks), plus copies of the Go 10.3 and the Go 6 from 23 Oct 2026 (3 memo pages and 1 or 2 task pages each). 15 memo pages and 7 handwritten task rows in all: short of the 30 + 30 asked for, because the owner's tablets hold little real writing. Phase 7's test needs more real pages before it can run.
+- **Go 10.3, carried over.** On 7 Dec 2026 it ran the public 1.0.63 release, whose data can't be read over the cable, and it is not in sync. It stays out of sync until the phase 1 build exists (the current build would spread fitted copies of its handwritten tasks). At the phase 1 tablet check it gets a test build: copy its data into the test set then, and read `authorDpi` once it has synced (W2).
 
 `CLAUDE.md` rule 2 applies: a confirmed bug is fixed in the same work. Rule 4 applies too: state the root cause with evidence before each fix.
 
