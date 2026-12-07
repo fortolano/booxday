@@ -1,0 +1,573 @@
+# BooxDay: Cross-Device Content Plan
+
+**Status:** approved by the owner on 7 Dec 2026, with decisions A to J taken as recommended (section 4). Nothing in this plan is built yet.
+**Baseline:** `main` at `2890c18` (version 1.0.67, database v36). Multi-Device Sync is merged and switched on in release builds, but no release with it has gone out.
+**Research behind it:** `docs/CROSS_DEVICE_CONTENT_RESEARCH.html` (open it in a browser; it has the device table, the comparison with other apps and the pictures). Private copy: https://claude.ai/artifact/EYRfupEzZSWhoXtMHLi5FQ
+**Related:** `BOOXDAY_MULTI_DEVICE_SYNC_PLAN.md` (repo root). This plan keeps the memo half of its decision D2 and proposes changing the tasks half.
+
+---
+
+## 0. How to use this document
+
+This is the execution guide for coding sessions. Read it with the project's local `CLAUDE.md`, which holds the working rules, device notes and release steps. If this plan and `CLAUDE.md` disagree, stop and ask the owner.
+
+**For a coding agent, in order:**
+
+1. Read sections 1 to 6 once.
+2. Find the first phase in the table below that is not done.
+3. Check section 4. Its decisions are taken. Anything it does not cover is asked first: a recommendation is not a yes.
+4. Do the phase's tasks in order and tick its "done when" list.
+5. At the end of a phase, update the table below and section 4.
+
+**Evidence labels:**
+
+| Label | Meaning |
+|---|---|
+| Confirmed | Read in the code at `2890c18`. Not necessarily seen on a tablet. |
+| Measured | Read from a tablet's data or screen on 7 Dec 2026 (only the Note Mini C was connected). |
+| Inferred | Follows from the code but was not run. Prove it before fixing it. |
+| Proposed | A design in this plan, approved with it on 7 Dec 2026. UI wording and looks are still shown to the owner one element at a time. |
+
+Paths are relative to `app/src/main/java/com/boox/day/` unless they start with `app/`, `docs/` or a repo-root file. Line numbers are from `2890c18` and will drift, so search by name.
+
+### Phase status
+
+| Phase | Name | Size (estimate) | Blocked by | Status |
+|---|---|---|---|---|
+| 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | Not started |
+| 1 | One true copy of task ink | Medium to large | Phase 0's checks | Not started |
+| 2 | Sheet geometry groundwork | Small to medium | none | Not started |
+| 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | Not started |
+| 4 | Writing across sizes | Medium | Phase 3 | Not started |
+| 5 | Tasks on every size | Medium | Phase 1 | Not started |
+| 6 | Sideways reading | Large | Phases 3 and 4 | Not started |
+| 7 | Experiments behind an evidence gate | Optional | Phase 0's test set | Not started |
+
+Sizes: small is days, medium a week or two, large several weeks. The owner approved this order and the release grouping in decision J.
+
+### Rules that bite in this work
+
+- **The pen paths are protected.** `CLAUDE.md` lists them under "Protected fixes" and "Hot paths". This plan adds no code to `onRawDrawingTouchPointMoveReceived` or `handleDraw`, and it keeps the live canvas at scale 1 (section 3). If a phase seems to need a change there, stop and ask.
+- **Gesture defaults are protected.** Double tap stays None by default (palm rejection). This plan uses no new default gesture on the writing canvas.
+- **`MainScreen` is at 16,238 of 16,383 code units** and `SharedToolbar` at 12,297. Every new block goes in its own composable or inside `SplitOutOfMainScreen { }` / `SplitOutDialogs { }` / `SplitOutOfSharedToolbar { }`. Measure with `dexdump` before each merge.
+- **Dead zoom code stays dead.** `PageView.updateZoom`, `updateScroll` and `simpleUpdateZoom` are not revived (see 2.3 for why).
+- **UI changes go one element at a time**, proposed to the owner first (`CLAUDE.md` rule 5). Every label in this plan is a proposal.
+- **Database:** any schema change needs the version bump, a migration, the exported schema and a migration test. No `INSERT OR REPLACE` on rows with triggers or children.
+- **Tests stay focused** (`CLAUDE.md` rule 7): one test per decision or risk, run only the classes for the code that changed, the wider group once before a merge.
+- **Independent review** (owner's standing rule): phases 1 and 4 touch sync and can lose data, so each gets one independent review after it is built and checked.
+
+---
+
+## 1. Goal and scope
+
+**Goal:** one true copy of every memo and task, stored at its real physical size, with each device choosing how to show it. Nothing a device does to *show* content may change what is stored or synced.
+
+### In scope
+
+- How a memo written on one screen size is shown, navigated and added to on another.
+- How handwritten task ink is stored, synced and fitted to each device's rows.
+- The six target devices: Go 10.3, Note Air6 C, Note Mini C, Go 7, Go 6, Palma 3.
+- Fixing the weak spots found during the research, once each is confirmed (2.6).
+
+### Out of scope
+
+- Changing how sync transports, merges or orders operations (the op log, HLC clock, Drive/OneDrive/WebDAV).
+- Pinch zoom on the writing canvas.
+- Rotating the whole app to landscape. Phase 6 is a sideways *reading view* only.
+- BOOX Notes integration, exports, backups: they already handle pages wider than the screen (2.2).
+- Devices that are not 300 ppi. The model allows for them (3.1) but no phase builds it.
+
+### Terms used in this plan
+
+| Term | Meaning |
+|---|---|
+| Sheet | A memo page as stored: strokes, text boxes and pictures on a plane with no fixed size. |
+| Sheet unit | 1/300 inch. One pixel on all six devices. |
+| Real size | Shown at 1 sheet unit = 1 screen pixel. The only state in which the pen writes on a memo. |
+| Fit | Screen width ÷ the width the page's content really uses. 100% or more means the page fits. |
+| Whole page view | Proposed name for the read-only view that shows a page shrunk to fit. It grows out of today's page map. |
+| Part | One screenful of a sheet when stepping down it. A part is a view; it is never a database page. |
+| Task ink space | Proposed. The one coordinate space all of a task's ink lives in, measured from the start of the row's writing area. |
+| Fitted copy | A task's ink as placed in this device's row. Derived from the original, never uploaded. |
+
+---
+
+## 2. What the app does today (verified)
+
+### 2.1 The devices
+
+| Device | Pixels (upright) | ppi | Real size, mm | Width vs Go 10.3 | Width held sideways | Pen |
+|---|---|---|---|---|---|---|
+| Go 10.3 | 1860 × 2480 | 300 | 157.5 × 210.0 | 100% | 133% | Wacom-type (first model) or InkSense Plus (Gen II) |
+| Note Air6 C | 1860 × 2480 | 300 (colour 150) | 157.5 × 210.0 | 100% | 133% | Pen3 with tilt |
+| Note Mini C | 1536 × 2048 | 300 listed, about 320 reported by the tablet | 130.0 × 173.4 (122 × 163 if 320) | 83% | 110% | InkSight, in the box |
+| Go 7 | 1264 × 1680 | 300 | 107.0 × 142.2 | 68% | 90% | Optional InkSense / InkSense Plus |
+| Go 6 | 1072 × 1448 | 300 | 90.8 × 122.6 | 58% | 78% | None on the first model; optional InkSense Plus on Gen II |
+| Palma 3 | 824 × 1648 | 300 | 69.8 × 139.5 | 44% | 89% | Optional InkSense Plus |
+
+All report 4,096 pressure levels. Sources and what was not verified are in the research report, section 1.
+
+### 2.2 Memo ink and pages
+
+- **Confirmed.** A stroke is points in page pixels, a thickness in pixels and its bounds (`data/db/Stroke.kt:23-53`). The pen writes 5 px, which is 0.42 mm (`editor/state/EditorState.kt:150`). There is no per-stroke record of the device.
+- **Confirmed.** A page has no size. `Page` carries `authorCanvasWidth/Height/authorDpi` since v36 (`data/db/Page.kt:40-42`); only picture and PDF backgrounds and export read them (`editor/drawing/backgrounds.kt:297-318`).
+- **Confirmed.** `authorDpi` is filled from `metrics.densityDpi` (`devicesync/DeviceSyncScanner.kt`, `LocalDeviceGeometry.fromDevice`). `AppDensity` sets that to 385 on 10.3-inch tablets, so those pages record 385 while the panel is 300.
+- **Confirmed.** The view may go anywhere there is content: `editor/MemoViewport.pageArea` is the full screen page plus the content bounds plus a margin. Zoom is 1.
+- **Confirmed.** Export and AI page pictures already grow to the content (`io/MemoPageRenderer.frame`, `contentBounds`), and `MemoPageRenderer.blankRows` finds the blank bands where a page can be cut.
+- **Measured (Note Mini C, after syncing with the Palma 3).** Pages written on the Palma have ink up to 771 px across, Mini C pages up to 1,468 px, both 5.0 px thick. Memo ink arrives unchanged.
+
+### 2.3 Moving around, zoom, rotation
+
+- **Confirmed.** Two-finger drag moves the view on either axis with an axis lock (`editor/state/MemoPanGesture.kt`, `editor/MemoNavigator.kt` `beginDrag`/`moveBy`/`endDrag`). A small map shows during the drag.
+- **Confirmed.** The stand-alone page map already does most of what a whole page view needs: it closes the pen layer (`DrawCanvas.beginMapSession`/`endMapSession`), draws the page shrunk from the loaded strokes (`editor/MemoMapRenderer.kt`, cached by page content version), and a tap jumps the real-size view to that spot (`MemoNavigator.mapTap` → `PageView.jumpTo`). It is 22% × 60% of the view and reachable only in debug builds (`editor/ui/toolbar/Toolbar.kt:2506`).
+- **Confirmed.** The only off-screen hint is "more below" (`ui/views/MainScreen.kt:5085-5104`, `ui/FullScreenState.kt`, `editor/ui/toolbar/FullScreenButton.kt`). It counts strokes and pictures only, ignores the scroll position and runs only in the normal view. There is no hint for ink to the right.
+- **Confirmed.** Three copies of "where is the content": `MemoPageRenderer.contentBounds`, a private `MemoNavigator.contentBounds`, and `pageContentBottom` in MainScreen. `PageDataManager.computeWidth` and `recomputeHeight` look at strokes only.
+- **Confirmed.** `PageView` has a `zoomLevel`, and some code honours it (`copyInput`, pen width × zoom at `DrawCanvas.kt:2469`). Many places do not: page-coordinate rectangles are passed as screen rectangles (`DrawCanvas.kt` 798, 817-858, 917), `panBy` shifts the bitmap as if 1 page px were 1 screen px, picture placement, the page-cut path, `SelectionState`, and the bitmap cache key has no scale. **A zoomed writing canvas would need all of these fixed inside protected code. This plan avoids that.**
+- **Confirmed.** All three activities are locked upright in `AndroidManifest.xml`.
+- **Confirmed.** Bitmaps are the size of the view (`PageView.windowedBitmap`), never the size of the page. Page pictures are not saved while the view is moved (`PageDataManager.persistPageBitmap` skips when scroll ≠ 0).
+- **Confirmed.** The Palma already has its own layout pieces (`LayoutProfiles.isPalmaScreen`, `editor/ui/toolbar/PalmaToolbars.kt`, `EInkTheme.Palma`).
+
+### 2.4 Task ink
+
+- **Confirmed.** Task ink is ordinary strokes on a device-local task page. A stroke belongs to a row by where it sits vertically. Two different rules decide that: sync uses the stroke's midpoint on a 10-row grid (`DeviceSyncScanner.strokeBelongsToRow`), the rest of the app uses the largest overlap (`getDominantRowIndex` in `editor/utils/TaskStrokeMigration.kt`).
+- **Confirmed.** Row size is per device: row height = (Tasks canvas height − top offset) ÷ 10; the writing width is the canvas width minus the control column (152 dp, 116 dp on compact screens, 88 dp on the Palma: `editor/ui/TasksOverlay.kt:66`, `EInkTheme`). Measured on the Mini C: canvas height 1,149 px, so rows of about 115 px.
+- **Confirmed.** On arrival, `devicesync/TaskStrokeProjector.projectToTargetRow` scales task ink by `min(row height ratio, writing width ratio)`, limited to 0.15-4.0, and clamps every point into the row. The result is saved as the stroke; the original points are dropped (`DeviceSyncApplier.applyStrokeAdd`, 1571-1690). The scale comes from the rows, not the writing: Go 10.3 → Palma 3 is 0.44 for any task.
+- **Measured.** The Mini C holds task strokes 5.42 px thick, where the pen writes 5.0: ink enlarged about 8% on arrival.
+- **Confirmed.** Fitted copies go back out as if they were originals in ordinary use:
+  - Every move, sort or copy of a task rebuilds its strokes with new ids (`createMigratedStrokes`, `editor/utils/TaskStrokeMigration.kt:216`; callers in `data/db/Task.kt`: `moveTaskWithStrokesInTransaction`, `moveTaskRowsInTransaction`, `moveAllTasksFromPage`, `reorderTasksWithStrokes`, the copy paths). The scanner then sends a delete for the old ids and an add for the new ones, built from this device's fitted geometry.
+  - `TasksInkLayout.rescaleAll` rewrites every task stroke with delete-then-insert when the Tasks canvas height changes, which sends them all again.
+  - Sync snapshots serialise every stroke, including fitted ones, with the compacting device's row frame (`CompactionManager.kt:467-500`).
+- **Confirmed.** Strokes moved with `strokeDao.update` (full screen re-paging in `TaskPagination.reflowDay`, slot displacement in the applier) keep their id and are not sent again.
+- **Confirmed.** `DeviceSyncApplier` never checks `TaskPagination.isReflowed`, so a remote task change is placed on a 10-row grid even when that day is open on 17-row pages. Only the screen refresh is deferred (`LiveCanvasReloader`).
+- **Confirmed.** A device whose Tasks screen was never shown holds back any batch that contains task ink, memo changes included (`DeviceSyncApplier.kt:209-213`).
+- **Confirmed.** A row can already show typed text: `TaskTypedTextOverlay` (`editor/ui/TaskDrawingAreaOverlay.kt:65`) draws `typedText`, else `convertedText`. `recognizedText` is deliberately not shown in the row (comment near line 100).
+- **Confirmed.** Full screen already re-pages a day from 10 rows to about 17 and back, moving ink without scaling (`tasks/TaskPagination.kt`). The Palma uses its own full screen row height.
+
+### 2.5 Sync format facts that matter here
+
+- **Confirmed.** A stroke op carries the points, the size, the bounds and, for task ink, `taskRowFrame {rowIndex, rowTopPx, rowHeightPx, drawLeftPx, drawWidthPx}` (`devicesync/SyncWireModels.kt:153-179`).
+- **Confirmed.** `protocolVersion` is 1 and readers reject anything higher. Unknown fields are ignored. A new optional field inside an op's payload is safe for an older build; a new field on the op itself breaks the batch hash (`SyncBatchCodec.kt:55-58, 173`).
+- **Confirmed.** `sync_entity_meta.originDeviceId` records which device made each stroke. `extraMetaJson` is unused for strokes.
+- **Confirmed.** Sync has not been released. The only devices running older sync builds are the owner's test tablets, and the Sync dialog has a Re-sync action.
+
+### 2.6 Weak spots to confirm and fix
+
+| # | Weak spot | Evidence | Fixed in |
+|---|---|---|---|
+| W1 | No sign of ink off to the right; page map is debug-only | Confirmed | Phase 3 |
+| W2 | `authorDpi` records the app's layout density, not the panel's | Confirmed in code; check the value on a Go 10.3 | Phase 2 |
+| W3 | Task ink is rewritten on arrival, with a row-based shrink and clamping | Confirmed, Measured | Phase 1 |
+| W4 | Fitted task ink is sent back out on move, sort, copy, rescale and in snapshots | Confirmed in code; not seen on tablets | Phase 1 |
+| W5 | Page templates stay at the first writer's width | Inferred | Phase 2 |
+| W6 | A Tasks day open in full screen is not protected when remote task changes arrive | Confirmed in code (no check exists); effect Inferred | Phase 1 |
+| W7 | Task ink of different writers in one row is fitted with different scales, so it loses its alignment | Inferred from W3 | Phase 1 |
+| W8 | A device that never showed Tasks holds back every batch that contains task ink, memo changes included, until the user opens Tasks once. It also sends no task ink until then | Confirmed in code; not seen on a tablet | Phase 1 (decision K: remove the hold) |
+
+`CLAUDE.md` rule 2 applies: a confirmed bug is fixed in the same work. Rule 4 applies too: state the root cause with evidence before each fix.
+
+---
+
+## 3. The model (decision A, accepted 7 Dec 2026)
+
+### 3.1 Three rules
+
+1. **Content is stored once, in real-size units.** The unit is 1/300 inch. Today's pixels are exactly that on all six devices, so existing memos already comply and nothing is converted.
+2. **A view decides what a device shows:** how big, which part, which way up. View state lives on the device. It is never saved into the page and never synced.
+3. **Memo writing happens at real size** and goes into the sheet at the spot the user sees (decision B, accepted).
+
+For a future screen that is not 300 ppi, one number per model (its true ppi, checked with a ruler) converts between its pixels and sheet units. Within about 10% of 300 a screen is treated as real size so ink is never re-sampled for a difference nobody can see. That covers the Note Mini C whichever of its two figures is right.
+
+### 3.2 Memos: one sheet, three ways to look at it
+
+| View | What it is | Pen | Built on |
+|---|---|---|---|
+| Real size | Today's canvas, unchanged | Writes | `DrawCanvas`, `PageView` at scale 1 |
+| Whole page | The page shrunk to the screen width, read-only. Tap a spot to go to real size there | Off | The page map (`MemoNavigator` map session, `MemoMapRenderer` or `MemoPageRenderer`) |
+| Sideways (phase 6) | The whole page view turned a quarter turn, for the small devices | Off | The whole page view |
+
+**Why the shrunken view is a separate read-only surface (Proposed).** Writing at real size only means the canvas never needs a scale. Making the canvas itself zoom would mean repairing every place in 2.3 that assumes 1 page pixel = 1 screen pixel, inside the protected pen code. The page map already proves the other route: pen layer off, a picture drawn from the strokes, tap to jump.
+
+**Choosing the view when a page opens (decision G, accepted as a starting point):**
+
+| Fit | Opens as |
+|---|---|
+| 100% or more | Real size. Nothing changes from today |
+| 75% to 100% | Whole page, no prompt |
+| 55% to 75% | Whole page, with a tip that sideways reads better (once phase 6 exists) |
+| under 55% | Whole page as an overview; sideways or typed text is the reading view |
+
+Fit is measured from the content, not from which tablet wrote the page: a Go 10.3 memo that uses only the left 60% of the page opens at real size on a Go 7.
+
+**Parts.** At real size on a page taller or wider than the view, the user steps by parts as well as dragging. Part boundaries are placed in blank rows (`MemoPageRenderer.blankRows`), so a line is never sliced when a blank row is within reach. The counter reads "Page 1 · part 2 of 3" (wording is the owner's call). Stepping is `PageView.jumpTo`, which already exists.
+
+### 3.3 Tasks: a list item with its own ink (decisions C and H, accepted)
+
+- **A task's ink lives in one space per task**, measured from the start of its row's writing area, in sheet units. Every stroke of that task, whoever wrote it, is in that one space.
+- **Each device keeps the original** (points, thickness, and the row box it was written in) in a side table, and builds the fitted copy for its own row from it. The `Stroke` table keeps holding the fitted copy, so the canvas, eraser, lasso, recognition and re-paging keep working unchanged.
+- **One fit per task per device.** A uniform scale of at most 1 and a shift, the same for every stroke of the task, with no clamping, so it can be reversed exactly:
+  - On a device whose row box equals the task's own, the fit is "no change": ink stays where it was written.
+  - Otherwise: scale = the smaller of 1, (local writing width ÷ the ink's right edge) and (half the local row height ÷ how far the ink reaches from the row's middle line). Position: left edge to left edge, middle line to middle line.
+- **Sync sends and receives only originals.** The existing wire fields already describe "ink plus the box it was written in" (`points` + `taskRowFrame`), so the format needs no new required field (4, decision D).
+- **Ink created on a device from existing ink** (eraser pieces, a moved or copied task) is mapped back through the reverse of that device's fit and inherits the task's box. Nothing drifts.
+- **Ink the user writes on top of a shrunken task** (decision H): recommended that it is mapped back the same way, so it stays aligned with what it annotates, at the cost of being larger on the device where the task is at real size.
+
+### 3.4 How an edit travels
+
+| Edit on the small device | What is stored | What the large device sees |
+|---|---|---|
+| Add ink to a memo at real size | New strokes at their sheet position | The ink in the same place, same size, 5 px line. Nothing else moves |
+| Erase | The stroke's id is removed (or replaced by its pieces) | The same strokes gone |
+| Step through parts, open the whole page view, turn sideways | Nothing | Nothing |
+| Tick a task, change its text or day | Task fields, as today | As today |
+| Add ink to a task | The stroke in the task's ink space | The ink aligned with the rest of that task's ink |
+
+---
+
+## 4. Decisions (all taken 7 Dec 2026)
+
+| # | Decision | Recommended | Status | Blocks |
+|---|---|---|---|---|
+| A | Adopt "one sheet at real size, a view per device" | Yes | **Accepted 7 Dec 2026** | Everything |
+| B | Memo writing only at real size | Yes. Other apps allow writing while shrunk, and their ink then changes size between devices | Accepted as recommended, 7 Dec 2026 | Phase 4 |
+| C | Change the tasks half of sync decision D2: keep the original task ink, fit it for display | Yes | Accepted as recommended, 7 Dec 2026 | Phases 1, 5 |
+| D | Do phase 1 before sync's first public release | Yes. Before a release the only fitted copies are on the owner's tablets and a Re-sync clears them; after it, users' tablets need repairing too | Accepted as recommended, 7 Dec 2026 | Phase 1 timing |
+| E | Build sideways reading for the small devices | Yes, after phases 3 and 4 | Accepted as recommended, 7 Dec 2026 | Phase 6 |
+| F | Typed-text view of memos and word re-wrap | Experiments only, shipped only if the test in phase 7 passes | Accepted as recommended, 7 Dec 2026 | Phase 7 |
+| G | The fit thresholds (75% and 55%) | Start there; adjust after seeing real pages on the Go 6 and Palma 3 | Accepted as recommended, 7 Dec 2026. The numbers may be adjusted after real pages are seen on the Go 6 and Palma 3 | Phase 3 |
+| H | Ink written over a shrunken task: map it back so it stays aligned (it is then larger on the big tablet), or keep the pen off a shrunken task | Map it back | Accepted as recommended, 7 Dec 2026 | Phases 1, 5 |
+| I | How the whole page view is drawn: plain black lines (as the page map is today, works in the fast screen mode) or smooth grey edges with the slower, cleaner screen mode | Decide on the Go 6 and Palma 3 after seeing both | Accepted as recommended, 7 Dec 2026: build both behind a debug switch, then the owner picks on the tablets | Phase 3 |
+| J | Release grouping | Phase 1 with the first sync release; phases 2 to 4 together; 5 and 6 each on their own | Accepted as recommended, 7 Dec 2026 | Releases |
+| K | Sync never waits for a screen to be opened (W8) | Remove the hold in phase 1 | **Decided by the owner, 7 Dec 2026:** memos and tasks flow to and from a device whether or not the user ever opens Memos or Tasks there. Everything is there when they do open it | Phase 1 |
+| L | Put the original task ink in backups | Yes, as an added section; the backup format number stays | **Decided by the owner, 7 Dec 2026:** yes | Phase 1 |
+
+The owner approved the plan "as recommended" on 7 Dec 2026, so the Recommended column is the decision for B to J. Decisions K and L were added the same day. One thing still comes back to the owner during the work, by design: the look of the whole page view (I, on tablets in phase 3). A new decision that comes up is recorded here with its date, and in the project memory.
+
+---
+
+## 5. Implementation sequence
+
+```
+Phase 0  check and decide
+   │
+Phase 1  one true copy of task ink ── before the first sync release (decision D)
+   │
+Phase 2  sheet geometry groundwork ── no visible change
+   │
+Phase 3  whole page view, parts, edge marks ── reading
+   │
+Phase 4  write here, add note, overlap check ── writing
+   │
+Phase 5  tasks on every size        Phase 6  sideways reading        Phase 7  experiments
+```
+
+Phases 1 and 2 touch different code and can run side by side if two sessions are available (phase 1: `devicesync/`, `data/db/`, `editor/utils/TaskStrokeMigration.kt`, `editor/utils/TasksInkLayout.kt`; phase 2: `editor/`, `io/`, `ui/`). Phases 5, 6 and 7 are independent of each other.
+
+---
+
+## 6. Shared components (new, Proposed)
+
+| # | Component | Where | Used by | Notes |
+|---|---|---|---|---|
+| S1 | `SheetGeometry`: one function for a page's content bounds (strokes, pictures, attachments, text boxes) and its blank rows | `editor/` (pure Kotlin + `RectF`) | Phases 2, 3, 4 | Replaces the three copies in 2.3. `MemoPageRenderer.contentBounds`/`blankRows` move here or delegate to it |
+| S2 | `DevicePanel`: model → pixels, true ppi, class (large, medium, small tablet, handheld) | `compat/` or `ui/theme/` | Phases 2, 3, 5, 6 | A small table for the six devices, with a safe fallback for unknown models (treat as 300). `LayoutProfiles` keeps its job for layout; this is for physical size |
+| S3 | `MemoView`: given content bounds, view size and device class, returns the fit, the opening view and the list of parts | `editor/` (pure) | Phases 3, 4, 6 | All thresholds in one place (decision G) |
+| S4 | `MemoOffscreenInk`: which edges have ink beyond them, for the view shown now | `editor/` (pure) + a small composable | Phase 3 | Replaces `memoHasMoreBelow` and its MainScreen computation |
+| S5 | `TaskInkFit`: the fit and its reverse for one task on one device | `tasks/` (pure) | Phases 1, 5 | Replaces `TaskStrokeProjector.projectToTargetRow`. `translateToRow` stays for same-device row moves |
+| S6 | `task_ink_origin` table and its DAO | `data/db/` | Phase 1 | See phase 1 |
+| S7 | `TaskInkStore`: the only code that writes the origin table and rebuilds fitted copies | `tasks/` | Phases 1, 5 | Called by the applier, the scanner's reconcile step, `createMigratedStrokes` and `TasksInkLayout` |
+
+---
+
+## 7. Phases
+
+### Phase 0: Check and decide
+
+No app changes. For the tablet items the owner swaps the tablets on the one USB port.
+
+**Tasks**
+
+1. **Ruler test.** Draw a 100 mm line on a memo on the Go 10.3, sync, and measure it on each tablet at real size. Settles the Note Mini C's 300 vs 320 question and fills S2.
+2. **Confirm W2:** read `authorDpi` from a Go 10.3 database copy (expect 385).
+3. **Confirm W4 on two tablets:** write a task on A, sync to B, move it to another day on B, sync back; compare A's stroke bytes before and after. Then change B's Tasks canvas height (full screen on and off does not count; the normal view height must change) and repeat.
+4. **Confirm W5, W6, W7** with one small case each. **See W8 once** before it is removed: a fresh install with sync on that stays on Memos, while another tablet sends a memo and a handwritten task.
+5. **Collect a test set:** about 30 real memo pages and 30 handwritten tasks from the owner's tablets, as database copies kept on the PC and out of git. Note for each page its content width, so the fit table (decision G) can be checked against real pages.
+
+**Done when:** each weak spot is marked Confirmed or dropped in 2.6; S2's table is filled from measurements.
+
+---
+
+### Phase 1: One true copy of task ink
+
+Decisions C, D and H are taken. Independent review: yes (sync, data).
+
+**What changes for the user:** task handwriting looks the same on the tablet that wrote it as before. On other tablets a short task shows at real size where it used to be shrunk, and ink no longer changes a little each time a task is moved or a tablet re-fits its rows.
+
+**Design**
+
+- New table `task_ink_origin` (database v37), one row per task stroke:
+  `strokeId` (primary key), `syncTaskId`, `points` (blob, in task ink space), `size`, `frameWidth`, `frameHeight` (the task's row box), `originDeviceId`, `hlc`. Indexed by `syncTaskId`. It goes into backups (decision L, below).
+- `Stroke` rows for task ink stay as they are: the fitted copy in page pixels.
+- `TaskInkStore` (S7) rules:
+  1. **Arrival** (`DeviceSyncApplier.applyStrokeAdd`): save the payload into `task_ink_origin` unchanged, converting an old-style payload by subtracting its frame's `drawLeftPx`/`rowTopPx`. Then rebuild the fitted copies of that task with `TaskInkFit`.
+  2. **Local pen ink, eraser pieces** (a task stroke with no origin row, found by the scanner before it builds ops): origin = the stroke mapped back through the reverse of the task's current fit. If the task has no ink yet, its box is this device's row box.
+  3. **Move, sort, copy** (`createMigratedStrokes`, the single place new ids are made): copy the origin rows to the new ids unchanged. A move changes the task's row, never its ink.
+  4. **Row geometry change** (`TasksInkLayout.ensureInkMatchesRows`): rebuild fitted copies from origins with `strokeDao.update`. `rescaleAll` and its delete-then-insert go away for strokes that have an origin.
+  5. **Upload** (scanner and `CompactionManager` snapshots): task stroke payloads are built from origin rows only: points in task ink space, `taskRowFrame = {rowIndex, rowTopPx: 0, rowHeightPx: frameHeight, drawLeftPx: 0, drawWidthPx: frameWidth}`, plus an optional payload field marking it as an original. An older build reads this with its current code and fits it as before.
+  6. **Two devices write a task's first ink while offline:** the task's box is the one from the earlier stroke (by HLC); the other device's strokes keep their coordinates, lined up by the row's middle line.
+- **Originals in backups (decision L).** A backup must be able to bring task handwriting back exactly as written, on any size of tablet:
+  - `sync/BackupSchema.kt`: an added `taskInkOrigins` section with a default of empty, the way `taskSyncLinks` was added. `BackupData.CURRENT_VERSION` stays, so older app versions still restore these backups and skip the section (the schema's own note says they do; prove it with a test).
+  - `sync/ExportService.kt` writes the section; `sync/ImportService.kt` restores it, keeps it when it clears the sync metadata (origins are content, not sync state), and rebuilds the fitted copies for the restoring device's rows, at once if its row size is known and otherwise when the rows are first laid out (as in decision K).
+  - A backup without the section (made by an older version) restores as today; its task strokes get origin rows from the reconcile step.
+  - Local, Drive and OneDrive backups all go through the same export, so all three carry it.
+- One row-membership rule: sync uses the same "largest overlap" rule as the rest of the app (`getDominantRowIndex`), so a stroke the app shows in a row is the stroke sync sends for it.
+- `DeviceSyncApplier` checks `TaskPagination.isReflowed(date)` and defers task ops for that day until full screen closes (W6), the way `LiveCanvasReloader` already defers the refresh.
+- **Sync never waits for a screen (decision K, W8).** With originals stored, nothing about receiving or sending needs this device's row size:
+  - Remove the hold in `DeviceSyncApplier` (`SyncApplyDeferredException` when `!tasksMeasured`, around 209-213). A batch with task ink is applied at once: the task, its fields and text, and the ink's origin rows. Memo changes in the same batch are never delayed.
+  - Fitted copies are built when the row size is known: at apply time if this device has measured or saved its rows, otherwise the first time the Tasks rows are laid out (the place that sets `GlobalAppSettings.tasksCanvasHeight`, and `TasksInkLayout.ensureInkMatchesRows`). This also covers a background sync with the app closed.
+  - The scanner and snapshots no longer skip task ink on a device with unmeasured rows: payloads come from origin rows, which need no local geometry.
+  - Until the fitted copy exists, a task with ink still counts as handwritten wherever the app asks (for example the tasks feed's handwritten-row check): read that from the origin rows.
+
+**Tasks**
+
+1. `TaskInkFit` (S5) with tests first: fit then reverse returns the input within 0.01 px; a short Go 10.3 task fits a Palma 3 row at scale 1; a long one shrinks to exactly fit; nothing is clamped; same row box gives "no change".
+2. Table, DAO, `MIGRATION_36_37`, exported schema, `Migration36To37Test` (same pattern as `Migration35To36Test`).
+3. `TaskInkStore` and the five call sites above. Re-read each file right before editing.
+4. Scanner and snapshot payloads from origins; the reconcile step for strokes without an origin row.
+5. Applier: store, rebuild, the full screen deferral, the single row rule, and the hold removed (decision K) with the lazy build of fitted copies.
+6. Backup: the `taskInkOrigins` section, export, import and the rebuild after restore (decision L).
+7. Existing fitted copies from other tablets (origin device is not this one and there is no origin row): keep them, and let a Re-sync from the tablet that wrote them fill the origins. Before a release this affects only the owner's test tablets.
+8. Extend `MultiDeviceSyncSimulationTest`: add Go 7 and Note Air6 C profiles; new cases below.
+
+**Done when**
+
+- [ ] Task ink sent A → B → A is byte-for-byte unchanged on A, including after B moved the task to another day and sorted the day.
+- [ ] A third device that joins from B's snapshot gets A's original, not B's fitted copy.
+- [ ] After B's Tasks canvas height changes, B uploads no stroke ops.
+- [ ] Ink that pokes outside its row keeps its shape on every device.
+- [ ] A two-word Go 10.3 task shows at scale 1 on the Palma 3 profile; `ac3` still holds (inside the row, clear of the control column, inside the screen).
+- [ ] Strokes two devices added to one task stay aligned with each other on both.
+- [ ] A remote task change that arrives while that day is in full screen is applied after full screen closes, in the right row.
+- [ ] An older-build payload (page-pixel points with its frame) is accepted and shown.
+- [ ] A device that has never shown Tasks applies a batch holding a memo and a handwritten task at once: the memo is on screen, the task exists with its text, and its ink origin is stored. Opening Tasks later shows the handwriting, fitted, with no further sync.
+- [ ] The same device, still without ever showing Tasks, is the source of a snapshot: a third device joining from it gets the task ink originals.
+- [ ] A background sync with the app closed applies task ink without waiting for the app to be opened.
+- [ ] On tablets: a fresh install with sync on that stays on Memos receives another tablet's memo and task; the task and its handwriting are there the first time Tasks is opened.
+- [ ] A backup and restore on the same device brings every task ink original back byte-for-byte.
+- [ ] A Go 10.3 backup restored on the Palma 3 profile shows its handwritten tasks fitted to the Palma's rows, and "update other devices from this backup" sends the originals, not the fitted copies.
+- [ ] A backup made before this change restores as it does today.
+- [ ] A backup with the new section decodes with the previous version's schema (the section is skipped, nothing else is lost).
+- [ ] One real backup and restore on a tablet, with a handwritten task that came from another tablet.
+- [ ] On two tablets: write, sync, move, sort, sync back; the ink looks unchanged on the writer.
+- [ ] Wider test group once: `devicesync.*`, `tasks.*`, `data.db.*`.
+
+**Risks**
+
+| Risk | Guard |
+|---|---|
+| A fitted copy and its origin drift apart after a path this plan missed | A debug-only check that rebuilds the fitted copy from the origin and compares; log, never crash |
+| Task ink loses its origin through a code path that deletes and recreates strokes | `createMigratedStrokes` is the only id-changing path today (Confirmed); add a test that fails if a task stroke exists without an origin after each repository move |
+| Hash or batch rejection on an older build | The marker is inside the payload only (2.5); covered by the older-build test |
+
+---
+
+### Phase 2: Sheet geometry groundwork
+
+Nothing visible changes.
+
+**Tasks**
+
+1. `SheetGeometry` (S1). Point `MemoNavigator`, `MemoPageRenderer`, the "more below" computation and `PageDataManager.computeWidth`/`recomputeHeight` at it. Text boxes and attachments now count everywhere.
+2. `DevicePanel` (S2) from phase 0's measurements.
+3. W2: write the panel's true ppi into `authorDpi` for new pages; when reading, treat a stored 385 as 300. No schema change.
+4. W5 (if confirmed): the template's width follows the page's content width when that is wider than the first writer's.
+5. `MemoView` (S3) as pure code with tests. Not used on screen yet.
+
+**Done when**
+
+- [ ] `MemoViewportTest`, `MemoMapRendererTest`, `MemoPageExportTest` and `MemoPageContentTest` pass unchanged.
+- [ ] One new test per component: bounds include a text box right of all ink; `MemoView` returns the table in 3.2 for the six screen sizes; parts never cut a stroke when a blank row exists inside the screenful.
+- [ ] A page whose only content beyond the screen is a text box can be reached by dragging (it could not before).
+- [ ] Every pen draws and redraws on one tablet; the pen feels unchanged (no protected code was edited, so no latency re-measure is needed).
+
+---
+
+### Phase 3: Reading a wider page on a smaller screen
+
+Decision G is taken; decision I is picked by the owner on the tablets during this phase. UI goes to the owner one element at a time.
+
+**What changes for the user:** a memo written on a bigger tablet opens with the whole width visible. A tap goes to real size at that spot. Marks at the screen edge show when there is ink beyond it. A long or wide page can be stepped through in parts.
+
+**Tasks**
+
+1. **Whole page view.** Grow the page map into a view that fills the Memos area at fit-to-width scale:
+   - Session, pen-off and tap-to-jump come from `MemoNavigator` (`openMap`, `beginMapSession`, `mapTap`, `closeMap`). Register it with `UnifiedOverlayRegistry` like other overlays.
+   - Picture: `MemoPageRenderer.drawMemoPage` into a view-sized bitmap through `canvas.scale`, off the main thread, cached by page id + content version + size. It must draw markers the way the canvas does (it does not pass `markerDots` today). Decision I picks plain black or smooth grey.
+   - Taller than the view at that scale: step down by parts; no free scrolling.
+2. **Opening rule** from `MemoView` (3.2). Pages that fit open exactly as today.
+3. **Parts at real size.** Next and previous part controls beside the page counter (`Toolbar.kt` `pageNav`, and `PalmaPageNavControl` in `PalmaToolbars.kt`). New toolbar code goes in `SplitOutOfSharedToolbar { }`.
+4. **Edge marks** (S4) on all four sides, replacing "more below". Tapping a mark steps one part that way.
+5. **A way back to the whole page view** from real size: the toolbar entry that is debug-only today, shown only when the page does not fit.
+6. Remote changes while the view is open: redraw from the new content version; keep the reader on the same sheet position, not the same part number.
+7. Render tests for the view at the six sizes (pattern: `ui/Phase4UiPolishRenderTest`, add a Palma profile), looked at once by eye.
+8. Help text and a first-time tip, wording approved by the owner.
+
+**Done when**
+
+- [ ] A memo written edge to edge on the Go 10.3 opens on each smaller device with all of its ink visible and no gesture.
+- [ ] A memo that fits opens exactly as it does today on every device.
+- [ ] No part boundary crosses a stroke when a blank row is inside the screenful.
+- [ ] Opening, paging and closing the view writes no database rows and queues no sync ops (assert on `sync_outbox_op` and the tables' counts).
+- [ ] No bitmap larger than the view is created; opening the view is one screen refresh; a step is one refresh.
+- [ ] The pen writes normally right after leaving the view (the page map's finish is reused; check on the Go 10.3 and the Note Air6 C, which has the hardware display controller).
+- [ ] Method sizes measured: `MainScreen` and `SharedToolbar` under their limits.
+- [ ] On tablets: Go 10.3 page on the Palma 3 and on the Note Mini C.
+
+**Risks**
+
+| Risk | Guard |
+|---|---|
+| Thin lines break up or ghost in the fast screen mode | Decision I is made on the tablets, with both variants built behind a debug switch first |
+| The view opening by itself surprises the user | It opens only when the page does not fit; a one-time tip says why; one tap goes to real size |
+| Pen layer left off after the view closes | Reuse `endMapSession`; add the case to the tablet check list |
+
+---
+
+### Phase 4: Writing across sizes
+
+Decision B is taken. Independent review: yes (sync, data).
+
+**Tasks**
+
+1. **Write here:** in the whole page view, a tap or the first pen touch goes to real size centred on that spot (the tap part exists). The pen touch that triggered it draws nothing.
+2. **Add note:** an action that goes to real size at the first free space below the lowest content, at the left edge. Label and place are the owner's call.
+3. **Overlap check after a merge:** when applied remote strokes overlap strokes this device wrote since its last sync on the same page, record it on the device (not synced) and show a line on that page offering to move the other tablet's block down. Moving keeps the stroke ids, which sync already carries (`lassoMovedStroke_sameId_arrivesAtItsNewPlace`).
+4. Tests: the overlap rule as pure code; one simulation case with two devices adding offline to the same blank area.
+
+**Done when**
+
+- [ ] The 100 mm line from phase 0, drawn on any device, measures 100 mm within 2 mm on every other, and the pen line is 5 px on each.
+- [ ] After a small device adds a note, every older stroke on the page is byte-for-byte unchanged on the large device.
+- [ ] Two offline notes in the same spot are flagged on both devices after sync, never silently stacked; "move below" arrives on the other device.
+- [ ] "Add note" on a Palma 3 lands inside the Palma's width, below everything, on a page written on a Go 10.3.
+
+---
+
+### Phase 5: Tasks on every size
+
+Phase 1 must be done.
+
+**Tasks**
+
+1. **Text-first rows on the handheld:** when a task's fit is below about 60%, show its text in the row (typed, converted, else recognised) with a small mark that handwriting exists, and the handwriting in the task card. Showing recognised text in a row is new (2.4): propose the look to the owner first.
+2. **Edge cases of the fit:** a task whose ink is taller than the local row; a task with ink left of the writing area; an empty task with a box but no ink.
+3. **Later, optional:** sync a task's place as its order in the day's list, not as page and row, so each device pages its own number of rows. Full screen re-paging shows the local half of this already. This changes the task wire fields and needs its own decision.
+
+**Done when**
+
+- [ ] No task ink is cut off or under the control column on any of the six sizes (render test + the Palma 3 and Go 6 on a tablet).
+- [ ] A long Go 10.3 task on the Palma 3 is readable as text, and its handwriting opens in one tap.
+- [ ] Recognised text shown in a row is never saved as the task's typed text.
+
+---
+
+### Phase 6: Sideways reading
+
+Phases 3 and 4 must be done.
+
+**Tasks**
+
+1. The whole page view drawn a quarter turn, with taps mapped back, on the Go 6, Go 7 and Palma 3. The app stays upright; only this view turns.
+2. Entry: a control in the whole page view; where the device has a rotation sensor, offer it when the device is turned (never switch without the user's action until the owner has tried it).
+3. Stepping down the page by parts, as in phase 3.
+4. Read-only. Writing sideways is a separate decision after this ships.
+5. Later, optional: on the large tablets held sideways, two parts side by side.
+
+**Done when**
+
+- [ ] A full-width Go 10.3 memo reads top to bottom on a Palma 3 with downward steps only, at 89%.
+- [ ] Leaving the view returns to the upright app with the pen working.
+
+---
+
+### Phase 7: Experiments behind an evidence gate
+
+Optional.
+
+- **Typed-text view of a memo**, where the page has already been read for search.
+- **Word re-wrap:** show a wide page's words re-wrapped at real size.
+
+**Ship only if:** on the 30 real pages from phase 0, at least 95% of lines keep their word order, and the owner prefers it to sideways reading in a side-by-side look. Otherwise drop it. Same rule as the AI options test of 29 Oct 2026.
+
+---
+
+### Definition of done (every phase from 1 on)
+
+- Root cause stated with file and line for every bug fixed (`CLAUDE.md` rule 4).
+- Focused tests pass; the phase's wider group ran once.
+- `MainScreen` and `SharedToolbar` method sizes measured when either file changed.
+- Checked on at least one tablet pair, or "not checked" said plainly in the report.
+- The phase table and section 4 updated; `CLAUDE.md` updated where a rule or a key file changed.
+
+---
+
+## 8. Test strategy
+
+### Automated
+
+| Area | Tests |
+|---|---|
+| Task ink | `TaskInkFitTest` (new), `Migration36To37Test` (new), `MultiDeviceSyncSimulationTest` (extended: six profiles, round trip, snapshot join, mixed writers, full screen day, older-build payload), `DeviceSyncScannerTest`, `TaskPaginationTest`, `PalmaTaskPaginationTest` |
+| Sheet and views | `SheetGeometryTest`, `MemoViewTest`, `MemoOffscreenInkTest` (new); `MemoViewportTest`, `MemoMapRendererTest`, `MemoPageExportTest` (existing, must stay green) |
+| Screens | One render test per new view at the six sizes |
+
+### On tablets
+
+| Pair | Why |
+|---|---|
+| Go 10.3 ↔ Palma 3 | The widest gap (44%), and the two shapes |
+| Note Mini C ↔ Palma 3 | The pair already set up for live sync |
+| Note Air6 C | Hardware display controller: the pen after leaving a pen-off view |
+| Go 6 | The narrowest tablet layout; no pen on the first model |
+
+The PC has one USB port for tablets, so the owner swaps them. Judge by what arrives on the other tablet, not by "sync complete" in the log.
+
+### Data integrity checks used throughout
+
+- Byte comparison of a stroke's stored points before and after a round trip.
+- Row counts and `sync_outbox_op` before and after any view-only action: both must be unchanged.
+- `pragma integrity_check` on a database copy after each migration run.
+
+---
+
+## 9. Migration and backward compatibility
+
+| What | Effect |
+|---|---|
+| Existing memos | Unchanged. Their pixels are already sheet units |
+| Existing handwritten tasks on the tablet that wrote them | Unchanged. An origin row is made for each stroke the first time sync scans it |
+| Fitted task ink already received from another tablet | Kept. Replaced by the original at the next Re-sync from the tablet that wrote it |
+| A tablet on an older sync build | Keeps syncing. It reads the new task payloads with its current code. Before the first sync release this means only the owner's tablets |
+| Database | v36 → v37, one new table, no changes to existing rows |
+| Sync format | No protocol number change. One optional marker inside the stroke payload |
+| Backups and restore | Unchanged for memos. Backups gain an added section with the original task ink (decision L); the format number stays, older backups restore as today, and older app versions skip the section |
+| Exports | Unchanged |
+
+---
+
+## 10. Documentation, website, release
+
+- **Help:** a short topic on memos from a bigger tablet (whole page view, parts, edge marks, add note), written when phase 3 ships.
+- **What's new and the website:** per the release steps in `CLAUDE.md`. No new data leaves the tablet in any phase, so the privacy page needs no change.
+- **`CLAUDE.md`:** add the model's three rules and the new key files when phase 1 and phase 3 land.
+
+---
+
+## 11. Where this plan refines the research report
+
+| Report said | Plan says | Why |
+|---|---|---|
+| A "lens" transform shared by drawing, pen input, eraser and selection | The writing canvas stays at scale 1; the shrunken view is a separate read-only surface built on the page map | The canvas's zoom support is half-finished and sits in protected pen code (2.3). Writing only at real size means it never needs a scale |
+| Double tap for real size | A single tap inside the read-only view; no new gesture on the writing canvas | Double tap is None by default as palm rejection, a protected setting |
+| Smooth grey edges for the shrunken view | Decision I, made on the tablets | The page map draws plain black on purpose, because grey dithers in the fast screen mode |
+| A resized task copy "can" travel back out | It does in ordinary use: every move, sort or copy of a task re-uploads its ink from the local copy | Confirmed in the code after the report was written (2.4) |
+| Each task stroke keeps its own row box | One ink space per task, shared by all its strokes | Ink from two tablets in one row would otherwise lose its alignment (W7) |
