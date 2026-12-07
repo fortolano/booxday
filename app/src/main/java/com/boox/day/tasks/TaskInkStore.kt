@@ -498,7 +498,11 @@ object TaskInkStore {
         return true
     }
 
-    /** Where the fit puts it (points are stored to a hundredth of a pixel). */
+    /**
+     * Where the fit puts it. Points are stored to a hundredth of a pixel, and a row does not start
+     * on one: ink taken into its box and back can land a hundredth off (two roundings), plus the
+     * small push [TaskInkFit.storable] adds. That is still the same ink, and it is left as stored.
+     */
     private fun samePlace(a: Stroke, b: Stroke): Boolean {
         if (a.pageId != b.pageId || a.points.size != b.points.size || abs(a.size - b.size) > 0.001f) return false
         for (i in a.points.indices) {
@@ -507,5 +511,5 @@ object TaskInkStore {
         return true
     }
 
-    private const val SAME_POINT_PX = 0.011f
+    private const val SAME_POINT_PX = 0.016f
 }

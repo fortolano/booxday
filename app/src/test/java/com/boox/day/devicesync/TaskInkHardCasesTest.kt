@@ -379,6 +379,33 @@ class TaskInkHardCasesTest {
         assertEquals("its own ink after everything was sent again", own.points, go103.db.strokeDao().getById(own.id).points)
     }
 
+    /**
+     * Real rows do not start on a hundredth of a pixel (the Go 10.3's: top 2.40625, 138.359375
+     * high), and points are stored to a hundredth. Taking ink into its box and back can land a
+     * point one hundredth off; that is still the ink as written, and nothing may be rewritten on
+     * the tablet that wrote it. (Found on the Go 10.3's own handwriting: 37 of 406 strokes.)
+     */
+    @Test
+    fun ownInkOnRealRows_isNotRewrittenWhenItGetsItsOriginal() {
+        val realGo103 = LocalDeviceGeometry(
+            canvasWidthPx = 1860, canvasHeightPx = 2480, physicalDpi = 300,
+            tasksCanvasHeightPx = 1386f, tasksTopOffsetPx = 2.40625f, tasksControlColumnPx = 365.75f
+        )
+        val go103 = device("dev-go103", "Go 10.3", realGo103)
+        val rows = realGo103.taskRows()
+        // Every hundredth of a pixel across one pixel of height, in three rows
+        for (row in listOf(1, 2, 6)) {
+            go103.writeTask(DAY, row, "t-row-$row", (0..100).map { i -> 40f + i * 3.17f to 30f + i * 0.01f })
+        }
+        val written = go103.db.strokeDao().getAllStrokes().associate { it.id to it.points }
+
+        assertEquals(3, TaskInkStore.adoptNewInk(go103.db, rows, go103.id))
+        val rewritten = TaskInkStore.refitAll(go103.db, rows)
+
+        assertEquals("strokes rewritten on the tablet that wrote them", 0, rewritten.size)
+        assertEquals(written, go103.db.strokeDao().getAllStrokes().associate { it.id to it.points })
+    }
+
     @Test
     fun strokeAddedAgainInAnotherColour_isShownInThatColour() {
         val palma = device("dev-palma", "Palma 3", SimScreens.palma3)
