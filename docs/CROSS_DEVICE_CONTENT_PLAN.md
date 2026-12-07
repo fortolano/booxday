@@ -366,7 +366,7 @@ Decisions C, D and H are taken. Independent review: yes (sync, data).
 - [x] A backup made before this change restores as it does today.
 - [x] A backup with the new section decodes with the previous version's schema (the section is skipped, nothing else is lost).
 - [ ] One real backup and restore on a tablet, with a handwritten task that came from another tablet.
-- [ ] On two tablets: write, sync, move, sort, sync back; the ink looks unchanged on the writer.
+- [x] On two tablets: write, sync, move, sort, sync back; the ink looks unchanged on the writer. (7 Dec 2026: a task written with the pen on the Note Mini C, 17 strokes; on the Palma 3 it was moved to 10 Dec, moved back and given priority A. After the sync back the Mini C holds the same 17 originals byte for byte and the same fitted strokes byte for byte; the Palma 3 shows it at 87%. There is no Sort command on that screen and the priority change did not reorder the day, so a sort was not exercised on a tablet; it is covered by test.)
 - [x] Wider test group once: `devicesync.*`, `tasks.*`, `data.db.*`.
 
 **What was built (7 Dec 2026), and the rulings made on the way**
@@ -497,6 +497,7 @@ Phase 1 must be done.
 
 1. **Text-first rows on the handheld:** when a task's fit is below about 60%, show its text in the row (typed, converted, else recognised) with a small mark that handwriting exists, and the handwriting in the task card. Showing recognised text in a row is new (2.4): propose the look to the owner first.
 2. **Edge cases of the fit:** a task whose ink is taller than the local row; a task with ink left of the writing area; an empty task with a box but no ink.
+   - **Owner's wish (7 Dec 2026, seen on the Palma 3):** a fitted task fills its row right up to the edges ("SHORT TASK" from the Note Mini C ends on the row's last pixel, at 87%). The owner would like it a little smaller, to leave some air in the row; about 15% was mentioned. Not decided: propose the look here (a margin inside the row, or a flat reduction) and let the owner pick on the tablet. It is display only (one number in `TaskInkFit`), so nothing stored or synced changes.
 3. **Later, optional:** sync a task's place as its order in the day's list, not as page and row, so each device pages its own number of rows. Full screen re-paging shows the local half of this already. This changes the task wire fields and needs its own decision.
 
 **Done when**
