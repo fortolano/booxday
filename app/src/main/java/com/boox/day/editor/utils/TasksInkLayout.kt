@@ -9,6 +9,11 @@ import com.boox.day.data.db.PageRepository
 import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.StrokeRepository
 import com.boox.day.data.db.UNDECODABLE_STROKE_POINTS
+import com.boox.day.devicesync.DeviceIdentityStore
+import com.boox.day.devicesync.LocalDeviceGeometry
+import com.boox.day.devicesync.taskRows
+import com.boox.day.tasks.TaskInkStore
+import com.boox.day.tasks.TaskRows
 import com.boox.day.data.ensurePreviewsFullFolder
 import android.util.Log
 import java.util.Date
@@ -22,8 +27,12 @@ import kotlin.math.min
  * Ink is stored in canvas pixels while a row is (canvas height − top offset) ÷ 10, so a taller
  * header, other compact rows or a different Boox DPI setting made old handwriting straddle row
  * lines. The canvas geometry the stored ink belongs to is kept in AppSettings; when the measured
- * geometry differs, every Tasks stroke is scaled vertically by the same ratio, so each one stays in
- * its row (and with its checkbox, due date and other row data). Memos ink has no rows: untouched.
+ * geometry differs, every task's ink is fitted to the new rows from its original (Dec 2026,
+ * tasks/TaskInkStore: one scale and shift per task, same stroke ids, so nothing is sent to other
+ * tablets and the writing keeps its shape). Memos ink has no rows: untouched.
+ *
+ * The same moment fits task ink that arrived from another tablet before this tablet's rows were
+ * ever laid out (the originals were stored and waited).
  *
  * First run (nothing stored yet): compact screens — the Go 6, whose layout changed in this release —
  * get a one-time best-effort realignment: a line of handwriting that is split over two rows, or
@@ -52,12 +61,18 @@ object TasksInkLayout {
         if (com.boox.day.tasks.TaskPagination.current != null) return false
         doneThisRun = true
 
+        val db = AppDatabase.getDatabase(context)
+        val rows = LocalDeviceGeometry.fromDevice(context).taskRows().copy(canvasHeight = canvasHeight, topOffset = topOffset)
         val settings = GlobalAppSettings.current
         val oldHeight = settings.tasksInkCanvasHeight
         val oldTop = settings.tasksInkTopOffset
         val moved = when {
-            oldHeight <= 0f -> if (realignOnFirstRun) realignStraddlingLines(context, canvasHeight, topOffset) else false
-            abs(oldHeight - canvasHeight) < 1f && abs(oldTop - topOffset) < 1f -> false
+            oldHeight <= 0f -> {
+                val realigned = if (realignOnFirstRun) realignStraddlingLines(context, canvasHeight, topOffset) else false
+                publish(context, TaskInkStore.fitWaitingInk(db, rows)) || realigned
+            }
+            abs(oldHeight - canvasHeight) < 1f && abs(oldTop - topOffset) < 1f ->
+                publish(context, TaskInkStore.fitWaitingInk(db, rows))
             else -> {
                 val ratio = (canvasHeight - topOffset) / (oldHeight - oldTop)
                 if (ratio !in 0.4f..2.5f) {
@@ -65,7 +80,7 @@ object TasksInkLayout {
                     Log.w(TAG, "Canvas height $oldHeight -> $canvasHeight looks wrong; ink not moved")
                     return false
                 }
-                rescaleAll(context, oldHeight, oldTop, canvasHeight, topOffset)
+                refitToRows(context, db, rows.copy(canvasHeight = oldHeight, topOffset = oldTop), rows)
             }
         }
         KvProxy(context).setAppSettings(
@@ -74,21 +89,38 @@ object TasksInkLayout {
         return moved
     }
 
-    // ---- Exact: scale every Tasks stroke from the old rows to the new rows ---------------------------
+    // ---- The rows changed: every task's ink is fitted to the new rows from its original --------------
 
-    private fun rescaleAll(context: Context, oldHeight: Float, oldTop: Float, newHeight: Float, newTop: Float): Boolean {
-        val scale = (newHeight - newTop) / (oldHeight - oldTop)
-        val mapY: (Float) -> Float = { y -> newTop + (y - oldTop) * scale }
-        val strokeRepository = StrokeRepository(context)
-        var moved = false
-        for (pageId in AppDatabase.getDatabase(context).taskDao().getAllTaskPageIds()) {
-            val strokes = strokeRepository.getAllForPage(pageId).filter { it.points !== UNDECODABLE_STROKE_POINTS }
-            if (strokes.isEmpty()) continue
+    private fun refitToRows(context: Context, db: AppDatabase, oldRows: TaskRows, newRows: TaskRows): Boolean {
+        // Ink with no original yet sits where the old rows put it: it gets its original from there first
+        TaskInkStore.adoptNewInk(db, oldRows, DeviceIdentityStore.storedDeviceId(context))
+        var moved = publish(context, TaskInkStore.refitAll(db, newRows))
+        // Ink that still has none (it could not be read or stored): moved with its rows, as before Dec 2026
+        val scale = (newRows.canvasHeight - newRows.topOffset) / (oldRows.canvasHeight - oldRows.topOffset)
+        val mapY: (Float) -> Float = { y -> newRows.topOffset + (y - oldRows.topOffset) * scale }
+        val leftOver = db.strokeDao().getByIds(db.taskInkOriginDao().getTaskStrokeIdsWithoutOrigin())
+            .filter { it.points !== UNDECODABLE_STROKE_POINTS }
+        for ((pageId, strokes) in leftOver.groupBy { it.pageId }) {
             replaceStrokes(context, pageId, strokes, strokes.map { it.withY(mapY) })
             moved = true
         }
-        Log.i(TAG, "Rescaled Tasks ink: height $oldHeight -> $newHeight (moved=$moved)")
+        Log.i(TAG, "Tasks ink fitted to new rows: height ${oldRows.canvasHeight} -> ${newRows.canvasHeight} (moved=$moved)")
         return moved
+    }
+
+    /** Fitted copies that were written: the page cache, previews and the page's change time follow. */
+    private fun publish(context: Context, refits: List<TaskInkStore.Refit>): Boolean {
+        if (refits.isEmpty()) return false
+        val removed = refits.mapNotNull { it.before }.groupBy({ it.pageId }, { it.id })
+        val added = refits.map { it.after }.groupBy { it.pageId }
+        for ((pageId, ids) in removed) if (PageDataManager.isPageLoaded(pageId)) PageDataManager.removeStrokes(ids, pageId)
+        for ((pageId, strokes) in added) if (PageDataManager.isPageLoaded(pageId)) PageDataManager.addStrokes(strokes, pageId)
+        for (pageId in removed.keys + added.keys) {
+            PageDataManager.invalidatePreviewCache(pageId)
+            ensurePreviewsFullFolder(context).listFiles { file -> file.name.startsWith(pageId) }?.forEach { it.delete() }
+            PageRepository(context).updateUpdatedAt(pageId)  // OCR sees the page changed
+        }
+        return true
     }
 
     // ---- One-time: move handwriting lines that straddle two rows into their main row ----------------

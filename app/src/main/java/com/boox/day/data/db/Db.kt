@@ -99,8 +99,8 @@ class Converters {
 
 
 @Database(
-    entities = [Folder::class, Notebook::class, Page::class, Stroke::class, Image::class, Kv::class, DayPage::class, CalendarEvent::class, TextAnnotation::class, BooxNoteIndex::class, BooxNoteLink::class, BooxNoteSemanticAggregate::class, Task::class, RecurringTaskTemplate::class, RecurringTaskException::class, Attachment::class, LocalEvent::class, LocalCalendar::class, SummaryCache::class, ConnectedAccountEntity::class, CalendarSelectionEntity::class, UnifiedOcrPage::class, UnifiedOcrText::class, EntityCooccurrence::class, UserActivityPattern::class, TaskSyncLink::class, TaskSyncOutboxEntry::class, TaskSyncList::class, CalDavAccount::class, CalDavCalendar::class, CalDavResource::class, CalDavTaskFile::class, SyncOutboxOp::class, SyncEntityMeta::class, SyncTombstone::class, SyncPeerCursor::class, SyncBlobState::class, SyncApplyGuard::class],
-    version = CURRENT_DB_VERSION,  // v36: Multi-Device Sync tables, Page author dimensions, Task.syncTaskId; v35: note links without a calendar_events key
+    entities = [Folder::class, Notebook::class, Page::class, Stroke::class, Image::class, Kv::class, DayPage::class, CalendarEvent::class, TextAnnotation::class, BooxNoteIndex::class, BooxNoteLink::class, BooxNoteSemanticAggregate::class, Task::class, RecurringTaskTemplate::class, RecurringTaskException::class, Attachment::class, LocalEvent::class, LocalCalendar::class, SummaryCache::class, ConnectedAccountEntity::class, CalendarSelectionEntity::class, UnifiedOcrPage::class, UnifiedOcrText::class, EntityCooccurrence::class, UserActivityPattern::class, TaskSyncLink::class, TaskSyncOutboxEntry::class, TaskSyncList::class, CalDavAccount::class, CalDavCalendar::class, CalDavResource::class, CalDavTaskFile::class, SyncOutboxOp::class, SyncEntityMeta::class, SyncTombstone::class, SyncPeerCursor::class, SyncBlobState::class, SyncApplyGuard::class, TaskInkOrigin::class],
+    version = CURRENT_DB_VERSION,  // v37: task_ink_origin (the original of each task stroke); v36: Multi-Device Sync tables, Page author dimensions, Task.syncTaskId; v35: note links without a calendar_events key
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -144,6 +144,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun calDavDao(): CalDavDao
     // Multi-Device Sync (v36): outbox, entity HLC metadata, tombstones, peer cursors, media blobs
     abstract fun deviceSyncDao(): DeviceSyncDao
+    // Task ink originals (v37): what Multi-Device Sync and backups carry of a handwritten task
+    abstract fun taskInkOriginDao(): TaskInkOriginDao
 
     companion object {
         // @Volatile + the re-check inside synchronized below: two threads starting at the same
@@ -301,6 +303,9 @@ abstract class AppDatabase : RoomDatabase() {
             false
         }
 
+        /** The open database, or null when nothing has opened it in this process yet. */
+        fun openOrNull(): AppDatabase? = INSTANCE
+
         fun getDatabase(context: Context): AppDatabase {
             INSTANCE?.let { return it }
             synchronized(this) {
@@ -329,6 +334,7 @@ abstract class AppDatabase : RoomDatabase() {
                             .addCallback(TaskSyncSchema.CALLBACK)
                             .addCallback(BooxNoteLinkSchema.CALLBACK)
                             .addCallback(DeviceSyncSchema.CALLBACK)
+                            .addCallback(TaskInkSchema.CALLBACK)
                             .addMigrations(
                                 MIGRATION_8_9,
                                 MIGRATION_9_10,
@@ -355,7 +361,8 @@ abstract class AppDatabase : RoomDatabase() {
                                 MIGRATION_32_33,
                                 MIGRATION_33_34,
                                 MIGRATION_34_35,
-                                MIGRATION_35_36
+                                MIGRATION_35_36,
+                                MIGRATION_36_37
                             )
 
                     // No destructive fallback in any build (plan T2, Oct 2026): the real-data

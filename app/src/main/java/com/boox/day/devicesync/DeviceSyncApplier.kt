@@ -30,6 +30,8 @@ import com.boox.day.data.db.SyncPeerCursor
 import com.boox.day.data.db.SyncStatus
 import com.boox.day.data.db.SyncTombstone
 import com.boox.day.data.db.Task
+import com.boox.day.tasks.TaskInkStore
+import com.boox.day.tasks.TaskPagination
 import com.boox.day.data.db.TextAnnotation
 import com.boox.day.data.db.UnifiedOcrPage
 import com.boox.day.data.db.UnifiedOcrText
@@ -64,8 +66,11 @@ class SyncApplyDeferredException(message: String) : Exception(message)
  * - Runs inside `PagePersistenceWriter` + `DeviceSyncSchema.runWithRemoteApplyGuard(db)` so local
  *   delete triggers never echo remote changes back into `sync_outbox_op`.
  * - Enforces the mass-delete circuit breaker (`> 20` non-empty pages/tasks/local events).
- * - Projects remote Task strokes ONCE on ingest (`TaskStrokeProjector`) and leaves Memo strokes
- *   in natural 1:1 physical pixels with full 32-bit ARGB colour preserved.
+ * - Keeps remote Task strokes as they were written (`tasks/TaskInkStore`) and builds this tablet's
+ *   fitted copy from them; leaves Memo strokes in natural 1:1 physical pixels with full 32-bit
+ *   ARGB colour preserved.
+ * - Never waits for a screen to be opened: a tablet whose Tasks rows were never laid out stores
+ *   the task and its ink at once and fits the ink when the rows become known.
  * - Atomically transfers/drops `task_sync_link` before mutating `task` rows so `task_sync_row_deleted`
  *   never fires spurious Google Tasks / Microsoft To Do / CalDAV deletions.
  */
@@ -81,7 +86,9 @@ class DeviceSyncApplier(
     /** The pen touched the screen moments ago: ink may still be in memory, not in the database. */
     private val isStylusActive: () -> Boolean = {
         com.boox.day.editor.DrawCanvas.isStylusActiveWithin(LiveCanvasReloader.STYLUS_IDLE_GUARD_MS)
-    }
+    },
+    /** Days whose Tasks are on full screen pages now: their rows are somewhere else until it is closed. */
+    private val reflowedDays: () -> Set<String> = { TaskPagination.reflowedDays() }
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -201,16 +208,21 @@ class DeviceSyncApplier(
 
         val pendingParentTaskLinks = mutableListOf<Pair<String, String?>>() // (childSyncTaskId, parentSyncTaskId)
         val pendingDayMeta = LinkedHashMap<String, PendingDayMeta>()
+        // Tasks whose ink changed in this batch: their copies on this tablet are fitted once, at the end
+        val inkChangedTasks = LinkedHashSet<String>()
+
+        // A day open in full screen has its tasks on pages of more rows for now. A task placed there
+        // by page and row would end in the wrong row, so the batch waits until full screen is closed
+        // (the user is looking at that day; nothing else on this tablet is waited for).
+        val fullScreenDays = reflowedDays()
+        if (fullScreenDays.isNotEmpty() && touchesTaskDay(orderedOps, fullScreenDays)) {
+            throw SyncApplyDeferredException("A Tasks day is open in full screen")
+        }
 
         DeviceSyncSchema.runWithRemoteApplyGuard(db) {
             val syncDao = db.deviceSyncDao()
             val geometry = geometryProvider()
             val now = clock()
-            if (!geometry.tasksMeasured && orderedOps.any { it.type == DeviceSyncOpType.STROKE_ADD && isTaskStroke(it) }) {
-                // Task ink is fitted into this device's rows once, when it arrives. With guessed rows it
-                // would be placed wrong for good, so the batch waits until the Tasks screen was shown once.
-                throw SyncApplyDeferredException("Tasks layout not measured yet")
-            }
 
             // Observe incoming HLCs so local HLC stays causally ahead
             for (op in orderedOps) {
@@ -278,10 +290,10 @@ class DeviceSyncApplier(
                         )
 
                         DeviceSyncOpType.STROKE_ADD -> applyStrokeAdd(
-                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedMemoDays, modifiedTaskDays
+                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedMemoDays, modifiedTaskDays, inkChangedTasks
                         )
                         DeviceSyncOpType.STROKE_DELETE -> applyStrokeDelete(
-                            op, now, modifiedPageIds, modifiedMemoDays, modifiedTaskDays
+                            op, now, modifiedPageIds, modifiedMemoDays, modifiedTaskDays, inkChangedTasks
                         )
 
                         DeviceSyncOpType.TEXT_UPSERT -> applyTextUpsert(op, remoteDeviceId, modifiedPageIds, modifiedMemoDays)
@@ -309,6 +321,21 @@ class DeviceSyncApplier(
                     // batch is rolled back and tried again; only a batch that keeps failing drops the op.
                     if (!skipFailingOps) throw e
                     Log.w(TAG, "Skipped remote op type=${op.type}: ${e.javaClass.simpleName}")
+                }
+            }
+
+            // This tablet's copies of the task ink that changed, now that the batch's tasks sit in
+            // their rows. Rows never laid out here: the originals are stored and wait; they are fitted
+            // the first time the rows are known (TasksInkLayout), with no further sync.
+            geometry.taskRowsOrNull()?.let { rows ->
+                for (syncTaskId in inkChangedTasks) {
+                    val written = TaskInkStore.fitTask(db, rows, syncTaskId, Date(now))
+                    if (written.isEmpty()) continue
+                    for (refit in written) {
+                        refit.before?.let { modifiedPageIds += it.pageId }
+                        modifiedPageIds += refit.after.pageId
+                    }
+                    db.taskDao().getBySyncTaskId(syncTaskId)?.let { modifiedTaskDays += it.dayDate }
                 }
             }
 
@@ -365,9 +392,7 @@ class DeviceSyncApplier(
                 DeviceSyncOpType.TASK_DELETE -> {
                     val task = db.taskDao().getBySyncTaskId(op.entityId)
                     if (task != null) {
-                        val rowFrame = geometry.rowFrame(task.rowIndex)
-                        val hasInk = db.strokeDao().getAllForPage(task.pageId)
-                            .any { DeviceSyncScanner.strokeBelongsToRow(it, rowFrame) }
+                        val hasInk = TaskInkStore.hasInk(db, task) || taskStrokes(task, geometry).isNotEmpty()
                         if (DeviceSyncScanner.taskHasSyncableContent(task) || hasInk) {
                             count++
                         }
@@ -1319,13 +1344,12 @@ class DeviceSyncApplier(
             taskDao.dropSyncLink(existing.id)
             taskDao.dropQueuedSyncUpsert(existing.id)
 
-            // Delete strokes belonging to this row
-            val rowFrame = geometry.rowFrame(existing.rowIndex)
-            val rowStrokeIds = db.strokeDao().getAllForPage(existing.pageId)
-                .filter { DeviceSyncScanner.strokeBelongsToRow(it, rowFrame) }
-                .map { it.id }
+            // Delete the task's ink: its fitted copies, ink in its row that has no original yet,
+            // and the originals (also those not fitted here yet)
+            val rowStrokeIds = LinkedHashSet(taskStrokes(existing, geometry).map { it.id })
+            rowStrokeIds += TaskInkStore.removeTask(db, op.entityId)
             if (rowStrokeIds.isNotEmpty()) {
-                db.strokeDao().deleteByIdsOnPage(existing.pageId, rowStrokeIds)
+                db.strokeDao().deleteByIdsOnPage(existing.pageId, rowStrokeIds.toList())
                 for (sid in rowStrokeIds) {
                     syncDao.deleteMeta(DeviceSyncEntityType.STROKE, sid)
                     syncDao.upsertTombstone(SyncTombstone(DeviceSyncEntityType.STROKE, sid, op.hlc, now))
@@ -1478,10 +1502,11 @@ class DeviceSyncApplier(
         geometry: LocalDeviceGeometry,
         modifiedPageIds: MutableSet<String>
     ) {
+        // The ink goes with its task by a plain shift. Its originals are untouched: they belong to
+        // the task, not to a row.
         val fromFrame = geometry.rowFrame(source.rowIndex)
         val toFrame = geometry.rowFrame(dest.rowIndex)
-        val strokesToMove = db.strokeDao().getAllForPage(source.pageId)
-            .filter { DeviceSyncScanner.strokeBelongsToRow(it, fromFrame) }
+        val strokesToMove = taskStrokes(source, geometry)
         for (stroke in strokesToMove) {
             val shifted = TaskStrokeProjector.translateToRow(stroke, fromFrame, toFrame, dest.pageId)
             db.strokeDao().update(shifted)
@@ -1546,8 +1571,46 @@ class DeviceSyncApplier(
     private fun isRowFree(task: Task, pageStrokes: List<Stroke>, geometry: LocalDeviceGeometry): Boolean {
         if (task.syncTaskId != null) return false
         if (DeviceSyncScanner.taskHasSyncableContent(task)) return false
-        val frame = geometry.rowFrame(task.rowIndex)
-        return pageStrokes.none { DeviceSyncScanner.strokeBelongsToRow(it, frame) }
+        // Any ink in the row keeps it taken. Rows never laid out here: no ink has been placed yet.
+        val rows = geometry.taskRowsOrNull() ?: return true
+        return pageStrokes.none { rows.rowOf(it) == task.rowIndex }
+    }
+
+    /**
+     * The strokes on a task's page that are its ink: its fitted copies (they belong to it by their
+     * originals, wherever they reach on the page), and ink in its row that has no original yet
+     * (the row holding most of the stroke: the rule the rest of the app uses).
+     */
+    private fun taskStrokes(task: Task, geometry: LocalDeviceGeometry): List<Stroke> {
+        val origins = db.taskInkOriginDao()
+        val own = task.syncTaskId?.let { id -> origins.getForTask(id).mapTo(HashSet()) { it.strokeId } }.orEmpty()
+        val rows = geometry.taskRowsOrNull()
+        if (own.isEmpty() && rows == null) return emptyList()
+        return db.strokeDao().getAllForPage(task.pageId).filter { stroke ->
+            stroke.id in own || (rows != null && rows.rowOf(stroke) == task.rowIndex && origins.get(stroke.id) == null)
+        }
+    }
+
+    /** Whether any op is about a task (or its ink) on one of [days]. */
+    private fun touchesTaskDay(ops: List<SyncWireOp>, days: Set<String>): Boolean {
+        val taskDao = db.taskDao()
+        fun dayOfTask(syncTaskId: String?): String? = syncTaskId?.let { taskDao.getBySyncTaskId(it)?.dayDate }
+        return ops.any { op ->
+            when (op.type) {
+                DeviceSyncOpType.TASK_UPSERT, DeviceSyncOpType.TASK_MOVE ->
+                    decodePayload<TaskPayload>(op)?.dayDate in days || dayOfTask(op.entityId) in days
+                DeviceSyncOpType.TASK_DELETE -> dayOfTask(op.entityId) in days
+                DeviceSyncOpType.STROKE_ADD ->
+                    isTaskStroke(op) && dayOfTask(decodePayload<StrokePayload>(op)?.syncTaskId) in days
+                DeviceSyncOpType.STROKE_DELETE -> {
+                    val pageId = runCatching { db.strokeDao().getById(op.entityId) }.getOrNull()?.pageId
+                    val day = pageId?.let { taskDao.getDayDateByPageId(it) }
+                        ?: dayOfTask(db.taskInkOriginDao().get(op.entityId)?.syncTaskId)
+                    day in days
+                }
+                else -> false
+            }
+        }
     }
 
     private fun applyExternalTaskSyncLink(localTaskId: String, linkWire: ExternalTaskSyncLinkWire?) {
@@ -1574,7 +1637,8 @@ class DeviceSyncApplier(
         geometry: LocalDeviceGeometry,
         modifiedPageIds: MutableSet<String>,
         modifiedMemoDays: MutableSet<String>,
-        modifiedTaskDays: MutableSet<String>
+        modifiedTaskDays: MutableSet<String>,
+        inkChangedTasks: MutableSet<String>
     ): Boolean {
         if (isBlockedByTombstone(DeviceSyncEntityType.STROKE, op.entityId, op.hlc)) return false
         val syncDao = db.deviceSyncDao()
@@ -1604,56 +1668,45 @@ class DeviceSyncApplier(
             val localTask = db.taskDao().getBySyncTaskId(syncTaskId) ?: return false
             if (PagePersistenceGate.isDeleting(localTask.pageId)) return false
 
-            val targetFrame = geometry.rowFrame(localTask.rowIndex)
-            val stroke = if (payload.taskRowFrame != null) {
-                val projected = TaskStrokeProjector.projectToTargetRow(
-                    points = points,
-                    srcSize = payload.size,
-                    srcFrame = payload.taskRowFrame,
-                    targetFrame = targetFrame
-                )
-                Stroke(
-                    id = payload.id,
-                    size = projected.size,
-                    pen = pen,
-                    color = payload.color,
-                    maxPressure = payload.maxPressure,
-                    top = projected.top,
-                    bottom = projected.bottom,
-                    left = projected.left,
-                    right = projected.right,
-                    points = projected.points,
-                    pageId = localTask.pageId,
-                    createdAt = Date(payload.createdAt),
-                    updatedAt = Date(clock())
-                )
-            } else {
-                Stroke(
-                    id = payload.id,
-                    size = payload.size,
-                    pen = pen,
-                    color = payload.color,
-                    maxPressure = payload.maxPressure,
-                    top = payload.top,
-                    bottom = payload.bottom,
-                    left = payload.left,
-                    right = payload.right,
-                    points = points,
-                    pageId = localTask.pageId,
-                    createdAt = Date(payload.createdAt),
-                    updatedAt = Date(clock())
-                )
-            }
-
-            PagePersistenceGate.withWrite(localTask.pageId) {
-                db.strokeDao().create(stroke)
+            // The stroke is kept as it was written (tasks/TaskInkStore): an original arrives with its
+            // row box at 0/0, a payload of an older build with the row's place on the sender's page.
+            // This tablet's copy is fitted at the end of the batch, with the rest of the task's ink.
+            val frame = payload.taskRowFrame ?: geometry.taskRowsOrNull()?.row(localTask.rowIndex)?.let {
+                // No box at all (never sent by any build): read as written in this tablet's row
+                TaskRowFrameWire(localTask.rowIndex, it.top, it.height, it.left, it.width)
             } ?: return false
+            val previousTask = db.taskInkOriginDao().get(payload.id)?.syncTaskId
+            val stored = TaskInkStore.storeRemote(
+                db,
+                strokeId = payload.id,
+                syncTaskId = syncTaskId,
+                sb1 = sb1Bytes,
+                points = points,
+                size = payload.size,
+                pen = payload.pen,
+                color = payload.color,
+                maxPressure = payload.maxPressure,
+                top = payload.top,
+                bottom = payload.bottom,
+                left = payload.left,
+                right = payload.right,
+                frameLeft = frame.drawLeftPx,
+                frameTop = frame.rowTopPx,
+                frameWidth = frame.drawWidthPx,
+                frameHeight = frame.rowHeightPx,
+                createdAt = payload.createdAt,
+                originDeviceId = remoteDeviceId,
+                hlc = op.hlc
+            )
+            if (!stored) return false
+            inkChangedTasks += syncTaskId
+            // The same stroke moved here from another task: that task's ink changed too
+            previousTask?.let { inkChangedTasks += it }
 
             val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(payload))
             syncDao.upsertMeta(
                 SyncEntityMeta(DeviceSyncEntityType.STROKE, payload.id, op.hlc, null, hash, remoteDeviceId)
             )
-            modifiedPageIds += localTask.pageId
             modifiedTaskDays += localTask.dayDate
             return true
         }
@@ -1694,7 +1747,8 @@ class DeviceSyncApplier(
         now: Long,
         modifiedPageIds: MutableSet<String>,
         modifiedMemoDays: MutableSet<String>,
-        modifiedTaskDays: MutableSet<String>
+        modifiedTaskDays: MutableSet<String>,
+        inkChangedTasks: MutableSet<String>
     ): Boolean {
         val syncDao = db.deviceSyncDao()
         // Deletes run after the adds of a batch: a delete older than the stroke we hold belongs to
@@ -1704,11 +1758,18 @@ class DeviceSyncApplier(
         val existingStroke = runCatching { db.strokeDao().getById(op.entityId) }.getOrNull()
         // The page was just kept against its delete: it comes back whole, not with only the new ink.
         if (existingStroke != null && existingStroke.pageId in pagesKeptAgainstDelete) return false
+        // Task ink: the original goes with the stroke (also one this tablet has not fitted yet), and
+        // the rest of the task's ink is fitted again without it
+        val inkOrigin = db.taskInkOriginDao().get(op.entityId)
         if (existingStroke != null) {
             db.strokeDao().deleteAll(listOf(existingStroke.id))
             modifiedPageIds += existingStroke.pageId
             db.taskDao().getDayDateByPageId(existingStroke.pageId)?.let { modifiedTaskDays += it }
             db.dayPageDao().getDateByPageId(existingStroke.pageId)?.let { modifiedMemoDays += it }
+        }
+        if (inkOrigin != null) {
+            db.taskInkOriginDao().delete(listOf(op.entityId))
+            inkChangedTasks += inkOrigin.syncTaskId
         }
         syncDao.deleteMeta(DeviceSyncEntityType.STROKE, op.entityId)
         val knownTombstone = syncDao.getTombstone(DeviceSyncEntityType.STROKE, op.entityId)

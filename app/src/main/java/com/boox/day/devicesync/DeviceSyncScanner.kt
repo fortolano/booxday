@@ -38,6 +38,7 @@ import com.boox.day.editor.utils.tasksTopOffset
 import com.boox.day.ocr.model.UnifiedOcrStatus
 import com.boox.day.ui.convertDpToPixel
 import com.boox.day.sync.BackupArchive
+import com.boox.day.tasks.TaskInkStore
 import com.boox.day.tasks.TaskPagination
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
@@ -197,7 +198,7 @@ class DeviceSyncScanner(
             blobSha256: String? = null,
             fieldHlcsJson: String? = null,
             extraMetaJson: String? = null
-        ) {
+        ): String {
             val ts = stamp(knownToSync = existingMeta.containsKey(entityType to entityId))
             syncDao.deleteUnbatchedOutboxForEntity(entityType, entityId)
             syncDao.insertOutboxOp(
@@ -226,6 +227,7 @@ class DeviceSyncScanner(
             // Clear any older tombstone if entity was recreated locally
             syncDao.deleteTombstone(entityType, entityId)
             enqueued++
+            return ts
         }
 
         // 0. Stamp and enqueue pending delete tombstones captured by SQLite AFTER DELETE triggers
@@ -327,6 +329,16 @@ class DeviceSyncScanner(
 
         // 3. Task pages lookup (needed to separate Memo pages/strokes from Task pages/strokes)
         val needTasksLookup = scanPagesAndDays || scanTasks || scanStrokes
+        // Task ink is sent as it was written (tasks/TaskInkStore). Ink written here since the last
+        // look gets its original first, before the tasks are read: a row with new ink gets its task
+        // id there. That step needs this tablet's real rows; everything after it does not, so a
+        // tablet whose Tasks rows were never laid out still sends and counts the ink it holds.
+        val inkOrigins = db.taskInkOriginDao()
+        if (needTasksLookup) {
+            inkOrigins.deleteWithoutTask()
+            geometry.taskRowsOrNull()?.let { TaskInkStore.adoptNewInk(db, it, deviceId, isDayReflowed) }
+        }
+        val tasksWithInk: Set<String> = if (scanTasks) inkOrigins.getTasksWithInk().toHashSet() else emptySet()
         val allTasks = if (needTasksLookup) db.taskDao().getAllTasks() else emptyList()
         val taskPageIds = allTasks.mapTo(HashSet()) { it.pageId }
         val tasksByPageId = allTasks.groupBy { it.pageId }
@@ -513,17 +525,11 @@ class DeviceSyncScanner(
         // 7. Tasks (skip reflowed full-screen days; assign stable syncTaskId lazily to non-empty slots)
         val taskIdToSyncTaskId = HashMap<String, String>()
         if (scanTasks) {
-            val strokesByPageId = HashMap<String, List<Stroke>>()
-            for (pageId in taskPageIds) {
-                strokesByPageId[pageId] = strokeDao.getAllForPage(pageId)
-            }
             val activeTasks = mutableListOf<Pair<Task, String>>()
 
             for (task in allTasks) {
             if (isDayReflowed(task.dayDate)) continue
-            val pageStrokes = strokesByPageId[task.pageId].orEmpty()
-            val rowFrame = geometry.rowFrame(task.rowIndex)
-            val rowHasInk = geometry.tasksMeasured && pageStrokes.any { strokeBelongsToRow(it, rowFrame) }
+            val rowHasInk = task.syncTaskId != null && task.syncTaskId in tasksWithInk
             val hasContent = taskHasSyncableContent(task) || rowHasInk
             if (!hasContent && task.syncTaskId == null) continue
             if (!hasContent && task.syncTaskId != null) {
@@ -655,37 +661,17 @@ class DeviceSyncScanner(
 
             val isTaskPage = stroke.pageId in taskPageIds
             if (isTaskPage) {
-                val pageTasks = tasksByPageId[stroke.pageId].orEmpty()
-                val dayDate = pageTasks.firstOrNull()?.dayDate
+                val dayDate = tasksByPageId[stroke.pageId]?.firstOrNull()?.dayDate
                 if (dayDate != null && isDayReflowed(dayDate)) continue
-                if (!geometry.tasksMeasured) continue
-                val matchedTask = pageTasks.firstOrNull { strokeBelongsToRow(stroke, geometry.rowFrame(it.rowIndex)) }
-                    ?: continue
-                val syncTaskId = taskIdToSyncTaskId[matchedTask.id] ?: matchedTask.syncTaskId ?: continue
-                val rowFrame = geometry.rowFrame(matchedTask.rowIndex)
-                val sb1Bytes = encodeStrokePoints(stroke.points, computeStrokeMask(stroke.points))
-                val payload = StrokePayload(
-                    id = stroke.id,
-                    pageId = stroke.pageId,
-                    pageKind = "TASK",
-                    syncTaskId = syncTaskId,
-                    pen = stroke.pen.name,
-                    color = stroke.color,
-                    size = stroke.size,
-                    maxPressure = stroke.maxPressure,
-                    top = stroke.top,
-                    bottom = stroke.bottom,
-                    left = stroke.left,
-                    right = stroke.right,
-                    sb1Base64 = Base64.encodeToString(sb1Bytes, Base64.NO_WRAP),
-                    taskRowFrame = rowFrame,
-                    createdAt = stroke.createdAt.time
-                )
-                val payloadJson = json.encodeToString(payload)
-                emitOp(
+                // Only the original is ever sent: a stroke without one (it could not be matched to
+                // a row yet) waits, it is never sent as this tablet happens to show it
+                val origin = inkOrigins.get(stroke.id) ?: continue
+                val payloadJson = json.encodeToString(origin.toStrokePayload())
+                val sentAt = emitOp(
                     DeviceSyncEntityType.STROKE, stroke.id, DeviceSyncOpType.STROKE_ADD,
                     payloadJson, sha256Hex(payloadJson)
                 )
+                inkOrigins.setHlc(stroke.id, sentAt)
             } else {
                 val sb1Bytes = encodeStrokePoints(stroke.points, computeStrokeMask(stroke.points))
                 val payload = StrokePayload(

@@ -122,6 +122,9 @@ object TaskPagination {
 
     fun isReflowed(date: String): Boolean = current?.date == date || changingDate == date
 
+    /** The days on full screen pages now (at most one, plus one being changed). */
+    fun reflowedDays(): Set<String> = setOfNotNull(current?.date, changingDate)
+
     fun rowsPerPage(date: String): Int = current?.takeIf { it.date == date }?.rows ?: NORMAL_ROWS
 
     /** Height of the Tasks rows on screen, for a view of [viewHeight] px. */
@@ -369,8 +372,13 @@ object TaskPagination {
 
         // Slots up to the last one in use; trailing empty ones are dropped
         val parentIds = tasks.mapNotNullTo(HashSet()) { it.parentTaskId }
+        val inkOrigins = db.taskInkOriginDao()
         val lastUsed = maxOf(
-            taskOfSlot.filterValues { it.holdsContent(parentIds) }.keys.maxOrNull() ?: -1,
+            // Handwriting not placed in its row yet (tasks/TaskInkStore) is content like any other:
+            // dropping that row would delete the task on every tablet
+            taskOfSlot.filterValues { task ->
+                task.holdsContent(parentIds) || task.syncTaskId?.let { inkOrigins.taskHasInk(it) } == true
+            }.keys.maxOrNull() ?: -1,
             inkOfSlot.keys.maxOrNull() ?: -1,
             textOfSlot.keys.maxOrNull() ?: -1
         )

@@ -66,7 +66,7 @@ class Migration35To36Test {
             )
         }
 
-        val migrated = openMigrated(MIGRATION_35_36)
+        val migrated = openMigrated(MIGRATION_35_36, MIGRATION_36_37)
 
         val page = migrated.pageDao().getById("page-1")!!
         assertEquals("lined", page.background)
@@ -110,7 +110,7 @@ class Migration35To36Test {
 
         val migrated = openMigrated(
             MIGRATION_29_30, MIGRATION_30_31, MIGRATION_31_32,
-            MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36
+            MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37
         )
 
         val page = migrated.pageDao().getById("legacy-page")

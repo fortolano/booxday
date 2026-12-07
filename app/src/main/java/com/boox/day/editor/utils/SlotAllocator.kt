@@ -379,6 +379,9 @@ object SlotAllocator {
         // A child task is NOT empty even if all text fields are blank
         if (task.parentTaskId != null) return false
 
+        // Handwriting from another tablet that is not placed in this row yet (tasks/TaskInkStore)
+        if (com.boox.day.tasks.TaskInkStore.rowHoldsInk(task)) return false
+
         // Check strokes (most expensive, do last)
         val rowBounds = calculateRowBounds(task.rowIndex, canvasHeight, ROWS_PER_PAGE)
         if (hasIntentionalStrokeContent(strokes, rowBounds)) return false

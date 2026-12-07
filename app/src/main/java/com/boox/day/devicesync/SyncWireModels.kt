@@ -1,5 +1,7 @@
 package com.boox.day.devicesync
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
@@ -175,8 +177,24 @@ data class StrokePayload(
     val right: Float,
     val sb1Base64: String,
     val taskRowFrame: TaskRowFrameWire? = null,
-    val createdAt: Long
-)
+    val createdAt: Long,
+    /**
+     * [INK_SPACE_TASK] marks task ink sent as it was written (docs/CROSS_DEVICE_CONTENT_PLAN.md,
+     * phase 1): the points are measured from the start of the row's writing area and the top of the
+     * row box, and [taskRowFrame] is that box (`rowTopPx` and `drawLeftPx` 0). Left out of the JSON
+     * when null, so memo strokes and what older builds send read and hash as before.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val inkSpace: String? = null
+) {
+    companion object {
+        const val INK_SPACE_TASK = "task"
+
+        /** Task ink belongs to its task, not to a page: every tablet keeps it on a page of its own. */
+        const val TASK_INK_PAGE_ID = "task-ink"
+    }
+}
 
 @Serializable
 data class TextAnnotationPayload(

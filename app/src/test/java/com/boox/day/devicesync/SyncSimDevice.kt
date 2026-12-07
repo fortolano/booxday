@@ -57,8 +57,11 @@ internal open class SyncSimDevice(
     val transport: FakeSyncTransport,
     initialWallMs: Long = 1_765_000_000_000L,
     database: AppDatabase? = null,
-    isDayReflowed: (String) -> Boolean = { false }
+    /** Days on full screen pages on this tablet (the app's tablet passes `TaskPagination.reflowedDays()`). */
+    reflowedDays: () -> Set<String> = { emptySet() }
 ) {
+    private val isDayReflowed: (String) -> Boolean = { it in reflowedDays() }
+
     /** The tablet's screen and Tasks rows now; a test changes it to model a layout change. */
     @Volatile var geometry: LocalDeviceGeometry = geometry
     val wallClock = AtomicLong(initialWallMs)
@@ -108,7 +111,8 @@ internal open class SyncSimDevice(
         activeMemoPageIdProvider = { activeMemoPageId },
         serializeWrites = false,
         clock = { wallClock.get() },
-        isStylusActive = { stylusActive }
+        isStylusActive = { stylusActive },
+        reflowedDays = reflowedDays
     )
 
     val reloader = LiveCanvasReloader(
@@ -139,6 +143,26 @@ internal open class SyncSimDevice(
     suspend fun sync(allowMassDeletes: Boolean = false): SyncRunResult =
         engine.syncNow(allowMassDeletes = allowMassDeletes)
 
+    private val compaction by lazy {
+        CompactionManager(
+            context = context,
+            db = db,
+            identityStore = identityStore,
+            hlc = hlc,
+            geometryProvider = { this.geometry },
+            minOpFilesToCompact = 1,
+            minIntervalBetweenCompactionsMs = 0L,
+            clock = { wallClock.get() }
+        )
+    }
+
+    /** This tablet writes a snapshot of everything it holds, for tablets that join later. */
+    suspend fun makeSnapshot(): CompactionResult {
+        val manifest = transport.readManifest()!!.content
+        val descriptors = transport.listDeviceDescriptors().map { SyncBatchCodec.decodeDeviceDescriptor(it.jsonBytes) }
+        return compaction.compactIfNeeded(transport, manifest, descriptors, force = true)
+    }
+
     fun createTaskPage(dayDate: String, pageIndex: Int = 0): List<Task> {
         val pageId = UUID.randomUUID().toString()
         db.pageDao().create(Page(id = pageId))
@@ -149,14 +173,23 @@ internal open class SyncSimDevice(
         return db.taskDao().getTasksForPage(dayDate, pageIndex)
     }
 
-    /** The task's ink on this tablet: the strokes that sit in its row. */
+    /**
+     * The task's ink as this tablet shows it: the fitted copies of its originals, and ink in its
+     * row that has no original yet (written here since the last sync).
+     */
     fun taskInk(syncTaskId: String): List<Stroke> {
         val task = db.taskDao().getBySyncTaskId(syncTaskId) ?: return emptyList()
-        val frame = geometry.rowFrame(task.rowIndex)
+        val origins = db.taskInkOriginDao()
+        val own = origins.getForTask(syncTaskId).mapTo(HashSet()) { it.strokeId }
+        val rows = geometry.taskRows()
         return db.strokeDao().getAllForPage(task.pageId)
-            .filter { DeviceSyncScanner.strokeBelongsToRow(it, frame) }
+            .filter { it.id in own || (rows.rowOf(it) == task.rowIndex && origins.get(it.id) == null) }
             .sortedBy { it.left }
     }
+
+    /** The task's originals: each stroke's points as stored and sent, byte for byte. */
+    fun originalInk(syncTaskId: String): List<List<Byte>> =
+        db.taskInkOriginDao().getForTask(syncTaskId).map { it.points.toList() }.sortedBy { it.hashCode() }
 }
 
 /** A pen stroke through the given points (x, y), in page pixels. */

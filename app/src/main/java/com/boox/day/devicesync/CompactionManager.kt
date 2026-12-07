@@ -16,6 +16,7 @@ import com.boox.day.devicesync.transport.RemoteWriteResult
 import com.boox.day.devicesync.transport.SyncTransport
 import com.boox.day.ocr.model.UnifiedOcrStatus
 import com.boox.day.sync.BackupArchive
+import com.boox.day.tasks.TaskInkStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -295,10 +296,11 @@ class CompactionManager(
             )
         }
 
-        // Tasks lookup
+        // Tasks lookup. Ink written here that has no original yet gets one first (a snapshot can be
+        // made right after a restore, before any scan), so no handwriting is left out.
+        geometry.taskRowsOrNull()?.let { TaskInkStore.adoptNewInk(db, it, identityStore.ensureIdentity().deviceId) }
         val allTasks = db.taskDao().getAllTasks()
         val taskPageIds = allTasks.mapTo(HashSet()) { it.pageId }
-        val tasksByPageId = allTasks.groupBy { it.pageId }
         val taskLinksByTaskId = db.taskSyncDao().getAllLinks().associateBy { it.taskId }
         val taskIdToSyncId = allTasks.mapNotNull { t -> t.syncTaskId?.let { t.id to it } }.toMap()
 
@@ -469,22 +471,8 @@ class CompactionManager(
             if (stroke.isUndecodable || stroke.points.isEmpty()) continue
             val sb1 = Base64.encodeToString(encodeStrokePoints(stroke.points, computeStrokeMask(stroke.points)), Base64.NO_WRAP)
             if (stroke.pageId in taskPageIds) {
-                val pageTasks = tasksByPageId[stroke.pageId].orEmpty()
-                val matched = pageTasks.firstOrNull { DeviceSyncScanner.strokeBelongsToRow(stroke, geometry.rowFrame(it.rowIndex)) }
-                    ?: continue
-                val syncId = matched.syncTaskId ?: continue
-                addOp(
-                    DeviceSyncOpType.STROKE_ADD, DeviceSyncEntityType.STROKE, stroke.id,
-                    json.encodeToJsonElement(
-                        StrokePayload(
-                            id = stroke.id, pageId = stroke.pageId, pageKind = "TASK", syncTaskId = syncId,
-                            pen = stroke.pen.name, color = stroke.color, size = stroke.size,
-                            maxPressure = stroke.maxPressure, top = stroke.top, bottom = stroke.bottom,
-                            left = stroke.left, right = stroke.right, sb1Base64 = sb1,
-                            taskRowFrame = geometry.rowFrame(matched.rowIndex), createdAt = stroke.createdAt.time
-                        )
-                    )
-                )
+                // Task ink is not taken from this tablet's fitted copies: see the originals below
+                continue
             } else {
                 addOp(
                     DeviceSyncOpType.STROKE_ADD, DeviceSyncEntityType.STROKE, stroke.id,
@@ -499,6 +487,18 @@ class CompactionManager(
                     )
                 )
             }
+        }
+
+        // Task ink, as it was written (tasks/TaskInkStore): a tablet that joins from this snapshot
+        // gets each writer's original, whichever tablet made the snapshot and whether or not that
+        // tablet has ever placed the ink in a row
+        val syncedTaskIds = taskIdToSyncId.values.toHashSet()
+        for (origin in db.taskInkOriginDao().getAllOrigins()) {
+            if (origin.syncTaskId !in syncedTaskIds) continue
+            addOp(
+                DeviceSyncOpType.STROKE_ADD, DeviceSyncEntityType.STROKE, origin.strokeId,
+                json.encodeToJsonElement(origin.toStrokePayload())
+            )
         }
 
         // Text annotations

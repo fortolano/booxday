@@ -2,21 +2,28 @@ package com.boox.day.devicesync
 
 import android.app.Application
 import android.content.Context
+import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.APP_DATABASE_FILE_NAME
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.DayPage
+import com.boox.day.data.db.DeviceSyncEntityType
+import com.boox.day.data.db.DeviceSyncOpType
 import com.boox.day.data.db.KvProxy
 import com.boox.day.data.db.Page
 import com.boox.day.data.db.Stroke
+import com.boox.day.data.db.StrokePoint
 import com.boox.day.data.db.Task
 import com.boox.day.data.db.TaskRepository
+import com.boox.day.data.db.encodeStrokePoints
 import com.boox.day.data.getDbDir
 import com.boox.day.editor.utils.TasksInkLayout
+import com.boox.day.tasks.TaskInkStore
 import com.boox.day.tasks.TaskPagination
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -61,7 +68,7 @@ class CrossDeviceTaskInkTest {
             context, id, name, screen, cloud,
             initialWallMs = 1_765_000_000_000L + startsLaterMs,
             database = AppDatabase.getDatabase(context),
-            isDayReflowed = { TaskPagination.isReflowed(it) }
+            reflowedDays = { TaskPagination.reflowedDays() }
         ).also { devices += it }
     }
 
@@ -182,26 +189,98 @@ class CrossDeviceTaskInkTest {
 
     // ── W4: a tablet never sends its fitted copy back out ───────────────────────────────────────
 
-    /** Another tablet moving the task to another day must not change a single point of its handwriting. */
+    /** Another tablet moving the task to another day and sorting that day must not change a byte of its handwriting. */
     @Test
-    fun taskMovedOnAnotherTablet_comesBackWithItsInkUnchanged() = runBlocking {
+    fun taskMovedAndSortedOnAnotherTablet_comesBackWithItsInkUnchanged() = runBlocking {
         val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
         val miniC = appDevice("dev-minic", "Note Mini C", SimScreens.noteMiniC, startsLaterMs = 1_000L)
+        val repo = TaskRepository(context)
+        val canvasHeight = SimScreens.noteMiniC.tasksCanvasHeightPx
         go103.writeTask(DAY, 0, "t-move", listOf(40f to 30f, 320f to 70f, 600f to 110f), listOf(620f to 40f, 640f to 100f))
         val written = go103.inkInRow("t-move")
         syncAll(go103, miniC)
+        val original = go103.originalInk("t-move")
+        assertEquals("strokes kept as written on the Go 10.3", 2, original.size)
+        assertEquals("the Mini C holds the same bytes", original, miniC.originalInk("t-move"))
 
         // The Mini C's user moves the task to the next day (the app's own move)
         miniC.wallClock.addAndGet(5_000L)
-        val onMini = miniC.db.taskDao().getBySyncTaskId("t-move")!!
-        val move = TaskRepository(context).moveTaskWithStrokes(onMini, NEXT_DAY, 0, SimScreens.noteMiniC.tasksCanvasHeightPx, context)
+        val move = repo.moveTaskWithStrokes(miniC.db.taskDao().getBySyncTaskId("t-move")!!, NEXT_DAY, 0, canvasHeight, context)
         assertTrue("the move on the Mini C", move.success)
+        assertEquals("strokes left without their original by the move", emptyList<String>(), miniC.db.taskInkOriginDao().getTaskStrokeIdsWithoutOrigin())
+        assertEquals("originals on the Mini C after the move", original, miniC.originalInk("t-move"))
+        syncAll(miniC, go103)
+        assertEquals("the task's day on the Go 10.3", NEXT_DAY, go103.db.taskDao().getBySyncTaskId("t-move")?.dayDate)
+        assertEquals("originals back on the Go 10.3 after the move", original, go103.originalInk("t-move"))
+        assertSameInk("handwriting on the Go 10.3 after the move", written, go103.inkInRow("t-move"))
+
+        // Then sorts the day: the task goes to the fifth row
+        miniC.wallClock.addAndGet(5_000L)
+        val moved = miniC.db.taskDao().getBySyncTaskId("t-move")!!
+        val fifthRow = miniC.db.taskDao().getTasksForPage(NEXT_DAY, moved.taskPageIndex).first { it.rowIndex == 4 }
+        assertTrue(
+            "the sort on the Mini C",
+            repo.reorderTasksWithStrokes(NEXT_DAY, listOf(TaskRepository.TaskReorderItem(moved, moved.taskPageIndex, 4, fifthRow.id)), canvasHeight)
+        )
+        assertEquals("strokes left without their original by the sort", emptyList<String>(), miniC.db.taskInkOriginDao().getTaskStrokeIdsWithoutOrigin())
         syncAll(miniC, go103)
 
         val back = go103.db.taskDao().getBySyncTaskId("t-move")
-        assertEquals("the task's day on the Go 10.3", NEXT_DAY, back?.dayDate)
+        assertEquals("the task's row on the Go 10.3", 4, back?.rowIndex)
+        assertEquals("originals back on the Go 10.3 after the sort", original, go103.originalInk("t-move"))
         assertEquals("pen line thickness back on the Go 10.3", listOf(5f, 5f), go103.taskInk("t-move").map { it.size })
         assertSameInk("handwriting back on the Go 10.3", written, go103.inkInRow("t-move"))
+        assertEquals("the round trip leaves the Go 10.3 nothing to send", 0, (go103.sync() as SyncRunResult.Success).pushedOps)
+    }
+
+    /** A copy of a task is a task of its own with the same handwriting, at its real size on the tablet that wrote it. */
+    @Test
+    fun taskCopiedOnAnotherTablet_keepsTheOriginalInk() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val miniC = appDevice("dev-minic", "Note Mini C", SimScreens.noteMiniC, startsLaterMs = 1_000L)
+        // 1,360 px of writing: wider than the Mini C's row, so it is shown shrunk there
+        go103.writeTask(DAY, 0, "t-copy", listOf(40f to 40f, 700f to 70f, 1400f to 100f))
+        syncAll(go103, miniC)
+        val original = go103.originalInk("t-copy")
+        assertTrue("shown shrunk on the Mini C", miniC.taskInk("t-copy").single().size < 5f)
+
+        miniC.wallClock.addAndGet(5_000L)
+        val copied = TaskRepository(context).copySingleTask(
+            miniC.db.taskDao().getBySyncTaskId("t-copy")!!, NEXT_DAY, 0, SimScreens.noteMiniC.tasksCanvasHeightPx
+        )
+        assertTrue("the copy on the Mini C: $copied", copied.isSuccess)
+        val copyId = miniC.db.taskDao().getTasksForDay(NEXT_DAY).single { it.syncTaskId != null }.syncTaskId!!
+        assertEquals("the copy's originals on the Mini C", original, miniC.originalInk(copyId))
+        syncAll(miniC, go103)
+
+        assertEquals("the copy's originals on the Go 10.3", original, go103.originalInk(copyId))
+        val onGo = go103.taskInk(copyId).single()
+        assertEquals("the copy's pen line on the Go 10.3", 5f, onGo.size, 0.001f)
+        assertEquals("the copy's length on the Go 10.3", 1360f, onGo.right - onGo.left, 0.5f)
+        assertEquals("the task it was copied from is still there", DAY, go103.db.taskDao().getBySyncTaskId("t-copy")?.dayDate)
+    }
+
+    /** A tablet that joins later gets the writer's ink, whichever tablet made the snapshot it joins from. */
+    @Test
+    fun tabletJoiningFromAnotherTabletsSnapshot_getsTheWritersOriginal() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val palma = device("dev-palma", "Palma 3", SimScreens.palma3, startsLaterMs = 1_000L)
+        go103.writeTask(DAY, 0, "t-snap", listOf(40f to 40f, 700f to 70f, 1400f to 100f))
+        syncAll(go103, palma, go103)
+        val original = go103.originalInk("t-snap")
+        assertTrue("shown shrunk on the Palma 3", palma.taskInk("t-snap").single().size < 3f)
+
+        palma.wallClock.addAndGet(5_000L)
+        val snapshot = palma.makeSnapshot()
+        assertTrue("the Palma 3's snapshot: $snapshot", snapshot is CompactionResult.Compacted)
+        val go7 = device("dev-go7", "Go 7", SimScreens.go7, startsLaterMs = 10_000L)
+        val joined = go7.sync()
+        assertNotNull("the Go 7 joined from the snapshot: $joined", (joined as? SyncRunResult.Success)?.appliedSnapshotEpoch)
+
+        assertEquals("the Go 7 holds the Go 10.3's ink as written", original, go7.originalInk("t-snap"))
+        val shown = go7.taskInk("t-snap").single()
+        val row = SimScreens.go7.rowFrame(0)
+        assertEquals("fitted to the Go 7's own row: it ends at the row's end", row.drawLeftPx + row.drawWidthPx, shown.right, 0.5f)
     }
 
     /** When a tablet's Tasks rows change height it re-fits the ink it shows. That is its own business. */
@@ -210,19 +289,20 @@ class CrossDeviceTaskInkTest {
         val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
         val miniC = appDevice("dev-minic", "Note Mini C", SimScreens.noteMiniC, startsLaterMs = 1_000L)
         go103.writeTask(DAY, 0, "t-rows", listOf(40f to 30f, 320f to 70f, 600f to 110f))
-        syncAll(go103, miniC, go103, miniC)
-        assertEquals("nothing left to send before the change", 0, (miniC.sync() as SyncRunResult.Success).pushedOps)
-
-        // The Mini C's Tasks area becomes 100 px shorter (a taller header, another BOOX DPI setting)
-        miniC.wallClock.addAndGet(5_000L)
-        val shorter = SimScreens.noteMiniC.copy(tasksCanvasHeightPx = 1150f)
-        // The rows its ink was last fitted to, as the app keeps them
+        syncAll(go103, miniC, go103)
+        // The rows the Mini C's ink was last fitted to, as the app keeps them
         KvProxy(context).setAppSettings(
             GlobalAppSettings.current.copy(
                 tasksInkCanvasHeight = SimScreens.noteMiniC.tasksCanvasHeightPx,
                 tasksInkTopOffset = SimScreens.noteMiniC.tasksTopOffsetPx
             )
         )
+        syncAll(miniC)
+        assertEquals("nothing left to send before the change", 0, (miniC.sync() as SyncRunResult.Success).pushedOps)
+
+        // The Mini C's Tasks area becomes 100 px shorter (a taller header, another BOOX DPI setting)
+        miniC.wallClock.addAndGet(5_000L)
+        val shorter = SimScreens.noteMiniC.copy(tasksCanvasHeightPx = 1150f)
         allowTasksInkLayoutToRunAgain()
         val before = miniC.taskInk("t-rows").single()
         val refitted = TasksInkLayout.ensureInkMatchesRows(context, shorter.tasksCanvasHeightPx, shorter.tasksTopOffsetPx, realignOnFirstRun = false)
@@ -275,7 +355,99 @@ class CrossDeviceTaskInkTest {
         syncAll(go103, fresh)
 
         assertTrue("the memo's ink is on the fresh tablet", fresh.db.strokeDao().getAllForPage("memo-1").any { it.id == "memo-ink" })
-        assertEquals("the task is on the fresh tablet", "Call Ana", fresh.db.taskDao().getBySyncTaskId("t-hand")?.typedText)
+        val task = fresh.db.taskDao().getBySyncTaskId("t-hand")
+        assertEquals("the task is on the fresh tablet", "Call Ana", task?.typedText)
+        assertEquals("its handwriting is kept as written", go103.originalInk("t-hand"), fresh.originalInk("t-hand"))
+        assertTrue("no ink is placed while the rows are unknown", fresh.db.strokeDao().getAllForPage(task!!.pageId).isEmpty())
+
+        // Still without ever showing Tasks, it makes a snapshot: a tablet joining from it gets the handwriting
+        fresh.wallClock.addAndGet(5_000L)
+        assertTrue(fresh.makeSnapshot() is CompactionResult.Compacted)
+        val third = device("dev-third", "Go 7", SimScreens.go7, startsLaterMs = 10_000L)
+        assertNotNull((third.sync() as? SyncRunResult.Success)?.appliedSnapshotEpoch)
+        assertEquals("the third tablet holds the handwriting as written", go103.originalInk("t-hand"), third.originalInk("t-hand"))
+
+        // The rows are laid out for the first time: the handwriting is there, fitted, and nothing is fetched or sent for it
+        fresh.geometry = SimScreens.palma3
+        assertEquals("fitted copies built when the rows became known", 1, TaskInkStore.fitWaitingInk(fresh.db, fresh.geometry.taskRows()).size)
+        val shown = fresh.taskInk("t-hand").single()
+        val row = SimScreens.palma3.rowFrame(0)
+        assertTrue("inside the Palma 3's row", shown.top >= row.rowTopPx && shown.bottom <= row.rowTopPx + row.rowHeightPx && shown.left >= row.drawLeftPx)
+        assertEquals("pen line thickness", 5f, shown.size, 0.001f)
+        assertEquals("ops sent by the fresh tablet", 0, (fresh.sync() as SyncRunResult.Success).pushedOps)
+    }
+
+    /** While a task's handwriting waits to be placed, its row looks empty. It must not be given to another task. */
+    @Test
+    fun rowWhoseHandwritingIsNotPlacedYet_isNotTakenForAnotherTask() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val fresh = appDevice("dev-fresh", "Note Mini C", SimScreens.noteMiniC.copy(tasksMeasured = false), startsLaterMs = 1_000L)
+        go103.writeTask(DAY, 0, "t-wait", listOf(40f to 50f, 300f to 90f))   // handwriting only, no words
+        syncAll(go103, fresh)
+
+        val repo = TaskRepository(context)
+        val (rows, _) = repo.getOrCreateTasksForPage(DAY, 0)
+        val waiting = rows.single { it.syncTaskId == "t-wait" }
+        assertTrue("the row is known to hold handwriting", TaskInkStore.rowHoldsInk(waiting))
+        val free = repo.findFirstEmptyRow(rows, SimScreens.noteMiniC.tasksCanvasHeightPx)
+        assertTrue("row ${waiting.rowIndex} holds the waiting task; the first free row is $free", free != waiting.rowIndex)
+        assertTrue("it counts as a task with content", repo.taskHasRealContent(waiting, SimScreens.noteMiniC.tasksCanvasHeightPx))
+    }
+
+    /** A stroke sent by a build from before originals (page pixels plus the sender's row) is accepted and shown. */
+    @Test
+    fun strokeSentByAnOlderBuild_isAcceptedAndShown() = runBlocking {
+        val miniC = device("dev-minic", "Note Mini C", SimScreens.noteMiniC)
+        miniC.createTaskPage(DAY, 0)
+        val senderRow = SimScreens.go103.rowFrame(2)
+        val senderPoints = listOf(
+            StrokePoint(x = senderRow.drawLeftPx + 40f, y = senderRow.rowTopPx + 50f, pressure = 1200f),
+            StrokePoint(x = senderRow.drawLeftPx + 300f, y = senderRow.rowTopPx + 90f, pressure = 1500f)
+        )
+        val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+        val stamp = "1765000000000-0000-dev-old"
+        val batch = SyncBatchCodec.buildEnvelope(
+            syncSpaceId = "space", deviceId = "dev-old", seq = 1L,
+            authorDevice = AuthorDeviceInfo("Go 10.3", 1860, 2480, 300),
+            ops = listOf(
+                SyncWireOp(
+                    opId = "op-task", type = DeviceSyncOpType.TASK_UPSERT, entityType = DeviceSyncEntityType.TASK,
+                    entityId = "t-old", hlc = stamp,
+                    payload = json.encodeToJsonElement(
+                        TaskPayload.serializer(),
+                        TaskPayload(syncTaskId = "t-old", dayDate = DAY, preferredPageIndex = 0, preferredRowIndex = 2, createdAt = 1_765_000_000_000L)
+                    )
+                ),
+                SyncWireOp(
+                    opId = "op-ink", type = DeviceSyncOpType.STROKE_ADD, entityType = DeviceSyncEntityType.STROKE,
+                    entityId = "s-old", hlc = "1765000000000-0001-dev-old",
+                    payload = json.encodeToJsonElement(
+                        StrokePayload.serializer(),
+                        StrokePayload(
+                            id = "s-old", pageId = "senders-task-page", pageKind = "TASK", syncTaskId = "t-old",
+                            pen = "BALLPEN", color = -16777216, size = 5f,
+                            top = senderRow.rowTopPx + 50f, bottom = senderRow.rowTopPx + 90f,
+                            left = senderRow.drawLeftPx + 40f, right = senderRow.drawLeftPx + 300f,
+                            sb1Base64 = Base64.encodeToString(encodeStrokePoints(senderPoints), Base64.NO_WRAP),
+                            taskRowFrame = senderRow, createdAt = 1_765_000_000_000L
+                        )
+                    )
+                )
+            ),
+            nowMs = 1_765_000_000_000L
+        )
+        assertTrue(miniC.applier.applyBatch(batch) is ApplyOutcome.Applied)
+
+        val kept = miniC.db.taskInkOriginDao().get("s-old")
+        assertNotNull("the stroke is kept as an original", kept)
+        assertEquals("measured from the start of the writing area", 40f, kept!!.left, 0.01f)
+        assertEquals("and from the top of the row", 50f, kept.top, 0.01f)
+        assertEquals("with the sender's row box", senderRow.rowHeightPx, kept.frameHeight, 0.01f)
+        val shown = miniC.taskInk("t-old").single()
+        val row = SimScreens.noteMiniC.rowFrame(2)
+        assertEquals("shown at the start of the Mini C's writing area, at real size", row.drawLeftPx + 40f, shown.left, 0.05f)
+        assertEquals(260f, shown.right - shown.left, 0.05f)
+        assertTrue("inside the Mini C's row", shown.top >= row.rowTopPx && shown.bottom <= row.rowTopPx + row.rowHeightPx)
     }
 
     // ── W6: a day open on full screen pages ─────────────────────────────────────────────────────

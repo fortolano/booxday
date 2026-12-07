@@ -214,6 +214,8 @@ class RecurringTaskMaterializer(
         if (task.migrationCount != 0) return false
         if (task.originalDate != null) return false
         if (task.lastMigratedAt != null) return false
+        // Handwriting from another tablet that is not placed in this row yet (tasks/TaskInkStore)
+        if (com.boox.day.tasks.TaskInkStore.rowHoldsInk(task)) return false
 
         val rowBounds = calculateRowBounds(task.rowIndex, canvasHeight, 10)
         val hasStrokes = hasIntentionalStrokeContent(

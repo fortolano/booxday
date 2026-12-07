@@ -361,6 +361,11 @@ class DeviceIdentityStore internal constructor(
         private const val KEY_APPLIED_RESTORE_EPOCH = "applied_restore_epoch"
         private const val KEY_PRE_SYNC_BASELINE_PENDING = "pre_sync_baseline_pending"
 
+        /** This tablet's sync id if it has one, without making one ("" otherwise). */
+        fun storedDeviceId(context: Context): String =
+            context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_DEVICE_ID, null)?.trim().orEmpty()
+
         fun get(context: Context): DeviceIdentityStore = DeviceIdentityStore(
             prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
             hmacSigner = HmacSigner(::signWithAndroidKeystore)

@@ -32,6 +32,7 @@ import com.boox.day.editor.utils.createMigratedStrokes
 import com.boox.day.editor.utils.extractStrokesForRow
 import com.boox.day.editor.utils.groupStrokesByRow
 import com.boox.day.editor.utils.tasksTopOffset
+import com.boox.day.tasks.TaskInkStore
 import com.boox.day.tasks.TaskPagination
 import java.util.Collections
 import java.util.Date
@@ -1072,6 +1073,27 @@ class TaskRepository(internal val context: Context) {
         // A task due on its own day stays due on its day (owner, 31 Oct 2026; task sync sends it)
         val targetDay = if (source.dueDay != null && source.dueDay == source.dayDate) taskDao.getDayDateById(targetTaskId) else null
         writeDueDay(targetTaskId, targetDay ?: source.dueDay)
+    }
+
+    /**
+     * A moved or sorted task's ink is re-created under new stroke ids ([to], made from [from] one
+     * for one): each new stroke takes the original of the stroke it was made from, unchanged, so
+     * what other tablets and backups get stays the ink as it was written (tasks/TaskInkStore).
+     * Called before the old strokes are deleted.
+     */
+    private fun carryInkOriginals(from: List<Stroke>, to: List<Stroke>) {
+        TaskInkStore.carry(AppDatabase.getDatabase(context), from.map { it.id }.zip(to.map { it.id }))
+    }
+
+    /** The same for a copied task: the copy in [target] gets its own originals, equal to the source's. */
+    private fun carryInkOriginalsToCopy(from: List<Stroke>, to: List<Stroke>, target: Task?) {
+        if (target == null) return
+        val db = AppDatabase.getDatabase(context)
+        if (from.none { db.taskInkOriginDao().get(it.id) != null }) return
+        // Originals belong to a task: the copy is a task of its own from here on
+        val copyId = taskDao.getById(target.id)?.syncTaskId
+            ?: java.util.UUID.randomUUID().toString().also { taskDao.setSyncTaskId(target.id, it) }
+        TaskInkStore.carry(db, from.map { it.id }.zip(to.map { it.id }), toSyncTaskId = copyId)
     }
 
     // Effects queued by the multi-step operation running in this thread's transaction.
@@ -2656,8 +2678,8 @@ class TaskRepository(internal val context: Context) {
                     rowBounds
                 )
 
-                // Skip if has strokes
-                if (hasStrokes) continue
+                // Skip if has strokes, or handwriting from another tablet that is not placed in its row yet
+                if (hasStrokes || TaskInkStore.rowHoldsInk(task)) continue
 
                 // This slot is truly empty - check for orphaned metadata
                 val hasOrphanedMetadata = task.isCompleted ||
@@ -2788,6 +2810,7 @@ class TaskRepository(internal val context: Context) {
                     )
 
                     // Delete old strokes, add new ones
+                    carryInkOriginals(siblingStrokes, migratedStrokes)
                     val sourceStrokeIds = siblingStrokes.map { it.id }
                     strokeRepository.deleteAll(sourceStrokeIds)
                     strokeRepository.create(migratedStrokes)
@@ -3105,7 +3128,8 @@ class TaskRepository(internal val context: Context) {
                     it.typedText?.isNotBlank() == true ||
                     it.convertedText?.isNotBlank() == true ||
                     it.recognizedText?.isNotBlank() == true ||
-                    it.parentTaskId != null  // Child tasks are NOT empty slots
+                    it.parentTaskId != null ||  // Child tasks are NOT empty slots
+                    TaskInkStore.rowHoldsInk(it)  // handwriting not placed in its row yet
             }
             .map { it.rowIndex }
             .toMutableSet()
@@ -3195,6 +3219,7 @@ class TaskRepository(internal val context: Context) {
                 )
 
                 // Joins the move's transaction
+                carryInkOriginals(strokesInRow, migratedStrokes)
                 strokeRepo.migrateStrokes(sourceStrokeIds, migratedStrokes)
 
                 afterCommit {
@@ -3319,7 +3344,7 @@ class TaskRepository(internal val context: Context) {
         if (!taskRowHasContent(first, rowStrokes(first, fromStrokes), calculateRowBounds(first.rowIndex, move.canvasHeight, 10))) return false
         val sourceIds = sources.map { it.id }.toSet()
         val blocked = targets.any { target ->
-            target.id !in sourceIds && (target.parentTaskId != null ||
+            target.id !in sourceIds && (target.parentTaskId != null || TaskInkStore.rowHoldsInk(target) ||
                 taskRowHasContent(target, rowStrokes(target, toStrokes), calculateRowBounds(target.rowIndex, move.canvasHeight, 10)))
         }
         if (blocked) return false
@@ -3335,6 +3360,7 @@ class TaskRepository(internal val context: Context) {
                     targetPageId = target.pageId
                 )
                 val strokeIds = strokes.map { it.id }
+                carryInkOriginals(strokes, migrated)
                 strokeRepo.migrateStrokes(strokeIds, migrated)
                 afterCommit {
                     PageDataManager.removeStrokes(strokeIds, source.pageId)
@@ -3617,6 +3643,7 @@ class TaskRepository(internal val context: Context) {
                         if (strokesInRow.isNotEmpty()) {
                             val migratedStrokes = createMigratedStrokes(strokesInRow, sourceRowBounds, targetRowBounds, targetPageId)
                             val sourceStrokeIds = strokesInRow.map { it.id }
+                            carryInkOriginals(strokesInRow, migratedStrokes)
                             strokeRepository.deleteAll(sourceStrokeIds)
                             strokeRepository.create(migratedStrokes)
                             val migratedPageId = targetPageId
@@ -3712,7 +3739,8 @@ class TaskRepository(internal val context: Context) {
                 task?.typedText?.isNotBlank() == true ||
                 task?.convertedText?.isNotBlank() == true ||
                 task?.recognizedText?.isNotBlank() == true ||
-                task?.parentTaskId != null) {  // Child tasks are NOT empty slots
+                task?.parentTaskId != null ||  // Child tasks are NOT empty slots
+                (task != null && TaskInkStore.rowHoldsInk(task))) {  // handwriting not placed in its row yet
                 usedRows.add(rowIdx)
             }
         }
@@ -3757,7 +3785,8 @@ class TaskRepository(internal val context: Context) {
                 task.priority.isNotBlank() ||
                 task.dueDay != null ||
                 task.parentTaskId != null ||
-                task.templateId != null
+                task.templateId != null ||
+                TaskInkStore.rowHoldsInk(task)
         }
     }
 
@@ -3973,6 +4002,7 @@ class TaskRepository(internal val context: Context) {
                 if (strokesInRow.isNotEmpty()) {
                     val migratedStrokes = createMigratedStrokes(strokesInRow, sourceRowBounds, targetRowBounds, targetPageId)
                     val sourceStrokeIds = strokesInRow.map { it.id }
+                    carryInkOriginals(strokesInRow, migratedStrokes)
                     strokeRepository.deleteByIdsOnPage(sourcePageId, sourceStrokeIds)
                     strokeRepository.create(migratedStrokes)
                     // Cache follows once the move commits (plan §13.2-4)
@@ -4492,6 +4522,7 @@ class TaskRepository(internal val context: Context) {
                     if (strokesInRow.isNotEmpty()) {
                         val copiedStrokes = createMigratedStrokes(strokesInRow, sourceRowBounds, targetRowBounds, targetPageId)
                         strokeRepository.create(copiedStrokes)
+                        carryInkOriginalsToCopy(strokesInRow, copiedStrokes, targetTasks.find { it.rowIndex == targetRowIndex })
                         PageDataManager.addStrokes(copiedStrokes, targetPageId)
                         pagesWithCopiedStrokes.add(targetPageId)  // Track for recognition
                     }
@@ -4781,6 +4812,7 @@ class TaskRepository(internal val context: Context) {
                 if (strokesInRow.isNotEmpty()) {
                     val copiedStrokes = createMigratedStrokes(strokesInRow, sourceRowBounds, targetRowBounds, targetPageId)
                     strokeRepository.create(copiedStrokes)
+                    carryInkOriginalsToCopy(strokesInRow, copiedStrokes, targetTasks.find { it.rowIndex == targetRowIndex })
                     PageDataManager.addStrokes(copiedStrokes, targetPageId)
                     strokesCopied = true  // Track for recognition trigger
                 }
@@ -4965,6 +4997,7 @@ class TaskRepository(internal val context: Context) {
                 if (strokesInRow.isNotEmpty()) {
                     val copiedStrokes = createMigratedStrokes(strokesInRow, sourceRowBounds, targetRowBounds, targetPageId)
                     strokeRepository.create(copiedStrokes)
+                    carryInkOriginalsToCopy(strokesInRow, copiedStrokes, targetTasks.find { it.rowIndex == targetRowIndex })
                     PageDataManager.addStrokes(copiedStrokes, targetPageId)
                 }
 
@@ -5251,6 +5284,11 @@ class TaskRepository(internal val context: Context) {
 
         // Child task (belongs to a group, so it's meaningful content)
         if (task.parentTaskId != null) {
+            return true
+        }
+
+        // Handwriting kept for this task (tasks/TaskInkStore), also before it is placed in its row here
+        if (TaskInkStore.rowHoldsInk(task)) {
             return true
         }
 
@@ -5617,14 +5655,15 @@ class TaskRepository(internal val context: Context) {
                     // 1. Prepare Stroke Migration
                     val strokesInRow = strokesInRowOf(sourceTask)
                     if (strokesInRow.isNotEmpty() && targetTask != null) {
-                        migratedStrokesToInsert.addAll(
-                            createMigratedStrokes(
-                                sourceStrokes = strokesInRow,
-                                sourceRowBounds = calculateRowBounds(sourceTask.rowIndex, canvasHeight, 10),
-                                targetRowBounds = calculateRowBounds(item.targetRowIndex, canvasHeight, 10),
-                                targetPageId = targetTask.pageId
-                            )
+                        val sortedStrokes = createMigratedStrokes(
+                            sourceStrokes = strokesInRow,
+                            sourceRowBounds = calculateRowBounds(sourceTask.rowIndex, canvasHeight, 10),
+                            targetRowBounds = calculateRowBounds(item.targetRowIndex, canvasHeight, 10),
+                            targetPageId = targetTask.pageId
                         )
+                        // Before the wipe below deletes the old strokes
+                        carryInkOriginals(strokesInRow, sortedStrokes)
+                        migratedStrokesToInsert.addAll(sortedStrokes)
                     }
 
                     // 2. Prepare Metadata Migration
@@ -5912,8 +5951,10 @@ class TaskRepository(internal val context: Context) {
             // Check parent-child relationship (child tasks are NOT empty)
             val isChildTask = task.parentTaskId != null
 
-            if (hasTypedText || hasConvertedText || hasRecognizedText || hasMetadata || isChildTask) {
-                Log.d(TAG, "SLOT_CHECK: row=$i OCCUPIED (text/metadata/child)")
+            if (hasTypedText || hasConvertedText || hasRecognizedText || hasMetadata || isChildTask ||
+                TaskInkStore.rowHoldsInk(task)
+            ) {
+                Log.d(TAG, "SLOT_CHECK: row=$i OCCUPIED (text/metadata/child/handwriting)")
                 continue
             }
 
