@@ -1,0 +1,210 @@
+package com.boox.day.sync
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.boox.day.data.db.Stroke
+import com.boox.day.data.db.TaskInkOrigin
+import com.boox.day.devicesync.CompactionResult
+import com.boox.day.devicesync.FakeSyncTransport
+import com.boox.day.devicesync.LocalDeviceGeometry
+import com.boox.day.devicesync.PostRestoreSyncGate
+import com.boox.day.devicesync.SimScreens
+import com.boox.day.devicesync.SyncRunResult
+import com.boox.day.devicesync.SyncSimDevice
+import com.boox.day.devicesync.simStroke
+import com.boox.day.devicesync.taskRows
+import com.boox.day.tasks.TaskInkStore
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Task handwriting in backups (docs/CROSS_DEVICE_CONTENT_PLAN.md, decision L): a backup carries each
+ * task stroke as it was written, in an added section; the format number stays, older files restore
+ * as before and older versions skip the section.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class TaskInkBackupTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val cloud = FakeSyncTransport()
+    private val devices = mutableListOf<SyncSimDevice>()
+
+    private fun device(id: String, name: String, screen: LocalDeviceGeometry, startsLaterMs: Long = 0L, transport: FakeSyncTransport = cloud) =
+        SyncSimDevice(context, id, name, screen, transport, initialWallMs = 1_765_000_000_000L + startsLaterMs).also { devices += it }
+
+    @After
+    fun tearDown() {
+        devices.forEach { it.db.close() }
+    }
+
+    /** A handwritten task in [row] of [DAY], written on this tablet. */
+    private fun SyncSimDevice.writeTask(row: Int, syncTaskId: String, vararg strokes: List<Pair<Float, Float>>) {
+        val rows = db.taskDao().getTasksForPage(DAY, 0).ifEmpty { createTaskPage(DAY, 0) }
+        val slot = rows.first { it.rowIndex == row }
+        db.taskDao().update(slot.copy(syncTaskId = syncTaskId))
+        val frame = geometry.rowFrame(row)
+        strokes.forEachIndexed { i, points ->
+            db.strokeDao().create(
+                simStroke("$syncTaskId-s$i", slot.pageId, *points.map { (x, y) -> frame.drawLeftPx + x to frame.rowTopPx + y }.toTypedArray())
+            )
+        }
+    }
+
+    private suspend fun export(device: SyncSimDevice): JsonObject {
+        val result = ExportService(context, taskRows = { device.geometry.taskRows() }) { device.db }.createBackup()
+        check(result is ExportService.ExportResult.Success) { "export failed: $result" }
+        return Json.parseToJsonElement(BackupArchive.readBackupJsonText(result.backupFile)).jsonObject
+    }
+
+    private suspend fun restore(device: SyncSimDevice, backup: JsonObject) {
+        val result = ImportService(context, taskRows = { device.geometry.taskRows() }) { device.db }.restoreBackup(backup.toString())
+        assertTrue("restore: $result", result is ImportService.ImportResult.Success)
+    }
+
+    /** Everything of an original that a backup has to bring back (the task id is new after a restore). */
+    private fun TaskInkOrigin.written() = listOf(
+        strokeId, points.toList(), size, frameWidth, frameHeight, pen, color, maxPressure, top, bottom, left, right, createdAt
+    )
+
+    private fun SyncSimDevice.originals() = db.taskInkOriginDao().getAllOrigins().map { it.written() }
+    private fun SyncSimDevice.strokePoints() = db.strokeDao().getAllStrokes().sortedBy { it.id }.map { it.id to it.points }
+    private fun SyncSimDevice.inkOf(taskRowId: String): List<Stroke> {
+        val task = db.taskDao().getById(taskRowId)!!
+        val own = db.taskInkOriginDao().getForTask(task.syncTaskId!!).map { it.strokeId }
+        return db.strokeDao().getByIds(own).sortedBy { it.left }
+    }
+
+    @Test
+    fun backupAndRestoreOnTheSameTablet_bringsEveryOriginalBackByteForByte() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val palma = device("dev-palma", "Palma 3", SimScreens.palma3, startsLaterMs = 1_000L)
+        // Its own handwriting (one stroke drops below the row line) and a task that came from the Palma 3
+        go103.writeTask(0, "t-own", listOf(40f to 30f, 320f to 70f, 600f to 110f), listOf(150f to 60f, 160f to 170f))
+        palma.writeTask(1, "t-palma", listOf(20f to 20f, 300f to 60f, 600f to 80f))
+        assertTrue(go103.sync() is SyncRunResult.Success)
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        assertTrue(go103.sync() is SyncRunResult.Success)
+        val originals = go103.originals()
+        val shown = go103.strokePoints()
+        assertEquals("strokes kept as written before the backup", 3, originals.size)
+
+        val backup = export(go103)
+        assertEquals("the backup format number stays", 5, backup.getValue("metadata").jsonObject.getValue("version").toString().toInt())
+        assertEquals("originals in the backup", 3, backup.getValue("taskInkOrigins").jsonArray.size)
+        restore(go103, backup)
+
+        assertEquals("every original is back as it was written", originals, go103.originals())
+        // The restore fits the ink to this tablet's rows: on the tablet the backup came from nothing moves
+        assertEquals("the handwriting on screen is as it was", shown, go103.strokePoints())
+        assertEquals("ink still waiting to be fitted", emptyList<String>(), go103.db.taskInkOriginDao().getTasksWithUnfittedInk())
+        assertTrue("each restored handwritten task has its ink again", go103.db.taskDao().getAllTasks().filter { it.syncTaskId != null }.size == 2)
+    }
+
+    @Test
+    fun go103BackupRestoredOnAPalma3_fitsTheTasksToItsRows_andSendsTheOriginals() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103, transport = FakeSyncTransport())
+        go103.writeTask(0, "t-short", listOf(40f to 50f, 170f to 90f, 300f to 60f))
+        go103.writeTask(1, "t-long", listOf(40f to 40f, 700f to 70f, 1400f to 100f))
+        // This Go 10.3 has never synced: its ink has no stored originals, the backup works them out
+        assertEquals(0, go103.db.taskInkOriginDao().count())
+        val shortRow = go103.db.taskDao().getBySyncTaskId("t-short")!!.id
+        val longRow = go103.db.taskDao().getBySyncTaskId("t-long")!!.id
+        val backup = export(go103)
+        assertEquals("a backup changes nothing on the tablet", 0, go103.db.taskInkOriginDao().count())
+        assertEquals("originals in the backup", 2, backup.getValue("taskInkOrigins").jsonArray.size)
+        // What the ink is when the Go 10.3 itself keeps it: the backup must carry exactly that
+        TaskInkStore.adoptNewInk(go103.db, go103.geometry.taskRows(), go103.id)
+        val originals = go103.originals()
+
+        // A Palma 3 that syncs with a Go 7 restores the Go 10.3's backup
+        val palma = device("dev-palma", "Palma 3", SimScreens.palma3, startsLaterMs = 1_000L)
+        val go7 = device("dev-go7", "Go 7", SimScreens.go7, startsLaterMs = 2_000L)
+        assertTrue(palma.sync() is SyncRunResult.Success)
+        assertTrue(go7.sync() is SyncRunResult.Success)
+        restore(palma, backup)
+        assertEquals("the originals arrive on the Palma 3 as they were written", originals, palma.originals())
+
+        // Its rows are known, so the restore fitted the handwriting to them
+        val short = palma.inkOf(shortRow).single()
+        val long = palma.inkOf(longRow).single()
+        val row0 = SimScreens.palma3.rowFrame(0)
+        val row1 = SimScreens.palma3.rowFrame(1)
+        assertEquals("the short task is at its real size", 5f, short.size, 0.001f)
+        assertEquals(260f, short.right - short.left, 0.5f)
+        assertTrue("inside the Palma 3's first row", short.left >= row0.drawLeftPx && short.top >= row0.rowTopPx && short.bottom <= row0.rowTopPx + row0.rowHeightPx)
+        assertEquals("the long task ends at the end of the Palma 3's row", row1.drawLeftPx + row1.drawWidthPx, long.right, 0.5f)
+        assertTrue("inside the Palma 3's second row", long.top >= row1.rowTopPx && long.bottom <= row1.rowTopPx + row1.rowHeightPx)
+
+        // "Update other devices from this backup": the Go 7 gets the Go 10.3's ink as written, not the Palma's copy
+        palma.wallClock.addAndGet(5_000L)
+        val promoted = PostRestoreSyncGate.updateOtherDevicesFromThisBackup(
+            context = context, db = palma.db, identityStore = palma.identityStore, transport = cloud, hlc = palma.hlc,
+            geometryProvider = { palma.geometry }, clock = { palma.wallClock.get() }
+        )
+        assertTrue("the Palma 3's snapshot: $promoted", promoted is CompactionResult.Compacted)
+        go7.wallClock.addAndGet(10_000L)
+        assertTrue(go7.sync() is SyncRunResult.Success)
+        assertEquals("the Go 7 holds the handwriting as the Go 10.3 wrote it", originals.toSet(), go7.originals().toSet())
+        val longOnGo7 = go7.db.strokeDao().getAllStrokes().maxByOrNull { it.right - it.left }
+        assertNotNull(longOnGo7)
+        assertTrue("on the Go 7 the long task is wider than the Palma 3 could show it", longOnGo7!!.right - longOnGo7.left > 800f)
+    }
+
+    @Test
+    fun backupMadeBeforeOriginals_restoresAsItDidBefore() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        go103.writeTask(0, "t-own", listOf(40f to 30f, 320f to 70f, 600f to 110f))
+        val shown = go103.strokePoints()
+        val older = JsonObject(export(go103).filterKeys { it != "taskInkOrigins" })
+
+        restore(go103, older)
+
+        assertEquals("the handwriting on screen is as it was", shown, go103.strokePoints())
+        assertEquals("no originals come from a file that has none", 0, go103.db.taskInkOriginDao().count())
+        // The next look at the ink gives it an original from where it is, as for ink written before this change
+        assertEquals(1, TaskInkStore.adoptNewInk(go103.db, go103.geometry.taskRows(), go103.id))
+        assertEquals("nothing moves on the tablet that wrote it", 0, TaskInkStore.refitAll(go103.db, go103.geometry.taskRows()).size)
+    }
+
+    /**
+     * Older app versions read a backup with the same reader: a section whose name they do not know
+     * is skipped and everything else is restored (ImportService: `key !in SECTION_TABLES ->
+     * reader.skipValue()`, the same in the 1.0.67 release). This is that rule, shown with a section
+     * this version does not know.
+     */
+    @Test
+    fun sectionTheReaderDoesNotKnow_isSkipped_andNothingElseIsLost() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        go103.writeTask(0, "t-own", listOf(40f to 30f, 320f to 70f, 600f to 110f))
+        TaskInkStore.adoptNewInk(go103.db, go103.geometry.taskRows(), go103.id)
+        val originals = go103.originals()
+        val shown = go103.strokePoints()
+        val fromTheFuture = JsonObject(
+            export(go103) + ("sectionFromALaterVersion" to JsonArray(listOf(JsonObject(mapOf("id" to JsonPrimitive("x"), "blob" to JsonPrimitive("AAAA"))))))
+        )
+
+        restore(go103, fromTheFuture)
+
+        assertEquals(shown, go103.strokePoints())
+        assertEquals(originals, go103.originals())
+    }
+
+    private companion object {
+        const val DAY = "2026-12-08"
+    }
+}

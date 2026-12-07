@@ -1,6 +1,7 @@
 package com.boox.day.editor.utils
 
 import android.content.Context
+import com.boox.day.BuildConfig
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.AppDatabase
@@ -86,6 +87,11 @@ object TasksInkLayout {
         KvProxy(context).setAppSettings(
             GlobalAppSettings.current.copy(tasksInkCanvasHeight = canvasHeight, tasksInkTopOffset = topOffset)
         )
+        if (BuildConfig.DEBUG) {
+            // Debug builds: every fitted copy should be where its original puts it (logged, never fatal)
+            runCatching { TaskInkStore.countDrifted(db, rows) }.getOrNull()?.takeIf { it > 0 }
+                ?.let { Log.w(TAG, "Task ink check: $it strokes are not where their originals put them") }
+        }
         return moved
     }
 

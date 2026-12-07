@@ -20,7 +20,13 @@ import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.SummaryCache
 import com.boox.day.data.db.SyncStatus
 import com.boox.day.data.db.Task
+import com.boox.day.data.db.TaskInkOrigin
 import com.boox.day.data.db.TaskSyncLink
+import com.boox.day.devicesync.LocalDeviceGeometry
+import com.boox.day.devicesync.taskRowsOrNull
+import com.boox.day.tasks.TaskInkStore
+import com.boox.day.tasks.TaskRows
+import android.util.Base64
 import com.boox.day.data.db.TextAnnotation
 import com.boox.day.data.db.UnifiedOcrPage
 import com.boox.day.data.db.UnifiedOcrText
@@ -50,6 +56,8 @@ import java.util.Locale
  */
 class ExportService(
     private val context: Context,
+    // This tablet's Tasks rows, or null while they were never laid out (tests pass their own)
+    private val taskRows: () -> TaskRows? = { LocalDeviceGeometry.fromDevice(context).taskRowsOrNull() },
     // Test seam: instrumented tests pass an in-memory database. The app always uses the singleton.
     private val databaseProvider: () -> AppDatabase = { AppDatabase.getDatabase(context) }
 ) {
@@ -160,6 +168,18 @@ class ExportService(
         writeSection(writer, "taskSyncLinks", BackupTaskSyncLink.serializer(),
             db.taskSyncDao().getAllLinks().map { it.toBackup() })
         val (strokes, skippedStrokes) = writeStrokes(db, writer)
+        // Next to the strokes (this tablet's fitted copies): the handwriting of each task as it was
+        // written. Ink that has no original yet (written since sync or a backup last looked) is
+        // worked out here from this tablet's rows and written to the file only: a backup changes
+        // nothing on the tablet.
+        val taskRowOfSyncId = db.taskDao().getAllTasks().mapNotNull { task -> task.syncTaskId?.let { it to task.id } }.toMap()
+        val keptInk = db.taskInkOriginDao().getAllOrigins()
+            .mapNotNull { origin -> taskRowOfSyncId[origin.syncTaskId]?.let { origin.toBackup(it) } }
+        val newInk = runCatching { taskRows()?.let { TaskInkStore.newInk(db, it) } }
+            .onFailure { Log.w(TAG, "New task ink left out of the backup's originals: ${it.javaClass.simpleName}") }
+            .getOrNull().orEmpty()
+            .map { it.origin.toBackup(it.task.id) }
+        writeSection(writer, "taskInkOrigins", BackupTaskInkOrigin.serializer(), keptInk + newInk)
         writeSection(writer, "textAnnotations", BackupTextAnnotation.serializer(),
             db.textAnnotationDao().getAllAnnotations().map { it.toBackup() })
 
@@ -387,6 +407,24 @@ class ExportService(
         templateId = templateId,
         dueDay = dueDay,
         reminderMinuteOfDay = reminderMinuteOfDay
+    )
+
+    private fun TaskInkOrigin.toBackup(taskId: String) = BackupTaskInkOrigin(
+        strokeId = strokeId,
+        taskId = taskId,
+        pointsSb1 = Base64.encodeToString(points, Base64.NO_WRAP),
+        size = size,
+        frameWidth = frameWidth,
+        frameHeight = frameHeight,
+        originDeviceId = originDeviceId,
+        pen = pen,
+        color = color,
+        maxPressure = maxPressure,
+        top = top,
+        bottom = bottom,
+        left = left,
+        right = right,
+        createdAt = createdAt
     )
 
     private fun TaskSyncLink.toBackup() = BackupTaskSyncLink(

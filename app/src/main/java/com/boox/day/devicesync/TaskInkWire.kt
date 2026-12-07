@@ -38,9 +38,9 @@ internal fun TaskInkOrigin.toStrokePayload(): StrokePayload = StrokePayload(
 )
 
 /** This tablet's Tasks rows for placing ink, or null while they are a guess (never laid out here). */
-internal fun LocalDeviceGeometry.taskRowsOrNull(): TaskRows? = if (tasksMeasured) taskRows() else null
+fun LocalDeviceGeometry.taskRowsOrNull(): TaskRows? = if (tasksMeasured) taskRows() else null
 
-internal fun LocalDeviceGeometry.taskRows(): TaskRows = TaskRows(
+fun LocalDeviceGeometry.taskRows(): TaskRows = TaskRows(
     canvasHeight = tasksCanvasHeightPx,
     topOffset = tasksTopOffsetPx,
     writingLeft = tasksControlColumnPx,

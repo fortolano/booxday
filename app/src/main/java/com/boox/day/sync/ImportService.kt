@@ -22,7 +22,16 @@ import com.boox.day.data.db.StrokePoint
 import com.boox.day.data.db.SummaryCache
 import com.boox.day.data.db.SyncStatus
 import com.boox.day.data.db.Task
+import com.boox.day.data.db.TaskInkOrigin
+import com.boox.day.data.db.TaskInkSchema
 import com.boox.day.data.db.TaskSyncLink
+import com.boox.day.data.db.decodeStrokePoints
+import com.boox.day.data.db.isUndecodableStrokePoints
+import com.boox.day.devicesync.LocalDeviceGeometry
+import com.boox.day.devicesync.taskRowsOrNull
+import com.boox.day.tasks.TaskInkStore
+import com.boox.day.tasks.TaskRows
+import android.util.Base64
 import com.boox.day.data.db.TextAnnotation
 import com.boox.day.data.db.UnifiedOcrPage
 import com.boox.day.data.db.UnifiedOcrText
@@ -73,6 +82,7 @@ private val SECTION_TABLES = linkedMapOf(
     "tasks" to "task",
     "taskSyncLinks" to "task_sync_link",
     "strokes" to "Stroke",
+    "taskInkOrigins" to "task_ink_origin",
     "textAnnotations" to "text_annotations",
     "images" to "Image",
     "attachments" to "Attachment",
@@ -86,7 +96,8 @@ private val SECTION_TABLES = linkedMapOf(
 
 /**
  * Children are emptied before their parents. Task sync links are not listed: a restore that brings
- * back tasks or links empties them itself, before any task row goes (see restoreBackup).
+ * back tasks or links empties them itself, before any task row goes (see restoreBackup). Task ink
+ * originals are not listed either: they go with their strokes and tasks (see restoreBackup).
  */
 private val CLEAR_ORDER = listOf(
     "recurringTaskExceptions", "tasks", "strokes", "textAnnotations", "images", "attachments",
@@ -117,6 +128,7 @@ private val SECTION_LABELS = mapOf(
     "tasks" to "task",
     "taskSyncLinks" to "task sync link",
     "strokes" to "stroke",
+    "taskInkOrigins" to "handwritten task stroke",
     "textAnnotations" to "text box",
     "images" to "image",
     "attachments" to "attachment",
@@ -151,6 +163,8 @@ private class BackupRejected(message: String) : Exception(message)
  */
 class ImportService(
     private val context: Context,
+    // This tablet's Tasks rows, or null while they were never laid out (tests pass their own)
+    private val taskRows: () -> TaskRows? = { LocalDeviceGeometry.fromDevice(context).taskRowsOrNull() },
     // Test seam: instrumented tests pass an in-memory database. The app always uses the singleton.
     private val databaseProvider: () -> AppDatabase = { AppDatabase.getDatabase(context) }
 ) {
@@ -334,6 +348,14 @@ class ImportService(
                         taskSync.clearOutbox()
                         taskSync.resetPullCursors()
                     }
+                    // Task ink originals describe the tasks and strokes on this tablet: when those are
+                    // replaced, the originals go too (also the ones not placed in a row yet). The file
+                    // brings its own back; a file from before originals leaves none, and its task
+                    // strokes get theirs from where they are, the next time they are looked at.
+                    TaskInkSchema.createTriggers(sql)
+                    if (clearExisting && ("tasks" in check.present || "strokes" in check.present || "taskInkOrigins" in check.present)) {
+                        db.taskInkOriginDao().deleteAll()
+                    }
                     if (clearExisting) {
                         for (section in CLEAR_ORDER) {
                             if (section in check.present) {
@@ -343,6 +365,7 @@ class ImportService(
                     }
                     val writer = BackupWriter(db, context, extractedMedia)
                     readBackupFile({ BackupArchive.openJsonStream(spooled) }) { key, reader -> writer.read(key, reader) }
+                    writer.finishTaskInk()
                     for (section in check.present) {
                         sql.query("PRAGMA foreign_key_check(`${SECTION_TABLES.getValue(section)}`)").use { cursor ->
                             if (cursor.moveToFirst()) {
@@ -361,6 +384,13 @@ class ImportService(
             // 3. Commit staged media strictly AFTER the Room transaction succeeded
             extractedMedia?.commit(context)
             extractedMedia = null
+
+            // Task handwriting is fitted to this tablet's rows from the originals in the file, at
+            // once when the rows are known (the file can come from a tablet of another size);
+            // otherwise the first time they are laid out (TasksInkLayout), as for ink that syncs in.
+            runCatching {
+                taskRows()?.let { TaskInkStore.fitWaitingInk(db, it) }
+            }.onFailure { Log.w(TAG, "Task ink not fitted after the restore: ${it.javaClass.simpleName}") }
 
             // Pause Multi-Device Sync if enabled so restart prompts the user before pushing/pulling (AC-11)
             PostRestoreSyncGate.markRestoreCompleted(context)
@@ -462,6 +492,11 @@ class ImportService(
                         throw BackupRejected("Stroke '${it.id}' can't be stored: ${e.message}")
                     }
                 }
+                "taskInkOrigins" -> forEachElement(reader, key, BackupTaskInkOrigin.serializer()) {
+                    id(key, it.strokeId)
+                    ref("tasks", it.taskId)
+                    if (decodeTaskInk(it) == null) throw BackupRejected("Handwritten task stroke '${it.strokeId}' can't be read.")
+                }
                 "textAnnotations" -> forEachElement(reader, key, BackupTextAnnotation.serializer()) {
                     id(key, it.id); ref("pages", it.pageId)
                 }
@@ -546,6 +581,45 @@ class ImportService(
     ) {
         val counts = HashMap<String, Int>()
         private val strokeBatch = ArrayList<Stroke>(STROKE_INSERT_BATCH)
+        private val taskInk = ArrayList<BackupTaskInkOrigin>()
+
+        /**
+         * Task ink originals are stored once the whole file is in (their tasks may come later in
+         * it). Sync ids are not in a backup, so each task with handwriting gets a new one here.
+         * No fitted copy is recorded: the strokes in the file were fitted for the tablet that made
+         * the backup, and are fitted for this one after the restore.
+         */
+        fun finishTaskInk() {
+            if (taskInk.isEmpty()) return
+            val taskDao = db.taskDao()
+            val syncIdOfTask = HashMap<String, String?>()
+            val origins = taskInk.mapNotNull { row ->
+                val syncTaskId = syncIdOfTask.getOrPut(row.taskId) {
+                    val task = taskDao.getById(row.taskId) ?: return@getOrPut null
+                    task.syncTaskId ?: TaskInkStore.newSyncTaskId(task).also { taskDao.setSyncTaskId(task.id, it) }
+                } ?: return@mapNotNull null
+                TaskInkOrigin(
+                    strokeId = row.strokeId,
+                    syncTaskId = syncTaskId,
+                    points = decodeTaskInk(row) ?: return@mapNotNull null,
+                    size = row.size,
+                    frameWidth = row.frameWidth,
+                    frameHeight = row.frameHeight,
+                    originDeviceId = row.originDeviceId,
+                    hlc = "",
+                    pen = row.pen,
+                    color = row.color,
+                    maxPressure = row.maxPressure,
+                    top = row.top,
+                    bottom = row.bottom,
+                    left = row.left,
+                    right = row.right,
+                    createdAt = row.createdAt
+                )
+            }
+            origins.chunked(STROKE_INSERT_BATCH).forEach { db.taskInkOriginDao().upsertAll(it) }
+            taskInk.clear()
+        }
 
         suspend fun read(key: String, reader: JsonReader) {
             if (key !in SECTION_TABLES) {
@@ -575,6 +649,7 @@ class ImportService(
                     flushStrokes()
                     n
                 }
+                "taskInkOrigins" -> forEachElement(reader, key, BackupTaskInkOrigin.serializer()) { taskInk += it }
                 "textAnnotations" -> forEachElement(reader, key, BackupTextAnnotation.serializer()) {
                     db.textAnnotationDao().insert(it.toEntity())
                 }
@@ -609,6 +684,13 @@ class ImportService(
             strokeBatch.clear()
         }
     }
+}
+
+/** The stored points of a backed-up task stroke, or null when they are not a readable stroke. */
+private fun decodeTaskInk(row: BackupTaskInkOrigin): ByteArray? {
+    val bytes = runCatching { Base64.decode(row.pointsSb1, Base64.DEFAULT) }.getOrNull() ?: return null
+    val points = runCatching { decodeStrokePoints(bytes) }.getOrNull() ?: return null
+    return bytes.takeIf { points.isNotEmpty() && !points.isUndecodableStrokePoints() }
 }
 
 // ========== Streaming JSON helpers ==========

@@ -29,6 +29,12 @@ import kotlinx.serialization.Serializable
  * the same account doesn't duplicate tasks. A restore that brings back tasks or links first
  * empties the links and the outbox and resets the lists' pull cursors (ImportService).
  *
+ * Task ink originals (Dec 2026, extra section `taskInkOrigins`; the format stays v5 for the same
+ * reason): each handwritten task stroke as it was written (`task_ink_origin`), next to the stroke
+ * rows, which hold the tablet's fitted copy. A restore on any size of tablet fits the handwriting
+ * to that tablet's rows from these. A file without the section restores as before: its task
+ * strokes get originals from where they are, the next time they are looked at (tasks/TaskInkStore).
+ *
  * Older files decode with the defaults below (v2 events get endDayId = dayId on import).
  */
 @Serializable
@@ -54,7 +60,9 @@ data class BackupData(
     val recurringTaskTemplates: List<BackupRecurringTaskTemplate> = emptyList(),
     val recurringTaskExceptions: List<BackupRecurringTaskException> = emptyList(),
     // Task sync (Oct 2026)
-    val taskSyncLinks: List<BackupTaskSyncLink> = emptyList()
+    val taskSyncLinks: List<BackupTaskSyncLink> = emptyList(),
+    // Task ink as it was written (Dec 2026)
+    val taskInkOrigins: List<BackupTaskInkOrigin> = emptyList()
 ) {
     companion object {
         const val CURRENT_VERSION = 5  // v5: Task.reminderMinuteOfDay; v4: Task.dueDay replaces epoch-ms dueDate
@@ -83,6 +91,33 @@ data class BackupMetadata(
     // v3 additions
     val totalRecurringTaskTemplates: Int = 0,
     val totalRecurringTaskExceptions: Int = 0
+)
+
+// ========== Task ink originals ==========
+
+/**
+ * One task stroke as it was written (`task_ink_origin`). [taskId] is the task row it belongs to
+ * (`BackupTask.id`): sync ids are not backed up, so a restore gives the task a new one.
+ * [pointsSb1] is the stored points blob in Base64, byte for byte: it is never decoded and encoded
+ * again, so a restore brings back exactly what was written.
+ */
+@Serializable
+data class BackupTaskInkOrigin(
+    val strokeId: String,
+    val taskId: String,
+    val pointsSb1: String,
+    val size: Float,
+    val frameWidth: Float,
+    val frameHeight: Float,
+    val originDeviceId: String = "",
+    val pen: String,
+    val color: Int,
+    val maxPressure: Int = 4096,
+    val top: Float,
+    val bottom: Float,
+    val left: Float,
+    val right: Float,
+    val createdAt: Long
 )
 
 // ========== Local Calendars ==========

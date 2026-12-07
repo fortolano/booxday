@@ -91,14 +91,55 @@ object TaskInkStore {
 
     // ── Ink written on this tablet ──────────────────────────────────────────────────────────────
 
+    /** Ink that has no original yet, with the original it would get. [origin]'s task id is blank when [task] has none. */
+    class NewInk(val task: Task, val origin: TaskInkOrigin)
+
     /**
-     * Gives every stroke on a task page that has no original one: the stroke taken back through its
-     * task's fit on this tablet, into the task's ink space. A task with no ink yet takes this
-     * tablet's row box as its own, so its ink is stored exactly where it was written.
+     * Every stroke on a task page that has no original, with the original it should get: the stroke
+     * taken back through its task's fit on this tablet, into the task's ink space. A task with no
+     * ink yet takes this tablet's row box as its own, so its ink is kept exactly where it was
+     * written. Nothing is written here.
      *
-     * [rows] must be the rows the strokes were placed with. A row with ink gets a `syncTaskId` if
-     * it has none. Days on full screen pages are left for later ([isDayReflowed]).
-     * Returns the number of strokes adopted.
+     * [rows] must be the rows the strokes were placed with. Days on full screen pages are left for
+     * later ([isDayReflowed]).
+     */
+    fun newInk(
+        db: AppDatabase,
+        rows: TaskRows,
+        isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) }
+    ): List<NewInk> {
+        val origins = db.taskInkOriginDao()
+        val newIds = origins.getTaskStrokeIdsWithoutOrigin()
+        if (newIds.isEmpty()) return emptyList()
+        val taskDao = db.taskDao()
+        val found = mutableListOf<NewInk>()
+        val strokes = db.strokeDao().getByIds(newIds).filter { !it.isUndecodable && it.points.isNotEmpty() }
+        for ((pageId, pageStrokes) in strokes.groupBy { it.pageId }) {
+            val pageTasks = taskDao.getTasksForPageId(pageId)
+            val day = pageTasks.firstOrNull()?.dayDate ?: continue
+            if (isDayReflowed(day)) continue
+            val taskOfRow = pageTasks.associateBy { it.rowIndex }
+            for ((rowIndex, rowStrokes) in pageStrokes.groupBy { rows.rowOf(it) }) {
+                val task = taskOfRow[rowIndex] ?: continue
+                val known = task.syncTaskId?.let { origins.getForTask(it) }.orEmpty()
+                val row = rows.row(rowIndex)
+                // The fit the ink on screen was built with; a task with no ink yet is written in this row's box
+                val box = boxOf(known) ?: Box(rows.writingWidth, rows.rowHeight)
+                val scale = known.firstNotNullOfOrNull { it.fittedScale }
+                    ?: fitOf(known, row)?.scale
+                    ?: 1f
+                val fit = TaskInkFit.Fit(scale, row)
+                for (stroke in rowStrokes) {
+                    found += NewInk(task, originOf(stroke, task.syncTaskId.orEmpty(), fit, box) ?: continue)
+                }
+            }
+        }
+        return found
+    }
+
+    /**
+     * Gives every stroke on a task page that has no original one ([newInk]) and stores it. A row
+     * with ink gets a `syncTaskId` if it has none. Returns the number of strokes adopted.
      */
     fun adoptNewInk(
         db: AppDatabase,
@@ -109,46 +150,28 @@ object TaskInkStore {
         val origins = db.taskInkOriginDao()
         // A task cleared or deleted here leaves no originals behind; ink still in its row is new ink of that row
         origins.deleteWithoutTask()
-        val newIds = origins.getTaskStrokeIdsWithoutOrigin()
-        if (newIds.isEmpty()) return 0
+        if (origins.getTaskStrokeIdsWithoutOrigin().isEmpty()) return 0
         TaskInkSchema.createTriggers(db.openHelper.writableDatabase)
         return db.runInTransaction<Int> {
             val taskDao = db.taskDao()
             val syncDao = db.deviceSyncDao()
-            var adopted = 0
-            val strokes = db.strokeDao().getByIds(newIds).filter { !it.isUndecodable && it.points.isNotEmpty() }
-            for ((pageId, pageStrokes) in strokes.groupBy { it.pageId }) {
-                val pageTasks = taskDao.getTasksForPageId(pageId)
-                val day = pageTasks.firstOrNull()?.dayDate ?: continue
-                if (isDayReflowed(day)) continue
-                val taskOfRow = pageTasks.associateBy { it.rowIndex }
-                for ((rowIndex, rowStrokes) in pageStrokes.groupBy { rows.rowOf(it) }) {
-                    val task = taskOfRow[rowIndex] ?: continue
-                    val syncTaskId = task.syncTaskId
-                        ?: newSyncTaskId(task).also { taskDao.setSyncTaskId(task.id, it) }
-                    val known = origins.getForTask(syncTaskId)
-                    val row = rows.row(rowIndex)
-                    // The fit the ink on screen was built with; a task with no ink yet is written in this row's box
-                    val box = boxOf(known) ?: Box(rows.writingWidth, rows.rowHeight)
-                    val scale = known.firstNotNullOfOrNull { it.fittedScale }
-                        ?: fitOf(known, row)?.scale
-                        ?: 1f
-                    val fit = TaskInkFit.Fit(scale, row)
-                    for (stroke in rowStrokes) {
-                        val origin = originOf(stroke, syncTaskId, fit, box) ?: continue
-                        // A stroke sync already knows (ink from an older build) keeps where it came from
-                        val meta = syncDao.getMeta(DeviceSyncEntityType.STROKE, stroke.id)
-                        origins.upsert(
-                            origin.copy(
-                                originDeviceId = meta?.originDeviceId ?: localDeviceId,
-                                hlc = meta?.lastHlc.orEmpty()
-                            )
-                        )
-                        adopted++
-                    }
+            val idOfTask = HashMap<String, String>()
+            val found = newInk(db, rows, isDayReflowed)
+            for (ink in found) {
+                val syncTaskId = idOfTask.getOrPut(ink.task.id) {
+                    ink.task.syncTaskId ?: newSyncTaskId(ink.task).also { taskDao.setSyncTaskId(ink.task.id, it) }
                 }
+                // A stroke sync already knows (ink from an older build) keeps where it came from
+                val meta = syncDao.getMeta(DeviceSyncEntityType.STROKE, ink.origin.strokeId)
+                origins.upsert(
+                    ink.origin.copy(
+                        syncTaskId = syncTaskId,
+                        originDeviceId = meta?.originDeviceId ?: localDeviceId,
+                        hlc = meta?.lastHlc.orEmpty()
+                    )
+                )
             }
-            adopted
+            found.size
         }
     }
 
@@ -307,6 +330,33 @@ object TaskInkStore {
     private fun fitUnlessReflowed(db: AppDatabase, rows: TaskRows, syncTaskId: String, isDayReflowed: (String) -> Boolean): List<Refit> {
         val day = db.taskDao().getBySyncTaskId(syncTaskId)?.dayDate ?: return emptyList()
         return if (isDayReflowed(day)) emptyList() else fitTask(db, rows, syncTaskId)
+    }
+
+    /**
+     * A check for debug builds: the fitted copies that are not where their original and the task's
+     * fit put them. Every path that moves task ink is meant to go through this object or to shift
+     * a whole task by rows; a count above zero means one did not. Days on full screen pages are
+     * skipped (their rows are elsewhere for now).
+     */
+    fun countDrifted(db: AppDatabase, rows: TaskRows, isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) }): Int {
+        val origins = db.taskInkOriginDao()
+        var drifted = 0
+        for (syncTaskId in origins.getTasksWithInk()) {
+            val task = db.taskDao().getBySyncTaskId(syncTaskId) ?: continue
+            if (isDayReflowed(task.dayDate)) continue
+            val ink = origins.getForTask(syncTaskId).filter { it.fittedScale != null }
+            if (ink.isEmpty()) continue
+            val shown = db.strokeDao().getByIds(ink.map { it.strokeId }).associateBy { it.id }
+            val row = rows.row(task.rowIndex)
+            for (origin in ink) {
+                val stroke = shown[origin.strokeId] ?: continue
+                val points = runCatching { decodeStrokePoints(origin.points) }.getOrNull() ?: continue
+                val fit = TaskInkFit.Fit(origin.fittedScale!!, row)
+                val expected = stroke.copy(points = points.map { fit.toRow(it, origin.frameHeight) }, size = fit.rowSize(origin.size))
+                if (!sameInk(stroke, expected)) drifted++
+            }
+        }
+        return drifted
     }
 
     // ── A task changes rows, or is copied ───────────────────────────────────────────────────────

@@ -183,7 +183,12 @@ class BackupRestoreSafetyJvmTest {
             assertTrue("restore failed: $restore", restore is ImportService.ImportResult.Success)
             assertEquals(device.pageDao().getAllPages().sortedBy { it.id }, target.pageDao().getAllPages().sortedBy { it.id })
             assertEquals(device.strokeDao().getAllStrokes().sortedBy { it.id }, target.strokeDao().getAllStrokes().sortedBy { it.id })
-            assertEquals(device.taskDao().getAllTasks().sortedBy { it.id }, target.taskDao().getAllTasks().sortedBy { it.id })
+            // Sync ids are not backed up. A restored task that has handwriting gets a new one, for the
+            // originals of its ink (Dec 2026, TaskInkBackupTest), so the id is left out of the comparison.
+            assertEquals(
+                device.taskDao().getAllTasks().sortedBy { it.id }.map { it.copy(syncTaskId = null) },
+                target.taskDao().getAllTasks().sortedBy { it.id }.map { it.copy(syncTaskId = null) }
+            )
             assertEquals(device.recurringTaskTemplateDao().getAll(), target.recurringTaskTemplateDao().getAll())
             assertEquals(device.recurringTaskExceptionDao().getAll(), target.recurringTaskExceptionDao().getAll())
             assertEquals(device.textAnnotationDao().getAllAnnotations(), target.textAnnotationDao().getAllAnnotations())

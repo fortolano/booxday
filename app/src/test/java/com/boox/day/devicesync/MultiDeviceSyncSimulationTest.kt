@@ -317,6 +317,9 @@ class MultiDeviceSyncSimulationTest {
         val miniC = SimDevice("dev-minic", "Note Mini C", geomNoteMiniC, cloud, initialWallMs = 1_765_000_005_000L)
         val go6 = SimDevice("dev-go6", "Go 6", geomGo6, cloud, initialWallMs = 1_765_000_010_000L)
         val palma3 = SimDevice("dev-palma3", "Palma 3", geomPalma3, cloud, initialWallMs = 1_765_000_015_000L)
+        // The two other supported screens (docs/CROSS_DEVICE_CONTENT_PLAN.md, phase 1)
+        val go7 = SimDevice("dev-go7", "Go 7", SimScreens.go7, cloud, initialWallMs = 1_765_000_020_000L)
+        val air6c = SimDevice("dev-air6c", "Note Air6 C", SimScreens.noteAir6C, cloud, initialWallMs = 1_765_000_025_000L)
 
         // Go 10.3 creates Task 1 at (2026-12-05, page 0, row 0) at T1 with a handwritten square (100x80) inside row 0
         val goRows = go103.createTaskPage("2026-12-05", 0)
@@ -369,9 +372,11 @@ class MultiDeviceSyncSimulationTest {
         assertTrue(go103.sync() is SyncRunResult.Success)
         assertTrue(go6.sync() is SyncRunResult.Success)
         assertTrue(palma3.sync() is SyncRunResult.Success)
+        assertTrue(go7.sync() is SyncRunResult.Success)
+        assertTrue(air6c.sync() is SyncRunResult.Success)
 
-        // On ALL 4 devices: earlier task sits in row 0, later task was cleanly displaced to row 1 (zero overwrite!)
-        for (dev in listOf(go103, miniC, go6, palma3)) {
+        // On ALL 6 devices: earlier task sits in row 0, later task was cleanly displaced to row 1 (zero overwrite!)
+        for (dev in listOf(go103, miniC, go6, palma3, go7, air6c)) {
             val tEarlier = dev.db.taskDao().getBySyncTaskId("task-earlier")
             val tLater = dev.db.taskDao().getBySyncTaskId("task-later")
             assertNotNull("task-earlier missing on ${dev.name}", tEarlier)
@@ -405,9 +410,15 @@ class MultiDeviceSyncSimulationTest {
             }
         }
 
-        // Verify Palma 3 & Go 6 do NOT re-upload projected remote strokes (zero generational shrink!)
-        assertEquals(0, (palma3.sync() as SyncRunResult.Success).pushedOps)
-        assertEquals(0, (go6.sync() as SyncRunResult.Success).pushedOps)
+        // Verify the receiving tablets do NOT upload the ink they fitted (zero generational shrink!)
+        for (dev in listOf(palma3, go6, go7, air6c)) {
+            assertEquals("ops sent by the ${dev.name}", 0, (dev.sync() as SyncRunResult.Success).pushedOps)
+        }
+        // On a screen with the writer's own rows the ink is exactly where it was written
+        val onAir = air6c.db.strokeDao().getAllForPage(air6c.db.taskDao().getBySyncTaskId("task-earlier")!!.pageId).first { it.id == "tstroke-go" }
+        assertEquals(goFrame0.drawLeftPx + 40f, onAir.left, 0.02f)
+        assertEquals(goFrame0.drawLeftPx + 1400f, onAir.right, 0.02f)
+        assertEquals(4f, onAir.size, 0.001f)
     }
 
     // ── AC-4: Concurrent Task Field Merge & Cross-Day Task Move ─────────────────────────────

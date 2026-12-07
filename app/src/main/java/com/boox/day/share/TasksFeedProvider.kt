@@ -131,6 +131,11 @@ internal object TasksFeedQuery {
     private const val HAS_CONTENT = "(isCompleted = 1 OR priority != '' OR typedText IS NOT NULL OR convertedText IS NOT NULL " +
         "OR (recognizedText IS NOT NULL AND recognizedText != '') OR parentTaskId IS NOT NULL OR dueDay IS NOT NULL)"
 
+    // Handwriting that arrived from another tablet before this tablet's Tasks rows were ever laid
+    // out: kept as written (task_ink_origin), not placed in the row yet, so there are no strokes to find.
+    private const val INK_WAITS = "(syncTaskId IS NOT NULL AND EXISTS (SELECT 1 FROM task_ink_origin " +
+        "WHERE task_ink_origin.syncTaskId = task.syncTaskId AND task_ink_origin.fittedScale IS NULL))"
+
     enum class Mode { DUE, TODAY, OPEN }
 
     data class Row(
@@ -172,9 +177,10 @@ internal object TasksFeedQuery {
         val sql = """
             SELECT id, typedText, convertedText, recognizedText, dayDate, dueDay,
                    isCompleted, priority, parentTaskId, updatedAt,
-                   $HAS_CONTENT AS hasContent, pageId, rowIndex
+                   $HAS_CONTENT AS hasContent, pageId, rowIndex,
+                   $INK_WAITS AS inkWaits
             FROM task
-            WHERE $where AND ($HAS_CONTENT OR EXISTS (SELECT 1 FROM stroke WHERE stroke.pageId = task.pageId))
+            WHERE $where AND ($HAS_CONTENT OR $INK_WAITS OR EXISTS (SELECT 1 FROM stroke WHERE stroke.pageId = task.pageId))
             ORDER BY $order
         """.trimIndent()
 
@@ -183,7 +189,11 @@ internal object TasksFeedQuery {
         val handwriting = HandwrittenRows(context, db)
         db.query(SimpleSQLiteQuery(sql, args)).use { c ->
             while ((limit == null || out.size < limit) && c.moveToNext()) {
-                if (c.getInt(10) == 0 && !handwriting.inRow(c.getString(11), c.getString(4), c.getInt(12))) continue
+                // A row with nothing typed is a task when it holds handwriting: ink in the row, or
+                // handwriting from another tablet that is not placed in the row here yet
+                if (c.getInt(10) == 0 && c.getInt(13) == 0 &&
+                    !handwriting.inRow(c.getString(11), c.getString(4), c.getInt(12))
+                ) continue
                 val full = listOf(c.getString(2), c.getString(1), c.getString(3))
                     .firstOrNull { !it.isNullOrBlank() }?.trim()
                 val title = full?.lineSequence()?.first()?.take(300) ?: HANDWRITTEN
