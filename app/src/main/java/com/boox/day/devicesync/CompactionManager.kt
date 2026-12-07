@@ -138,6 +138,11 @@ class CompactionManager(
         syncDao.pruneTombstonesOlderThan(retentionCutoff)
 
         val (snapshotOps, snapshotTombstones) = buildCanonicalSnapshotContents(retentionCutoff, now)
+        // Full screen may have been opened while the cloud was being read: what was just read
+        // could hold that day's full screen pages and rows. Nothing has been uploaded yet.
+        if (reflowedDays().isNotEmpty()) {
+            return if (force) CompactionResult.Aborted("A Tasks day is open in full screen") else CompactionResult.Skipped
+        }
         val geometry = geometryProvider()
         val snapshotFileName = SyncBatchCodec.snapshotFileName(nextEpoch, deviceId)
         val snapshot = SyncSnapshotEnvelope(

@@ -418,8 +418,14 @@ interface TaskDao {
         // off the row first (moveSyncLink), so this clears only rows whose task is really gone.
         retireSyncLink(taskId)
         recordDeviceSyncTaskCleared(taskId, updatedAt.time)
+        // Handwriting that arrived for this task and was never placed in its row goes with it
+        // (ink placed in the row is the caller's to delete, and takes its original along)
+        getById(taskId)?.syncTaskId?.let { deleteUnplacedInkOf(it) }
         clearTaskMetadataRow(taskId, updatedAt)
     }
+
+    @Query("DELETE FROM task_ink_origin WHERE syncTaskId = :syncTaskId AND fittedScale IS NULL")
+    fun deleteUnplacedInkOf(syncTaskId: String)
 
     /** Use [clearTaskMetadata]. */
     @Query("UPDATE task SET isCompleted = 0, priority = '', typedText = NULL, convertedText = NULL, recognizedText = NULL, parentTaskId = NULL, dueDate = NULL, dueDay = NULL, reminderMinuteOfDay = NULL, estimatedMinutes = NULL, migrationCount = 0, originalDate = NULL, lastMigratedAt = NULL, templateId = NULL, syncTaskId = NULL, updatedAt = :updatedAt WHERE id = :taskId")

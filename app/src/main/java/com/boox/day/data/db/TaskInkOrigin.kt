@@ -72,7 +72,9 @@ data class TaskInkOrigin(
  * them get their originals at the right size. A stroke that comes back unchanged under its own id
  * (undo) gets its original back byte for byte.
  *
- * Short-lived: emptied by the next look at new ink, and by age.
+ * Kept for a while, not just until the next look: undo can put a stroke back after sync has
+ * already looked. It goes by age, with its task when the task is deleted on another tablet, and
+ * with a restore.
  */
 @Entity(tableName = "task_ink_removed", indices = [Index("syncTaskId")])
 class TaskInkRemoved(
@@ -166,14 +168,15 @@ interface TaskInkOriginDao {
     fun deleteForTask(syncTaskId: String)
 
     /**
-     * Originals whose task is on no row any more because it was cleared or deleted here: ones this
-     * tablet had placed in a row, and ones of a task sync knows as deleted. An original that
-     * arrived before its task (the task is in another tablet's file) is kept: it waits for it.
+     * Originals this tablet had placed in a row, whose task is on no row any more (it was cleared
+     * here and its ink left in the row): that ink is new ink of the row now. An original never
+     * placed here is kept: it arrived before its task (the task is in another tablet's file) and
+     * waits for it. `TaskDao.clearTaskMetadata` and sync's task delete remove the waiting ones of a
+     * task that really goes.
      */
     @Query(
-        "DELETE FROM task_ink_origin WHERE syncTaskId NOT IN (SELECT syncTaskId FROM task WHERE syncTaskId IS NOT NULL) " +
-            "AND (fittedScale IS NOT NULL OR EXISTS (" +
-            "SELECT 1 FROM sync_tombstone t WHERE t.entityType = 'TASK' AND t.entityId = task_ink_origin.syncTaskId))"
+        "DELETE FROM task_ink_origin WHERE fittedScale IS NOT NULL " +
+            "AND syncTaskId NOT IN (SELECT syncTaskId FROM task WHERE syncTaskId IS NOT NULL)"
     )
     fun deleteWithoutTask(): Int
 

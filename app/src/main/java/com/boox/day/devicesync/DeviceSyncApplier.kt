@@ -325,21 +325,6 @@ class DeviceSyncApplier(
                 }
             }
 
-            // This tablet's copies of the task ink that changed, now that the batch's tasks sit in
-            // their rows. Rows never laid out here: the originals are stored and wait; they are fitted
-            // the first time the rows are known (TasksInkLayout), with no further sync.
-            geometry.taskRowsOrNull()?.let { rows ->
-                for (syncTaskId in inkChangedTasks) {
-                    val written = TaskInkStore.fitTask(db, rows, syncTaskId, Date(now))
-                    if (written.isEmpty()) continue
-                    for (refit in written) {
-                        refit.before?.let { modifiedPageIds += it.pageId }
-                        modifiedPageIds += refit.after.pageId
-                    }
-                    db.taskDao().getBySyncTaskId(syncTaskId)?.let { modifiedTaskDays += it.dayDate }
-                }
-            }
-
             // Day hashes are settled after the batch's pages and ink are in (see finalizeDayPageMeta).
             finalizeDayPageMeta(pendingDayMeta)
 
@@ -356,6 +341,25 @@ class DeviceSyncApplier(
             peerCursorUpdate?.let { syncDao.upsertPeerCursor(it) }
             for (cursor in extraPeerCursors) {
                 syncDao.upsertPeerCursor(cursor)
+            }
+        }
+
+        // This tablet's copies of the task ink that changed, now that the batch is in and its tasks
+        // sit in their rows. After the transaction, not inside it: a copy is written with its
+        // page's lock taken first and the database inside (TaskInkStore), and the start-up re-fit
+        // takes them in that order on another thread; waiting for a page here with the database
+        // held would leave the two waiting for each other. If the app stops between the two, the
+        // originals are in and are fitted at the next start. Rows never laid out here: the
+        // originals wait and are fitted the first time the rows are known (TasksInkLayout).
+        geometryProvider().taskRowsOrNull()?.let { rows ->
+            for (syncTaskId in inkChangedTasks) {
+                val written = TaskInkStore.fitTask(db, rows, syncTaskId, Date(clock()))
+                if (written.isEmpty()) continue
+                for (refit in written) {
+                    refit.before?.let { modifiedPageIds += it.pageId }
+                    modifiedPageIds += refit.after.pageId
+                }
+                db.taskDao().getBySyncTaskId(syncTaskId)?.let { modifiedTaskDays += it.dayDate }
             }
         }
 

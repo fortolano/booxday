@@ -6,6 +6,8 @@ import android.graphics.Color
 import androidx.test.core.app.ApplicationProvider
 import com.boox.day.data.PagePersistenceGate
 import com.boox.day.data.db.Page
+import com.boox.day.data.db.SyncTombstone
+import com.boox.day.data.db.DeviceSyncEntityType
 import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.StrokePoint
 import com.boox.day.data.db.Task
@@ -178,6 +180,29 @@ class TaskInkHardCasesTest {
         assertSameInk("on the writer", listOf(listOf(40f to 60f, 700f to 70f, 1400f to 80f)), go103.inkInRow("t-long"), within = 0.02f)
     }
 
+    /** Undo can come after sync has already looked at the erased stroke and sent its delete. */
+    @Test
+    fun strokeErasedThenPutBackAfterSyncHasRun_stillGetsItsOriginalBack() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val palma = device("dev-palma", "Palma 3", SimScreens.palma3, startsLaterMs = 1_000L)
+        go103.writeTask(DAY, 0, "t-long", listOf(40f to 60f, 700f to 70f, 1400f to 80f))
+        syncAll(go103, palma)
+        val written = go103.originalInk("t-long")
+        val shown = palma.taskInk("t-long").single()
+
+        palma.wallClock.addAndGet(5_000L)
+        palma.db.strokeDao().deleteAll(listOf(shown.id))
+        syncAll(palma)
+        palma.wallClock.addAndGet(5_000L)
+        palma.db.strokeDao().create(shown)
+        syncAll(palma)
+        go103.wallClock.addAndGet(20_000L)
+        syncAll(go103)
+
+        assertEquals("the Palma 3 holds the writer's bytes again", written, palma.originalInk("t-long"))
+        assertEquals("the writer has its ink as written", written, go103.originalInk("t-long"))
+    }
+
     // ── Copies fitted by a build before originals ───────────────────────────────────────────────
 
     /**
@@ -270,6 +295,20 @@ class TaskInkHardCasesTest {
         assertTrue("the stroke the Mini C added", "added-on-minic" in onPalma)
     }
 
+    /** A task deleted once and made again: ink for it that arrives before it is back is newer than that delete, and waits. */
+    @Test
+    fun inkWaitingForATaskThatWasDeletedOnceBefore_isKeptThroughTheNextLook() {
+        val palma = device("dev-palma", "Palma 3", SimScreens.palma3)
+        palma.createTaskPage(DAY, 0)
+        palma.db.deviceSyncDao().upsertTombstone(SyncTombstone(DeviceSyncEntityType.TASK, "t-back", palma.hlc.tick().format(), 1L))
+        val box = SimScreens.go103.rowFrame(0)
+        palma.receiveStroke("s-1", "t-back", box.drawWidthPx, box.rowHeightPx, 1_765_000_000_000L, 40f to 50f, 300f to 60f)
+
+        TaskInkStore.adoptNewInk(palma.db, SimScreens.palma3.taskRows(), palma.id)
+
+        assertNotNull("the ink that waits for its task", palma.db.taskInkOriginDao().get("s-1"))
+    }
+
     // ── A snapshot while a day is on full screen pages ──────────────────────────────────────────
 
     @Test
@@ -353,6 +392,53 @@ class TaskInkHardCasesTest {
         val waiting = fresh.db.taskInkOriginDao().getForTask("t-1").single()
         assertNotNull("the waiting ink is placed", waiting.fittedScale)
         assertNotNull(fresh.db.strokeDao().getAllStrokes().firstOrNull { it.id == waiting.strokeId })
+    }
+
+    /**
+     * Sync applies a file while the start-up fit works on the same Tasks page. The fit holds the
+     * page and then writes; sync must not wait for the page while it holds the database.
+     */
+    @Test(timeout = 90_000)
+    fun inkArrivingWhileTheStartUpFitHoldsThePage_doesNotLockUp() {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val palma = device("dev-palma", "Palma 3", SimScreens.palma3, startsLaterMs = 1_000L)
+        runBlocking {
+            val task = go103.writeTask(DAY, 0, "t-1", text = "Call Ana")
+            syncAll(go103, palma)
+            go103.wallClock.addAndGet(5_000L)
+            val frame = go103.geometry.rowFrame(task.rowIndex)
+            go103.db.strokeDao().create(
+                simStroke("ink-1", task.pageId, frame.drawLeftPx + 40f to frame.rowTopPx + 50f, frame.drawLeftPx + 300f to frame.rowTopPx + 60f)
+            )
+            syncAll(go103)
+        }
+        val page = palma.db.taskDao().getBySyncTaskId("t-1")!!.pageId
+        val pageHeld = CountDownLatch(1)
+        val syncRunning = CountDownLatch(1)
+
+        val fit = thread(isDaemon = true) {
+            PagePersistenceGate.withWrite(page) {
+                pageHeld.countDown()
+                syncRunning.await(5, TimeUnit.SECONDS)
+                Thread.sleep(2_000)   // sync has the file in hand by now
+                palma.db.runInTransaction { palma.db.strokeDao().create(simStroke("fit-1", page, 10f to 10f, 20f to 20f)) }
+            }
+        }
+        assertTrue(pageHeld.await(5, TimeUnit.SECONDS))
+        var result: SyncRunResult? = null
+        palma.wallClock.addAndGet(10_000L)
+        val sync = thread(isDaemon = true) {
+            syncRunning.countDown()
+            result = runBlocking { palma.sync() }
+        }
+        fit.join(25_000L)
+        sync.join(25_000L)
+        if (fit.isAlive || sync.isAlive) {
+            devices -= palma   // its database is held for good: closing it would wait too
+            throw AssertionError("sync and the fit wait for each other")
+        }
+        assertTrue("sync: $result", result is SyncRunResult.Success)
+        assertNotNull("the ink that arrived is placed", palma.db.strokeDao().getAllStrokes().firstOrNull { it.id == "ink-1" })
     }
 
     // ── What the store itself must hold to ──────────────────────────────────────────────────────

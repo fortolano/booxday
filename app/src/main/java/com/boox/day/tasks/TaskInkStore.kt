@@ -71,6 +71,9 @@ object TaskInkStore {
     /** How long a removed original is kept for the strokes that replace it ([TaskInkRemoved]). */
     private const val REMOVED_KEPT_MS = 30L * 24 * 60 * 60 * 1000
 
+    /** Strokes removed within this time of the last one went with it (the trigger's clock counts seconds). */
+    private const val REMOVED_TOGETHER_MS = 3_000L
+
     /** A fitted copy that was written: [before] null when it did not exist. */
     class Refit(val before: Stroke?, val after: Stroke)
 
@@ -116,27 +119,21 @@ object TaskInkStore {
         db: AppDatabase,
         rows: TaskRows,
         isDayReflowed: (String) -> Boolean = { TaskPagination.isReflowed(it) }
-    ): List<NewInk> = findNewInk(db, rows, isDayReflowed).ink
+    ): List<NewInk> = findNewInk(db, rows, isDayReflowed)
 
-    private class Found(val ink: List<NewInk>, val leftPages: Boolean)
-
-    private fun findNewInk(db: AppDatabase, rows: TaskRows, isDayReflowed: (String) -> Boolean): Found {
+    private fun findNewInk(db: AppDatabase, rows: TaskRows, isDayReflowed: (String) -> Boolean): List<NewInk> {
         val origins = db.taskInkOriginDao()
         val newIds = origins.getTaskStrokeIdsWithoutOrigin()
-        if (newIds.isEmpty()) return Found(emptyList(), false)
+        if (newIds.isEmpty()) return emptyList()
         val taskDao = db.taskDao()
         val found = mutableListOf<NewInk>()
-        var leftPages = false
         val strokes = newIds.chunked(CHUNK).flatMap { db.strokeDao().getByIds(it) }
             .filter { !it.isUndecodable && it.points.isNotEmpty() }
         val removedById = newIds.chunked(CHUNK).flatMap { origins.getRemovedByIds(it) }.associateBy { it.strokeId }
         for ((pageId, pageStrokes) in strokes.groupBy { it.pageId }) {
             val pageTasks = taskDao.getTasksForPageId(pageId)
             val day = pageTasks.firstOrNull()?.dayDate ?: continue
-            if (isDayReflowed(day) || pageTasks.any { it.rowIndex >= TaskRows.ROWS }) {
-                leftPages = true
-                continue
-            }
+            if (isDayReflowed(day) || pageTasks.any { it.rowIndex >= TaskRows.ROWS }) continue
             val taskOfRow = pageTasks.associateBy { it.rowIndex }
             for ((rowIndex, rowStrokes) in pageStrokes.groupBy { rows.rowOf(it) }) {
                 val task = taskOfRow[rowIndex] ?: continue
@@ -146,9 +143,7 @@ object TaskInkStore {
                 // lasso, undo): what was removed still says which box its ink is in and at what
                 // scale it is shown here. Without it the new strokes would be taken as written at
                 // this size, and the task would shrink for good on the tablet that wrote it.
-                val reference = known.ifEmpty {
-                    task.syncTaskId?.let { id -> origins.getRemovedForTask(id).map { it.toOrigin() } }.orEmpty()
-                }
+                val reference = known.ifEmpty { task.syncTaskId?.let { lastRemoved(origins.getRemovedForTask(it)) }.orEmpty() }
                 // A task with no ink at all is written in this row's box
                 val box = boxOf(reference) ?: Box(rows.writingWidth, rows.rowHeight)
                 val scale = reference.firstNotNullOfOrNull { it.fittedScale }
@@ -164,7 +159,13 @@ object TaskInkStore {
                 }
             }
         }
-        return Found(found, leftPages)
+        return found
+    }
+
+    /** The task's ink as it was when its last strokes went (what was removed earlier may be from another fit). */
+    private fun lastRemoved(removed: List<TaskInkRemoved>): List<TaskInkOrigin> {
+        val last = removed.maxOfOrNull { it.removedAt } ?: return emptyList()
+        return removed.filter { last - it.removedAt <= REMOVED_TOGETHER_MS }.map { it.toOrigin() }
     }
 
     /** [removed]'s original, when [stroke] is its fitted copy again, unchanged. */
@@ -203,10 +204,7 @@ object TaskInkStore {
         // A task cleared or deleted here leaves no originals behind; ink still in its row is new ink of that row
         origins.deleteWithoutTask()
         origins.pruneRemoved(System.currentTimeMillis() - REMOVED_KEPT_MS)
-        if (origins.getTaskStrokeIdsWithoutOrigin().isEmpty()) {
-            origins.clearRemoved()
-            return 0
-        }
+        if (origins.getTaskStrokeIdsWithoutOrigin().isEmpty()) return 0
         TaskInkSchema.createTriggers(db.openHelper.writableDatabase)
         return db.runInTransaction<Int> {
             val taskDao = db.taskDao()
@@ -214,7 +212,7 @@ object TaskInkStore {
             val idOfTask = HashMap<String, String>()
             val found = findNewInk(db, rows, isDayReflowed)
             var adopted = 0
-            for (ink in found.ink) {
+            for (ink in found) {
                 val strokeId = ink.origin.strokeId
                 val meta = syncDao.getMeta(DeviceSyncEntityType.STROKE, strokeId)
                 if (meta != null && meta.originDeviceId != localDeviceId) {
@@ -234,8 +232,6 @@ object TaskInkStore {
                 )
                 adopted++
             }
-            // What was removed has served the strokes that replaced it, unless some were left for later
-            if (!found.leftPages) origins.clearRemoved()
             adopted
         }
     }
@@ -323,8 +319,9 @@ object TaskInkStore {
                 left = left - frameLeft,
                 right = right - frameLeft,
                 createdAt = createdAt,
-                // Stays what it was until fitTask builds the copy again
-                fittedScale = origins.get(strokeId)?.fittedScale
+                // Stays what it was until fitTask builds the copy again; a stroke that now belongs
+                // to another task has no copy in that task's row yet
+                fittedScale = origins.get(strokeId)?.takeIf { it.syncTaskId == syncTaskId }?.fittedScale
             )
         )
         return true

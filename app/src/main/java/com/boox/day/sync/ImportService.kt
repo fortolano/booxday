@@ -649,7 +649,15 @@ class ImportService(
                     createdAt = row.createdAt
                 )
             }
-            origins.chunked(STROKE_INSERT_BATCH).forEach { db.taskInkOriginDao().upsertAll(it) }
+            // A stroke with that id on a page that is not a Tasks page is a memo stroke (a damaged
+            // file): the original is dropped, or the memo stroke would be sent as task ink
+            val taskPages = HashSet(taskDao.getAllTaskPageIds())
+            val misplaced = origins.map { it.strokeId }.chunked(500)
+                .flatMap { db.strokeDao().getByIds(it) }
+                .filter { it.pageId !in taskPages }
+                .mapTo(HashSet()) { it.id }
+            origins.filter { it.strokeId !in misplaced }
+                .chunked(STROKE_INSERT_BATCH).forEach { db.taskInkOriginDao().upsertAll(it) }
             taskInk.clear()
         }
 

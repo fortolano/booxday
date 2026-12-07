@@ -6,6 +6,7 @@ import com.boox.day.data.datastore.AppSettings
 import com.boox.day.APP_SETTINGS_KEY
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.boox.day.data.db.Page
 import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.TaskInkOrigin
 import com.boox.day.devicesync.CompactionResult
@@ -216,6 +217,26 @@ class TaskInkBackupTest {
 
         assertEquals(shown, go103.strokePoints())
         assertEquals(originals, go103.originals())
+    }
+
+    /** A damaged file whose task ink names a memo stroke: that original is left out, the memo stroke stays a memo stroke. */
+    @Test
+    fun originalInAFileThatNamesAMemoStroke_isNotRestored() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        go103.writeTask(0, "t-own", listOf(40f to 30f, 320f to 70f, 600f to 110f))
+        go103.db.pageDao().create(Page(id = "memo-page"))
+        go103.db.strokeDao().create(simStroke("memo-stroke", "memo-page", 100f to 900f, 300f to 950f))
+        val backup = export(go103)
+        val damaged = JsonObject(
+            backup + ("taskInkOrigins" to JsonArray(
+                backup.getValue("taskInkOrigins").jsonArray.map { JsonObject(it.jsonObject + ("strokeId" to JsonPrimitive("memo-stroke"))) }
+            ))
+        )
+
+        restore(go103, damaged)
+
+        assertEquals("originals restored for the memo stroke", null, go103.db.taskInkOriginDao().get("memo-stroke"))
+        assertEquals("memo-page", go103.db.strokeDao().getById("memo-stroke").pageId)
     }
 
     private companion object {
