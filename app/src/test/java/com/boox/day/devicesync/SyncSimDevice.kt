@@ -1,0 +1,189 @@
+package com.boox.day.devicesync
+
+import android.content.Context
+import android.graphics.Color
+import androidx.room.Room
+import com.boox.day.data.db.AppDatabase
+import com.boox.day.data.db.DeviceSyncSchema
+import com.boox.day.data.db.Page
+import com.boox.day.data.db.Stroke
+import com.boox.day.data.db.StrokePoint
+import com.boox.day.data.db.Task
+import com.boox.day.data.db.TaskSyncSchema
+import com.boox.day.editor.utils.Pen
+import java.util.Date
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+
+/** The screens the simulation runs: canvas in pixels, Tasks rows as the tablet lays them out. */
+internal object SimScreens {
+    val go103 = LocalDeviceGeometry(
+        canvasWidthPx = 1860, canvasHeightPx = 2480, physicalDpi = 300,
+        tasksCanvasHeightPx = 1520f, tasksTopOffsetPx = 120f, tasksControlColumnPx = 365.75f
+    )
+    val noteAir6C = go103
+    val noteMiniC = LocalDeviceGeometry(
+        canvasWidthPx = 1536, canvasHeightPx = 2048, physicalDpi = 300,
+        tasksCanvasHeightPx = 1250f, tasksTopOffsetPx = 100f, tasksControlColumnPx = 285f
+    )
+    val go7 = LocalDeviceGeometry(
+        canvasWidthPx = 1264, canvasHeightPx = 1680, physicalDpi = 300,
+        tasksCanvasHeightPx = 1060f, tasksTopOffsetPx = 90f, tasksControlColumnPx = 290f
+    )
+    val go6 = LocalDeviceGeometry(
+        canvasWidthPx = 1072, canvasHeightPx = 1448, physicalDpi = 300,
+        tasksCanvasHeightPx = 920f, tasksTopOffsetPx = 80f, tasksControlColumnPx = 217.5f
+    )
+    val palma3 = LocalDeviceGeometry(
+        canvasWidthPx = 824, canvasHeightPx = 1648, physicalDpi = 300,
+        tasksCanvasHeightPx = 1020f, tasksTopOffsetPx = 80f, tasksControlColumnPx = 165f
+    )
+}
+
+/**
+ * One tablet in a sync simulation: its own database, clock, scanner, applier and engine, joined to
+ * the others only through [transport].
+ *
+ * [database] null: an in-memory database of its own. Pass the app's database
+ * (`AppDatabase.getDatabase(context)`) to run the real `TaskRepository`, `TasksInkLayout` or
+ * `TaskPagination` on this tablet; they only know that one. One tablet per test can be that one.
+ */
+internal open class SyncSimDevice(
+    val context: Context,
+    val id: String,
+    val name: String,
+    geometry: LocalDeviceGeometry,
+    val transport: FakeSyncTransport,
+    initialWallMs: Long = 1_765_000_000_000L,
+    database: AppDatabase? = null,
+    isDayReflowed: (String) -> Boolean = { false }
+) {
+    /** The tablet's screen and Tasks rows now; a test changes it to model a layout change. */
+    @Volatile var geometry: LocalDeviceGeometry = geometry
+    val wallClock = AtomicLong(initialWallMs)
+    @Volatile var stylusActive: Boolean = false
+    @Volatile var activeMemoPageId: String? = null
+    val forceUpdateCount = AtomicInteger(0)
+
+    val ownsDatabase = database == null
+    val db: AppDatabase = (database ?: Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+        .allowMainThreadQueries()
+        .addCallback(TaskSyncSchema.CALLBACK)
+        .addCallback(DeviceSyncSchema.CALLBACK)
+        .build())
+        .also { DeviceSyncSchema.setCaptureEnabled(it, true) }
+
+    val identityStore: DeviceIdentityStore = DeviceIdentityStore(
+        prefs = context.getSharedPreferences("sim_device_${id}_${UUID.randomUUID()}", Context.MODE_PRIVATE),
+        hmacSigner = DeviceIdentityStore.HmacSigner { data -> "sig-$id:".toByteArray() + data },
+        defaultModelName = { name },
+        uuidGenerator = { id }
+    ).apply {
+        ensureIdentity()
+        deviceName = name
+        syncEnabled = true
+    }
+
+    val hlc = HybridLogicalClock(deviceId = id, wallClock = { wallClock.get() })
+
+    val scanner = DeviceSyncScanner(
+        context = context,
+        db = db,
+        deviceId = id,
+        hlc = hlc,
+        geometryProvider = { this.geometry },
+        isDayReflowed = isDayReflowed,
+        clock = { wallClock.get() },
+        preSyncBaselinePending = { identityStore.preSyncBaselinePending },
+        onPreSyncBaselineDone = { identityStore.preSyncBaselinePending = false }
+    )
+
+    val applier = DeviceSyncApplier(
+        context = context,
+        db = db,
+        localDeviceId = id,
+        hlc = hlc,
+        geometryProvider = { this.geometry },
+        activeMemoPageIdProvider = { activeMemoPageId },
+        serializeWrites = false,
+        clock = { wallClock.get() },
+        isStylusActive = { stylusActive }
+    )
+
+    val reloader = LiveCanvasReloader(
+        context = context,
+        db = db,
+        isStylusActive = { stylusActive },
+        isDayReflowed = isDayReflowed,
+        emitForceUpdate = { forceUpdateCount.incrementAndGet() },
+        notifyTaskDayChanged = {},
+        onAfterUiRefresh = {}
+    )
+
+    val engine = DeviceSyncEngine(
+        context = context,
+        db = db,
+        identityStore = identityStore,
+        transport = transport,
+        hlc = hlc,
+        geometryProvider = { this.geometry },
+        scanner = scanner,
+        applier = applier,
+        reloader = reloader,
+        appVersionName = "2.9.0-test",
+        deviceModelName = name,
+        clock = { wallClock.get() }
+    )
+
+    suspend fun sync(allowMassDeletes: Boolean = false): SyncRunResult =
+        engine.syncNow(allowMassDeletes = allowMassDeletes)
+
+    fun createTaskPage(dayDate: String, pageIndex: Int = 0): List<Task> {
+        val pageId = UUID.randomUUID().toString()
+        db.pageDao().create(Page(id = pageId))
+        val tasks = (0 until 10).map { row ->
+            Task(dayDate = dayDate, taskPageIndex = pageIndex, rowIndex = row, pageId = pageId)
+        }
+        db.taskDao().insertAll(tasks)
+        return db.taskDao().getTasksForPage(dayDate, pageIndex)
+    }
+
+    /** The task's ink on this tablet: the strokes that sit in its row. */
+    fun taskInk(syncTaskId: String): List<Stroke> {
+        val task = db.taskDao().getBySyncTaskId(syncTaskId) ?: return emptyList()
+        val frame = geometry.rowFrame(task.rowIndex)
+        return db.strokeDao().getAllForPage(task.pageId)
+            .filter { DeviceSyncScanner.strokeBelongsToRow(it, frame) }
+            .sortedBy { it.left }
+    }
+}
+
+/** A pen stroke through the given points (x, y), in page pixels. */
+internal fun simStroke(
+    id: String,
+    pageId: String,
+    vararg xy: Pair<Float, Float>,
+    size: Float = 5f,
+    color: Int = Color.BLACK,
+    pen: Pen = Pen.BALLPEN
+): Stroke {
+    val points = xy.mapIndexed { i, (x, y) ->
+        StrokePoint(x = x, y = y, pressure = 1200f + 300f * i, tiltX = 12, tiltY = -8)
+    }
+    return Stroke(
+        id = id,
+        size = size,
+        pen = pen,
+        color = color,
+        maxPressure = 4096,
+        top = xy.minOf { it.second },
+        bottom = xy.maxOf { it.second },
+        left = xy.minOf { it.first },
+        right = xy.maxOf { it.first },
+        points = points,
+        pageId = pageId,
+        createdAt = Date(1_765_000_000_000L),
+        updatedAt = Date(1_765_000_000_000L)
+    )
+}
