@@ -540,6 +540,11 @@ Decision B is taken. Independent review: yes (sync, data).
 - [ ] Two offline notes in the same spot are flagged on both devices after sync, never silently stacked; "move below" arrives on the other device.
 - [x] ~~"Add note" on a Palma 3 lands inside the Palma's width, below everything, on a page written on a Go 10.3.~~ No Add note (owner, 8 Dec 2026).
 
+**Built so far (8 Dec 2026, branch `cross-device-phase4`, not on `main`)**
+
+- **Task 1:** a pen touch on the whole page view goes to real size there at once (`MemoWholePageView`: a stylus or eraser pointer calls `wholePageTap` on the down and the rest of that touch is swallowed; a finger still taps on lift). Built, not tried with a pen.
+- **Task 3, how it will be detected (design, not built):** sync finds its changes by scanning, so a stroke has no reliable "written before the other was seen" time. The tablet that applies a new remote memo stroke while it still holds unsent strokes of its own on that page knows the overlap for certain; whichever tablet uploads first never does. So the detecting tablet records the overlap and sends a small note about it, and the other tablet shows the same offer. This replaces "record it on the device (not synced)": with that, only one of the two tablets could ever show it, against the done-when line. No release with sync exists, so the wire format can still take a new op.
+
 ---
 
 ### Phase 5: Tasks on every size

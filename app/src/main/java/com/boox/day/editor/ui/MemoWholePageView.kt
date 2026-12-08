@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -125,6 +126,16 @@ fun MemoWholePageView() {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
+                    if (down.type == PointerType.Stylus || down.type == PointerType.Eraser) {
+                        // The pen means "write here" (phase 4): real size at once, and this touch
+                        // draws nothing, since the pen layer is still off until the view has gone
+                        MemoNavigator.current?.wholePageTap(down.position)
+                        do {
+                            val event = awaitPointerEvent()
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                        return@awaitEachGesture
+                    }
                     var travel = 0f          // the first finger's, for the tap
                     var twoFingers = false
                     var lastMiddleY: Float? = null
