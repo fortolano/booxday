@@ -1,5 +1,9 @@
 package com.boox.day.ui.dialogs
 
+import com.boox.day.ui.components.EinkDropdownMenu
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -23,7 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Checkbox
 import androidx.compose.material.CheckboxDefaults
-import androidx.compose.material.DropdownMenu
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
@@ -116,6 +119,9 @@ fun ExportDialog(
     var from by remember { mutableStateOf(week.start) }
     var to by remember { mutableStateOf(week.endInclusive) }
     var picking by remember { mutableStateOf<DateField?>(null) }
+    // Second step: format, layout, ticks and folder (owner, 8 Dec 2026: one screen with all of it was
+    // too much; most exports only need What and Save)
+    var showOptions by remember { mutableStateOf(false) }
 
     var target by remember { mutableStateOf<ExportTarget?>(null) }
     var picture by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -179,7 +185,8 @@ fun ExportDialog(
 
     Popup(
         alignment = Alignment.Center,
-        onDismissRequest = onDismiss,
+        // Back from the options step returns to the first one
+        onDismissRequest = { if (showOptions) showOptions = false else onDismiss() },
         properties = PopupProperties(focusable = true)
     ) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -198,7 +205,8 @@ fun ExportDialog(
                     picture = picture,
                     previewWidth = previewWidth,
                     folder = folderLabel,
-                    canExport = canExport && rangeOk
+                    canExport = canExport && rangeOk,
+                    showOptions = showOptions
                 ),
                 actions = ExportDialogActions(
                     change = { new ->
@@ -208,7 +216,9 @@ fun ExportDialog(
                     changeFolder = { pickFolder.launch(null) },
                     cancel = onDismiss,
                     share = { finish(share = true) },
-                    save = { finish(share = false) }
+                    save = { finish(share = false) },
+                    openOptions = { showOptions = true },
+                    closeOptions = { showOptions = false }
                 )
             )
         }
@@ -268,7 +278,9 @@ internal data class ExportDialogUi(
     val picture: ImageBitmap?,
     val previewWidth: Dp,
     val folder: String,
-    val canExport: Boolean
+    val canExport: Boolean,
+    /** The second step (format, layout, ticks, folder) is shown instead of the first. */
+    val showOptions: Boolean = false
 )
 
 internal class ExportDialogActions(
@@ -277,12 +289,13 @@ internal class ExportDialogActions(
     val changeFolder: () -> Unit = {},
     val cancel: () -> Unit = {},
     val share: () -> Unit = {},
-    val save: () -> Unit = {}
+    val save: () -> Unit = {},
+    val openOptions: () -> Unit = {},
+    val closeOptions: () -> Unit = {}
 )
 
 @Composable
 internal fun ExportDialogContent(modifier: Modifier, ui: ExportDialogUi, actions: ExportDialogActions) {
-    val choices = ui.choices
     val shape = RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius)
     Column(
         modifier
@@ -291,118 +304,201 @@ internal fun ExportDialogContent(modifier: Modifier, ui: ExportDialogUi, actions
             .padding(EInkTheme.ModernDialog.padding),
         verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
     ) {
+        if (ui.showOptions) {
+            ExportOptionsStep(ui, actions)
+        } else {
+            ExportMainStep(ui, actions)
+        }
+    }
+}
+
+/**
+ * First step (owner, 8 Dec 2026): what to export, its first page and size, and Cancel / Share / Save.
+ * Format, layout, ticks and folder sit behind one line that opens the second step; they are kept
+ * from the last export, so most exports never need it.
+ */
+@Composable
+private fun ColumnScope.ExportMainStep(ui: ExportDialogUi, actions: ExportDialogActions) {
+    val choices = ui.choices
+    Text(
+        "Export",
+        fontWeight = FontWeight.Bold,
+        fontSize = EInkTheme.ModernDialog.titleFontSize,
+        color = EInkTheme.ModernDialog.titleColor
+    )
+    if (ui.showDays && LayoutProfiles.isPalmaScreen) {
+        // Palma 3 (8 Dec 2026 audit): four choices in one row cut "This page" and "This week" to
+        // "This" and "Choose dates…" to "Choose". Two rows there.
+        Labeled("What") {
+            if (ui.showPage) WhatChip("This page", ExportWhat.PAGE, 1f, choices, actions)
+            WhatChip("This day", ExportWhat.DAY, 1f, choices, actions)
+            if (!ui.showPage) WhatChip("This week", ExportWhat.WEEK, 1f, choices, actions)
+        }
+        Labeled("") {
+            if (ui.showPage) WhatChip("This week", ExportWhat.WEEK, 1f, choices, actions)
+            WhatChip("Choose dates…", ExportWhat.DATES, 1f, choices, actions)
+        }
+    } else {
+        Labeled("What") {
+            if (ui.showPage) WhatChip("This page", ExportWhat.PAGE, 1f, choices, actions)
+            if (ui.showDays) {
+                WhatChip("This day", ExportWhat.DAY, 1f, choices, actions)
+                WhatChip("This week", ExportWhat.WEEK, 1f, choices, actions)
+                WhatChip("Choose dates…", ExportWhat.DATES, 1.35f, choices, actions)
+            } else {
+                WhatChip("This page", ExportWhat.PAGE, 1f, choices, actions)
+            }
+        }
+    }
+    if (choices.what == ExportWhat.DATES) {
+        Labeled("") {
+            DateBox("From", ui.from, Modifier.weight(1f)) { actions.pickDate(DateField.FROM) }
+            DateBox("To", ui.to, Modifier.weight(1f)) { actions.pickDate(DateField.TO) }
+        }
+        ui.rangeProblem?.let { Note(it, Modifier.padding(start = LABEL_WIDTH)) }
+    }
+    Hairline()
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.padding),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Preview(ui)
+        // While the pages are being read the line above the buttons says so
         Text(
-            "Export",
+            ui.summary.orEmpty(),
+            Modifier.weight(1f),
+            fontSize = EInkTheme.Typography.bodyLarge,
+            fontWeight = FontWeight.Bold,
+            color = EInkTheme.Colors.primary
+        )
+    }
+    OptionsLine(choices, ui.folder, actions.openOptions)
+    // Why Save can't be used yet (owner, 8 Dec 2026: small black words above the buttons)
+    // (A summary already says why when there is nothing to export, or the pages couldn't be prepared.)
+    val reason = when {
+        ui.canExport -> null
+        ui.rangeProblem != null -> ui.rangeProblem
+        ui.summary == null -> "Getting the pages ready…"
+        else -> null
+    }
+    if (reason != null) DisabledReason(reason)
+    if (choices.kind == ExportKind.MARKDOWN) {
+        // Save only: a note and its pictures belong together in a folder
+        Row(Modifier.fillMaxWidth()) {
+            EinkSecondaryButton(text = "Cancel", onClick = actions.cancel, modifier = Modifier.weight(0.4f))
+            Spacer(Modifier.weight(0.2f))
+            ActionButton(text = "Save", modifier = Modifier.weight(0.4f), enabled = ui.canExport, onClick = actions.save)
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
+            EinkSecondaryButton(text = "Cancel", onClick = actions.cancel, modifier = Modifier.weight(1f))
+            EinkSecondaryButton(
+                text = "Share", onClick = actions.share, modifier = Modifier.weight(1f),
+                enabled = ui.canExport
+            )
+            ActionButton(text = "Save", modifier = Modifier.weight(1f), enabled = ui.canExport, onClick = actions.save)
+        }
+    }
+}
+
+/** The format, layout, ticks and folder in words, on one row that opens the options step. */
+@Composable
+private fun OptionsLine(choices: ExportChoices, folder: String, onOpen: () -> Unit) {
+    val (title, details) = optionsInWords(choices, folder)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = EInkTheme.Global.touchTarget)
+            .border(EInkTheme.Global.borderWidth, EInkTheme.Colors.primary, RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius))
+            .noRippleClickable(onClick = onOpen)
+            .padding(horizontal = EInkTheme.Global.paddingMedium, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
+            Text(
+                details,
+                fontSize = EInkTheme.Typography.bodySmall,
+                color = EInkTheme.Colors.darkGray,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text("Change", fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Medium, color = EInkTheme.Colors.primary)
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = EInkTheme.Colors.primary)
+    }
+}
+
+/** "PDF · One memo per page" and "Typed text · Events and tasks · Saves to Documents/BooxDay". */
+internal fun optionsInWords(choices: ExportChoices, folder: String): Pair<String, String> {
+    val savesTo = "Saves to $folder"
+    return when (choices.kind) {
+        ExportKind.PDF -> "PDF · " + (if (choices.fitMore) FIT_MORE else ONE_PER_PAGE) to
+            listOfNotNull(
+                "Typed text".takeIf { choices.typedText },
+                "Events and tasks".takeIf { choices.eventsAndTasks },
+                savesTo
+            ).joinToString(" · ")
+        ExportKind.IMAGES -> "Images · one PNG for each page" to savesTo
+        ExportKind.MARKDOWN -> "Markdown · the day's note" to
+            listOfNotNull("With page images".takeIf { choices.pageImages }, savesTo).joinToString(" · ")
+    }
+}
+
+/** Second step: everything about how the export is made. Done (or Back) returns to the first step. */
+@Composable
+private fun ColumnScope.ExportOptionsStep(ui: ExportDialogUi, actions: ExportDialogActions) {
+    val choices = ui.choices
+    Row(
+        Modifier
+            .heightIn(min = EInkTheme.Global.touchTarget)
+            .noRippleClickable(onClick = actions.closeOptions),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
+    ) {
+        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = EInkTheme.Colors.primary)
+        Text(
+            "Export Options",
             fontWeight = FontWeight.Bold,
             fontSize = EInkTheme.ModernDialog.titleFontSize,
             color = EInkTheme.ModernDialog.titleColor
         )
-        if (ui.showDays && LayoutProfiles.isPalmaScreen) {
-            // Palma 3 (8 Dec 2026 audit): four choices in one row cut "This page" and "This week" to
-            // "This" and "Choose dates…" to "Choose". Two rows there.
-            Labeled("What") {
-                if (ui.showPage) WhatChip("This page", ExportWhat.PAGE, 1f, choices, actions)
-                WhatChip("This day", ExportWhat.DAY, 1f, choices, actions)
-                if (!ui.showPage) WhatChip("This week", ExportWhat.WEEK, 1f, choices, actions)
-            }
-            Labeled("") {
-                if (ui.showPage) WhatChip("This week", ExportWhat.WEEK, 1f, choices, actions)
-                WhatChip("Choose dates…", ExportWhat.DATES, 1f, choices, actions)
-            }
-        } else {
-            Labeled("What") {
-                if (ui.showPage) WhatChip("This page", ExportWhat.PAGE, 1f, choices, actions)
-                if (ui.showDays) {
-                    WhatChip("This day", ExportWhat.DAY, 1f, choices, actions)
-                    WhatChip("This week", ExportWhat.WEEK, 1f, choices, actions)
-                    WhatChip("Choose dates…", ExportWhat.DATES, 1.35f, choices, actions)
-                } else {
-                    WhatChip("This page", ExportWhat.PAGE, 1f, choices, actions)
-                }
+    }
+    Labeled("As") {
+        KindChip("PDF", ExportKind.PDF, choices, actions)
+        KindChip("Images", ExportKind.IMAGES, choices, actions)
+        if (ui.showDays) KindChip("Markdown", ExportKind.MARKDOWN, choices, actions)
+    }
+    when (choices.kind) {
+        ExportKind.PDF -> {
+            LayoutPicker(choices, actions)
+            Column {
+                Tick("Typed text under each page", choices.typedText) { actions.change(choices.copy(typedText = it)) }
+                Tick("The day's events and tasks", choices.eventsAndTasks) { actions.change(choices.copy(eventsAndTasks = it)) }
             }
         }
-        if (choices.what == ExportWhat.DATES) {
-            Labeled("") {
-                DateBox("From", ui.from, Modifier.weight(1f)) { actions.pickDate(DateField.FROM) }
-                DateBox("To", ui.to, Modifier.weight(1f)) { actions.pickDate(DateField.TO) }
-            }
-            ui.rangeProblem?.let { Note(it, Modifier.padding(start = LABEL_WIDTH)) }
-        }
-        Labeled("As") {
-            KindChip("PDF", ExportKind.PDF, choices, actions)
-            KindChip("Images", ExportKind.IMAGES, choices, actions)
-            if (ui.showDays) KindChip("Markdown", ExportKind.MARKDOWN, choices, actions)
-        }
-        Hairline()
-        Row(horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.padding)) {
-            Preview(ui)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
-                ui.summary?.let {
-                    Text(
-                        it,
-                        fontSize = EInkTheme.Typography.bodyLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = EInkTheme.Colors.primary
-                    )
-                }
-                when (choices.kind) {
-                    ExportKind.PDF -> {
-                        LayoutPicker(choices, actions)
-                        Column {
-                            Tick("Typed text under each page", choices.typedText) { actions.change(choices.copy(typedText = it)) }
-                            Tick("The day's events and tasks", choices.eventsAndTasks) { actions.change(choices.copy(eventsAndTasks = it)) }
-                        }
-                    }
-                    ExportKind.IMAGES -> Note("One PNG for each page.")
-                    ExportKind.MARKDOWN -> {
-                        Note("Updates the day's note. Anything you added to it stays.")
-                        Tick("Include page images", choices.pageImages) { actions.change(choices.copy(pageImages = it)) }
-                    }
-                }
-            }
-        }
-        Hairline()
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Saves to", fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray)
-                Text(
-                    ui.folder,
-                    fontSize = EInkTheme.Typography.bodyMedium,
-                    color = EInkTheme.Colors.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(EInkTheme.Global.spacing))
-            EinkSecondaryButton(text = "Change", onClick = actions.changeFolder)
-        }
-        // Why Save can't be used yet (owner, 8 Dec 2026: small black words above the buttons)
-        // (A summary already says why when there is nothing to export, or the pages couldn't be prepared.)
-        val reason = when {
-            ui.canExport -> null
-            ui.rangeProblem != null -> ui.rangeProblem
-            ui.summary == null -> "Getting the pages ready…"
-            else -> null
-        }
-        if (reason != null) DisabledReason(reason)
-        if (choices.kind == ExportKind.MARKDOWN) {
-            // Save only: a note and its pictures belong together in a folder
-            Row(Modifier.fillMaxWidth()) {
-                EinkSecondaryButton(text = "Cancel", onClick = actions.cancel, modifier = Modifier.weight(0.4f))
-                Spacer(Modifier.weight(0.2f))
-                ActionButton(text = "Save", modifier = Modifier.weight(0.4f), enabled = ui.canExport, onClick = actions.save)
-            }
-        } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
-                EinkSecondaryButton(text = "Cancel", onClick = actions.cancel, modifier = Modifier.weight(1f))
-                EinkSecondaryButton(
-                    text = "Share", onClick = actions.share, modifier = Modifier.weight(1f),
-                    enabled = ui.canExport
-                )
-                ActionButton(text = "Save", modifier = Modifier.weight(1f), enabled = ui.canExport, onClick = actions.save)
-            }
+        ExportKind.IMAGES -> Note("One PNG for each page.")
+        ExportKind.MARKDOWN -> {
+            Note("Updates the day's note. Anything you added to it stays.")
+            Tick("Include page images", choices.pageImages) { actions.change(choices.copy(pageImages = it)) }
         }
     }
+    Hairline()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text("Saves to", fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray)
+            Text(
+                ui.folder,
+                fontSize = EInkTheme.Typography.bodyMedium,
+                color = EInkTheme.Colors.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(EInkTheme.Global.spacing))
+        EinkSecondaryButton(text = "Change", onClick = actions.changeFolder)
+    }
+    ActionButton(text = "Done", modifier = Modifier.fillMaxWidth(), onClick = actions.closeOptions)
 }
 
 private val LABEL_WIDTH = 52.dp
@@ -493,12 +589,10 @@ private fun LayoutPicker(choices: ExportChoices, actions: ExportDialogActions) {
             )
             Icon(Icons.Default.KeyboardArrowDown, contentDescription = "Choose", tint = EInkTheme.Colors.primary)
         }
-        DropdownMenu(
+        // No shadow on e-ink (8 Dec 2026)
+        EinkDropdownMenu(
             expanded = open,
-            onDismissRequest = { open = false },
-            modifier = Modifier
-                .background(EInkTheme.Colors.background)
-                .border(EInkTheme.Global.borderWidth, EInkTheme.Colors.primary)
+            onDismissRequest = { open = false }
         ) {
             val row = Modifier.heightIn(min = EInkTheme.Global.touchTarget).padding(horizontal = EInkTheme.Global.spacing)
             RadioOption(label = FIT_MORE, isSelected = choices.fitMore, modifier = row, onClick = {

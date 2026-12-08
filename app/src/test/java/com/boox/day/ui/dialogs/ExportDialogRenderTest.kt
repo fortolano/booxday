@@ -61,14 +61,15 @@ class ExportDialogRenderTest {
 
     @Test
     fun fitsEveryTabletInEveryFormat() {
-        for (device in devices) for ((name, choices) in cases) for (fontScale in listOf(1f, 1.15f)) {
-            val height = render(device, name, choices, fontScale)
-            assertTrue("${device.name} $name at $fontScale: $height of ${device.height}", height <= device.height * 0.92f)
+        // Both steps (8 Dec 2026): the first (What, preview, buttons) and the options step
+        for (device in devices) for ((name, choices) in cases) for (fontScale in listOf(1f, 1.15f)) for (options in listOf(false, true)) {
+            val height = render(device, name, choices, fontScale, options)
+            assertTrue("${device.name} $name options=$options at $fontScale: $height of ${device.height}", height <= device.height * 0.92f)
         }
     }
 
     /** Returns the dialog's height in dp. */
-    private fun render(device: Device, name: String, choices: ExportChoices, fontScale: Float): Float {
+    private fun render(device: Device, name: String, choices: ExportChoices, fontScale: Float, options: Boolean): Float {
         var dialog = Rect.Zero
         var screen = Rect.Zero
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
@@ -94,7 +95,8 @@ class ExportDialogRenderTest {
                             picture = null,
                             previewWidth = device.preview.dp,
                             folder = "Documents/BooxDay/Daily Notes",
-                            canExport = true
+                            canExport = true,
+                            showOptions = options
                         ),
                         actions = ExportDialogActions()
                     )
@@ -107,7 +109,7 @@ class ExportDialogRenderTest {
         root.draw(Canvas(image))
         val crop = Bitmap.createBitmap(image, screen.left.toInt(), screen.top.toInt(), screen.width.toInt(), screen.height.toInt())
         val out = File("build/export-dialog-previews").apply { mkdirs() }
-        File(out, "${device.name}-$name-$fontScale.png").outputStream().use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(out, "${device.name}-$name${if (options) "-options" else ""}-$fontScale.png").outputStream().use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return dialog.height / device.density
     }
 }
