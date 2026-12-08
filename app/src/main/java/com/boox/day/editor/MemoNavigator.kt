@@ -9,6 +9,7 @@ import com.boox.day.data.PageDataManager
 import com.boox.day.editor.state.PanAxis
 import com.boox.day.editor.state.constrain
 import com.boox.day.editor.state.panAxis
+import com.boox.day.editor.ui.EdgeMarksState
 import com.boox.day.editor.ui.PageMapState
 import com.boox.day.editor.ui.WholePageState
 import com.boox.day.ui.SnackConf
@@ -84,6 +85,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
             return false
         }
         session = Session.Drag
+        refreshEdgeMarks()
         axis = panAxis(travel)
         startedAtMs = SystemClock.uptimeMillis()
         frames = 0
@@ -130,6 +132,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         val rest = pending.getAndUpdate { Offset.Zero }
         if (rest != Offset.Zero) page.panBy(-axis.constrain(rest), limits)  // the finish draws it
         session = null
+        refreshEdgeMarks()  // on screen before the pen comes back: the pen copies the screen
         hideMap()
         val took = SystemClock.uptimeMillis() - startedAtMs
         log.i(
@@ -171,6 +174,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
             return
         }
         session = Session.Map
+        refreshEdgeMarks()
         startedAtMs = SystemClock.uptimeMillis()
         showMap(interactive = true)
         log.i("PAN_SPIKE: page map open: limits=$limits scroll=${page.scroll}")
@@ -184,6 +188,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         }
         if (session != Session.Map) return
         session = null
+        refreshEdgeMarks()
         hideMap()
         closing = scope.launch(Dispatchers.Main) {
             awaitFrame()
@@ -249,13 +254,28 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
      */
     fun onPageShown() {
         opening?.cancel()
+        EdgeMarksState.edges = MemoOffscreenInk.Edges.NONE  // the last page's
         opening = scope.launch(Dispatchers.Main) {
             val pageId = page.currentPageId
             // The content comes from the database first; a page never loaded has no width yet
             withTimeoutOrNull(5_000L) { while (!PageDataManager.isPageLoaded(pageId)) delay(50) } ?: return@launch
             if (page.currentPageId != pageId) return@launch
             openWholePage(byItself = true)
+            refreshEdgeMarks()
         }
+    }
+
+    /**
+     * The marks at the screen edge (owner, 8 Dec 2026): at real size on a page wider than this
+     * screen, each side with content beyond it has one. None on a page that fits, in the whole
+     * page view, on the page map or during a drag.
+     */
+    private fun refreshEdgeMarks() {
+        val content = PageDataManager.contentBounds(page.currentPageId)
+        val wide = MemoView.opening(MemoView.fit(content, page.viewWidth)) != MemoView.Opening.REAL_SIZE
+        EdgeMarksState.edges =
+            if (session == null && wide) MemoOffscreenInk.edges(content, page.scroll, page.viewWidth, page.viewHeight)
+            else MemoOffscreenInk.Edges.NONE
     }
 
     /** A full screen change rebuilds the canvas: the view closes, and comes back if it was open. */
@@ -263,6 +283,10 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         val wasOpen = session == Session.WholePage
         closeMap()
         if (wasOpen) onPageShown()
+        else scope.launch(Dispatchers.Main) {
+            delay(400)  // the canvas takes its new size first
+            refreshEdgeMarks()
+        }
     }
 
     /**
@@ -287,6 +311,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
             return
         }
         session = Session.WholePage
+        refreshEdgeMarks()
         startedAtMs = SystemClock.uptimeMillis()
         wholeTop = page.scroll.y  // it opens where the real-size view was looking
         layOutWholePage(content, fit)
@@ -361,6 +386,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         if (session != Session.WholePage) return
         session = null
         wholeWatch?.cancel()
+        refreshEdgeMarks()  // on screen before the pen comes back: the pen copies the screen
         WholePageState.hide()
         closing = scope.launch(Dispatchers.Main) {
             awaitFrame()

@@ -1,5 +1,6 @@
 package com.boox.day.editor.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -14,12 +15,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.boox.day.editor.MemoNavigator
+import com.boox.day.editor.MemoOffscreenInk
 
 /** Movement under this is a tap. */
 private const val TAP_SLOP_DP = 8f
@@ -58,6 +63,46 @@ object WholePageState {
     }
 }
 
+/** The marks at the screen edge now. MemoNavigator sets it. View state only. */
+object EdgeMarksState {
+    var edges by mutableStateOf(MemoOffscreenInk.Edges.NONE)
+}
+
+/**
+ * At real size on a page wider than this screen: a small black arrow at each side that has content
+ * beyond it (the owner's pick, 8 Dec 2026). It takes no touches: pen and fingers go to the canvas.
+ */
+@Composable
+private fun MemoEdgeMarks() {
+    val edges = EdgeMarksState.edges
+    if (!edges.any) return
+    Canvas(Modifier.fillMaxSize()) {
+        val half = 18.dp.toPx()    // half the arrow's base
+        val depth = 16.dp.toPx()
+        val gap = 3.dp.toPx()      // from the screen edge
+        val pad = 5.dp.toPx()      // white around it, so it reads over writing
+        fun arrow(tip: Offset, along: Offset, inward: Offset) {
+            val base = tip + inward * depth
+            val a = base - along * half
+            val b = base + along * half
+            val backA = tip - inward * gap - along * (half + pad)
+            val backB = base + inward * pad + along * (half + pad)
+            drawRect(
+                Color.White,
+                topLeft = Offset(minOf(backA.x, backB.x), minOf(backA.y, backB.y)),
+                size = Size(kotlin.math.abs(backB.x - backA.x), kotlin.math.abs(backB.y - backA.y))
+            )
+            drawPath(Path().apply { moveTo(tip.x, tip.y); lineTo(a.x, a.y); lineTo(b.x, b.y); close() }, Color.Black)
+        }
+        val down = Offset(0f, 1f)
+        val across = Offset(1f, 0f)
+        if (edges.left) arrow(Offset(gap, size.height / 2), down, across)
+        if (edges.right) arrow(Offset(size.width - gap, size.height / 2), down, -across)
+        if (edges.top) arrow(Offset(size.width / 2, gap), across, down)
+        if (edges.bottom) arrow(Offset(size.width / 2, size.height - gap), across, -down)
+    }
+}
+
 /**
  * The whole page view over the Memos canvas: a page written on a wider tablet, shrunk to this
  * screen's width. Read-only (the pen layer is off). A tap goes to real size at that spot. A page
@@ -67,7 +112,10 @@ object WholePageState {
 @Composable
 fun MemoWholePageView() {
     val state = WholePageState
-    if (!state.visible) return
+    if (!state.visible) {
+        MemoEdgeMarks()
+        return
+    }
     Box(
         Modifier
             .fillMaxSize()
