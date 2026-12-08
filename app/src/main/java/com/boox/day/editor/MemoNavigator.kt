@@ -10,6 +10,7 @@ import com.boox.day.editor.state.PanAxis
 import com.boox.day.editor.state.constrain
 import com.boox.day.editor.state.panAxis
 import com.boox.day.editor.ui.PageMapState
+import com.boox.day.editor.ui.WholePageState
 import com.boox.day.ui.SnackConf
 import com.boox.day.ui.SnackState
 import com.boox.day.utils.TaggedLog
@@ -35,7 +36,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class MemoNavigator(private val scope: CoroutineScope, private val page: PageView) {
     private val log = TaggedLog("MemoNavigator")
 
-    private enum class Session { Drag, Map }
+    private enum class Session { Drag, Map, WholePage }
 
     private var session: Session? = null
     private var limits = RectF()
@@ -51,6 +52,12 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
     private var consumer: Job? = null
 
     val isMapOpen: Boolean get() = session == Session.Map
+
+    // The whole page view: the page's screenfuls at fit-to-width scale, and the one shown
+    private var wholeFrames: List<WholePageFrame> = emptyList()
+    private var wholeIndex = 0
+
+    val isWholePageOpen: Boolean get() = session == Session.WholePage
 
     // ── Two-finger drag ───────────────────────────────────────────────────────────────────────────
 
@@ -146,14 +153,13 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         }
     }
 
-    private fun openMap() {
+    private suspend fun openMap() {
         if (session != null) return
         if (!measure()) {
             SnackState.globalSnackFlow.tryEmit(SnackConf(text = "The whole page is on the screen.", duration = SnackConf.DURATION_QUICK))
             return
         }
-        val canvas = DrawCanvas.active() ?: return
-        if (!canvas.beginMapSession()) {
+        if (!beginMapSessionWhenReady()) {
             log.i("PAN_SPIKE: page map refused by the canvas")
             return
         }
@@ -163,8 +169,12 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         log.i("PAN_SPIKE: page map open: limits=$limits scroll=${page.scroll}")
     }
 
-    /** Back to writing: the map closes, then the pen comes back. */
+    /** Back to writing: the map (or the whole page view) closes, then the pen comes back. */
     fun closeMap() {
+        if (session == Session.WholePage) {
+            closeWholePage()
+            return
+        }
         if (session != Session.Map) return
         session = null
         hideMap()
@@ -205,7 +215,134 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         showFrame()
     }
 
+    // ── Whole page view (Dec 2026, cross-device plan phase 3) ─────────────────────────────────────
+
+    /** The toolbar menu's Whole page: opens it once the menu has closed, or closes it. */
+    fun toggleWholePageFromMenu() {
+        if (session == Session.WholePage) {
+            closeWholePage()
+            return
+        }
+        scope.launch(Dispatchers.Main) {
+            withTimeoutOrNull(1_500L) { DrawCanvas.toolbarModalVisible.first { !it } }
+            openWholePage()
+        }
+    }
+
+    /**
+     * The page shrunk to the screen's width, read-only, on the part that holds what the view shows
+     * now. Only for a page wider than the view; the pen layer goes off as for the page map.
+     */
+    private suspend fun openWholePage() {
+        if (session != null) return
+        val pageId = page.currentPageId
+        val content = PageDataManager.contentBounds(pageId)
+        val fit = MemoView.fit(content, page.viewWidth)
+        if (fit >= 1f) {
+            SnackState.globalSnackFlow.tryEmit(SnackConf(text = "The whole page is on the screen.", duration = SnackConf.DURATION_QUICK))
+            return
+        }
+        measure()  // the limits for the jump back to real size
+        if (!beginMapSessionWhenReady()) {
+            log.i("WHOLE_PAGE: refused by the canvas")
+            return
+        }
+        session = Session.WholePage
+        startedAtMs = SystemClock.uptimeMillis()
+        val rows = SheetGeometry.blankRows(
+            PageDataManager.getStrokes(pageId), PageDataManager.getImages(pageId),
+            PageDataManager.getAttachments(pageId), PageDataManager.getTextAnnotations(pageId),
+        )
+        wholeFrames = MemoView.parts(content, rows, page.viewWidth, page.viewHeight, fit)
+            .map { WholePageFrame(it, fit, page.viewWidth, page.viewHeight) }
+        val middle = page.scroll.y + page.viewHeight / 2f
+        wholeIndex = wholeFrames.indexOfLast { it.part.top <= middle }.coerceAtLeast(0)
+        log.i("WHOLE_PAGE: open: fit=$fit parts=${wholeFrames.size} part=${wholeIndex + 1} scroll=${page.scroll}")
+        showWholePage()
+    }
+
+    /** One part down (+1) or up (-1). False at the first or last part. */
+    fun wholePageStep(by: Int): Boolean {
+        if (session != Session.WholePage) return false
+        val to = (wholeIndex + by).coerceIn(0, wholeFrames.lastIndex)
+        if (to == wholeIndex) return false
+        wholeIndex = to
+        showWholePage()
+        return true
+    }
+
+    /** A tap at [viewPoint]: back to real size with that spot in the middle of the view. */
+    fun wholePageTap(viewPoint: Offset) {
+        if (session != Session.WholePage) return
+        val frame = wholeFrames.getOrNull(wholeIndex) ?: return
+        val target = frame.toPage(viewPoint) - Offset(page.viewWidth / 2f, page.viewHeight / 2f)
+        page.jumpTo(target, limits)  // endMapSession draws and posts it
+        log.i("WHOLE_PAGE: tap at $viewPoint, real size at scroll=${page.scroll}")
+        closeWholePage()
+    }
+
+    /** Back to real size where the view was: the picture leaves, then the pen comes back. */
+    fun closeWholePage() {
+        if (session != Session.WholePage) return
+        session = null
+        WholePageState.hide()
+        scope.launch(Dispatchers.Main) {
+            awaitFrame()
+            awaitFrame()
+            DrawCanvas.active()?.endMapSession()
+        }
+    }
+
+    private fun showWholePage() {
+        val frame = wholeFrames.getOrNull(wholeIndex) ?: return
+        val pageId = page.currentPageId
+        val look = WholePageSettings.look(page.context)
+        WholePageState.show(wholeIndex, wholeFrames.size)
+        val cached = MemoWholePageRenderer.cached(pageId, frame, look)
+        if (cached != null) {
+            WholePageState.picture = cached.asImageBitmap()
+            cleanRefresh(look)
+            return
+        }
+        scope.launch(Dispatchers.Default) {
+            val start = SystemClock.uptimeMillis()
+            val picture = MemoWholePageRenderer.render(page.context, pageId, frame, look)
+            val took = SystemClock.uptimeMillis() - start
+            withContext(Dispatchers.Main) {
+                log.i("WHOLE_PAGE: picture ${picture.width}x${picture.height} ($look) drawn in $took ms")
+                if (session == Session.WholePage && page.currentPageId == pageId && wholeFrames.getOrNull(wholeIndex) == frame) {
+                    WholePageState.picture = picture.asImageBitmap()
+                    cleanRefresh(look)
+                }
+            }
+        }
+    }
+
+    /** The smooth look's grey edges need the clean screen refresh: one, once the picture is on screen. */
+    private fun cleanRefresh(look: MemoWholePageRenderer.Look) {
+        if (look != MemoWholePageRenderer.Look.SMOOTH_GREY) return
+        scope.launch(Dispatchers.Main) {
+            awaitFrame()
+            awaitFrame()
+            if (session == Session.WholePage) DrawCanvas.active()?.let { com.boox.day.editor.utils.refreshCanvasRegion(it) }
+        }
+    }
+
     // ── Shared ───────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Starts the canvas's map session, waiting for the pen layer when it is still coming back: on
+     * the Palma 3 the toolbar menu's own closing turns it on about a third of a second after the
+     * menu has gone, and a session asked for in between was refused (7 Dec 2026).
+     */
+    private suspend fun beginMapSessionWhenReady(): Boolean {
+        repeat(30) {
+            if (session != null) return false
+            if (DrawCanvas.active()?.beginMapSession() == true) return true
+            delay(50)
+        }
+        return false
+    }
 
     /** Page area, limits and map size for the page shown now. True when the view can move. */
     private fun measure(): Boolean {

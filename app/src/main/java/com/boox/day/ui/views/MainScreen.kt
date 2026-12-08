@@ -5651,6 +5651,7 @@ private fun PersistentCanvasHost(
                     memosControlTower.value?.navigator, memosPageId, currentTab == EditorTab.Memos
                 )
                 if (currentTab == EditorTab.Memos) com.boox.day.editor.ui.MemoPageMap()
+                if (currentTab == EditorTab.Memos) com.boox.day.editor.ui.MemoWholePageView()
                 if (currentTab == EditorTab.Tasks) {
                   // Full screen (Oct 2026): rows keep the normal view's height, so the row overlays end
                   // at the last row and the space under it stays empty

@@ -122,3 +122,26 @@ object MemoWholePageRenderer {
         page.textAnnotations.forEach { drawTextAnnotation(canvas, it, corner) }  // takes the view's corner
     }
 }
+
+/** Which look the whole page view uses on this tablet, until the owner has picked one (decision I). */
+object WholePageSettings {
+    private const val PREFS = "whole_page_view"
+    private const val KEY_LOOK = "look"
+
+    @Volatile private var look: MemoWholePageRenderer.Look? = null
+
+    fun look(context: Context): MemoWholePageRenderer.Look = look ?: run {
+        val saved = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LOOK, null)
+        (MemoWholePageRenderer.Look.values().firstOrNull { it.name == saved } ?: MemoWholePageRenderer.Look.PLAIN_BLACK).also { look = it }
+    }
+
+    fun lookName(context: Context): String =
+        if (look(context) == MemoWholePageRenderer.Look.PLAIN_BLACK) "plain black" else "smooth grey"
+
+    fun toggleLook(context: Context) {
+        val next = if (look(context) == MemoWholePageRenderer.Look.PLAIN_BLACK) MemoWholePageRenderer.Look.SMOOTH_GREY
+        else MemoWholePageRenderer.Look.PLAIN_BLACK
+        look = next
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_LOOK, next.name).apply()
+    }
+}

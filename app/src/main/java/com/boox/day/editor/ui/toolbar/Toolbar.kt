@@ -2511,6 +2511,22 @@ private fun toolbarMenuTools(
             },
             onClick = { com.boox.day.editor.MemoNavigator.current?.toggleMapFromMenu() }
         ))
+        // Whole page view (Dec 2026, cross-device plan phase 3): debug builds until the owner has
+        // picked its look (decision I)
+        add(ToolbarMenuTool(
+            label = "Whole page",
+            icon = { tint ->
+                Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint)
+            },
+            onClick = { com.boox.day.editor.MemoNavigator.current?.toggleWholePageFromMenu() }
+        ))
+        add(ToolbarMenuTool(
+            label = "Whole page look: ${com.boox.day.editor.WholePageSettings.lookName(context)}",
+            icon = { tint ->
+                Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint)
+            },
+            onClick = { com.boox.day.editor.WholePageSettings.toggleLook(context) }
+        ))
         val spike = com.boox.day.editor.PanSpikeSettings.apply { load(context) }
         add(ToolbarMenuTool(
             label = "Spike: drag screen mode ${spike.modeName()}",
