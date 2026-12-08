@@ -215,7 +215,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
             fullScreenHeight, page.viewHeight, fullScreenExtra, com.boox.day.ui.FullScreenState.isOn
         )
         val area = MemoViewport.pageArea(
-            page.viewWidth, page.viewHeight, sheetHeight, contentBounds(pageId),
+            page.viewWidth, page.viewHeight, sheetHeight, PageDataManager.contentBounds(pageId),
             margin = MARGIN_DP * page.context.resources.displayMetrics.density
         )
         limits = MemoViewport.scrollLimits(area, page.viewWidth, page.viewHeight)
@@ -250,22 +250,6 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
     }
 
     private fun hideMap() = PageMapState.hide()
-
-    private fun contentBounds(pageId: String): RectF? {
-        var bounds: RectF? = null
-        fun add(left: Float, top: Float, right: Float, bottom: Float) {
-            bounds?.union(left, top, right, bottom) ?: run { bounds = RectF(left, top, right, bottom) }
-        }
-        PageDataManager.getStrokes(pageId).forEach { add(it.left, it.top, it.right, it.bottom) }
-        PageDataManager.getImages(pageId).forEach {
-            add(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat())
-        }
-        PageDataManager.getAttachments(pageId).forEach {
-            add(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat())
-        }
-        PageDataManager.getTextAnnotations(pageId).forEach { add(it.x, it.y, it.x + it.width, it.y + it.height) }
-        return bounds
-    }
 
     companion object {
         /** Room past the page's content the view may move into. */

@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.FileObserver
 import androidx.compose.ui.geometry.Offset
 import java.util.concurrent.ConcurrentHashMap
@@ -28,6 +29,7 @@ import com.boox.day.data.model.BackgroundType.AutoPdf.getPage
 import com.boox.day.data.model.BackgroundType.CoverImage
 import com.boox.day.data.model.BackgroundType.ImageRepeating
 import com.boox.day.editor.DrawCanvas
+import com.boox.day.editor.SheetGeometry
 import com.boox.day.editor.utils.loadPersistBitmap
 import com.boox.day.editor.utils.persistBitmapFullAtomic
 import com.boox.day.editor.utils.persistBitmapThumbnail
@@ -1318,13 +1320,21 @@ object PageDataManager {
         pageHigh[pageId] = height
     }
 
+    /**
+     * What the loaded page covers: ink, pictures, file chips and text boxes; null when it holds
+     * nothing. The one answer for the view's reach, the "more below" mark and the page's size.
+     */
+    fun contentBounds(pageId: String): RectF? = synchronized(accessLock) {
+        SheetGeometry.contentBounds(
+            strokes[pageId].orEmpty(), images[pageId].orEmpty(),
+            attachments[pageId].orEmpty(), textAnnotations[pageId].orEmpty(),
+        )
+    }
+
     fun recomputeHeight(pageId: String): Int {
         synchronized(accessLock) {
-            if (strokes[pageId].isNullOrEmpty()) {
-                return SCREEN_HEIGHT
-            }
-            val maxStrokeBottom = strokes[pageId]!!.maxOf { it.bottom }.plus(50)
-            pageHigh[pageId] = max(maxStrokeBottom.toInt(), SCREEN_HEIGHT)
+            val content = contentBounds(pageId) ?: return SCREEN_HEIGHT
+            pageHigh[pageId] = max((content.bottom + 50).toInt(), SCREEN_HEIGHT)
             return pageHigh[pageId]!!
         }
     }
@@ -1426,13 +1436,8 @@ object PageDataManager {
     }
 
     fun computeWidth(pageId: String): Int {
-        synchronized(accessLock) {
-            if (strokes[pageId].isNullOrEmpty()) {
-                return SCREEN_WIDTH
-            }
-            val maxStrokeRight = strokes[pageId]!!.maxOf { it.right }.plus(50)
-            return max(maxStrokeRight.toInt(), SCREEN_WIDTH)
-        }
+        val content = contentBounds(pageId) ?: return SCREEN_WIDTH
+        return max((content.right + 50).toInt(), SCREEN_WIDTH)
     }
 
     fun getPageScroll(pageId: String): Offset? = pageScroll[pageId]

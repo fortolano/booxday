@@ -6559,12 +6559,9 @@ private fun TasksFullScreenPages(
 /** Ink ending this close under the canvas edge is a stroke written at the edge, not content below. */
 private const val MORE_BELOW_MARGIN_PX = 12
 
-/** Lowest point of a page's ink and images, in canvas pixels (0 when empty), from the loaded page. */
-private fun pageContentBottom(pageId: String): Float {
-    val strokesBottom = com.boox.day.data.PageDataManager.getStrokes(pageId).maxOfOrNull { it.bottom } ?: 0f
-    val imagesBottom = com.boox.day.data.PageDataManager.getImages(pageId).maxOfOrNull { (it.y + it.height).toFloat() } ?: 0f
-    return maxOf(strokesBottom, imagesBottom)
-}
+/** Lowest point of everything on a page (ink, pictures, file chips, text boxes), in canvas pixels (0 when empty), from the loaded page. */
+private fun pageContentBottom(pageId: String): Float =
+    com.boox.day.data.PageDataManager.contentBounds(pageId)?.bottom ?: 0f
 
 @Composable
 private fun ResizeHiddenPageInPlace(page: PageView?, isActive: Boolean, surfaceSize: com.boox.day.editor.SurfaceSize?) {

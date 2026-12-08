@@ -7,6 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import com.boox.day.SCREEN_HEIGHT
 import com.boox.day.SCREEN_WIDTH
 import com.boox.day.ai.MemoPageContent
+import com.boox.day.editor.SheetGeometry
 import com.boox.day.editor.drawing.drawAttachment
 import com.boox.day.editor.drawing.drawImage
 import com.boox.day.editor.drawing.drawStroke
@@ -43,32 +44,12 @@ object MemoPageRenderer {
     }
 
     /** What [page] covers, text boxes and file chips included; null when it holds nothing. */
-    fun contentBounds(page: MemoPageContent.Page): RectF? {
-        var bounds: RectF? = null
-        fun add(left: Float, top: Float, right: Float, bottom: Float) {
-            bounds?.union(left, top, right, bottom) ?: run { bounds = RectF(left, top, right, bottom) }
-        }
-        page.strokes.forEach { add(it.left, it.top, it.right, it.bottom) }
-        page.images.forEach { add(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat()) }
-        page.attachments.forEach { add(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat()) }
-        page.textAnnotations.forEach { add(it.x, it.y, it.x + it.width, it.y + it.height) }
-        return bounds
-    }
+    fun contentBounds(page: MemoPageContent.Page): RectF? =
+        SheetGeometry.contentBounds(page.strokes, page.images, page.attachments, page.textAnnotations)
 
     /** The middle of each blank band between things on [page], top to bottom. */
-    fun blankRows(page: MemoPageContent.Page): List<Float> {
-        val spans = page.strokes.map { it.top to it.bottom } +
-            page.images.map { it.y.toFloat() to (it.y + it.height).toFloat() } +
-            page.attachments.map { it.y.toFloat() to (it.y + it.height).toFloat() } +
-            page.textAnnotations.map { it.y to it.y + it.height }
-        val rows = mutableListOf<Float>()
-        var reached = Float.NaN
-        for ((top, bottom) in spans.sortedBy { it.first }) {
-            if (!reached.isNaN() && top > reached) rows += (reached + top) / 2f
-            reached = if (reached.isNaN()) bottom else max(reached, bottom)
-        }
-        return rows
-    }
+    fun blankRows(page: MemoPageContent.Page): List<Float> =
+        SheetGeometry.blankRows(page.strokes, page.images, page.attachments, page.textAnnotations)
 
     /**
      * The screen-sized page, grown to take in content past its edges: ink written on a wider tablet
