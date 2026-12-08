@@ -406,7 +406,8 @@ class ExportService(
         estimatedMinutes = estimatedMinutes,
         templateId = templateId,
         dueDay = dueDay,
-        reminderMinuteOfDay = reminderMinuteOfDay
+        reminderMinuteOfDay = reminderMinuteOfDay,
+        syncTaskId = syncTaskId
     )
 
     private fun TaskInkOrigin.toBackup(taskId: String) = BackupTaskInkOrigin(

@@ -617,7 +617,8 @@ class ImportService(
 
         /**
          * Task ink originals are stored once the whole file is in (their tasks may come later in
-         * it). Sync ids are not in a backup, so each task with handwriting gets a new one here.
+         * it). A task keeps the sync id the file gives it; a file from before sync ids were in backups
+         * gives none, so there each task with handwriting gets a new one here.
          * No fitted copy is recorded: the strokes in the file were fitted for the tablet that made
          * the backup, and are fitted for this one after the restore.
          */
@@ -921,6 +922,7 @@ private fun BackupTask.toEntity() = Task(
     dueDay = dueDay ?: TaskDueDates.fromMillis(dueDate),
     reminderMinuteOfDay = reminderMinuteOfDay,
     templateId = templateId,
+    syncTaskId = syncTaskId,
     createdAt = Date(createdAt),
     updatedAt = Date(updatedAt)
 )

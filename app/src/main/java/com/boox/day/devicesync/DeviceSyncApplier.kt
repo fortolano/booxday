@@ -1195,6 +1195,10 @@ class DeviceSyncApplier(
                 existing = existing.copy(syncTaskId = remotePayload.syncTaskId)
             }
         }
+        // ... OR the same task held here under an id that never left this tablet
+        if (existing == null && remotePayload.templateId == null) {
+            existing = adoptTwinNeverSent(remotePayload)
+        }
 
         val prevMeta = syncDao.getMeta(DeviceSyncEntityType.TASK, remotePayload.syncTaskId)
         val prevFieldHlcs = parseFieldHlcs(prevMeta?.fieldHlcsJson)
@@ -1322,6 +1326,52 @@ class DeviceSyncApplier(
         // Its ink is fitted to the row it sits in now (also ink that arrived before the task did)
         inkChangedTasks += merged.syncTaskId
         return true
+    }
+
+    /**
+     * The task that arrives is already here, under an id no other tablet has seen: this tablet got
+     * it from a backup without task identities (every backup up to 1.0.67), or was filled from a
+     * backup before sync was turned on. Then the day, the time it was made and the words are the
+     * same on both sides. It takes the arriving identity (its handwriting goes along) instead of
+     * standing beside the arriving task as a second copy; the usual merge follows.
+     *
+     * Only an id that never left this tablet is given up: one another tablet may hold stays.
+     */
+    private fun adoptTwinNeverSent(remote: TaskPayload): Task? {
+        val words = taskWords(remote.typedText, remote.convertedText, remote.recognizedText) ?: return null
+        val taskDao = db.taskDao()
+        val twin = taskDao.getTasksForDay(remote.dayDate).firstOrNull { local ->
+            local.templateId == null &&
+                local.createdAt.time == remote.createdAt &&
+                taskWords(local.typedText, local.convertedText, local.recognizedText) == words &&
+                neverSent(local.syncTaskId)
+        } ?: return null
+        twin.syncTaskId?.let { ownId ->
+            val syncDao = db.deviceSyncDao()
+            syncDao.deleteUnbatchedOutboxForEntity(DeviceSyncEntityType.TASK, ownId)
+            syncDao.deleteMeta(DeviceSyncEntityType.TASK, ownId)
+            db.taskInkOriginDao().moveToTask(ownId, remote.syncTaskId)
+            db.taskInkOriginDao().moveRemovedToTask(ownId, remote.syncTaskId)
+        }
+        taskDao.setSyncTaskId(twin.id, remote.syncTaskId)
+        return twin.copy(syncTaskId = remote.syncTaskId)
+    }
+
+    private fun taskWords(typed: String?, converted: String?, recognized: String?): String? =
+        listOf(typed, converted, recognized).firstOrNull { !it.isNullOrBlank() }?.trim()
+
+    /**
+     * True for a task id made on this tablet that no other tablet can hold: sync has no record of
+     * it yet, or its only record is the one made when it was first seen (every field stamped at
+     * that one moment) and that change is still waiting to be uploaded.
+     */
+    private fun neverSent(syncTaskId: String?): Boolean {
+        if (syncTaskId == null) return true
+        val syncDao = db.deviceSyncDao()
+        val meta = syncDao.getMeta(DeviceSyncEntityType.TASK, syncTaskId) ?: return true
+        if (meta.originDeviceId != localDeviceId) return false
+        if (parseFieldHlcs(meta.fieldHlcsJson).values.any { it != meta.lastHlc }) return false
+        return syncDao.countUnbatchedOutbox(DeviceSyncEntityType.TASK, syncTaskId, meta.lastHlc) > 0
     }
 
     private fun applyTaskDelete(

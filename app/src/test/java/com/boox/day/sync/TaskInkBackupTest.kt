@@ -119,6 +119,95 @@ class TaskInkBackupTest {
         assertTrue("each restored handwritten task has its ink again", go103.db.taskDao().getAllTasks().filter { it.syncTaskId != null }.size == 2)
     }
 
+    /** The tasks with words on this tablet: identity, words, priority, page and row. */
+    private fun SyncSimDevice.tasksWithWords() = db.taskDao().getAllTasks()
+        .filter { !it.typedText.isNullOrBlank() || !it.recognizedText.isNullOrBlank() }
+        .map { listOf(it.syncTaskId, it.typedText ?: it.recognizedText, it.priority, it.taskPageIndex, it.rowIndex) }
+        .sortedBy { it.toString() }
+
+    /**
+     * 7 Dec 2026, on the owner's three tablets: a backup made and restored on a synced tablet came
+     * back with every typed task as a new task (a backup did not say which task is which across
+     * tablets), so after the next sync each of them was there twice on every tablet.
+     */
+    @Test
+    fun backupRestoredOnASyncedTablet_thenMerged_leavesEachTaskOnce() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val miniC = device("dev-minic", "Note Mini C", SimScreens.noteMiniC, startsLaterMs = 1_000L)
+        val rows = go103.createTaskPage(DAY, 0)
+        go103.db.taskDao().update(rows[0].copy(typedText = "Call the bank", priority = "A"))
+        go103.db.taskDao().update(rows[1].copy(typedText = "Book the dentist", priority = "B"))
+        go103.writeTask(2, "t-hand", listOf(40f to 30f, 320f to 70f, 600f to 100f))
+        go103.db.taskDao().update(go103.db.taskDao().getBySyncTaskId("t-hand")!!.copy(recognizedText = "Short task"))
+        assertTrue(go103.sync() is SyncRunResult.Success)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertTrue(go103.sync() is SyncRunResult.Success)
+        val tasks = go103.tasksWithWords()
+        assertEquals("tasks with words on the Go 10.3", 3, tasks.size)
+        assertEquals("the Mini C holds the same tasks", tasks, miniC.tasksWithWords())
+
+        val backup = export(miniC)
+        assertEquals("the backup format number stays", 5, backup.getValue("metadata").jsonObject.getValue("version").toString().toInt())
+        restore(miniC, backup)
+        assertEquals("each task is the same task after the restore", tasks, miniC.tasksWithWords())
+
+        // "Merge With Current Synced Data"
+        PostRestoreSyncGate.mergeWithCurrentSyncedData(miniC.db, miniC.identityStore)
+        miniC.wallClock.addAndGet(60_000L)
+        go103.wallClock.addAndGet(60_000L)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertTrue(go103.sync() is SyncRunResult.Success)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+
+        assertEquals("tasks on the Mini C after the merge", tasks, miniC.tasksWithWords())
+        assertEquals("tasks on the Go 10.3 after the merge", tasks, go103.tasksWithWords())
+        assertEquals("task pages on the Go 10.3 for the day", 10, go103.db.taskDao().getTasksForDay(DAY).size)
+    }
+
+    /**
+     * The same with a backup from before tasks carried their identity (every backup made up to
+     * 1.0.67, and every tablet that was filled from a backup before sync was turned on): the task
+     * that arrives from the cloud is the restored one when the day, the time it was made and the
+     * words are the same, so it takes that identity instead of standing beside it.
+     */
+    @Test
+    fun backupFromBeforeTaskIdentities_restoredAndMerged_leavesEachTaskOnce() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val miniC = device("dev-minic", "Note Mini C", SimScreens.noteMiniC, startsLaterMs = 1_000L)
+        val rows = go103.createTaskPage(DAY, 0)
+        go103.db.taskDao().update(rows[0].copy(typedText = "Call the bank", priority = "A"))
+        go103.db.taskDao().update(rows[1].copy(typedText = "Book the dentist", priority = "B"))
+        go103.writeTask(2, "t-hand", listOf(40f to 30f, 320f to 70f, 600f to 100f))
+        go103.db.taskDao().update(go103.db.taskDao().getBySyncTaskId("t-hand")!!.copy(recognizedText = "Short task"))
+        assertTrue(go103.sync() is SyncRunResult.Success)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertTrue(go103.sync() is SyncRunResult.Success)
+        val tasks = go103.tasksWithWords()
+        assertEquals("the Mini C holds the same tasks", tasks, miniC.tasksWithWords())
+
+        val backup = export(miniC)
+        val old = JsonObject(
+            backup.filterKeys { it != "taskInkOrigins" } + mapOf(
+                "tasks" to JsonArray(backup.getValue("tasks").jsonArray.map { task -> JsonObject(task.jsonObject.filterKeys { it != "syncTaskId" }) })
+            )
+        )
+        restore(miniC, old)
+        assertEquals("tasks with an identity right after the restore", 0, miniC.db.taskDao().getAllTasks().count { it.syncTaskId != null })
+
+        PostRestoreSyncGate.mergeWithCurrentSyncedData(miniC.db, miniC.identityStore)
+        miniC.wallClock.addAndGet(60_000L)
+        go103.wallClock.addAndGet(60_000L)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+        assertTrue(go103.sync() is SyncRunResult.Success)
+        assertTrue(miniC.sync() is SyncRunResult.Success)
+
+        assertEquals("tasks on the Mini C after the merge", tasks, miniC.tasksWithWords())
+        assertEquals("tasks on the Go 10.3 after the merge", tasks, go103.tasksWithWords())
+        assertEquals("handwriting of the task on the Mini C", 1, miniC.db.taskInkOriginDao().getForTask("t-hand").size)
+        assertEquals("handwriting of the task on the Go 10.3", 1, go103.db.taskInkOriginDao().getForTask("t-hand").size)
+        assertEquals("task strokes on the Go 10.3", 1, go103.db.strokeDao().getAllStrokes().size)
+    }
+
     @Test
     fun go103BackupRestoredOnAPalma3_fitsTheTasksToItsRows_andSendsTheOriginals() = runBlocking {
         val go103 = device("dev-go103", "Go 10.3", SimScreens.go103, transport = FakeSyncTransport())

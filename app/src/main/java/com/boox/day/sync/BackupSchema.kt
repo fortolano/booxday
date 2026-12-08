@@ -196,7 +196,11 @@ data class BackupTask(
     // v4 addition: due day "yyyy-MM-dd"
     val dueDay: String? = null,
     // v5 addition: own reminder time, minutes after midnight (null = default)
-    val reminderMinuteOfDay: Int? = null
+    val reminderMinuteOfDay: Int? = null,
+    // Added Dec 2026, format number unchanged: which task this is on every tablet of Multi-Device
+    // Sync (null: it never had one, or a file from before). Without it a restored task came back as
+    // a new task, and a sync after the restore left each task twice on every tablet.
+    val syncTaskId: String? = null
 )
 
 // ========== Task sync links (Oct 2026) ==========

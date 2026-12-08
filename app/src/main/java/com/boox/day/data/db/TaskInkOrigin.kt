@@ -167,6 +167,13 @@ interface TaskInkOriginDao {
     @Query("DELETE FROM task_ink_origin WHERE syncTaskId = :syncTaskId")
     fun deleteForTask(syncTaskId: String)
 
+    /** The task goes on under another id (it turned out to be a task another tablet already knows). */
+    @Query("UPDATE task_ink_origin SET syncTaskId = :toSyncTaskId WHERE syncTaskId = :fromSyncTaskId")
+    fun moveToTask(fromSyncTaskId: String, toSyncTaskId: String)
+
+    @Query("UPDATE task_ink_removed SET syncTaskId = :toSyncTaskId WHERE syncTaskId = :fromSyncTaskId")
+    fun moveRemovedToTask(fromSyncTaskId: String, toSyncTaskId: String)
+
     /**
      * Originals this tablet had placed in a row, whose task is on no row any more (it was cleared
      * here and its ink left in the row): that ink is new ink of the row now. An original never
