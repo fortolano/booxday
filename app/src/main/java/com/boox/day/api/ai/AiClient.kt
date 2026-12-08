@@ -83,7 +83,7 @@ object AiClient {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.e(TAG, "Network error during AI request: ${e.javaClass.simpleName}")
+            Log.e(TAG, "Network error during AI request: ${e.javaClass.simpleName}", e)
             AiResponse.Error.NetworkError(
                 message = "Network error (${e.javaClass.simpleName})",
                 cause = e
