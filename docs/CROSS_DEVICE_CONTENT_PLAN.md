@@ -37,7 +37,7 @@ Paths are relative to `app/src/main/java/com/boox/day/` unless they start with `
 | 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | **Done 7 Dec 2026.** W3, W4, W6, W7, W8 confirmed, W4 on the owner's tablets (2.6); the Note Mini C measured and the test set collected (2.7). The Go 10.3's `authorDpi` was read on 7 Dec 2026, once it had synced: 385 (2.6, W2) |
 | 1 | One true copy of task ink | Medium to large | Phase 0's checks | **Done 7 Dec 2026, on `main`** (database v37). Open: a fresh install and a closed-app sync seen on a tablet. See "What was built" and "Found on the tablets" under phase 1 |
 | 2 | Sheet geometry groundwork | Small to medium | none | **Done 7 Dec 2026, on `main`.** Nothing visible changes. Open: the owner draws with each pen once on a tablet. See "What was built" under phase 2 |
-| 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | **In progress (7 Dec 2026), branch `cross-device-phase3`, not on `main`.** The whole page view is built in both looks behind a debug switch and waits for the owner's pick (decision I). See "Built so far" under phase 3 |
+| 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | **In progress (7 Dec 2026), branch `cross-device-phase3`, not on `main`.** The whole page view is built in debug builds; the owner picked **plain black** for it on 8 Dec 2026 (decision I, seen on the Palma 3; the Go 6 not seen), and the smooth grey look was removed. See "Built so far" under phase 3 |
 | 4 | Writing across sizes | Medium | Phase 3 | Not started |
 | 5 | Tasks on every size | Medium | Phase 1 | Not started |
 | 6 | Sideways reading | Large | Phases 3 and 4 | Not started |
@@ -244,7 +244,7 @@ Fit is measured from the content, not from which tablet wrote the page: a Go 10.
 | F | Typed-text view of memos and word re-wrap | Experiments only, shipped only if the test in phase 7 passes | Accepted as recommended, 7 Dec 2026 | Phase 7 |
 | G | The fit thresholds (75% and 55%) | Start there; adjust after seeing real pages on the Go 6 and Palma 3 | Accepted as recommended, 7 Dec 2026. The numbers may be adjusted after real pages are seen on the Go 6 and Palma 3 | Phase 3 |
 | H | Ink written over a shrunken task: map it back so it stays aligned (it is then larger on the big tablet), or keep the pen off a shrunken task | Map it back | Accepted as recommended, 7 Dec 2026 | Phases 1, 5 |
-| I | How the whole page view is drawn: plain black lines (as the page map is today, works in the fast screen mode) or smooth grey edges with the slower, cleaner screen mode | Decide on the Go 6 and Palma 3 after seeing both | Accepted as recommended, 7 Dec 2026: build both behind a debug switch, then the owner picks on the tablets | Phase 3 |
+| I | How the whole page view is drawn: plain black lines (as the page map is today, works in the fast screen mode) or smooth grey edges with the slower, cleaner screen mode | Decide on the Go 6 and Palma 3 after seeing both | Accepted as recommended, 7 Dec 2026: build both behind a debug switch, then the owner picks on the tablets. **Picked 8 Dec 2026: plain black** (no screen flash; the owner's view and the recommendation agreed). Seen on the Palma 3, not on the Go 6 | Phase 3 |
 | J | Release grouping | Phase 1 with the first sync release; phases 2 to 4 together; 5 and 6 each on their own | Accepted as recommended, 7 Dec 2026 | Releases |
 | K | Sync never waits for a screen to be opened (W8) | Remove the hold in phase 1 | **Decided by the owner, 7 Dec 2026:** memos and tasks flow to and from a device whether or not the user ever opens Memos or Tasks there. Everything is there when they do open it | Phase 1 |
 | L | Put the original task ink in backups | Yes, as an added section; the backup format number stays | **Decided by the owner, 7 Dec 2026:** yes | Phase 1 |
@@ -462,7 +462,7 @@ Nothing visible changes.
 
 ### Phase 3: Reading a wider page on a smaller screen
 
-Decision G is taken; decision I is picked by the owner on the tablets during this phase. UI goes to the owner one element at a time.
+Decision G is taken; decision I is taken too (plain black, 8 Dec 2026). UI goes to the owner one element at a time.
 
 **What changes for the user:** a memo written on a bigger tablet opens with the whole width visible. A tap goes to real size at that spot. Marks at the screen edge show when there is ink beyond it. A long or wide page can be stepped through in parts.
 
@@ -493,10 +493,10 @@ Decision G is taken; decision I is picked by the owner on the tablets during thi
 
 **Built so far (7 Dec 2026, branch `cross-device-phase3`)**
 
-- **The picture:** `editor/MemoWholePage.kt`. `WholePageFrame` is one screenful (a part of the page at the fit-to-width scale); `MemoWholePageRenderer` draws it into a bitmap the size of the view, in two looks: `PLAIN_BLACK` (ink as unsmoothed black lines at least a pixel wide; markers as the canvas's dots) and `SMOOTH_GREY` (`MemoPageRenderer.drawMemoPage` through `canvas.scale`, markers as the canvas's dots, then one clean refresh of the canvas area, `refreshCanvasRegion`). A part's picture ends where the next part begins. Cached by page, content version, part and look. Test: `editor/MemoWholePageRendererTest`.
+- **The picture:** `editor/MemoWholePage.kt`. `WholePageFrame` is one screenful (a part of the page at the fit-to-width scale); `MemoWholePageRenderer` draws it into a bitmap the size of the view in plain black: ink as unsmoothed black lines at least a pixel wide, markers as the canvas's dots, no screen flash. (A second look, smooth grey with one clean refresh, was built for the owner's pick and removed on 8 Dec 2026 when plain black was picked.) A part's picture ends where the next part begins. Cached by page, content version and part. Test: `editor/MemoWholePageRendererTest`.
 - **The session:** `MemoNavigator.toggleWholePageFromMenu`/`wholePageTap`/`wholePageStep`/`closeWholePage`, on the page map's own session (`beginMapSession`/`endMapSession`, so the pen layer is off and comes back the same way). It opens on the part that holds what the real-size view shows. A page, tab or full screen change closes it (`closeMap` closes either). Only for a page wider than the view.
 - **On screen:** `editor/ui/MemoWholePageView.kt`, placed beside the page map in MainScreen's canvas host. A tap goes to real size with that spot in the middle; a swipe up or down steps one part. **Placeholders, not shown to the owner as proposals yet:** the swipe as the only way to step, and the "Part 1 of 2" label at the bottom.
-- **Reached from:** the toolbar menu, debug builds only ("Whole page", and "Whole page look" to switch the look; `WholePageSettings`, device-only prefs).
+- **Reached from:** the toolbar menu, debug builds only ("Whole page").
 - **Found on the Palma 3 and fixed:** a map session asked for right after the toolbar menu closed was refused, because the Palma's pen layer comes back about a third of a second after its menu has gone (the page map had the same fault there). `MemoNavigator.beginMapSessionWhenReady` waits for it.
 - **Seen on the Palma 3** (the Note Mini C's 7 Dec page, 1,057 px wide, fit 78%): both looks draw, a tap on the line's right end goes to real size there with the pen back, switching to Tasks and back closes the view. Method sizes: `MainScreen` 12,124, `SharedToolbar` 12,292.
 - **Not built yet:** the opening rule (task 2), parts at real size (3), edge marks (4), the way back from real size (5), remote changes while open (6), the render tests at six sizes (7), Help and the tip (8), and the "writes no rows" check.

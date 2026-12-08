@@ -8,7 +8,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.StrokePoint
-import com.boox.day.editor.MemoWholePageRenderer.Look
 import com.boox.day.editor.utils.Pen
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,7 +22,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The whole page view's picture (Dec 2026): a page written on a wider tablet, shrunk to this
- * screen's width, in a bitmap no larger than the view, with its ink where it belongs in both looks.
+ * screen's width, in a bitmap no larger than the view, with its ink where it belongs, in plain black.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -55,25 +54,23 @@ class MemoWholePageRendererTest {
         PageDataManager.removePage(pageId)
     }
 
-    @Test fun `ink at the page's right edge is on the picture, in both looks, and the picture is the view's size`() {
+    @Test fun `ink at the page's right edge is on the picture, and the picture is the view's size`() {
         // A line across the whole Go 10.3 page, and one near its right edge
         show(line(40f, 400f, 1820f, 400f), line(1700f, 800f, 1800f, 800f))
-        for (look in Look.values()) {
-            val picture = MemoWholePageRenderer.render(context, pageId, first, look)
-            assertEquals(1072, picture.width)
-            assertEquals(789, picture.height)
-            // (1750, 800) on the page is (1008.6, 461) on the view
-            val x = (1750f * scale).toInt()
-            val y = (800f * scale).toInt()
-            assertTrue("$look: ink near the right edge", (-2..2).any { isDark(picture.getPixel(x, y + it)) })
-            assertTrue("$look: the long line", (-2..2).any { isDark(picture.getPixel(300, (400f * scale).toInt() + it)) })
-            assertEquals("$look: empty paper stays white", Color.WHITE, picture.getPixel(300, 100))
-        }
+        val picture = MemoWholePageRenderer.render(context, pageId, first)
+        assertEquals(1072, picture.width)
+        assertEquals(789, picture.height)
+        // (1750, 800) on the page is (1008.6, 461) on the view
+        val x = (1750f * scale).toInt()
+        val y = (800f * scale).toInt()
+        assertTrue("ink near the right edge", (-2..2).any { isDark(picture.getPixel(x, y + it)) })
+        assertTrue("the long line", (-2..2).any { isDark(picture.getPixel(300, (400f * scale).toInt() + it)) })
+        assertEquals("empty paper stays white", Color.WHITE, picture.getPixel(300, 100))
     }
 
-    @Test fun `the plain look has no grey, and a hairline is still a whole line`() {
+    @Test fun `the picture has no grey, and a hairline is still a whole line`() {
         show(line(100f, 300f, 1700f, 900f, size = 1f))
-        val picture = MemoWholePageRenderer.render(context, pageId, first, Look.PLAIN_BLACK)
+        val picture = MemoWholePageRenderer.render(context, pageId, first)
         val pixels = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
         assertTrue(pixels.all { it == Color.WHITE || it == Color.BLACK })
         // Every column the line crosses has ink: it is not broken up by the shrinking
@@ -86,7 +83,7 @@ class MemoWholePageRendererTest {
         show(line(100f, 1300f, 900f, 1300f), line(100f, 1900f, 900f, 1900f))
         // The second part: page rows 1200 to 1600
         val second = WholePageFrame(RectF(0f, 1200f, 1860f, 1600f), scale, 1072, 789)
-        val picture = MemoWholePageRenderer.render(context, pageId, second, Look.PLAIN_BLACK)
+        val picture = MemoWholePageRenderer.render(context, pageId, second)
         val y = ((1300f - 1200f) * scale).toInt()
         assertTrue((-2..2).any { isDark(picture.getPixel(300, y + it)) })
         // The line at 1900 belongs to the next part
@@ -97,13 +94,14 @@ class MemoWholePageRendererTest {
         assertEquals(Offset(300f / scale, 1200f + 100f / scale), second.toPage(Offset(300f, 100f)))
     }
 
-    @Test fun `the picture is drawn again only after the page, the part or the look changes`() {
+    @Test fun `the picture is drawn again only after the page or the part changes`() {
         show(line(40f, 400f, 1820f, 400f))
-        val picture = MemoWholePageRenderer.render(context, pageId, first, Look.PLAIN_BLACK)
-        assertSame(picture, MemoWholePageRenderer.render(context, pageId, first, Look.PLAIN_BLACK))
-        assertNotSame(picture, MemoWholePageRenderer.render(context, pageId, first, Look.SMOOTH_GREY))
-        val again = MemoWholePageRenderer.render(context, pageId, first, Look.PLAIN_BLACK)
+        val picture = MemoWholePageRenderer.render(context, pageId, first)
+        assertSame(picture, MemoWholePageRenderer.render(context, pageId, first))
+        val second = WholePageFrame(RectF(0f, 1200f, 1860f, 1600f), scale, 1072, 789)
+        assertNotSame(picture, MemoWholePageRenderer.render(context, pageId, second))
+        val again = MemoWholePageRenderer.render(context, pageId, first)
         show(line(40f, 500f, 1820f, 500f))
-        assertNotSame(again, MemoWholePageRenderer.render(context, pageId, first, Look.PLAIN_BLACK))
+        assertNotSame(again, MemoWholePageRenderer.render(context, pageId, first))
     }
 }

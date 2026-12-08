@@ -296,35 +296,22 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
     private fun showWholePage() {
         val frame = wholeFrames.getOrNull(wholeIndex) ?: return
         val pageId = page.currentPageId
-        val look = WholePageSettings.look(page.context)
         WholePageState.show(wholeIndex, wholeFrames.size)
-        val cached = MemoWholePageRenderer.cached(pageId, frame, look)
+        val cached = MemoWholePageRenderer.cached(pageId, frame)
         if (cached != null) {
             WholePageState.picture = cached.asImageBitmap()
-            cleanRefresh(look)
             return
         }
         scope.launch(Dispatchers.Default) {
             val start = SystemClock.uptimeMillis()
-            val picture = MemoWholePageRenderer.render(page.context, pageId, frame, look)
+            val picture = MemoWholePageRenderer.render(page.context, pageId, frame)
             val took = SystemClock.uptimeMillis() - start
             withContext(Dispatchers.Main) {
-                log.i("WHOLE_PAGE: picture ${picture.width}x${picture.height} ($look) drawn in $took ms")
+                log.i("WHOLE_PAGE: picture ${picture.width}x${picture.height} drawn in $took ms")
                 if (session == Session.WholePage && page.currentPageId == pageId && wholeFrames.getOrNull(wholeIndex) == frame) {
                     WholePageState.picture = picture.asImageBitmap()
-                    cleanRefresh(look)
                 }
             }
-        }
-    }
-
-    /** The smooth look's grey edges need the clean screen refresh: one, once the picture is on screen. */
-    private fun cleanRefresh(look: MemoWholePageRenderer.Look) {
-        if (look != MemoWholePageRenderer.Look.SMOOTH_GREY) return
-        scope.launch(Dispatchers.Main) {
-            awaitFrame()
-            awaitFrame()
-            if (session == Session.WholePage) DrawCanvas.active()?.let { com.boox.day.editor.utils.refreshCanvasRegion(it) }
         }
     }
 
