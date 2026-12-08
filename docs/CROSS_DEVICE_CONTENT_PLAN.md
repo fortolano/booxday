@@ -1,6 +1,6 @@
 # BooxDay: Cross-Device Content Plan
 
-**Status:** approved by the owner on 7 Dec 2026, with decisions A to J taken as recommended and K and L decided the same day (section 4). Phase 0 is done (7 Dec 2026). Phase 1 is built, tested, reviewed and checked on three tablets (7 Dec 2026) and is on `main`; two tablet checks are left open (see its "done when" list). The tablet checks also found and fixed three faults of Multi-Device Sync itself (see "Found on the tablets" under phase 1).
+**Status:** approved by the owner on 7 Dec 2026, with decisions A to J taken as recommended and K and L decided the same day (section 4). Phase 0 is done (7 Dec 2026). Phase 1 is built, tested, reviewed and checked on three tablets (7 Dec 2026) and is on `main`; two tablet checks are left open (see its "done when" list). Phase 2 is built and tested (7 Dec 2026) and is on `main`; its pen check on a tablet is the owner's (see its "done when" list). The phase 1 tablet checks also found and fixed three faults of Multi-Device Sync itself (see "Found on the tablets" under phase 1).
 **Baseline:** `main` at `2890c18` (version 1.0.67, database v36). Multi-Device Sync is merged and switched on in release builds, but no release with it has gone out.
 **Research behind it:** `docs/CROSS_DEVICE_CONTENT_RESEARCH.html` (open it in a browser; it has the device table, the comparison with other apps and the pictures). Private copy: https://claude.ai/artifact/EYRfupEzZSWhoXtMHLi5FQ
 **Related:** `BOOXDAY_MULTI_DEVICE_SYNC_PLAN.md` (repo root). This plan keeps the memo half of its decision D2 and proposes changing the tasks half.
@@ -36,7 +36,7 @@ Paths are relative to `app/src/main/java/com/boox/day/` unless they start with `
 |---|---|---|---|---|
 | 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | **Done 7 Dec 2026.** W3, W4, W6, W7, W8 confirmed, W4 on the owner's tablets (2.6); the Note Mini C measured and the test set collected (2.7). The Go 10.3's `authorDpi` was read on 7 Dec 2026, once it had synced: 385 (2.6, W2) |
 | 1 | One true copy of task ink | Medium to large | Phase 0's checks | **Done 7 Dec 2026, on `main`** (database v37). Open: a fresh install and a closed-app sync seen on a tablet. See "What was built" and "Found on the tablets" under phase 1 |
-| 2 | Sheet geometry groundwork | Small to medium | none | Not started |
+| 2 | Sheet geometry groundwork | Small to medium | none | **Done 7 Dec 2026, on `main`.** Nothing visible changes. Open: the owner draws with each pen once on a tablet. See "What was built" under phase 2 |
 | 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | Not started |
 | 4 | Writing across sizes | Medium | Phase 3 | Not started |
 | 5 | Tasks on every size | Medium | Phase 1 | Not started |
@@ -158,7 +158,7 @@ All report 4,096 pressure levels. Sources and what was not verified are in the r
 | W2 | `authorDpi` records the app's layout density, not the panel's | Confirmed in code. Measured on the Note Mini C: its pages hold 300 (the layout density) while its panel reports 320. The Go 10.3's pages hold 385 (read 7 Dec 2026, 36 pages at 1860 x 2480), again the layout density, on a 300 ppi panel; the Palma 3's hold 300 at 824 x 1648 | Phase 2 |
 | W3 | Task ink is rewritten on arrival, with a row-based shrink and clamping | **Confirmed** (test, 7 Dec 2026): a short Go 10.3 task arrives on the Palma 3 with a 2.21 px line (44%); a tail below the row line is flattened (height ÷ width 5.5 becomes 4.0). Measured: Palma ink is 5.42 px on the Mini C | Phase 1 |
 | W4 | Fitted task ink is sent back out on move, sort, copy, rescale and in snapshots | **Confirmed on tablets** (7 Dec 2026): "Task I", written on the Note Mini C, was moved to another day on the Palma 3. The Mini C's 12 original strokes were deleted by the Palma and replaced by its copies: pen line 5.0 px became 2.85 px, the writing 440 px wide became 245 px (56%). **Confirmed** (tests): the same after a move in the simulation (4.91 px line back on the writer), and a tablet whose Tasks rows change height sends its re-fitted ink out. Snapshots: confirmed in code | Phase 1 |
-| W5 | Page templates stay at the first writer's width | Confirmed in code (`resolveBackgroundWidthPx`): picture and PDF backgrounds only; lined and grid pages are not affected. Not seen on a tablet | Phase 2 |
+| W5 | Page templates stay at the first writer's width | Confirmed in code (`resolveBackgroundWidthPx`): picture and PDF backgrounds only; lined and grid pages are not affected. **Can't happen today** (checked 7 Dec 2026): every day page is made with a built-in background (`data/db/DayPage.kt`, `backgroundType = "native"`), the only background picker sets a built-in one (`Toolbar.kt`, `NativeBackgroundDialog`), and nothing in the app gives a page or a notebook a picture or PDF background | Dropped in phase 2; comes back only if picture or PDF templates are ever offered |
 | W6 | A Tasks day open in full screen is not protected when remote task changes arrive | **Confirmed** (test, 7 Dec 2026): a task sent for page 2, row 3 lands in row 10 of that page once full screen is closed | Phase 1 |
 | W7 | Task ink of different writers in one row is fitted with different scales, so it loses its alignment | **Confirmed** (test, 7 Dec 2026): a tick joined to the end of a Go 10.3 line on the Palma 3 lands 480 px away from it on the Go 10.3 | Phase 1 |
 | W8 | A device that never showed Tasks holds back every batch that contains task ink, memo changes included, until the user opens Tasks once. It also sends no task ink until then | **Confirmed** (test, 7 Dec 2026): neither the memo nor the task of such a batch arrives. Not seen on a tablet (that needs a fresh install, which wipes the tablet's data): the fix is checked on a tablet in phase 1 | Phase 1 (decision K: remove the hold) |
@@ -439,10 +439,24 @@ Nothing visible changes.
 
 **Done when**
 
-- [ ] `MemoViewportTest`, `MemoMapRendererTest`, `MemoPageExportTest` and `MemoPageContentTest` pass unchanged.
-- [ ] One new test per component: bounds include a text box right of all ink; `MemoView` returns the table in 3.2 for the six screen sizes; parts never cut a stroke when a blank row exists inside the screenful.
-- [ ] A page whose only content beyond the screen is a text box can be reached by dragging (it could not before).
-- [ ] Every pen draws and redraws on one tablet; the pen feels unchanged (no protected code was edited, so no latency re-measure is needed).
+- [x] `MemoViewportTest`, `MemoMapRendererTest`, `MemoPageExportTest` and `MemoPageContentTest` pass unchanged (13, 4, 17 and 7 cases, 7 Dec 2026).
+- [x] One new test per component: bounds include a text box right of all ink (`editor/SheetGeometryTest`); `MemoView` returns the table in 3.2 for the six screen sizes; parts never cut a stroke when a blank row exists inside the screenful (`editor/MemoViewTest`); the device table and the saved ppi (`compat/DevicePanelTest`).
+- [x] A page whose only content beyond the screen is a text box can be reached by dragging. **It already could:** `MemoNavigator`'s own copy counted text boxes and file chips. What ignored them was the "more below" mark (ink and pictures only) and the page's height and width (ink only); those count everything now. Pinned by `SheetGeometryTest`.
+- [ ] Every pen draws and redraws on one tablet; the pen feels unchanged (no protected code was edited, so no latency re-measure is needed). **Half done:** the build runs on the Go 10.3, the Note Mini C and the Palma 3 without a crash and redraws the ink already on the page. Drawing with each pen needs the owner's hand.
+
+**What was built (7 Dec 2026)**
+
+- **`editor/SheetGeometry`** (S1): `contentBounds` and `blankRows` over ink, pictures, file chips and text boxes. `PageDataManager.contentBounds(pageId)` is the loaded page's answer; `MemoNavigator`, MainScreen's "more below" check, `PageDataManager.recomputeHeight`/`computeWidth` and `MemoPageRenderer.contentBounds`/`blankRows` all read it.
+- **`compat/DevicePanel`** (S2): the tablets by their panel pixels (Go 10.3 and Note Air6 C share one entry), 300 ppi each, with a size class (large, medium, small tablet, handheld). An unknown screen is taken as 300 ppi and sized by its short side. **By pixels, not by model name:** the pixels are known for all six, the model strings were never collected for the Go 7, and two models share a panel.
+- **W2:** `LocalDeviceGeometry.fromDevice` records `DevicePanel.of(w, h).ppi`, so a new page on a 10.3-inch tablet says 300. `Page.writtenPpi` (`data/db/Page.kt`) is the way to read it and turns an old 385 into 300. Stored values are left as they are; nothing draws from this figure yet. Not seen on a tablet: a new page's saved figure.
+- **W5:** dropped, see 2.6.
+- **`editor/MemoView`** (S3): `fit` (1 when the page fits, else view width ÷ the width the content needs; also the whole page view's scale), `opening` (100%, 75%, 55%), `parts` (bands that end in a blank row whenever one is inside the screenful; left to right within a band when the page is wider than the view; takes a scale, so the whole page view can step by its own screenfuls) and `plan`. Not used on screen yet.
+
+**Choices made while building (the owner can reverse each)**
+
+- Content up to 12 px (1 mm) past the view still counts as fitting (`MemoView.EDGE_SLACK_PX`): a line that ends at the screen edge has bounds a little beyond it, and without the slack the writer's own page would open shrunk.
+- `MemoView` does not take the device class: table 3.2 has no row that depends on it. Phase 6 adds it if sideways is offered on the small devices only.
+- Fit counts from the page's left edge (or further left when ink lies there), so a narrow note written far to the right still needs its full distance from the edge.
 
 ---
 
