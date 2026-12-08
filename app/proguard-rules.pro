@@ -113,6 +113,13 @@
 
 # Retrofit
 -keep class retrofit2.** { *; }
+# R8 full mode strips generic signatures that name classes it doesn't keep. Retrofit reads a
+# suspend function's answer type from its Continuation<...> parameter; without this rule the
+# signature became plain Continuation and every AI request failed with a ClassCastException
+# (release builds 1.0.66 to 1.1.1). Retrofit 2.10+ ships this rule itself; 2.9.0 does not.
+-keep,allowobfuscation,allowshrinking class kotlin.coroutines.Continuation
+-if interface * { @retrofit2.http.* <methods>; }
+-keep,allowobfuscation interface <1>
 -keepattributes RuntimeVisibleAnnotations
 -keepattributes RuntimeVisibleParameterAnnotations
 
