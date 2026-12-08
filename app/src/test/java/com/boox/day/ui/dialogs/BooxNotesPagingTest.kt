@@ -2,13 +2,22 @@ package com.boox.day.ui.dialogs
 
 import androidx.compose.ui.unit.dp
 import com.boox.day.data.db.BooxNoteIndex
+import com.boox.day.ui.theme.LayoutProfiles
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /** The list turns over in pages: no note may go missing or show twice, and no page may end on a heading. */
 class BooxNotesPagingTest {
+
+    // A plain JVM test: the theme's colours ask LayoutProfiles whether this is a Palma 3, which reads
+    // the screen from Android's Resources (null here). Whether that ran first depended on test order,
+    // so this class failed now and then since the Palma layout (8 Dec 2026). Pin "not a Palma".
+    @Before fun notPalma() { LayoutProfiles.palmaOverrideForTest = false }
+    @After fun reset() { LayoutProfiles.palmaOverrideForTest = null }
 
     private fun note(id: Int, day: String) =
         NoteListEntry.Note(BooxNoteIndex("n$id", "Note $id", day, id.toLong(), 1, "[]", 1L, 1L))
