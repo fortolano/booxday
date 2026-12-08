@@ -117,6 +117,22 @@ class MemoViewTest {
         parts.forEach { assertEquals(824f, it.width(), 0.01f) }
     }
 
+    @Test fun `the shrunk page moves only when it is longer than the screen, and only to its last ink`() {
+        // The Go 10.3 page (ink down to 2300) on the Palma 3 (824 x 1060): 45%, a screenful shows 2360 page px
+        val palma = MemoView.fit(go103Page, 824)
+        val still = MemoView.wholePageTops(go103Page, 1060, palma)
+        assertEquals(0f, still.start)
+        assertEquals(0f, still.endInclusive)                         // all of it is on screen: nothing to move
+        // On the Go 6 (1072 x 789): 58%, a screenful shows 1350 page px of the 2300
+        val go6 = MemoView.fit(go103Page, 1072)
+        val moves = MemoView.wholePageTops(go103Page, 789, go6)
+        assertEquals(0f, moves.start)
+        assertEquals(2300f + MemoView.WHOLE_PAGE_END_ROOM_PX - 789f / go6, moves.endInclusive, 0.01f)
+        assertTrue(moves.endInclusive > 0f)
+        // An empty page does not move
+        assertEquals(0f, MemoView.wholePageTops(null, 789, 1f).endInclusive)
+    }
+
     @Test fun `the whole page view steps down by parts of its own scale`() {
         // The Go 10.3 page on the Go 6 (1072 x 789) at fit-to-width: a screenful shows 789 / fit page pixels
         val fit = MemoView.fit(go103Page, 1072)

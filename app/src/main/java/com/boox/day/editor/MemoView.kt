@@ -94,6 +94,22 @@ object MemoView {
         }
     }
 
+    /** Room left under the last ink when the whole page view is moved to its end. */
+    const val WHOLE_PAGE_END_ROOM_PX = 60f
+
+    /**
+     * The whole page view shows one screenful of the shrunk page, and a page still longer than the
+     * screen is moved up and down with two fingers (the owner's choice, 8 Dec 2026: the gesture the
+     * real-size page already has, no buttons). This is the range its top can take, in page pixels:
+     * one value when the whole shrunk page is on screen.
+     */
+    fun wholePageTops(content: RectF?, viewHeight: Int, scale: Float): ClosedFloatingPointRange<Float> {
+        val first = min(0f, content?.top ?: 0f)
+        val screenH = viewHeight / scale
+        if (content == null || content.bottom - first <= screenH + EDGE_SLACK_PX) return first..first
+        return first..(content.bottom + WHOLE_PAGE_END_ROOM_PX - screenH)
+    }
+
     /** Fit, opening view and the parts at real size, for a page with [content] on this view. */
     fun plan(content: RectF?, blankRows: List<Float>, viewWidth: Int, viewHeight: Int): Plan {
         val fit = fit(content, viewWidth)

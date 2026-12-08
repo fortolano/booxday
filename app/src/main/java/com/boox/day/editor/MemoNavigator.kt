@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.min
 
 /**
  * The one place that moves the Memos view (Oct 2026, memo canvas navigation plan, Phase 0 spike).
@@ -53,9 +54,12 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
 
     val isMapOpen: Boolean get() = session == Session.Map
 
-    // The whole page view: the page's screenfuls at fit-to-width scale, and the one shown
-    private var wholeFrames: List<WholePageFrame> = emptyList()
-    private var wholeIndex = 0
+    // The whole page view: its scale, the page row at its top, and how far that row can go
+    private var wholeFit = 1f
+    private var wholeTop = 0f
+    private var wholeTops = 0f..0f
+    private var wholeLeft = 0f
+    private var wholeDrawing: Job? = null
     private var opening: Job? = null
     private var closing: Job? = null
 
@@ -280,32 +284,40 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         }
         session = Session.WholePage
         startedAtMs = SystemClock.uptimeMillis()
-        val rows = SheetGeometry.blankRows(
-            PageDataManager.getStrokes(pageId), PageDataManager.getImages(pageId),
-            PageDataManager.getAttachments(pageId), PageDataManager.getTextAnnotations(pageId),
-        )
-        wholeFrames = MemoView.parts(content, rows, page.viewWidth, page.viewHeight, fit)
-            .map { WholePageFrame(it, fit, page.viewWidth, page.viewHeight) }
-        val middle = page.scroll.y + page.viewHeight / 2f
-        wholeIndex = wholeFrames.indexOfLast { it.part.top <= middle }.coerceAtLeast(0)
-        log.i("WHOLE_PAGE: open: fit=$fit parts=${wholeFrames.size} part=${wholeIndex + 1} scroll=${page.scroll}")
+        wholeFit = fit
+        wholeLeft = min(0f, content?.left ?: 0f)
+        wholeTops = MemoView.wholePageTops(content, page.viewHeight, fit)
+        // It opens where the real-size view was looking
+        wholeTop = page.scroll.y.coerceIn(wholeTops.start, wholeTops.endInclusive)
+        log.i("WHOLE_PAGE: open: fit=$fit top=$wholeTop tops=$wholeTops scroll=${page.scroll}")
+        WholePageState.show(canMove = wholeTops.endInclusive > wholeTops.start)
+        wholeDrawing?.cancel()  // a picture still being drawn for the last session
         showWholePage()
     }
 
-    /** One part down (+1) or up (-1). False at the first or last part. */
-    fun wholePageStep(by: Int): Boolean {
-        if (session != Session.WholePage) return false
-        val to = (wholeIndex + by).coerceIn(0, wholeFrames.lastIndex)
-        if (to == wholeIndex) return false
-        wholeIndex = to
+    /** The screenful shown now. */
+    private fun wholeFrame() = WholePageFrame(
+        RectF(wholeLeft, wholeTop, wholeLeft + page.viewWidth / wholeFit, wholeTop + page.viewHeight / wholeFit),
+        wholeFit, page.viewWidth, page.viewHeight
+    )
+
+    /**
+     * Two fingers moved [viewDy] pixels down the screen (up is negative): the shrunk page follows
+     * them, as the real-size page does. It only moves when it is longer than the screen.
+     */
+    fun wholePageDragBy(viewDy: Float) {
+        if (session != Session.WholePage) return
+        val to = (wholeTop - viewDy / wholeFit).coerceIn(wholeTops.start, wholeTops.endInclusive)
+        if (to == wholeTop) return
+        wholeTop = to
+        WholePageState.moved()
         showWholePage()
-        return true
     }
 
     /** A tap at [viewPoint]: back to real size with that spot in the middle of the view. */
     fun wholePageTap(viewPoint: Offset) {
         if (session != Session.WholePage) return
-        val frame = wholeFrames.getOrNull(wholeIndex) ?: return
+        val frame = wholeFrame()
         val target = frame.toPage(viewPoint) - Offset(page.viewWidth / 2f, page.viewHeight / 2f)
         page.jumpTo(target, limits)  // endMapSession draws and posts it
         log.i("WHOLE_PAGE: tap at $viewPoint, real size at scroll=${page.scroll}")
@@ -324,24 +336,24 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         }
     }
 
+    /**
+     * Draws the screenful shown now, off the main thread. While two fingers move the page one
+     * picture is drawn at a time, each at least [WHOLE_FRAME_GAP_MS] after the last (every picture
+     * is a screen update), and the last one drawn is where the fingers stopped.
+     */
     private fun showWholePage() {
-        val frame = wholeFrames.getOrNull(wholeIndex) ?: return
+        if (wholeDrawing?.isActive == true) return  // the running loop picks up the new top
         val pageId = page.currentPageId
-        WholePageState.show(wholeIndex, wholeFrames.size)
-        val cached = MemoWholePageRenderer.cached(pageId, frame)
-        if (cached != null) {
-            WholePageState.picture = cached.asImageBitmap()
-            return
-        }
-        scope.launch(Dispatchers.Default) {
-            val start = SystemClock.uptimeMillis()
-            val picture = MemoWholePageRenderer.render(page.context, pageId, frame)
-            val took = SystemClock.uptimeMillis() - start
-            withContext(Dispatchers.Main) {
-                log.i("WHOLE_PAGE: picture ${picture.width}x${picture.height} drawn in $took ms")
-                if (session == Session.WholePage && page.currentPageId == pageId && wholeFrames.getOrNull(wholeIndex) == frame) {
-                    WholePageState.picture = picture.asImageBitmap()
-                }
+        wholeDrawing = scope.launch(Dispatchers.Main) {
+            while (session == Session.WholePage && page.currentPageId == pageId) {
+                val frame = wholeFrame()
+                val start = SystemClock.uptimeMillis()
+                val picture = MemoWholePageRenderer.cached(pageId, frame)
+                    ?: withContext(Dispatchers.Default) { MemoWholePageRenderer.render(page.context, pageId, frame) }
+                if (session != Session.WholePage || page.currentPageId != pageId) break
+                WholePageState.picture = picture.asImageBitmap()
+                if (wholeFrame() == frame) break
+                delay((WHOLE_FRAME_GAP_MS - (SystemClock.uptimeMillis() - start)).coerceAtLeast(0L))
             }
         }
     }
@@ -407,6 +419,9 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
     private fun hideMap() = PageMapState.hide()
 
     companion object {
+        /** The least time between two pictures of the whole page view while it is dragged. */
+        private const val WHOLE_FRAME_GAP_MS = 100L
+
         /** Room past the page's content the view may move into. */
         private const val MARGIN_DP = 48f
 

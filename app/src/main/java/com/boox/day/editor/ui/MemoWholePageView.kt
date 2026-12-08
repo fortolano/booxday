@@ -2,7 +2,6 @@ package com.boox.day.editor.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -19,14 +18,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.boox.day.editor.MemoNavigator
-import kotlin.math.abs
-
-/** A finger or pen that travels this far up or down steps one part; less is a tap. */
-private const val STEP_SWIPE_DP = 40f
 
 /** Movement under this is a tap. */
 private const val TAP_SLOP_DP = 8f
@@ -39,31 +32,36 @@ object WholePageState {
     var visible by mutableStateOf(false)
         private set
 
-    /** The part shown (from 0) and how many the page has at this scale. */
-    var part by mutableStateOf(0)
-        private set
-    var parts by mutableStateOf(1)
+    /** The hint that a page longer than the screen moves with two fingers: until it is moved once. */
+    var hint by mutableStateOf(false)
         private set
 
     var picture by mutableStateOf<ImageBitmap?>(null)
 
-    fun show(part: Int, parts: Int) {
-        if (!visible || this.part != part) picture = null
-        this.part = part
-        this.parts = parts
+    /** [canMove]: the shrunk page is still longer than the screen. */
+    fun show(canMove: Boolean) {
+        if (!visible) picture = null
+        hint = canMove
         visible = true
+    }
+
+    /** The page was moved: the hint has done its job. */
+    fun moved() {
+        hint = false
     }
 
     fun hide() {
         visible = false
+        hint = false
         picture = null
     }
 }
 
 /**
  * The whole page view over the Memos canvas: a page written on a wider tablet, shrunk to this
- * screen's width. Read-only (the pen layer is off). A tap goes to real size at that spot; a swipe
- * up or down steps to the next or previous part of a long page.
+ * screen's width. Read-only (the pen layer is off). A tap goes to real size at that spot. A page
+ * still longer than the screen moves up and down with two fingers, as the real-size page does
+ * (the owner's choice, 8 Dec 2026), and says so at the bottom until it is moved.
  */
 @Composable
 fun MemoWholePageView() {
@@ -74,44 +72,47 @@ fun MemoWholePageView() {
             .fillMaxSize()
             .background(Color.White)
             .pointerInput(Unit) {
-                val stepPx = STEP_SWIPE_DP * density
                 val slopPx = TAP_SLOP_DP * density
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
-                    var last = down.position
+                    var travel = 0f          // the first finger's, for the tap
+                    var twoFingers = false
+                    var lastMiddleY: Float? = null
                     while (true) {
                         val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        change.consume()
-                        last = change.position
-                        if (!change.pressed) break
+                        event.changes.forEach { it.consume() }
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.isEmpty()) break
+                        if (pressed.size >= 2) {
+                            twoFingers = true
+                            val middleY = pressed.map { it.position.y }.average().toFloat()
+                            lastMiddleY?.let { MemoNavigator.current?.wholePageDragBy(middleY - it) }
+                            lastMiddleY = middleY
+                        } else {
+                            lastMiddleY = null  // one finger lifted: the other alone moves nothing
+                            pressed.firstOrNull { it.id == down.id }?.let {
+                                travel = maxOf(travel, (it.position - down.position).getDistance())
+                            }
+                        }
                     }
-                    val navigator = MemoNavigator.current ?: return@awaitEachGesture
-                    val travel = last - down.position
-                    when {
-                        // Finger up = further down the page, as when a page is pushed up
-                        abs(travel.y) >= stepPx && abs(travel.y) > abs(travel.x) -> navigator.wholePageStep(if (travel.y < 0) 1 else -1)
-                        travel.getDistance() <= slopPx -> navigator.wholePageTap(down.position)
-                    }
+                    if (!twoFingers && travel <= slopPx) MemoNavigator.current?.wholePageTap(down.position)
                 }
             }
     ) {
         state.picture?.let {
             Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         }
-        if (state.parts > 1) {
+        if (state.hint) {
+            // The look of the app's own toast (ui/SnackBar.kt), but it stays until the page is moved
             Text(
-                text = "Part ${state.part + 1} of ${state.parts}",
-                color = Color.Black,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                text = "Drag with two fingers to see more",
+                color = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 8.dp)
-                    .background(Color.White)
-                    .border(1.dp, Color.Black)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(bottom = 6.dp)
+                    .background(Color.Black)
+                    .padding(15.dp, 5.dp)
             )
         }
     }
