@@ -282,7 +282,7 @@ private fun TaskTypedTextRow(
         // struck through in the page itself, through the middle of the ink (drawCompletedStrikes)
         if (isCompleted && strikeOverRow) {
             Divider(
-                color = EInkTheme.TasksTab.completedStrikethroughColor,
+                color = EInkTheme.TasksTab.completedTypedStrikethroughColor,
                 thickness = EInkTheme.TasksTab.completedStrikethroughThickness,
                 modifier = Modifier
                     .fillMaxWidth()

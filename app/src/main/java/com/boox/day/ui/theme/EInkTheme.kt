@@ -641,13 +641,15 @@ object EInkTheme {
         // Use solid colors for text/strokes, NOT alpha overlays on rows
         val completedTextColor: Color get() = Colors.pastGray
         val completedTypedTextColor: Color get() = if (LayoutProfiles.isPalmaScreen) Color(0xFF4D4D4D) else Colors.lightGray
-        // A ticked task's handwriting and its strike-through are the same light grey on every tablet,
-        // the Palma 3 too (the owner, 8 Dec 2026: a done task must read as not active; the Palma had
-        // them near black). Colors.lightGray is darker on the Palma, so the value is spelled out.
-        val completedStrikethroughColor: Color get() = COMPLETED_INK_GRAY
+        // A ticked task's handwriting and the line through it are one grey: a done task must read as
+        // not active (the owner, 8 Dec 2026). The Palma 3 had them near black (#555555, line
+        // #2B2B2B); the other tablets' light grey (#B8B8B8) was then too light on its screen, so
+        // it has a middle grey. Colors.lightGray differs on the Palma, so the values are spelled out.
+        val completedStrokeColor: Color get() = if (LayoutProfiles.isPalmaScreen) Color(0xFF808080) else Color(0xFFB8B8B8)
+        val completedStrikethroughColor: Color get() = completedStrokeColor
+        // The line over a ticked row of typed text is as dark as that text, or it does not read as a strike
+        val completedTypedStrikethroughColor: Color get() = completedTypedTextColor
         val completedStrikethroughThickness: Dp get() = 1.dp
-        val completedStrokeColor: Color get() = COMPLETED_INK_GRAY
-        private val COMPLETED_INK_GRAY = Color(0xFFB8B8B8)
         val completedRowBackground = Colors.background          // Keep row background solid white (NO alpha overlay!)
 
         // Typed text styling
