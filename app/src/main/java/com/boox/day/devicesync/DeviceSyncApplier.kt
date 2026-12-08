@@ -88,7 +88,9 @@ class DeviceSyncApplier(
         com.boox.day.editor.DrawCanvas.isStylusActiveWithin(LiveCanvasReloader.STYLUS_IDLE_GUARD_MS)
     },
     /** Days whose Tasks are on full screen pages now: their rows are somewhere else until it is closed. */
-    private val reflowedDays: () -> Set<String> = { TaskPagination.reflowedDays() }
+    private val reflowedDays: () -> Set<String> = { TaskPagination.reflowedDays() },
+    /** Notes that landed on top of each other: the offers this tablet shows, and what it tells the others. */
+    private val overlapStore: com.boox.day.editor.MemoOverlapStore = com.boox.day.editor.MemoOverlapStore.get(context)
 ) {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -112,7 +114,16 @@ class DeviceSyncApplier(
         peerCursorUpdate = peerCursorUpdate,
         allowMassDeletes = allowMassDeletes,
         skipFailingOps = skipFailingOps
-    )
+    ).also { outcome ->
+        // What the sender found while it applied: the same offer on this tablet. The note it moves
+        // is the sender's, the one that reached the cloud second.
+        if (outcome is ApplyOutcome.Applied) {
+            for (note in envelope.overlaps) {
+                if (db.pageDao().getById(note.pageId) == null) continue
+                overlapStore.addOffer(note.pageId, moveIds = note.senderNote, otherIds = note.otherNote)
+            }
+        }
+    }
 
     suspend fun applySnapshot(
         snapshot: SyncSnapshotEnvelope,
@@ -210,6 +221,8 @@ class DeviceSyncApplier(
         val pendingDayMeta = LinkedHashMap<String, PendingDayMeta>()
         // Tasks whose ink changed in this batch: their copies on this tablet are fitted once, at the end
         val inkChangedTasks = LinkedHashSet<String>()
+        // Memo strokes this batch brought that were not here before (not a moved one arriving again)
+        val newMemoStrokes = mutableListOf<Stroke>()
 
         // A day open in full screen has its tasks on pages of more rows for now. A task placed there
         // by page and row would end in the wrong row, so the batch waits until full screen is closed
@@ -291,7 +304,8 @@ class DeviceSyncApplier(
                         )
 
                         DeviceSyncOpType.STROKE_ADD -> applyStrokeAdd(
-                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedMemoDays, modifiedTaskDays, inkChangedTasks
+                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedMemoDays, modifiedTaskDays, inkChangedTasks,
+                            newMemoStrokes
                         )
                         DeviceSyncOpType.STROKE_DELETE -> applyStrokeDelete(
                             op, now, modifiedPageIds, modifiedMemoDays, modifiedTaskDays, inkChangedTasks
@@ -343,6 +357,10 @@ class DeviceSyncApplier(
                 syncDao.upsertPeerCursor(cursor)
             }
         }
+
+        // After the transaction: it reads only, and a failure here must not undo the batch
+        runCatching { recordOverlaps(newMemoStrokes) }
+            .onFailure { Log.w(TAG, "Overlap check failed: ${it.javaClass.simpleName}") }
 
         // This tablet's copies of the task ink that changed, now that the batch is in and its tasks
         // sit in their rows. After the transaction, not inside it: a copy is written with its
@@ -1723,7 +1741,8 @@ class DeviceSyncApplier(
         modifiedPageIds: MutableSet<String>,
         modifiedMemoDays: MutableSet<String>,
         modifiedTaskDays: MutableSet<String>,
-        inkChangedTasks: MutableSet<String>
+        inkChangedTasks: MutableSet<String>,
+        newMemoStrokes: MutableList<Stroke>
     ): Boolean {
         if (isBlockedByTombstone(DeviceSyncEntityType.STROKE, op.entityId, op.hlc)) return false
         val syncDao = db.deviceSyncDao()
@@ -1841,7 +1860,37 @@ class DeviceSyncApplier(
         )
         modifiedPageIds += payload.pageId
         db.dayPageDao().getDateByPageId(payload.pageId)?.let { modifiedMemoDays += it }
+        if (knownStroke == null) newMemoStrokes += stroke
         return true
+    }
+
+    /**
+     * Two tablets wrote in the same place of a memo page while apart (cross-device plan phase 4):
+     * ink this batch brought lies on ink written here that has not reached the cloud. Only this
+     * tablet can know it: the one that uploaded first sees nothing unusual. So the offer is kept
+     * here and the other tablets are told with the next upload. No stroke is touched.
+     */
+    private fun recordOverlaps(newMemoStrokes: List<Stroke>) {
+        if (newMemoStrokes.isEmpty()) return
+        val syncDao = db.deviceSyncDao()
+        val unsent = (syncDao.getPendingStrokeAddIds() + syncDao.getUntrackedStrokeIds()).toSet()
+        if (unsent.isEmpty()) return
+        fun ink(strokes: List<Stroke>) = strokes.map {
+            com.boox.day.editor.MemoOverlap.Ink(it.id, android.graphics.RectF(it.left, it.top, it.right, it.bottom))
+        }
+        for ((pageId, arrived) in newMemoStrokes.groupBy { it.pageId }) {
+            val arrivedIds = arrived.map { it.id }.toSet()
+            val mine = db.strokeDao().getAllForPage(pageId).filter { it.id in unsent && it.id !in arrivedIds }
+            if (mine.isEmpty()) continue
+            val theirNote = com.boox.day.editor.MemoOverlap.otherNote(ink(arrived), ink(mine))
+            if (theirNote.isEmpty()) continue
+            val myNote = com.boox.day.editor.MemoOverlap.otherNote(ink(mine), theirNote)
+            if (myNote.isEmpty()) continue
+            overlapStore.addOffer(pageId, moveIds = theirNote.map { it.id }, otherIds = myNote.map { it.id })
+            overlapStore.addNoteToSend(
+                MemoOverlapNote(pageId, senderNote = myNote.map { it.id }, otherNote = theirNote.map { it.id })
+            )
+        }
     }
 
     private fun applyStrokeDelete(

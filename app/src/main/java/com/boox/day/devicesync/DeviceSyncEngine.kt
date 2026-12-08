@@ -89,7 +89,9 @@ class DeviceSyncEngine(
     private val onAfterSyncCompaction: (suspend (SyncTransport, SyncManifest, List<DeviceDescriptor>) -> Unit)? = null,
     private val appVersionName: String = BuildConfig.VERSION_NAME,
     private val deviceModelName: String = Build.MODEL.orEmpty().ifBlank { "BOOX" },
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    /** Notes that landed on top of each other, found while applying: told to the other tablets with the next upload. */
+    private val overlapStore: com.boox.day.editor.MemoOverlapStore = com.boox.day.editor.MemoOverlapStore.get(context)
 ) {
     private val singleFlight = SingleFlight<String, SyncRunResult>(clock)
     private val json = Json { ignoreUnknownKeys = true }
@@ -654,8 +656,14 @@ class DeviceSyncEngine(
             try {
                 syncDao.assignBatchSeq(rowIds, envelope.seq)
                 identityStore.descriptorDirty = true
-                SyncBatchCodec.encodeBatchToFile(envelope, localTmp)
+                // Overlapping notes found since the last upload ride on this one (outside the ops
+                // and their hash); they stay queued until an upload has arrived
+                val overlapNotes = overlapStore.notesToSend()
+                SyncBatchCodec.encodeBatchToFile(
+                    if (overlapNotes.isEmpty()) envelope else envelope.copy(overlaps = overlapNotes), localTmp
+                )
                 transport.uploadOpFile(deviceId, fileName, localTmp)
+                overlapStore.clearSent(overlapNotes)
                 identityStore.lastUploadedSeq = envelope.seq
                 syncDao.deleteOutboxByIds(rowIds)
                 lastSeq = envelope.seq

@@ -18,6 +18,7 @@
         <exclude domain="sharedpref" path="outlook_accounts.xml" />
         <exclude domain="sharedpref" path="tasks_pagination.xml" />
         <exclude domain="sharedpref" path="memo_viewport.xml" />
+        <exclude domain="sharedpref" path="memo_overlaps.xml" />
         <exclude domain="sharedpref" path="boox_freeze_tip.xml" />
         <exclude domain="sharedpref" path="daily_notes.xml" />
         <exclude domain="sharedpref" path="export_folders.xml" />
@@ -37,6 +38,7 @@
         <exclude domain="sharedpref" path="outlook_accounts.xml" />
         <exclude domain="sharedpref" path="tasks_pagination.xml" />
         <exclude domain="sharedpref" path="memo_viewport.xml" />
+        <exclude domain="sharedpref" path="memo_overlaps.xml" />
         <exclude domain="sharedpref" path="boox_freeze_tip.xml" />
         <exclude domain="sharedpref" path="daily_notes.xml" />
         <exclude domain="sharedpref" path="export_folders.xml" />

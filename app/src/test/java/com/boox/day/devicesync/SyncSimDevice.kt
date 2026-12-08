@@ -102,6 +102,11 @@ internal open class SyncSimDevice(
         onPreSyncBaselineDone = { identityStore.preSyncBaselinePending = false }
     )
 
+    /** This tablet's own list of overlapping notes: the tablets in a test share one app context. */
+    val overlapStore = com.boox.day.editor.MemoOverlapStore(
+        context.getSharedPreferences("memo_overlaps_$id", Context.MODE_PRIVATE).also { it.edit().clear().commit() }
+    )
+
     val applier = DeviceSyncApplier(
         context = context,
         db = db,
@@ -112,7 +117,8 @@ internal open class SyncSimDevice(
         serializeWrites = false,
         clock = { wallClock.get() },
         isStylusActive = { stylusActive },
-        reflowedDays = reflowedDays
+        reflowedDays = reflowedDays,
+        overlapStore = overlapStore
     )
 
     val reloader = LiveCanvasReloader(
@@ -137,7 +143,8 @@ internal open class SyncSimDevice(
         reloader = reloader,
         appVersionName = "2.9.0-test",
         deviceModelName = name,
-        clock = { wallClock.get() }
+        clock = { wallClock.get() },
+        overlapStore = overlapStore
     )
 
     suspend fun sync(allowMassDeletes: Boolean = false): SyncRunResult =

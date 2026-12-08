@@ -253,6 +253,10 @@ interface DeviceSyncDao {
     )
     fun getUntrackedStrokeIds(): List<String>
 
+    /** Strokes written or moved here whose add has not reached the cloud yet (queued, or in a batch being sent). */
+    @Query("SELECT entityId FROM sync_outbox_op WHERE entityType = 'STROKE' AND opType = 'STROKE_ADD'")
+    fun getPendingStrokeAddIds(): List<String>
+
     @Query("SELECT * FROM sync_entity_meta WHERE entityType = :entityType AND extraMetaJson IS NOT NULL")
     fun getMetaWithExtra(entityType: String): List<SyncEntityMeta>
 

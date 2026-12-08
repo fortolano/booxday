@@ -67,7 +67,24 @@ data class SyncBatchEnvelope(
     val maxHlc: String,
     val authorDevice: AuthorDeviceInfo,
     val opsSha256: String,
-    val ops: List<SyncWireOp>
+    val ops: List<SyncWireOp>,
+    /**
+     * Notes that landed on top of each other, found by the sender while applying (Dec 2026).
+     * Outside [ops] and their hash: a hint for the other tablets, never data. A build without the
+     * field ignores it.
+     */
+    val overlaps: List<MemoOverlapNote> = emptyList()
+)
+
+/**
+ * On memo page [pageId], [senderNote] (ink the sender wrote and had not sent yet) and [otherNote]
+ * (ink that arrived from another tablet) lie on top of each other.
+ */
+@Serializable
+data class MemoOverlapNote(
+    val pageId: String,
+    val senderNote: List<String>,
+    val otherNote: List<String>
 )
 
 @Serializable
