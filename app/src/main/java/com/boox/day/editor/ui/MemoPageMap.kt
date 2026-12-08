@@ -75,12 +75,17 @@ object PageMapState {
 
 /**
  * The canvas host's part (Oct 2026): [navigator] is the shown Memos page's, and a page, tab or full
- * screen change closes the map (its canvas is about to change under it).
+ * screen change closes the map (its canvas is about to change under it). A Memos page that comes on
+ * screen wider than the screen then opens in the whole page view (Dec 2026).
  */
 @Composable
 fun MemoNavigationEffects(navigator: MemoNavigator?, pageId: String, onMemos: Boolean) {
     LaunchedEffect(navigator) { MemoNavigator.current = navigator }
-    LaunchedEffect(pageId, onMemos, FullScreenState.isOn) { MemoNavigator.current?.closeMap() }
+    LaunchedEffect(navigator, pageId, onMemos) {
+        MemoNavigator.current?.closeMap()
+        if (onMemos) MemoNavigator.current?.onPageShown()
+    }
+    LaunchedEffect(FullScreenState.isOn) { MemoNavigator.current?.onCanvasResized() }
 }
 
 /**

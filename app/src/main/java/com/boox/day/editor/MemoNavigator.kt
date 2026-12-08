@@ -56,6 +56,8 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
     // The whole page view: the page's screenfuls at fit-to-width scale, and the one shown
     private var wholeFrames: List<WholePageFrame> = emptyList()
     private var wholeIndex = 0
+    private var opening: Job? = null
+    private var closing: Job? = null
 
     val isWholePageOpen: Boolean get() = session == Session.WholePage
 
@@ -178,7 +180,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         if (session != Session.Map) return
         session = null
         hideMap()
-        scope.launch(Dispatchers.Main) {
+        closing = scope.launch(Dispatchers.Main) {
             awaitFrame()
             awaitFrame()
             DrawCanvas.active()?.endMapSession()
@@ -225,26 +227,55 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         }
         scope.launch(Dispatchers.Main) {
             withTimeoutOrNull(1_500L) { DrawCanvas.toolbarModalVisible.first { !it } }
-            openWholePage()
+            openWholePage(byItself = false)
         }
+    }
+
+    /**
+     * The opening rule (cross-device plan 3.2): the Memos page that has just come on screen opens
+     * in the whole page view when its content is wider than this screen. A page that fits is left
+     * exactly as it is: nothing here touches its canvas.
+     */
+    fun onPageShown() {
+        opening?.cancel()
+        opening = scope.launch(Dispatchers.Main) {
+            val pageId = page.currentPageId
+            // The content comes from the database first; a page never loaded has no width yet
+            withTimeoutOrNull(5_000L) { while (!PageDataManager.isPageLoaded(pageId)) delay(50) } ?: return@launch
+            if (page.currentPageId != pageId) return@launch
+            openWholePage(byItself = true)
+        }
+    }
+
+    /** A full screen change rebuilds the canvas: the view closes, and comes back if it was open. */
+    fun onCanvasResized() {
+        val wasOpen = session == Session.WholePage
+        closeMap()
+        if (wasOpen) onPageShown()
     }
 
     /**
      * The page shrunk to the screen's width, read-only, on the part that holds what the view shows
      * now. Only for a page wider than the view; the pen layer goes off as for the page map.
      */
-    private suspend fun openWholePage() {
+    private suspend fun openWholePage(byItself: Boolean) {
+        closing?.join()  // the last session's finish must not end this one
         if (session != null) return
         val pageId = page.currentPageId
         val content = PageDataManager.contentBounds(pageId)
         val fit = MemoView.fit(content, page.viewWidth)
-        if (fit >= 1f) {
-            SnackState.globalSnackFlow.tryEmit(SnackConf(text = "The whole page is on the screen.", duration = SnackConf.DURATION_QUICK))
+        if (MemoView.opening(fit) == MemoView.Opening.REAL_SIZE) {
+            if (!byItself) SnackState.globalSnackFlow.tryEmit(SnackConf(text = "The whole page is on the screen.", duration = SnackConf.DURATION_QUICK))
             return
         }
         measure()  // the limits for the jump back to real size
-        if (!beginMapSessionWhenReady()) {
+        // At a page change or at the start the canvas takes longer to be ready than after a menu
+        if (!beginMapSessionWhenReady(tries = if (byItself) 100 else 30)) {
             log.i("WHOLE_PAGE: refused by the canvas")
+            return
+        }
+        if (page.currentPageId != pageId) {  // another page came on screen while this one waited
+            DrawCanvas.active()?.endMapSession()
             return
         }
         session = Session.WholePage
@@ -286,7 +317,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         if (session != Session.WholePage) return
         session = null
         WholePageState.hide()
-        scope.launch(Dispatchers.Main) {
+        closing = scope.launch(Dispatchers.Main) {
             awaitFrame()
             awaitFrame()
             DrawCanvas.active()?.endMapSession()
@@ -322,8 +353,8 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
      * the Palma 3 the toolbar menu's own closing turns it on about a third of a second after the
      * menu has gone, and a session asked for in between was refused (7 Dec 2026).
      */
-    private suspend fun beginMapSessionWhenReady(): Boolean {
-        repeat(30) {
+    private suspend fun beginMapSessionWhenReady(tries: Int = 30): Boolean {
+        repeat(tries) {
             if (session != null) return false
             if (DrawCanvas.active()?.beginMapSession() == true) return true
             delay(50)
