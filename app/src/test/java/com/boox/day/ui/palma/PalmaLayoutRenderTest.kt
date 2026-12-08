@@ -509,6 +509,41 @@ class PalmaLayoutRenderTest {
         }
     }
 
+    /** Owner, 7 Dec 2026: on the Palma 3 every task row shows the priority and card button, an empty row too. */
+    @Test
+    fun everyTaskRowShowsTheCardButton_alsoAnEmptyRow() {
+        val tasks = (0 until 10).map { row ->
+            Task(dayDate = date, taskPageIndex = 0, rowIndex = row, pageId = "page", typedText = if (row == 0) "Call the bank" else null)
+        }
+        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        val activity = controller.get()
+        activity.setContent {
+            InkaTheme { Box(Modifier.fillMaxSize().background(Color.White)) { TasksSheetPreview(tasks) } }
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+        val root = activity.findViewById<View>(android.R.id.content)
+        val bitmap = Bitmap.createBitmap(root.width, root.height, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bitmap))
+        controller.pause().stop().destroy()
+
+        val pxPerDp = 300f / 160f
+        val rowHeight = (bitmap.height - pxPerDp) / tasks.size
+        // The button's part of the rail (after the 42 dp checkbox), the middle half of the row (clear of the row lines)
+        fun inkWhereTheButtonIs(row: Int): Int {
+            var dark = 0
+            for (x in (46 * pxPerDp).toInt() until (84 * pxPerDp).toInt()) {
+                for (y in (pxPerDp + rowHeight * (row + 0.25f)).toInt() until (pxPerDp + rowHeight * (row + 0.75f)).toInt()) {
+                    if (android.graphics.Color.red(bitmap.getPixel(x, y)) < 128) dark++
+                }
+            }
+            return dark
+        }
+        assertTrue("the row with a task shows the button", inkWhereTheButtonIs(0) > 40)
+        for (row in 1 until tasks.size) {
+            assertTrue("empty row ${row + 1} shows the button", inkWhereTheButtonIs(row) > 40)
+        }
+    }
+
     @Test
     fun tasksSurfaceRuledLinesOverlaySkipAndTwoWeekAnchor() {
         // 1. Ruled lines render inside the canvas bitmap starting at leftInsetPx (leaving left rail white)

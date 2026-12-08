@@ -315,6 +315,8 @@ private fun TaskControlRow(
 /**
  * Palma 3 calm 2-button left rail (88 dp total = 42 dp checkbox + 46 dp combined priority/card pill).
  * Every tap target is >= 6.7 mm wide and full row height. Priority changes live inside the Task Card.
+ * Every row shows the pill, an empty row too (owner, 7 Dec 2026): until then an empty row showed
+ * only its checkbox, and the place to tap for the card could not be seen.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -332,7 +334,8 @@ private fun PalmaTaskControlRowContent(
 ) {
     val currentOnCardTap by rememberUpdatedState(onCardTap)
     val currentOnCardLongPress by rememberUpdatedState(onCardLongPress)
-    val showCardPill = hasContent || priority.isNotEmpty() || dueDay != null || isCompleted
+    // A row in use gets the strong checkbox; an empty row a lighter one
+    val rowInUse = hasContent || priority.isNotEmpty() || dueDay != null || isCompleted
 
     Row(
         modifier = modifier
@@ -352,8 +355,8 @@ private fun PalmaTaskControlRowContent(
             onLongPress = onCheckboxLongPress,
             touchSize = EInkTheme.TasksTab.checkboxTouchPalma,
             iconSize = EInkTheme.TasksTab.checkboxIconPalma,
-            borderWidth = if (showCardPill) EInkTheme.TasksTab.checkboxBorderWidthPalma else 1.5.dp,
-            borderColor = if (showCardPill) EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
+            borderWidth = if (rowInUse) EInkTheme.TasksTab.checkboxBorderWidthPalma else 1.5.dp,
+            borderColor = if (rowInUse) EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
         )
 
         Box(
@@ -369,7 +372,7 @@ private fun PalmaTaskControlRowContent(
                 },
             contentAlignment = Alignment.Center
         ) {
-            if (showCardPill) {
+            run {
                 val isOverdue = dueDay != null && TaskDueDates.isOverdue(dueDay, isCompleted)
                 val pillFill = when {
                     isCompleted -> EInkTheme.Colors.offWhite
