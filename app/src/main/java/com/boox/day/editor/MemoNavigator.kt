@@ -60,6 +60,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
     private var wholeTops = 0f..0f
     private var wholeLeft = 0f
     private var wholeDrawing: Job? = null
+    private var wholeWatch: Job? = null
     private var opening: Job? = null
     private var closing: Job? = null
 
@@ -284,15 +285,43 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         }
         session = Session.WholePage
         startedAtMs = SystemClock.uptimeMillis()
+        wholeTop = page.scroll.y  // it opens where the real-size view was looking
+        layOutWholePage(content, fit)
+        log.i("WHOLE_PAGE: open: fit=$fit top=$wholeTop tops=$wholeTops scroll=${page.scroll}")
+        // The page can change under the view (a sync from another tablet, Undo on the toolbar):
+        // the canvas is told to redraw, and the view draws the same place on the page again
+        wholeWatch?.cancel()
+        wholeWatch = scope.launch(Dispatchers.Main) {
+            DrawCanvas.forceUpdate.collect {
+                delay(50)  // the canvas's own redraw first
+                onWholePageChanged()
+            }
+        }
+    }
+
+    /** Scale and range for [content], the top kept at the same place on the page, and the picture. */
+    private fun layOutWholePage(content: RectF?, fit: Float) {
         wholeFit = fit
         wholeLeft = min(0f, content?.left ?: 0f)
         wholeTops = MemoView.wholePageTops(content, page.viewHeight, fit)
-        // It opens where the real-size view was looking
-        wholeTop = page.scroll.y.coerceIn(wholeTops.start, wholeTops.endInclusive)
-        log.i("WHOLE_PAGE: open: fit=$fit top=$wholeTop tops=$wholeTops scroll=${page.scroll}")
+        wholeTop = wholeTop.coerceIn(wholeTops.start, wholeTops.endInclusive)
         WholePageState.show(canMove = wholeTops.endInclusive > wholeTops.start)
-        wholeDrawing?.cancel()  // a picture still being drawn for the last session
+        wholeDrawing?.cancel()  // a picture still being drawn of the page as it was
         showWholePage()
+    }
+
+    private fun onWholePageChanged() {
+        if (session != Session.WholePage) return
+        val content = PageDataManager.contentBounds(page.currentPageId)
+        val fit = MemoView.fit(content, page.viewWidth)
+        if (MemoView.opening(fit) == MemoView.Opening.REAL_SIZE) {  // what was too wide is gone
+            closeWholePage()
+            return
+        }
+        measure()
+        MemoWholePageRenderer.forget()
+        layOutWholePage(content, fit)
+        log.i("WHOLE_PAGE: page changed: fit=$fit top=$wholeTop tops=$wholeTops")
     }
 
     /** The screenful shown now. */
@@ -328,6 +357,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
     fun closeWholePage() {
         if (session != Session.WholePage) return
         session = null
+        wholeWatch?.cancel()
         WholePageState.hide()
         closing = scope.launch(Dispatchers.Main) {
             awaitFrame()

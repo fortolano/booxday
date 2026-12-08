@@ -48,6 +48,11 @@ object MemoWholePageRenderer {
     fun cached(pageId: String, frame: WholePageFrame): Bitmap? =
         last?.takeIf { it.first == keyOf(pageId, frame) && !it.second.isRecycled }?.second
 
+    /** The page was changed under the view: the kept picture is not used again. */
+    fun forget() {
+        last = null
+    }
+
     fun render(context: Context, pageId: String, frame: WholePageFrame): Bitmap {
         cached(pageId, frame)?.let { return it }
         val key = keyOf(pageId, frame)

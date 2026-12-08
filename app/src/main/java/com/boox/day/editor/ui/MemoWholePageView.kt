@@ -40,8 +40,9 @@ object WholePageState {
 
     /** [canMove]: the shrunk page is still longer than the screen. */
     fun show(canMove: Boolean) {
+        // Shown again for a page that changed under it: no second hint once it was moved
+        hint = if (visible) hint && canMove else canMove
         if (!visible) picture = null
-        hint = canMove
         visible = true
     }
 
