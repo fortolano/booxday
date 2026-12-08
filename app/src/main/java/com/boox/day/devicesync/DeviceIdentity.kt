@@ -388,7 +388,19 @@ class DeviceIdentityStore internal constructor(
         internal fun friendlyModelName(rawModel: String?): String {
             val model = rawModel?.trim().orEmpty()
             if (model.isEmpty()) return "BOOX Tablet"
-            return when (model.replace(" ", "").lowercase()) {
+            val code = model.replace(" ", "").lowercase()
+            // Later BOOX runs carry a suffix in Build.MODEL: the Go 10.3 says "Go103_2Lumi", the Go 6
+            // "Go6_2" (read with getprop, 8 Dec 2026, Palma 3 audit). Without this they showed raw.
+            return modelNameFor(code)
+                ?: modelNameFor(code.replace(MODEL_SUFFIX, ""))
+                ?: model
+        }
+
+        /** Matches a trailing run suffix ("_2", "_2lumi") or a bare "lumi" ending on a model code. */
+        private val MODEL_SUFFIX = Regex("(_\\d+)?(lumi)?$")
+
+        private fun modelNameFor(code: String): String? {
+            return when (code) {
                 "palma3" -> "BOOX Palma 3"
                 "palma2" -> "BOOX Palma 2"
                 "palma" -> "BOOX Palma"
@@ -401,7 +413,7 @@ class DeviceIdentityStore internal constructor(
                 "notemax" -> "BOOX Note Max"
                 "tabminic" -> "BOOX Tab Mini C"
                 "tabultracpro" -> "BOOX Tab Ultra C Pro"
-                else -> model
+                else -> null
             }
         }
 

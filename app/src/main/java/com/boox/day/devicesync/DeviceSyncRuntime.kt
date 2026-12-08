@@ -884,7 +884,14 @@ object DeviceSyncRuntime {
             provider = store.syncTransport,
             accountLabel = label,
             deviceId = identity.deviceId,
-            deviceName = identity.deviceName,
+            // Shown, not stored: a name saved before 5 Dec 2026 is the raw model code ("Palma3"). Only that
+            // untouched default is shown friendly; a name the user typed ("Go 6") stays exactly as typed.
+            // 8 Dec 2026, Palma 3 audit.
+            deviceName = if (identity.deviceName.trim() == android.os.Build.MODEL.trim()) {
+                DeviceIdentityStore.friendlyModelName(identity.deviceName)
+            } else {
+                identity.deviceName
+            },
             intervalHours = store.syncIntervalHours,
             lastSyncAt = store.lastSyncAt,
             lastError = store.lastSyncError,
