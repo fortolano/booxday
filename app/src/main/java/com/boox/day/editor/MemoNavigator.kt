@@ -292,66 +292,133 @@ class MemoNavigator(
     private val overlapStore by lazy { MemoOverlapStore.get(page.context) }
 
     /**
-     * The offer for the page on screen, if its two notes still lie on top of each other. One that
-     * no longer holds (the other tablet moved it, or the ink is gone) is dropped without a word.
+     * The offer is for the whole memo, every page of the day at once (the owner, 8 Dec 2026: page
+     * by page is too much to ask): it shows on whichever of the day's pages is on screen while any
+     * of them still has two notes on top of each other, and the answer is carried out on all.
      */
     private fun refreshOverlapOffer() {
         val pageId = page.currentPageId
-        val offer = overlapStore.offer(pageId)
-        if (offer == null) {
-            OverlapOfferState.pageId = null
-            return
+        scope.launch(Dispatchers.IO) {
+            val any = runCatching { overlappingPages(pageId).isNotEmpty() }.getOrDefault(false)
+            withContext(Dispatchers.Main) {
+                if (page.currentPageId == pageId) OverlapOfferState.pageId = if (any) pageId else null
+            }
         }
-        val strokes = PageDataManager.getStrokes(pageId)
-        fun ink(ids: List<String>) = strokes.filter { it.id in ids }
-            .map { MemoOverlap.Ink(it.id, RectF(it.left, it.top, it.right, it.bottom)) }
-        if (MemoOverlap.otherNote(ink(offer.moveIds), ink(offer.otherIds)).isEmpty()) {
-            overlapStore.clearOffer(pageId)
-            OverlapOfferState.pageId = null
-            return
-        }
-        OverlapOfferState.pageId = pageId
     }
 
-    /** "Leave It": the page stays as it is, and the offer is not made again. */
+    private val db by lazy { com.boox.day.data.db.AppDatabase.getDatabase(page.context) }
+
+    /** The pages of the day [pageId] belongs to (itself, for a page with no day). Off the main thread. */
+    private fun pagesOfDay(pageId: String): List<String> {
+        val day = db.dayPageDao().getDateByPageId(pageId)?.let { db.dayPageDao().getByDate(it) }
+        return day?.pageIds?.takeIf { pageId in it } ?: listOf(pageId)
+    }
+
+    /** A page's ink as it is now: from memory when the page is loaded (it may hold ink not saved yet). */
+    private fun strokesOf(pageId: String): List<com.boox.day.data.db.Stroke> =
+        if (PageDataManager.isPageLoaded(pageId)) PageDataManager.getStrokes(pageId) else db.strokeDao().getAllForPage(pageId)
+
+    private fun ink(strokes: List<com.boox.day.data.db.Stroke>, ids: List<String>) =
+        ids.toSet().let { wanted -> strokes.filter { it.id in wanted } }
+            .map { MemoOverlap.Ink(it.id, RectF(it.left, it.top, it.right, it.bottom)) }
+
+    /**
+     * The day's pages whose two notes still lie on top of each other. An offer that no longer
+     * holds (the other tablet moved the note, or it was moved by hand) is dropped without a word;
+     * one whose ink is not here (yet) is kept and not shown. Off the main thread.
+     */
+    private fun overlappingPages(pageId: String): List<String> = pagesOfDay(pageId).filter { id ->
+        val offer = overlapStore.offer(id) ?: return@filter false
+        val strokes = strokesOf(id)
+        val note = ink(strokes, offer.moveIds)
+        val other = ink(strokes, offer.otherIds)
+        if (note.isEmpty() || other.isEmpty()) return@filter false
+        val still = MemoOverlap.otherNote(note, other).isNotEmpty()
+        if (!still) overlapStore.clearOffer(id)
+        still
+    }
+
+    /** "Leave It": the memo's pages stay as they are, and the offer is not made again. */
     fun leaveOverlap() {
-        overlapStore.clearOffer(page.currentPageId)
+        val pageId = page.currentPageId
         OverlapOfferState.pageId = null
+        scope.launch(Dispatchers.IO) { runCatching { pagesOfDay(pageId).forEach { overlapStore.clearOffer(it) } } }
     }
 
     /**
-     * "Move It Below": the other tablet's note goes under everything on the page, each stroke with
-     * its id, so sync carries it as a move. Undo on the toolbar puts it back.
+     * "Move It Below", on every page of the memo that has the overlap: the other tablet's note goes
+     * to the first free space under the two, each stroke with its id, so sync carries it as a move.
+     * On the page on screen Undo on the toolbar puts it back.
      */
     fun moveOverlapBelow() {
         val pageId = page.currentPageId
-        val offer = overlapStore.offer(pageId)
-        overlapStore.clearOffer(pageId)
         OverlapOfferState.pageId = null
-        if (offer == null) return
-        val strokes = PageDataManager.getStrokes(pageId)
-        fun ink(ids: List<String>) = strokes.filter { it.id in ids }
-            .map { MemoOverlap.Ink(it.id, RectF(it.left, it.top, it.right, it.bottom)) }
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                for (id in overlappingPages(pageId)) {
+                    val offer = overlapStore.offer(id) ?: continue
+                    overlapStore.clearOffer(id)
+                    val (note, moved) = movedNote(id, offer) ?: continue
+                    val onScreen = withContext(Dispatchers.Main) {
+                        if (page.currentPageId != id) return@withContext false
+                        page.replaceStrokes(note.map { it.id }, moved)
+                        registerUndo(listOf(com.boox.day.editor.state.Operation.ReplaceStrokes(id, remove = moved, add = note)))
+                        true
+                    }
+                    if (!onScreen) moveOnPageNotOnScreen(id, note, moved)
+                    log.i("OVERLAP: moved ${note.size} strokes down on $id (on screen=$onScreen)")
+                }
+            }.onFailure { log.w("OVERLAP: move failed: ${it.javaClass.simpleName}") }
+            withContext(Dispatchers.Main) { DrawCanvas.forceUpdate.tryEmit(null) }
+        }
+    }
+
+    /** The other tablet's note on [pageId] that is still on top, and the same strokes where they go. */
+    private fun movedNote(
+        pageId: String, offer: MemoOverlapStore.Offer
+    ): Pair<List<com.boox.day.data.db.Stroke>, List<com.boox.day.data.db.Stroke>>? {
+        val strokes = strokesOf(pageId)
         // Only what is still on top of the other note, with the rest of that note: ink that was
         // moved clear since (by the other tablet, or by hand) stays where it is
-        val other = ink(offer.otherIds)
-        val noteInk = MemoOverlap.otherNote(ink(offer.moveIds), other)
+        val other = ink(strokes, offer.otherIds)
+        val noteInk = MemoOverlap.otherNote(ink(strokes, offer.moveIds), other)
         val noteIds = noteInk.map { it.id }.toSet()
         val note = strokes.filter { it.id in noteIds }
-        if (note.isEmpty()) return
+        if (note.isEmpty()) return null
         // Everything else on the page: the note goes to the first free space under the two
         val otherIds = offer.otherIds.toSet()
+        val loaded = PageDataManager.isPageLoaded(pageId)
+        val images = if (loaded) PageDataManager.getImages(pageId) else db.ImageDao().getAllImages().filter { it.pageId == pageId }
+        val attachments = if (loaded) PageDataManager.getAttachments(pageId) else db.attachmentDao().getByPageId(pageId)
+        val texts = if (loaded) PageDataManager.getTextAnnotations(pageId) else db.textAnnotationDao().getForPageNow(pageId)
         val obstacles = strokes.filter { it.id !in noteIds && it.id !in otherIds }.map { RectF(it.left, it.top, it.right, it.bottom) } +
-            PageDataManager.getImages(pageId).map { RectF(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat()) } +
-            PageDataManager.getAttachments(pageId).map { RectF(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat()) } +
-            PageDataManager.getTextAnnotations(pageId).map { RectF(it.x, it.y, it.x + it.width, it.y + it.height) }
+            images.map { RectF(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat()) } +
+            attachments.map { RectF(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat()) } +
+            texts.map { RectF(it.x, it.y, it.x + it.width, it.y + it.height) }
         val dy = MemoOverlap.moveDownBy(noteInk, other, obstacles)
-        if (dy <= 0f) return
-        val moved = note.map { com.boox.day.editor.utils.offsetStroke(it, Offset(0f, dy)) }
-        page.replaceStrokes(note.map { it.id }, moved)
-        registerUndo(listOf(com.boox.day.editor.state.Operation.ReplaceStrokes(pageId, remove = moved, add = note)))
-        log.i("OVERLAP: moved ${note.size} strokes down by $dy on $pageId")
-        DrawCanvas.forceUpdate.tryEmit(null)
+        if (dy <= 0f) return null
+        return note to note.map { com.boox.day.editor.utils.offsetStroke(it, Offset(0f, dy)) }
+    }
+
+    /**
+     * The same move on a page of the memo that is not on screen: one database transaction in the
+     * page writer's queue (so it never runs inside a sync that is being applied, and sync picks it
+     * up as a move), then the page's cache and previews.
+     */
+    private suspend fun moveOnPageNotOnScreen(
+        pageId: String, note: List<com.boox.day.data.db.Stroke>, moved: List<com.boox.day.data.db.Stroke>
+    ) {
+        if (com.boox.day.data.PagePersistenceGate.isDeleting(pageId)) return
+        val ids = note.map { it.id }
+        com.boox.day.data.PagePersistenceWriter.submit("move overlapping note on $pageId") {
+            com.boox.day.data.PagePersistenceGate.withWrite(pageId) {
+                if (db.pageDao().getById(pageId) != null) db.strokeDao().replaceOnPage(pageId, ids, moved)
+            }
+        }.join()
+        if (PageDataManager.isPageLoaded(pageId)) PageDataManager.replaceStrokes(pageId, ids, moved)
+        PageDataManager.invalidatePreviewCache(pageId)
+        com.boox.day.data.ensurePreviewsFullFolder(page.context).listFiles { file -> file.name.startsWith(pageId) }?.forEach { it.delete() }
+        db.pageDao().updateUpdatedAt(pageId)
     }
 
     /**

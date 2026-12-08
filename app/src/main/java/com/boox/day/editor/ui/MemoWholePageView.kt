@@ -132,7 +132,7 @@ fun MemoWholePageView() {
     MemoOverlapOffer(aboveHint = state.hint)
 }
 
-/** The page on screen has two notes on top of each other. MemoNavigator sets it. View state only. */
+/** A page of the memo on screen (the day's pages) has two notes on top of each other. MemoNavigator sets it. View state only. */
 object OverlapOfferState {
     var pageId by mutableStateOf<String?>(null)
 }
@@ -151,7 +151,7 @@ private fun MemoOverlapOffer(aboveHint: Boolean) {
             .padding(start = 6.dp, end = 6.dp, bottom = if (aboveHint) 52.dp else 6.dp)
             .background(Color.Black)
             .padding(15.dp, 5.dp)
-        val words = "Notes from two tablets overlap here."
+        val words = "Notes from two tablets overlap in this memo."
         if (maxWidth >= ONE_LINE_OFFER_MIN_WIDTH) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = bar) {
                 Text(text = words, color = Color.White, modifier = Modifier.weight(1f, fill = false))
