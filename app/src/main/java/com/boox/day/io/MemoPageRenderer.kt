@@ -35,11 +35,14 @@ object MemoPageRenderer {
     /** True when anything would be drawn. */
     fun hasContent(page: MemoPageContent.Page): Boolean = !page.isEmpty || page.attachments.isNotEmpty()
 
-    /** Draws everything on [page], with [corner] (page pixels) at the canvas's top left. Off the main thread. */
-    fun drawMemoPage(context: Context, canvas: Canvas, page: MemoPageContent.Page, corner: Offset) {
+    /**
+     * Draws everything on [page], with [corner] (page pixels) at the canvas's top left. Off the main thread.
+     * [markerDots]: markers as the canvas shows them on e-ink (black dots); files keep their grey.
+     */
+    fun drawMemoPage(context: Context, canvas: Canvas, page: MemoPageContent.Page, corner: Offset, markerDots: Boolean = false) {
         page.images.forEach { drawImage(context, canvas, it, -corner) }
         page.attachments.forEach { drawAttachment(canvas, it, -corner, context) }
-        page.strokes.forEach { drawStroke(canvas, it, -corner) }
+        page.strokes.forEach { drawStroke(canvas, it, -corner, markerDots = markerDots) }
         page.textAnnotations.forEach { drawTextAnnotation(canvas, it, corner) }  // takes the view's corner
     }
 
