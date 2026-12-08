@@ -73,7 +73,14 @@ object TasksInkLayout {
                 publish(context, TaskInkStore.fitWaitingInk(db, rows)) || realigned
             }
             abs(oldHeight - canvasHeight) < 1f && abs(oldTop - topOffset) < 1f ->
-                publish(context, TaskInkStore.fitWaitingInk(db, rows))
+                if (fitRuleChanged(context)) {
+                    // The fit itself changed with this build (TaskInkFit.RULE_VERSION): the copies of
+                    // ink from other tablets are made again from their originals, once
+                    TaskInkStore.adoptNewInk(db, rows, DeviceIdentityStore.storedDeviceId(context))
+                    publish(context, TaskInkStore.refitAll(db, rows))
+                } else {
+                    publish(context, TaskInkStore.fitWaitingInk(db, rows))
+                }
             else -> {
                 val ratio = (canvasHeight - topOffset) / (oldHeight - oldTop)
                 if (ratio !in 0.4f..2.5f) {
@@ -87,6 +94,8 @@ object TasksInkLayout {
         KvProxy(context).setAppSettings(
             GlobalAppSettings.current.copy(tasksInkCanvasHeight = canvasHeight, tasksInkTopOffset = topOffset)
         )
+        // Every branch above fitted with the current rule
+        fitPrefs(context).edit().putInt(KEY_FIT_RULE, com.boox.day.tasks.TaskInkFit.RULE_VERSION).apply()
         if (BuildConfig.DEBUG) {
             // Debug builds: every fitted copy should be where its original puts it (logged, never fatal)
             runCatching { TaskInkStore.countDrifted(db, rows) }.getOrNull()?.takeIf { it > 0 }
@@ -94,6 +103,17 @@ object TasksInkLayout {
         }
         return moved
     }
+
+    /** Device-only (a backup must not carry it to another tablet): the fit rule this tablet's copies were made with. */
+    private const val FIT_PREFS = "task_ink_fit"
+    private const val KEY_FIT_RULE = "rule_version"
+
+    private fun fitPrefs(context: Context) =
+        context.applicationContext.getSharedPreferences(FIT_PREFS, Context.MODE_PRIVATE)
+
+    /** Copies made before the rule had a number count as rule 1. */
+    private fun fitRuleChanged(context: Context): Boolean =
+        fitPrefs(context).getInt(KEY_FIT_RULE, 1) != com.boox.day.tasks.TaskInkFit.RULE_VERSION
 
     // ---- The rows changed: every task's ink is fitted to the new rows from its original --------------
 
