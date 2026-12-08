@@ -37,7 +37,7 @@ Paths are relative to `app/src/main/java/com/boox/day/` unless they start with `
 | 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | **Done 7 Dec 2026.** W3, W4, W6, W7, W8 confirmed, W4 on the owner's tablets (2.6); the Note Mini C measured and the test set collected (2.7). The Go 10.3's `authorDpi` was read on 7 Dec 2026, once it had synced: 385 (2.6, W2) |
 | 1 | One true copy of task ink | Medium to large | Phase 0's checks | **Done 7 Dec 2026, on `main`** (database v37). Open: a fresh install and a closed-app sync seen on a tablet. See "What was built" and "Found on the tablets" under phase 1 |
 | 2 | Sheet geometry groundwork | Small to medium | none | **Done 7 Dec 2026, on `main`.** Nothing visible changes. Open: the owner draws with each pen once on a tablet. See "What was built" under phase 2 |
-| 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | Not started |
+| 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | **In progress (7 Dec 2026), branch `cross-device-phase3`, not on `main`.** The whole page view is built in both looks behind a debug switch and waits for the owner's pick (decision I). See "Built so far" under phase 3 |
 | 4 | Writing across sizes | Medium | Phase 3 | Not started |
 | 5 | Tasks on every size | Medium | Phase 1 | Not started |
 | 6 | Sideways reading | Large | Phases 3 and 4 | Not started |
@@ -490,6 +490,17 @@ Decision G is taken; decision I is picked by the owner on the tablets during thi
 - [ ] The pen writes normally right after leaving the view (the page map's finish is reused; check on the Go 10.3 and the Note Air6 C, which has the hardware display controller).
 - [ ] Method sizes measured: `MainScreen` and `SharedToolbar` under their limits.
 - [ ] On tablets: Go 10.3 page on the Palma 3 and on the Note Mini C.
+
+**Built so far (7 Dec 2026, branch `cross-device-phase3`)**
+
+- **The picture:** `editor/MemoWholePage.kt`. `WholePageFrame` is one screenful (a part of the page at the fit-to-width scale); `MemoWholePageRenderer` draws it into a bitmap the size of the view, in two looks: `PLAIN_BLACK` (ink as unsmoothed black lines at least a pixel wide; markers as the canvas's dots) and `SMOOTH_GREY` (`MemoPageRenderer.drawMemoPage` through `canvas.scale`, markers as the canvas's dots, then one clean refresh of the canvas area, `refreshCanvasRegion`). A part's picture ends where the next part begins. Cached by page, content version, part and look. Test: `editor/MemoWholePageRendererTest`.
+- **The session:** `MemoNavigator.toggleWholePageFromMenu`/`wholePageTap`/`wholePageStep`/`closeWholePage`, on the page map's own session (`beginMapSession`/`endMapSession`, so the pen layer is off and comes back the same way). It opens on the part that holds what the real-size view shows. A page, tab or full screen change closes it (`closeMap` closes either). Only for a page wider than the view.
+- **On screen:** `editor/ui/MemoWholePageView.kt`, placed beside the page map in MainScreen's canvas host. A tap goes to real size with that spot in the middle; a swipe up or down steps one part. **Placeholders, not shown to the owner as proposals yet:** the swipe as the only way to step, and the "Part 1 of 2" label at the bottom.
+- **Reached from:** the toolbar menu, debug builds only ("Whole page", and "Whole page look" to switch the look; `WholePageSettings`, device-only prefs).
+- **Found on the Palma 3 and fixed:** a map session asked for right after the toolbar menu closed was refused, because the Palma's pen layer comes back about a third of a second after its menu has gone (the page map had the same fault there). `MemoNavigator.beginMapSessionWhenReady` waits for it.
+- **Seen on the Palma 3** (the Note Mini C's 7 Dec page, 1,057 px wide, fit 78%): both looks draw, a tap on the line's right end goes to real size there with the pen back, switching to Tasks and back closes the view. Method sizes: `MainScreen` 12,124, `SharedToolbar` 12,292.
+- **Not built yet:** the opening rule (task 2), parts at real size (3), edge marks (4), the way back from real size (5), remote changes while open (6), the render tests at six sizes (7), Help and the tip (8), and the "writes no rows" check.
+- **Noticed, for task 4:** at real size with the view moved right, the canvas draws a magenta line at this screen's own right edge (old page-edge marker from before this plan). The owner decides whether it stays once edge marks exist.
 
 **Risks**
 
