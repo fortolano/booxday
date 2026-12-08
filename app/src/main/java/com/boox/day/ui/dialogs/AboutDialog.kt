@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.height
@@ -311,15 +312,9 @@ internal fun AboutHeader(
     onSupport: () -> Unit = { SupportPopup.open() }
 ) {
     val context = LocalContext.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    val nameAndVersion: @Composable (Modifier) -> Unit = { modifier ->
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
@@ -334,14 +329,8 @@ internal fun AboutHeader(
                 color = EInkTheme.Colors.gray
             )
         }
-
-        SupportButton(onClick = onSupport)
-
-        CheckForUpdatesButton(
-            checking = AppUpdateGate.state is AppUpdateGate.State.Checking,
-            onClick = { AppUpdateGate.checkNow(context) }
-        )
-
+    }
+    val closeIcon: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .size(EInkTheme.Global.touchTarget)
@@ -356,7 +345,54 @@ internal fun AboutHeader(
             )
         }
     }
+    val buttons: @Composable () -> Unit = {
+        SupportButton(onClick = onSupport)
+        CheckForUpdatesButton(
+            checking = AppUpdateGate.state is AppUpdateGate.State.Checking,
+            onClick = { AppUpdateGate.checkNow(context) }
+        )
+    }
+
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Palma 3 (~407 dp window, 8 Dec 2026 audit): the two buttons and the close icon took the
+        // whole row and printed "BooxDay" and the version one letter per line, down half the window.
+        // Narrower than ABOUT_HEADER_ONE_ROW_MIN_WIDTH the name gets its own line and the buttons go on the next.
+        if (maxWidth < ABOUT_HEADER_ONE_ROW_MIN_WIDTH) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    nameAndVersion(Modifier.weight(1f))
+                    closeIcon()
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    buttons()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                nameAndVersion(Modifier.weight(1f))
+                buttons()
+                closeIcon()
+            }
+        }
+    }
 }
+
+/** Narrower than this, the About header stacks: the Go 6 (515 dp window; its name broke as "BooxD / ay") and the Palma 3 (about 407). */
+internal val ABOUT_HEADER_ONE_ROW_MIN_WIDTH = 560.dp
 
 @Composable
 private fun AboutHeroCard(

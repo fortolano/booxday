@@ -12,7 +12,8 @@ import androidx.compose.ui.unit.sp
  * the screen height. Go 6: 540 x 633 dp; Go 10.3 (773 x 1031 dp at 385 dpi): 741 x 845 dp.
  */
 private val SCREEN_POPUP_MAX_WIDTH: Dp get() = (LayoutProfiles.screenWidthDp - 32f).dp
-private val SCREEN_POPUP_MAX_HEIGHT: Dp get() = (LayoutProfiles.screenHeightDp * 0.82f).dp
+// Palma 3: 92% of its tall screen (8 Dec 2026 audit; 82% left a blank band under windows such as About)
+private val SCREEN_POPUP_MAX_HEIGHT: Dp get() = (LayoutProfiles.screenHeightDp * (if (LayoutProfiles.isPalmaScreen) 0.92f else 0.82f)).dp
 
 /**
  * ╔══════════════════════════════════════════════════════════════════════════════╗
@@ -767,7 +768,13 @@ object EInkTheme {
      */
     object PanelDialog {
         val widthFraction: Float get() = if (LayoutProfiles.isNarrowScreen) 0.94f else 0.85f
-        val heightFraction: Float get() = if (LayoutProfiles.isNarrowScreen) 0.86f else 0.84f
+        // Palma 3 (8 Dec 2026 audit): 94%, so a full window leaves ~26 dp above and below instead of ~62 dp
+        // of blank on the tall, narrow screen
+        val heightFraction: Float get() = when {
+            LayoutProfiles.isPalmaScreen -> 0.94f
+            LayoutProfiles.isNarrowScreen -> 0.86f
+            else -> 0.84f
+        }
         /** Height cap for panel dialogs that size to their content (and scroll beyond it) */
         val maxHeight: Dp get() = (LayoutProfiles.screenHeightDp * heightFraction).dp
     }
@@ -908,10 +915,16 @@ object EInkTheme {
         val primaryBorderWidth: Dp get() = if (LayoutProfiles.isPalmaScreen) 1.5.dp else Global.borderWidth
         val primaryBorderColor = Colors.primary
 
-        // Disabled state
+        // Disabled state (owner, 8 Dec 2026): no grey fill. White, a dashed dark-grey outline and
+        // dark-grey words, on every tablet; a short black line says what is missing (DisabledReason).
+        // A grey fill speckles in BOOX's fast refresh and its words are hard to read.
         val disabledBackground = Colors.background
-        val disabledTextColor: Color get() = Colors.disabled
-        val disabledBorderColor: Color get() = Colors.disabled
+        val disabledInk = Color(0xFF4D4D4D)
+        val disabledTextColor: Color get() = disabledInk
+        val disabledBorderColor: Color get() = disabledInk
+        val disabledBorderWidth = 1.5.dp
+        val disabledDash = 6.dp
+        val disabledGap = 4.dp
     }
 
     /** Text input fields */
@@ -1028,8 +1041,10 @@ object EInkTheme {
         val cellColorOutsideMonth = Colors.gray
         val cellSelectedBackground = Selection.background
         val cellSelectedForeground = Selection.foreground
-        val cellCurrentDateBackground = Colors.lightGray
-        val cellCurrentDateTextColor = Colors.darkGray
+        // The task's own day can't be picked: white with a dashed outline, like every unavailable
+        // button (8 Dec 2026), not a grey fill that speckles on e-ink
+        val cellCurrentDateBackground = Colors.background
+        val cellCurrentDateTextColor: Color get() = Button.disabledTextColor
         val cellCurrentDateBorderWidth = Divider.thickness
         val cellCurrentDateBorderColor = Colors.gray
         val cellTodayTextColor = Colors.primary

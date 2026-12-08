@@ -1,5 +1,7 @@
 package com.boox.day.editor.ui
 
+import com.boox.day.editor.DrawCanvas
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -53,6 +55,12 @@ object WholePageState {
         private set
 
     var picture by mutableStateOf<ImageBitmap?>(null)
+
+    /**
+     * The toolbar's ≡ menu, or a window it opened (Export, the Clear/Delete questions), is up: the hint
+     * waits under it like under any other window (8 Dec 2026). Those aren't in the canvas's own flags.
+     */
+    var coveredByMenu by mutableStateOf(false)
 
     /** [canMove]: the shrunk page is still longer than the screen. */
     fun show(canMove: Boolean) {
@@ -236,7 +244,14 @@ private fun WholePagePicture() {
         state.picture?.let {
             Image(bitmap = it, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         }
-        if (state.hint) {
+        // Hidden while anything covers the page (owner, 8 Dec 2026): a window such as New Event, the
+        // Settings windows, a toolbar menu or the expanded events panel. It comes back when they close,
+        // and still stays until the page is moved.
+        val windowOpen = DrawCanvas.mainScreenModalVisible.collectAsState().value
+        val toolbarOpen = DrawCanvas.toolbarModalVisible.collectAsState().value
+        val hostOpen = DrawCanvas.canvasHostModalVisible.collectAsState().value
+        val eventsOpen = DrawCanvas.eventsOverlayExpanded.collectAsState().value
+        if (state.hint && !windowOpen && !toolbarOpen && !hostOpen && !eventsOpen && !state.coveredByMenu) {
             // The look of the app's own toast (ui/SnackBar.kt), but it stays until the page is moved
             Text(
                 text = "Drag with two fingers to see more",

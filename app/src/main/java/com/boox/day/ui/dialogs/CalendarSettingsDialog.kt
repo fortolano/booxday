@@ -1,5 +1,6 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.ui.components.dashedBorder
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -916,14 +917,17 @@ private fun ConnectedAccountsSummary(
             onClick = onSyncNow,
             modifier = Modifier
                 .weight(1f)
-                .height(EInkTheme.Button.height),
+                .height(EInkTheme.Button.height)
+                // While syncing: the app's disabled look (8 Dec 2026), no grey block
+                .then(if (syncInProgress) Modifier.dashedBorder(EInkTheme.Button.disabledBorderWidth, EInkTheme.Button.disabledBorderColor, 4.dp) else Modifier),
             enabled = !syncInProgress,
             colors = ButtonDefaults.buttonColors(
                 backgroundColor = EInkTheme.Button.primaryBackground,
                 contentColor = EInkTheme.Button.primaryTextColor,
-                disabledBackgroundColor = EInkTheme.Colors.lightGray,
-                disabledContentColor = EInkTheme.Colors.darkGray
-            )
+                disabledBackgroundColor = EInkTheme.Button.disabledBackground,
+                disabledContentColor = EInkTheme.Button.disabledTextColor
+            ),
+            elevation = ButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
         ) {
             Text(
                 text = if (syncInProgress) "Syncing..." else "Sync Now",

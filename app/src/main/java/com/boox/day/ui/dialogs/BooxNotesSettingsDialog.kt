@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
@@ -215,7 +216,42 @@ fun BooxNotesSettingsDialog(
                         .verticalScroll(settingsScroll)
                         .padding(EInkTheme.PopupOverlay.padding)
                 ) {
-                    BooxNotesBar(title = "BOOX Notes & Search", onClose = onDismiss)
+                    // Header with the outlined "Close" button the other settings windows use
+                    // (Preferences, Calendar Settings, AI Settings, Data & Backup, Help) instead of an X;
+                    // the title gives way with "…" so the header never overflows a Palma 3
+                    // (8 Dec 2026, owner's Palma 3 audit)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = EInkTheme.Global.touchTarget),
+                        horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "BOOX Notes & Search",
+                            fontSize = EInkTheme.BooxNotes.titleFontSize,
+                            fontWeight = FontWeight.Bold,
+                            color = EInkTheme.Colors.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.height(EInkTheme.Button.height),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = EInkTheme.Button.textColor
+                            ),
+                            border = BorderStroke(EInkTheme.Button.borderWidth, EInkTheme.Button.borderColor),
+                            shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
+                        ) {
+                            Text(
+                                text = "Close",
+                                fontSize = EInkTheme.Typography.button,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingSmall))
                     // Unified 2-tab switcher so Setup & Handwriting Search are 1 tap apart (P4-A)
                     Row(

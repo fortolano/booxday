@@ -56,6 +56,8 @@ import com.boox.day.ui.components.EInkToggle
 import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.components.LocalCalendarDropdown
 import com.boox.day.ui.noRippleClickable
+import com.boox.day.ui.components.DisabledReason
+import com.boox.day.ui.components.EinkDropdownMenu
 import com.boox.day.ui.theme.EInkTheme
 import java.time.LocalDate
 import java.time.LocalTime
@@ -646,128 +648,156 @@ fun AddEditEventDialog(
                             val selectedDurationLabel = durationOptions.find { it.first == durationMinutes }?.second
                                 ?: "${durationMinutes}m"
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                // Start time - compact
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "Start",
-                                        fontSize = EInkTheme.Typography.labelSmall,
-                                        color = EInkTheme.TextField.labelColor
-                                    )
-                                    TimeSelector(
-                                        hour = startHour,
-                                        minute = startMinute,
-                                        onHourChange = { newStartHour ->
-                                            val newStartMinutes = newStartHour * 60 + startMinute
-                                            startHour = newStartHour
-                                            // Smart end time: maintain duration
-                                            val newEndMinutes = newStartMinutes + durationMinutes
-                                            endHour = (newEndMinutes / 60) % 24
-                                            endMinute = newEndMinutes % 60
-                                        },
-                                        onMinuteChange = { newStartMinute ->
-                                            val newStartMinutes = startHour * 60 + newStartMinute
-                                            startMinute = newStartMinute
-                                            // Smart end time: maintain duration
-                                            val newEndMinutes = newStartMinutes + durationMinutes
-                                            endHour = (newEndMinutes / 60) % 24
-                                            endMinute = newEndMinutes % 60
-                                        },
-                                        compact = true
-                                    )
-                                }
-
-                                // End time - compact
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "End",
-                                        fontSize = EInkTheme.Typography.labelSmall,
-                                        color = EInkTheme.TextField.labelColor
-                                    )
-                                    TimeSelector(
-                                        hour = endHour,
-                                        minute = endMinute,
-                                        onHourChange = { newEndHour ->
-                                            endHour = newEndHour
-                                            // Update tracked duration
-                                            val startMinutes = startHour * 60 + startMinute
-                                            val endMinutes = newEndHour * 60 + endMinute
-                                            durationMinutes = if (endMinutes > startMinutes) {
-                                                endMinutes - startMinutes
-                                            } else {
-                                                (endMinutes + 24 * 60) - startMinutes
-                                            }
-                                        },
-                                        onMinuteChange = { newEndMinute ->
-                                            endMinute = newEndMinute
-                                            // Update tracked duration
-                                            val startMinutes = startHour * 60 + startMinute
-                                            val endMinutes = endHour * 60 + newEndMinute
-                                            durationMinutes = if (endMinutes > startMinutes) {
-                                                endMinutes - startMinutes
-                                            } else {
-                                                (endMinutes + 24 * 60) - startMinutes
-                                            }
-                                        },
-                                        compact = true
-                                    )
-                                }
-
-                                // Duration dropdown - compact
-                                Box {
-                                    Column {
+                            // Start, End and Duration on one line need about 520 dp with the 12-hour clock (three
+                            // buttons of at least 64 dp per time). Narrower, the AM/PM button was pushed out and not
+                            // drawn at all (Palma 3 audit, 8 Dec 2026: "2 : 00 - 3 : 00", no way to tell 2 AM from
+                            // 2 PM). Then Start goes on one line, End and Duration on the next.
+                            val startTime: @Composable (Modifier) -> Unit = {
+                                    // Start time - compact
+                                    Column(modifier = it) {
                                         Text(
-                                            text = "Duration",
+                                            text = "Start",
                                             fontSize = EInkTheme.Typography.labelSmall,
                                             color = EInkTheme.TextField.labelColor
                                         )
-                                        OutlinedButton(
-                                            onClick = { showDurationDropdown = true },
-                                            modifier = Modifier.height(42.dp),
-                                            colors = ButtonDefaults.outlinedButtonColors(
-                                                contentColor = EInkTheme.Colors.primary
-                                            ),
-                                            border = BorderStroke(1.dp, EInkTheme.TextField.borderColor),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                        ) {
-                                            Text(
-                                                text = selectedDurationLabel,
-                                                fontSize = EInkTheme.Typography.bodyMedium
-                                            )
-                                            Icon(
-                                                painter = painterResource(R.drawable.expand_circle_down_40px),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
+                                        TimeSelector(
+                                            hour = startHour,
+                                            minute = startMinute,
+                                            onHourChange = { newStartHour ->
+                                                val newStartMinutes = newStartHour * 60 + startMinute
+                                                startHour = newStartHour
+                                                // Smart end time: maintain duration
+                                                val newEndMinutes = newStartMinutes + durationMinutes
+                                                endHour = (newEndMinutes / 60) % 24
+                                                endMinute = newEndMinutes % 60
+                                            },
+                                            onMinuteChange = { newStartMinute ->
+                                                val newStartMinutes = startHour * 60 + newStartMinute
+                                                startMinute = newStartMinute
+                                                // Smart end time: maintain duration
+                                                val newEndMinutes = newStartMinutes + durationMinutes
+                                                endHour = (newEndMinutes / 60) % 24
+                                                endMinute = newEndMinutes % 60
+                                            },
+                                            compact = true
+                                        )
                                     }
-
-                                    // Duration dropdown menu
-                                    DropdownMenu(
-                                        expanded = showDurationDropdown,
-                                        onDismissRequest = { showDurationDropdown = false }
-                                    ) {
-                                        durationOptions.forEach { (mins, label) ->
-                                            DropdownMenuItem(
-                                                onClick = {
-                                                    durationMinutes = mins
-                                                    val startMinutes = startHour * 60 + startMinute
-                                                    val newEndMinutes = startMinutes + mins
-                                                    endHour = (newEndMinutes / 60) % 24
-                                                    endMinute = newEndMinutes % 60
-                                                    showDurationDropdown = false
+                            }
+                            val endTime: @Composable (Modifier) -> Unit = {
+                                    // End time - compact
+                                    Column(modifier = it) {
+                                        Text(
+                                            text = "End",
+                                            fontSize = EInkTheme.Typography.labelSmall,
+                                            color = EInkTheme.TextField.labelColor
+                                        )
+                                        TimeSelector(
+                                            hour = endHour,
+                                            minute = endMinute,
+                                            onHourChange = { newEndHour ->
+                                                endHour = newEndHour
+                                                // Update tracked duration
+                                                val startMinutes = startHour * 60 + startMinute
+                                                val endMinutes = newEndHour * 60 + endMinute
+                                                durationMinutes = if (endMinutes > startMinutes) {
+                                                    endMinutes - startMinutes
+                                                } else {
+                                                    (endMinutes + 24 * 60) - startMinutes
                                                 }
+                                            },
+                                            onMinuteChange = { newEndMinute ->
+                                                endMinute = newEndMinute
+                                                // Update tracked duration
+                                                val startMinutes = startHour * 60 + startMinute
+                                                val endMinutes = endHour * 60 + newEndMinute
+                                                durationMinutes = if (endMinutes > startMinutes) {
+                                                    endMinutes - startMinutes
+                                                } else {
+                                                    (endMinutes + 24 * 60) - startMinutes
+                                                }
+                                            },
+                                            compact = true
+                                        )
+                                    }
+                            }
+                            val durationPicker: @Composable () -> Unit = {
+                                    // Duration dropdown - compact
+                                    Box {
+                                        Column {
+                                            Text(
+                                                text = "Duration",
+                                                fontSize = EInkTheme.Typography.labelSmall,
+                                                color = EInkTheme.TextField.labelColor
+                                            )
+                                            OutlinedButton(
+                                                onClick = { showDurationDropdown = true },
+                                                modifier = Modifier.height(42.dp),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    contentColor = EInkTheme.Colors.primary
+                                                ),
+                                                border = BorderStroke(1.dp, EInkTheme.TextField.borderColor),
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                                             ) {
                                                 Text(
-                                                    text = label,
-                                                    fontWeight = if (mins == durationMinutes) FontWeight.Bold else FontWeight.Normal
+                                                    text = selectedDurationLabel,
+                                                    fontSize = EInkTheme.Typography.bodyMedium
+                                                )
+                                                Icon(
+                                                    painter = painterResource(R.drawable.expand_circle_down_40px),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                             }
                                         }
+
+                                        // Duration dropdown menu (no shadow on e-ink, 8 Dec 2026)
+                                        EinkDropdownMenu(
+                                            expanded = showDurationDropdown,
+                                            onDismissRequest = { showDurationDropdown = false }
+                                        ) {
+                                            durationOptions.forEach { (mins, label) ->
+                                                DropdownMenuItem(
+                                                    onClick = {
+                                                        durationMinutes = mins
+                                                        val startMinutes = startHour * 60 + startMinute
+                                                        val newEndMinutes = startMinutes + mins
+                                                        endHour = (newEndMinutes / 60) % 24
+                                                        endMinute = newEndMinutes % 60
+                                                        showDurationDropdown = false
+                                                    }
+                                                ) {
+                                                    Text(
+                                                        text = label,
+                                                        fontWeight = if (mins == durationMinutes) FontWeight.Bold else FontWeight.Normal
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                            }
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                val oneLineWidth = if (com.boox.day.utils.DateTimeFormatUtils.is24HourFormat()) 380.dp else 520.dp
+                                if (maxWidth < oneLineWidth) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        startTime(Modifier.fillMaxWidth())
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.Bottom
+                                        ) {
+                                            endTime(Modifier.weight(1f))
+                                            durationPicker()
+                                        }
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        startTime(Modifier.weight(1f))
+                                        endTime(Modifier.weight(1f))
+                                        durationPicker()
                                     }
                                 }
                             }
@@ -1080,10 +1110,8 @@ fun AddEditEventDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .noRippleClickable { syncEnabled = false },
-                                    backgroundColor = if (!syncEnabled)
-                                        EInkTheme.Colors.lightGray.copy(alpha = 0.3f)
-                                    else
-                                        EInkTheme.Colors.background,
+                                    // Chosen = thick black border and the tick, no grey tint (8 Dec 2026: grey speckles on e-ink)
+                                    backgroundColor = EInkTheme.Colors.background,
                                     elevation = 0.dp,
                                     border = BorderStroke(
                                         if (!syncEnabled) 2.dp else EInkTheme.Global.borderWidth,
@@ -1160,10 +1188,8 @@ fun AddEditEventDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .noRippleClickable { syncEnabled = true },
-                                    backgroundColor = if (syncEnabled)
-                                        EInkTheme.Colors.lightGray.copy(alpha = 0.3f)
-                                    else
-                                        EInkTheme.Colors.background,
+                                    // Chosen = thick black border and the tick, no grey tint (8 Dec 2026: grey speckles on e-ink)
+                                    backgroundColor = EInkTheme.Colors.background,
                                     elevation = 0.dp,
                                     border = BorderStroke(
                                         if (syncEnabled) 2.dp else EInkTheme.Global.borderWidth,
@@ -1323,7 +1349,7 @@ fun AddEditEventDialog(
                                                                 )
                                                             }
                                                         }
-                                                        DropdownMenu(
+                                                        EinkDropdownMenu(
                                                             expanded = showCalendarDropdown,
                                                             onDismissRequest = { showCalendarDropdown = false }
                                                         ) {
@@ -1370,31 +1396,47 @@ fun AddEditEventDialog(
                             )
                         }
 
-                        // Scroll hint at bottom when more content exists
-                        if (showScrollHint) {
-                            Row(
-                                modifier = Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .padding(bottom = 4.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.expand_circle_down_40px),
-                                    contentDescription = "Scroll for more",
-                                    modifier = Modifier.size(16.dp),
-                                    tint = EInkTheme.Colors.disabled
-                                )
-                                Text(
-                                    text = "scroll for more",
-                                    fontSize = EInkTheme.Typography.labelSmall,
-                                    color = EInkTheme.Colors.disabled
-                                )
-                            }
-                        }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    // Scroll hint in its own strip above the buttons (8 Dec 2026): drawn over the form it covered
+                    // "won't sync to cloud calendars" on the Palma 3.
+                    // A fixed-height strip, so the form doesn't jump when the hint goes away.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(24.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                    if (showScrollHint) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.expand_circle_down_40px),
+                                contentDescription = "Scroll for more",
+                                modifier = Modifier.size(16.dp),
+                                tint = EInkTheme.Colors.darkGray
+                            )
+                            Text(
+                                text = "Scroll for more",
+                                fontSize = EInkTheme.Typography.labelSmall,
+                                color = EInkTheme.Colors.darkGray
+                            )
+                        }
+                    }
+                    }
+
+                    // Why the main button can't be used yet (owner, 8 Dec 2026: small black words)
+                    if (!isValid && !isLoading) {
+                        DisabledReason(
+                            text = when {
+                                title.isBlank() -> if (isEditMode) "Add a title to save the event." else "Add a title to create the event."
+                                endBeforeStart -> "Set an end time after the start time."
+                                else -> "Choose a calendar to save it in."
+                            }
+                        )
+                    }
 
                     // Action buttons - Dialog Rulebook compliant
                     // 2-button: [Cancel (40%)] [gap (20%)] [Save (40%)]
@@ -1725,7 +1767,9 @@ fun AddEditEventDialog(
                             colors = ButtonDefaults.buttonColors(
                                 backgroundColor = EInkTheme.ModernDialog.PrimaryButton.background,
                                 contentColor = EInkTheme.ModernDialog.PrimaryButton.textColor
-                            )
+                            ),
+                            // No drop shadow on e-ink (8 Dec 2026): Material's 2 dp default drew a grey smear
+                            elevation = ButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
                         ) {
                             Text("Select", fontSize = EInkTheme.Typography.button)
                         }
@@ -1790,13 +1834,11 @@ internal fun TimeSelector(
             val hourScrollState = remember(showHourDropdown) {
                 ScrollState(with(density) { (HOUR_ITEM_HEIGHT * selectedHourIndex).roundToPx() })
             }
-            DropdownMenu(
+            // No shadow on e-ink (8 Dec 2026): Material's DropdownMenu always draws one.
+            EinkDropdownMenu(
                 expanded = showHourDropdown,
                 onDismissRequest = { showHourDropdown = false },
-                modifier = Modifier
-                    .background(EInkTheme.Colors.background)
-                    .border(EInkTheme.Global.borderWidth, EInkTheme.Colors.primary)
-                    .heightIn(max = 200.dp),
+                maxHeight = 200.dp,
                 scrollState = hourScrollState
             ) {
                 if (is24Hour) {
@@ -1843,13 +1885,10 @@ internal fun TimeSelector(
             ) {
                 Text(text = String.format("%02d", minute), fontSize = if (compact) 14.sp else 18.sp)
             }
-            DropdownMenu(
+            EinkDropdownMenu(
                 expanded = showMinuteDropdown,
                 onDismissRequest = { showMinuteDropdown = false },
-                modifier = Modifier
-                    .background(EInkTheme.Colors.background)
-                    .border(1.dp, EInkTheme.Colors.primary)
-                    .heightIn(max = 200.dp)
+                maxHeight = 200.dp
             ) {
                 listOf(0, 15, 30, 45).forEach { m ->
                     DropdownMenuItem(onClick = {
@@ -1875,12 +1914,9 @@ internal fun TimeSelector(
                 ) {
                     Text(text = if (isAm) "AM" else "PM", fontSize = if (compact) 12.sp else 14.sp)
                 }
-                DropdownMenu(
+                EinkDropdownMenu(
                     expanded = showAmPmDropdown,
-                    onDismissRequest = { showAmPmDropdown = false },
-                    modifier = Modifier
-                        .background(EInkTheme.Colors.background)
-                        .border(1.dp, EInkTheme.Colors.primary)
+                    onDismissRequest = { showAmPmDropdown = false }
                 ) {
                     DropdownMenuItem(onClick = {
                         // Switch to AM: if currently PM, subtract 12

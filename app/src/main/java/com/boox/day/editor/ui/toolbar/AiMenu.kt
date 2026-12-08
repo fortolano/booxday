@@ -1,5 +1,6 @@
 package com.boox.day.editor.ui.toolbar
 
+import com.boox.day.ui.theme.LayoutProfiles
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -133,6 +134,9 @@ fun UnifiedAiToolbarButton(
             ) {
                 Column(
                     modifier = Modifier
+                        // Palma 3 (8 Dec 2026 audit): the menu is pushed against the screen's right edge;
+                        // a clear margin keeps its border off the edge
+                        .padding(end = if (LayoutProfiles.isPalmaScreen) 8.dp else 0.dp)
                         .width(EInkTheme.PopupMenu.settingsWidth)
                         .background(EInkTheme.PopupMenu.background)
                         .border(EInkTheme.PopupMenu.borderWidth, EInkTheme.PopupMenu.borderColor)

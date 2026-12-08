@@ -45,6 +45,7 @@ import com.boox.day.editor.utils.PenSetting
 import com.boox.day.ui.convertDpToPixel
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
+import com.boox.day.ui.theme.LayoutProfiles
 import kotlin.math.roundToInt
 
 
@@ -202,16 +203,28 @@ private fun ColorPicker(
             .height(IntrinsicSize.Max)
     }
 
-    Row(
+    // Palma 3 (8 Dec 2026 audit): nine colours in one row ran off the 440 dp screen ("Bla" cut, "Magent").
+    // There they go in two rows (5 + 4).
+    val rows = if (LayoutProfiles.isPalmaScreen && colorOptions.size > 6) {
+        colorOptions.chunked((colorOptions.size + 1) / 2)
+    } else {
+        listOf(colorOptions)
+    }
+    Column(
         modifier = rowModifier,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+    rows.forEach { rowColors ->
+    Row(
         horizontalArrangement = Arrangement.spacedBy(EInkTheme.ColorPicker.swatchSpacing)
     ) {
-        colorOptions.forEach { color ->
+        rowColors.forEach { color ->
             val isSelected = color == Color(value.color)
             val label = colorName(color)
             Column(
                 modifier = Modifier
-                    .width(EInkTheme.ColorPicker.columnWidth)
+                    // Two rows leave room for whole names ("Magenta" was cut at 44 dp)
+                    .width(if (rows.size > 1) 62.dp else EInkTheme.ColorPicker.columnWidth)
                     .noRippleClickable {
                         onChange(
                             PenSetting(
@@ -247,6 +260,8 @@ private fun ColorPicker(
                 )
             }
         }
+    }
+    }
     }
 
     if (!embedded) {

@@ -653,7 +653,10 @@ fun EventDetailsDialog(
                                 enabled = !isLoading,
                                 colors = ButtonDefaults.buttonColors(
                                     backgroundColor = EInkTheme.Colors.primary,
-                                    contentColor = EInkTheme.Colors.background
+                                    contentColor = EInkTheme.Colors.background,
+                                    // The app's disabled look (8 Dec 2026), not Material's grey
+                                    disabledBackgroundColor = EInkTheme.Button.disabledBackground,
+                                    disabledContentColor = EInkTheme.Button.disabledTextColor
                                 ),
                                 shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius),
                                 elevation = ButtonDefaults.elevation(0.dp)

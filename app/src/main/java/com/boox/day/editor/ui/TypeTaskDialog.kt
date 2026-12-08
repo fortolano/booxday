@@ -1,5 +1,7 @@
 package com.boox.day.editor.ui
 
+import com.boox.day.ui.components.DisabledReason
+import com.boox.day.ui.components.disabledButtonLook
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -168,7 +170,11 @@ fun TypeTaskDialog(
                     textAlign = TextAlign.End
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+                // Why Save can't be used yet (owner, 8 Dec 2026); the same height either way, so nothing jumps
+                Box(Modifier.fillMaxWidth().height(24.dp)) {
+                    if (text.isBlank()) DisabledReason("Type a task to save it.")
+                }
 
                 // Action buttons
                 Row(
@@ -192,12 +198,14 @@ fun TypeTaskDialog(
 
                     // Save button
                     val canSave = text.isNotBlank()
+                    // Not usable until something is typed: white with a dashed dark-grey outline (8 Dec 2026),
+                    // no grey block
                     Box(
                         modifier = Modifier
                             .height(EInkTheme.Button.height)
-                            .background(
-                                if (canSave) EInkTheme.Button.primaryBackground else EInkTheme.Colors.lightGray,
-                                RoundedCornerShape(EInkTheme.Global.cornerRadius)
+                            .then(
+                                if (canSave) Modifier.background(EInkTheme.Button.primaryBackground, RoundedCornerShape(EInkTheme.Global.cornerRadius))
+                                else Modifier.disabledButtonLook(EInkTheme.Global.cornerRadius)
                             )
                             .then(
                                 if (canSave) Modifier.noRippleClickable { onSave(text.trim()) }
@@ -208,7 +216,7 @@ fun TypeTaskDialog(
                     ) {
                         Text(
                             "Save",
-                            color = if (canSave) EInkTheme.Button.primaryTextColor else EInkTheme.Colors.darkGray,
+                            color = if (canSave) EInkTheme.Button.primaryTextColor else EInkTheme.Button.disabledTextColor,
                             fontSize = EInkTheme.Typography.bodyMedium
                         )
                     }

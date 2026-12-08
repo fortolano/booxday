@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +39,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -274,17 +276,18 @@ private fun AccountHeader(
             .fillMaxWidth()
             .padding(horizontal = EInkTheme.Global.paddingMedium, vertical = EInkTheme.Global.paddingSmall)
     ) {
-        // Main header row: icon + info + buttons
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .sizeIn(minHeight = EInkTheme.Global.touchTarget),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        // Narrow card (Palma 3, ~380 dp): the e-mail, Hide and Disconnect on one line cut the e-mail
+        // with no ellipsis ("flavio@ortolanos") and lost the status after "Google Workspace •". Below
+        // 420 dp (Palma ~356 dp here) the e-mail and status get the full width and the buttons a row
+        // under them. Wider cards (Go 6 ~480 dp here, Go 10.3) keep the one line (8 Dec 2026, owner's
+        // Palma 3 audit).
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stacked = maxWidth < 420.dp
+        val statusLines = if (stacked) 3 else 1
+        val identity: @Composable (Modifier) -> Unit = { identityModifier ->
             // Provider icon + email + type badge
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = identityModifier,
                 horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -315,7 +318,9 @@ private fun AccountHeader(
                         fontSize = EInkTheme.Typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary,
-                        maxLines = 1
+                        maxLines = 1,
+                        // A cut e-mail ends in "…", not mid-word (8 Dec 2026, owner's Palma 3 audit)
+                        overflow = TextOverflow.Ellipsis
                     )
                     // Account type + status indicators
                     Row(
@@ -350,7 +355,9 @@ private fun AccountHeader(
                                     text = "• $error",
                                     fontSize = EInkTheme.Typography.bodySmall,
                                     color = EInkTheme.Colors.primary,
-                                    maxLines = 1
+                                    // Narrow card: the status in full, over up to 3 lines (Palma 3 audit)
+                                    maxLines = statusLines,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             lastSyncMessage != null && isExpanded -> {
@@ -358,7 +365,9 @@ private fun AccountHeader(
                                     text = "• $lastSyncMessage",
                                     fontSize = EInkTheme.Typography.bodySmall,
                                     color = EInkTheme.Colors.gray,
-                                    maxLines = 1
+                                    // Narrow card: the status in full, over up to 3 lines (Palma 3 audit)
+                                    maxLines = statusLines,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             !isExpanded && calendarCount > 0 -> {
@@ -372,111 +381,144 @@ private fun AccountHeader(
                     }
                 }
             }
+        }
 
-            // Spacer for visual separation
-            Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
-
-        // Re-auth button (when needed) OR Show/Hide button
-        if (needsReauth && onReauth != null) {
-            // Re-authenticate button - emphasized with filled background
-            Box(
-                modifier = Modifier
-                    .width(80.dp)
-                    .background(
-                        EInkTheme.Colors.primary,
-                        RoundedCornerShape(EInkTheme.Global.cornerRadius)
-                    )
-                    .noRippleClickable(onClick = onReauth)
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
+        val toggleButton: @Composable () -> Unit = {
+            // Re-auth button (when needed) OR Show/Hide button
+            if (needsReauth && onReauth != null) {
+                // Re-authenticate button - emphasized with filled background
+                Box(
+                    modifier = Modifier
+                        .width(80.dp)
+                        .background(
+                            EInkTheme.Colors.primary,
+                            RoundedCornerShape(EInkTheme.Global.cornerRadius)
+                        )
+                        .noRippleClickable(onClick = onReauth)
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = null,
-                        tint = EInkTheme.Colors.white,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = "Re-auth",
-                        fontSize = EInkTheme.Typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = EInkTheme.Colors.white
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            tint = EInkTheme.Colors.white,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Re-auth",
+                            fontSize = EInkTheme.Typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = EInkTheme.Colors.white
+                        )
+                    }
+                }
+            } else {
+                // Show/Hide button - explicit and discoverable (fixed width to prevent layout shift)
+                Box(
+                    modifier = Modifier
+                        .width(72.dp)
+                        .border(
+                            width = EInkTheme.Global.borderWidth,
+                            color = EInkTheme.Colors.darkGray,
+                            shape = RoundedCornerShape(EInkTheme.Global.cornerRadius)
+                        )
+                        .noRippleClickable(onClick = onToggleExpanded)
+                        .padding(vertical = 6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = EInkTheme.Colors.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (isExpanded) "Hide" else "Show",
+                            fontSize = EInkTheme.Typography.bodySmall,
+                            fontWeight = FontWeight.Medium,
+                            color = EInkTheme.Colors.primary
+                        )
+                    }
                 }
             }
-        } else {
-            // Show/Hide button - explicit and discoverable (fixed width to prevent layout shift)
+        }
+
+        val disconnectButton: @Composable () -> Unit = {
+            // Disconnect button - same style and width as Show/Hide for symmetry
             Box(
                 modifier = Modifier
-                    .width(72.dp)
+                    .width(88.dp)
                     .border(
                         width = EInkTheme.Global.borderWidth,
                         color = EInkTheme.Colors.darkGray,
                         shape = RoundedCornerShape(EInkTheme.Global.cornerRadius)
                     )
-                    .noRippleClickable(onClick = onToggleExpanded)
+                    .noRippleClickable(onClick = { showDisconnectConfirmation = true })
                     .padding(vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = EInkTheme.Colors.primary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = if (isExpanded) "Hide" else "Show",
-                        fontSize = EInkTheme.Typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        color = EInkTheme.Colors.primary
-                    )
-                }
+                Text(
+                    text = "Disconnect",
+                    fontSize = EInkTheme.Typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = EInkTheme.Colors.primary
+                )
             }
         }
 
-        Spacer(modifier = Modifier.width(20.dp))
-
-        // Disconnect button - same style and width as Show/Hide for symmetry
-        Box(
-            modifier = Modifier
-                .width(88.dp)
-                .border(
-                    width = EInkTheme.Global.borderWidth,
-                    color = EInkTheme.Colors.darkGray,
-                    shape = RoundedCornerShape(EInkTheme.Global.cornerRadius)
-                )
-                .noRippleClickable(onClick = { showDisconnectConfirmation = true })
-                .padding(vertical = 6.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "Disconnect",
-                fontSize = EInkTheme.Typography.bodySmall,
-                fontWeight = FontWeight.Medium,
-                color = EInkTheme.Colors.primary
-            )
+        if (stacked) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)
+            ) {
+                identity(Modifier.fillMaxWidth())
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    toggleButton()
+                    disconnectButton()
+                }
+            }
+        } else {
+            // Main header row: icon + info + buttons
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .sizeIn(minHeight = EInkTheme.Global.touchTarget),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                identity(Modifier.weight(1f))
+                // Spacer for visual separation
+                Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
+                toggleButton()
+                Spacer(modifier = Modifier.width(20.dp))
+                disconnectButton()
+            }
         }
-        } // End main header Row
+        } // End BoxWithConstraints
 
-        // Fixed-height message area - prevents vertical shifting when messages appear/disappear
-        // Always reserves space; content shown only when syncing or just completed
-        // Height increased to 48dp to fit fun message + phase progress line
-        Box(
+        // Message area (48dp fits fun message + phase progress line), shown only while syncing or just
+        // completed. It used to be reserved always, which left an empty band under the account row on
+        // every tablet (8 Dec 2026, owner's Palma 3 audit): the card now grows only during a sync.
+        if (isSyncing || showSyncComplete) Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)  // Fixed height for message + phase row
                 .padding(top = 6.dp),
             contentAlignment = Alignment.CenterStart
         ) {
-            if (isSyncing || showSyncComplete) {
+            run {
                 if (isSyncing) {
                     // Syncing state - fun message + phase progress
                     Row(

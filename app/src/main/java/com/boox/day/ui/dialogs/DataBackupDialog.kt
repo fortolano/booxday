@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -30,6 +31,7 @@ import androidx.compose.material.Text
 import androidx.compose.material.Divider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Cloud
@@ -427,6 +429,14 @@ fun DataBackupDialog(
                 authManager.setDriveBackupEmail(account.email)
                 isSignedIn = true
                 userEmail = account.email
+
+                // A sign-in started from the place list goes on to Google Drive's own step (8 Dec 2026,
+                // review): it used to land back on the list, so Google Drive had to be tapped again
+                when (currentPhase) {
+                    is BackupDialogPhase.RestoreSource -> navigateTo(BackupDialogPhase.CloudRestoreFlow(BackupCloud.GOOGLE_DRIVE))
+                    is BackupDialogPhase.BackupDestination -> navigateTo(BackupDialogPhase.CloudBackupFlow(BackupCloud.GOOGLE_DRIVE))
+                    else -> Unit
+                }
 
                 // Owner, 25 Nov 2026: the same rule as OneDrive's sign-in. Auto Backup turns on by
                 // itself only when no cloud is chosen yet and Drive's backups were listed and there
@@ -1600,29 +1610,23 @@ internal class CloudCardInfo(
     val isAutoBackupOn: Boolean
 )
 
+/**
+ * One place on "where to save" and "where is your backup" (owner, 8 Dec 2026): a plain row to tap, with
+ * the place's state in words. The screens used to show three cards, each with its bullets and its own
+ * big black button, which was too much at once. A tap goes to that place's own step (its settings, its
+ * backups, the sign-in or the system file picker), where its buttons are.
+ */
 @Composable
 private fun CloudCard(info: CloudCardInfo, forRestore: Boolean, onOpen: () -> Unit, onConnect: () -> Unit) {
-    val isGoogle = info.cloud == BackupCloud.GOOGLE_DRIVE
-    DestinationCard(
+    PlaceRow(
         icon = Icons.Default.Cloud,
         title = info.cloud.label,
-        subtitle = when {
-            !info.isConnected -> info.signInError ?: "Not connected"
-            info.isAutoBackupOn && !forRestore -> listOfNotNull(info.address, "Auto Backup on").joinToString(" · ")
-            else -> info.address
+        status = when {
+            !info.isConnected -> (info.signInError ?: "Not connected") + " · Tap to connect"
+            info.isAutoBackupOn && !forRestore -> listOfNotNull(info.address, "Automatic backup on").joinToString(" · ")
+            else -> info.address ?: "Connected"
         },
-        description = when {
-            forRestore && isGoogle -> listOf("Restore from your cloud backups")
-            forRestore -> listOf("Restore from OneDrive › Apps › BooxDay")
-            isGoogle -> listOf("Automatic backups", "Access from anywhere", "Syncs across devices")
-            else -> listOf("Automatic backups", "Kept in OneDrive › Apps › BooxDay", "Personal, work or school account")
-        },
-        isRecommended = !forRestore,
-        actionLabel = when {
-            !info.isConnected -> if (isGoogle) "Connect Google Account" else "Connect Microsoft Account"
-            forRestore -> "View Available Backups"
-            else -> "Configure Backup"
-        },
+        hint = if (!forRestore && !info.isAutoBackupOn) "Can back up automatically" else null,
         onClick = if (info.isConnected) onOpen else onConnect
     )
 }
@@ -1645,7 +1649,7 @@ internal fun BackupDestinationContent(
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
         ) {
             Text(
-                text = "Choose where to save your backup:",
+                text = "Where should the backup go?",
                 fontSize = EInkTheme.Preferences.cardTitleFontSize,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
@@ -1656,22 +1660,14 @@ internal fun BackupDestinationContent(
                 CloudCard(info, forRestore = false, onOpen = { onCloudSelected(info.cloud) }, onConnect = { onConnect(info.cloud) })
             }
 
-            // Device Storage option
-            DestinationCard(
+            // A file on this tablet
+            PlaceRow(
                 icon = Icons.Default.PhoneAndroid,
-                title = "Device Storage",
-                subtitle = null,
-                description = listOf(
-                    "Save to Downloads or SD card",
-                    "You manage the backup file",
-                    "Transfer manually between devices"
-                ),
-                isRecommended = false,
-                actionLabel = "Save to Device",
+                title = "This Tablet",
+                status = "Save a file in Downloads or on an SD card",
+                hint = null,
                 onClick = onLocalSelected
             )
-
-            Spacer(modifier = Modifier.height(EInkTheme.Global.paddingSmall))
 
             // What's included section
             WhatsIncludedSection()
@@ -1697,7 +1693,7 @@ internal fun RestoreSourceContent(
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
         ) {
             Text(
-                text = "Where is your backup stored?",
+                text = "Where is your backup?",
                 fontSize = EInkTheme.Preferences.cardTitleFontSize,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
@@ -1708,25 +1704,18 @@ internal fun RestoreSourceContent(
                 CloudCard(info, forRestore = true, onOpen = { onCloudSelected(info.cloud) }, onConnect = { onConnect(info.cloud) })
             }
 
-            // Device File option
-            DestinationCard(
+            // A backup file on this tablet
+            PlaceRow(
                 icon = Icons.Default.PhoneAndroid,
-                title = "Device File",
-                subtitle = null,
-                description = listOf("Restore from a backup file on this device"),
-                isRecommended = false,
-                actionLabel = "Select Backup File",
+                title = "A File on This Tablet",
+                status = "Pick the backup file",
+                hint = null,
                 onClick = onLocalSelected
             )
 
-            Spacer(modifier = Modifier.height(EInkTheme.Global.paddingSmall))
-
             // Warning message
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(EInkTheme.Colors.offWhite, RoundedCornerShape(6.dp))
-                    .padding(12.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1737,16 +1726,14 @@ internal fun RestoreSourceContent(
                     tint = EInkTheme.Colors.primary
                 )
                 Text(
-                    text = "Restoring will REPLACE all current data.",
+                    text = "Restoring replaces everything on this tablet. You see what's in the backup before anything changes.",
                     fontSize = EInkTheme.Preferences.explanationFontSize,
-                    fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
                 )
             }
         }
     }
 }
-
 /**
  * Which Microsoft account keeps the OneDrive backups (owner decision 86, Nov 2026): an Outlook
  * account already in Calendar Accounts first (Microsoft then shows only its consent page), or a
@@ -1871,160 +1858,73 @@ private fun AccountChoiceButton(label: String, caption: String?, filled: Boolean
     }
 }
 
-/**
- * Destination/source selection card (Google Drive or Device).
- */
+/** A place to save to or restore from: icon, name, state, and a chevron saying "tap to go on". */
 @Composable
-private fun DestinationCard(
+private fun PlaceRow(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     title: String,
-    subtitle: String?,
-    description: List<String>,
-    isRecommended: Boolean,
-    actionLabel: String,
+    status: String,
+    hint: String?,
     onClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        backgroundColor = EInkTheme.Colors.background,
-        border = BorderStroke(EInkTheme.Global.borderWidth, EInkTheme.Colors.lightGray),
-        elevation = 0.dp
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .border(EInkTheme.Global.borderWidth, EInkTheme.Colors.primary, RoundedCornerShape(6.dp))
+            .noRippleClickable(onClick = onClick)
+            .padding(horizontal = EInkTheme.Global.paddingMedium, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(EInkTheme.Global.paddingMedium),
-            verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)
-        ) {
-            // Header row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(24.dp),
-                        tint = EInkTheme.Colors.primary
-                    )
-                    Text(
-                        text = title,
-                        fontSize = EInkTheme.Preferences.cardTitleFontSize,
-                        fontWeight = FontWeight.Bold,
-                        color = EInkTheme.Colors.primary
-                    )
-                }
-                if (isRecommended) {
-                    Text(
-                        text = "(Recommended)",
-                        fontSize = EInkTheme.Preferences.infoLabelFontSize,
-                        color = EInkTheme.Colors.gray
-                    )
-                }
-            }
-
-            // Subtitle (email or status)
-            if (subtitle != null) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(26.dp),
+            tint = EInkTheme.Colors.primary
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                fontSize = EInkTheme.Preferences.cardTitleFontSize,
+                fontWeight = FontWeight.Bold,
+                color = EInkTheme.Colors.primary
+            )
+            Text(
+                text = status,
+                fontSize = EInkTheme.Preferences.explanationFontSize,
+                color = EInkTheme.Colors.darkGray,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (hint != null) {
                 Text(
-                    text = subtitle,
-                    fontSize = EInkTheme.Preferences.explanationFontSize,
-                    color = EInkTheme.Colors.gray
-                )
-            }
-
-            // Description bullets
-            description.forEach { item ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "\u2022",
-                        fontSize = EInkTheme.Preferences.explanationFontSize,
-                        color = EInkTheme.Colors.gray
-                    )
-                    Text(
-                        text = item,
-                        fontSize = EInkTheme.Preferences.explanationFontSize,
-                        color = EInkTheme.Colors.gray
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(EInkTheme.Global.paddingSmall))
-
-            // Action button
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(EInkTheme.Button.height)
-                    .background(EInkTheme.Colors.primary, RoundedCornerShape(6.dp))
-                    .noRippleClickable(onClick = onClick),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = actionLabel,
-                    fontSize = EInkTheme.Typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = EInkTheme.Colors.white
+                    text = hint,
+                    fontSize = EInkTheme.Preferences.infoLabelFontSize,
+                    color = EInkTheme.Colors.darkGray
                 )
             }
         }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            modifier = Modifier.size(28.dp),
+            tint = EInkTheme.Colors.primary
+        )
     }
 }
 
 /**
- * What's included in backup section.
+ * What's included in a backup: one short paragraph (8 Dec 2026), not a box of seven bullets.
  */
 @Composable
 private fun WhatsIncludedSection() {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(EInkTheme.Colors.offWhite, RoundedCornerShape(6.dp))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            text = "What's included:",
-            fontSize = EInkTheme.Preferences.subLabelFontSize,
-            fontWeight = FontWeight.Bold,
-            color = EInkTheme.Colors.primary
-        )
-
-        val items = listOf(
-            "Memos & Drawings (pages, strokes, images)",
-            "Tasks & Due Dates",
-            "Local Events & Calendars",
-            "Notebooks & Folders",
-            "OCR Data & Semantic Analysis",
-            "Daily Summaries",
-            "App Settings"
-        )
-
-        items.forEach { item ->
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "\u2022",
-                    fontSize = EInkTheme.Preferences.explanationFontSize,
-                    color = EInkTheme.Colors.gray
-                )
-                Text(
-                    text = item,
-                    fontSize = EInkTheme.Preferences.explanationFontSize,
-                    color = EInkTheme.Colors.gray
-                )
-            }
-        }
-    }
+    Text(
+        text = "A backup holds your memos and drawings, tasks, the events and calendars kept on this tablet, " +
+            "notebooks, read handwriting, daily summaries and settings.",
+        fontSize = EInkTheme.Preferences.explanationFontSize,
+        color = EInkTheme.Colors.darkGray
+    )
 }
 
 /**

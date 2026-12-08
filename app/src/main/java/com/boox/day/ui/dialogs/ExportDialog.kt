@@ -62,6 +62,7 @@ import com.boox.day.io.ExportTarget
 import com.boox.day.io.ExportWhat
 import com.boox.day.ui.SnackConf
 import com.boox.day.ui.SnackState
+import com.boox.day.ui.components.DisabledReason
 import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.components.RadioOption
 import com.boox.day.ui.noRippleClickable
@@ -128,6 +129,11 @@ fun ExportDialog(
 
     // What each choice covers, and its picture; a new choice replaces the one being drawn
     LaunchedEffect(choices, from, to) {
+        // A new choice drops the old target at once (8 Dec 2026, review): Share or Save tapped while the
+        // new preview was still being made used the previous choice's pages (a week for "This page")
+        target = null
+        canExport = false
+        summary = null
         if (!rangeOk) {
             target = null
             canExport = false
@@ -148,7 +154,8 @@ fun ExportDialog(
         val view = runCatching { ExportPreview.make(context, chosen, choices, previewPx) }.getOrNull()
         target = chosen
         picture = view?.picture?.asImageBitmap()
-        summary = view?.summary
+        // A preview that couldn't be made says so, instead of "Getting the pages ready…" for ever
+        summary = view?.summary ?: "These pages couldn't be prepared. Try another choice."
         canExport = view?.canExport == true
     }
 
@@ -290,14 +297,28 @@ internal fun ExportDialogContent(modifier: Modifier, ui: ExportDialogUi, actions
             fontSize = EInkTheme.ModernDialog.titleFontSize,
             color = EInkTheme.ModernDialog.titleColor
         )
-        Labeled("What") {
-            if (ui.showPage) WhatChip("This page", ExportWhat.PAGE, 1f, choices, actions)
-            if (ui.showDays) {
+        if (ui.showDays && LayoutProfiles.isPalmaScreen) {
+            // Palma 3 (8 Dec 2026 audit): four choices in one row cut "This page" and "This week" to
+            // "This" and "Choose dates…" to "Choose". Two rows there.
+            Labeled("What") {
+                if (ui.showPage) WhatChip("This page", ExportWhat.PAGE, 1f, choices, actions)
                 WhatChip("This day", ExportWhat.DAY, 1f, choices, actions)
-                WhatChip("This week", ExportWhat.WEEK, 1f, choices, actions)
-                WhatChip("Choose dates…", ExportWhat.DATES, 1.35f, choices, actions)
-            } else {
-                WhatChip("This page", ExportWhat.PAGE, 1f, choices, actions)
+                if (!ui.showPage) WhatChip("This week", ExportWhat.WEEK, 1f, choices, actions)
+            }
+            Labeled("") {
+                if (ui.showPage) WhatChip("This week", ExportWhat.WEEK, 1f, choices, actions)
+                WhatChip("Choose dates…", ExportWhat.DATES, 1f, choices, actions)
+            }
+        } else {
+            Labeled("What") {
+                if (ui.showPage) WhatChip("This page", ExportWhat.PAGE, 1f, choices, actions)
+                if (ui.showDays) {
+                    WhatChip("This day", ExportWhat.DAY, 1f, choices, actions)
+                    WhatChip("This week", ExportWhat.WEEK, 1f, choices, actions)
+                    WhatChip("Choose dates…", ExportWhat.DATES, 1.35f, choices, actions)
+                } else {
+                    WhatChip("This page", ExportWhat.PAGE, 1f, choices, actions)
+                }
             }
         }
         if (choices.what == ExportWhat.DATES) {
@@ -355,6 +376,15 @@ internal fun ExportDialogContent(modifier: Modifier, ui: ExportDialogUi, actions
             Spacer(Modifier.width(EInkTheme.Global.spacing))
             EinkSecondaryButton(text = "Change", onClick = actions.changeFolder)
         }
+        // Why Save can't be used yet (owner, 8 Dec 2026: small black words above the buttons)
+        // (A summary already says why when there is nothing to export, or the pages couldn't be prepared.)
+        val reason = when {
+            ui.canExport -> null
+            ui.rangeProblem != null -> ui.rangeProblem
+            ui.summary == null -> "Getting the pages ready…"
+            else -> null
+        }
+        if (reason != null) DisabledReason(reason)
         if (choices.kind == ExportKind.MARKDOWN) {
             // Save only: a note and its pictures belong together in a folder
             Row(Modifier.fillMaxWidth()) {

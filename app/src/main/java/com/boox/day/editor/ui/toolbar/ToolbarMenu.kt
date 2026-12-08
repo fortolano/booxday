@@ -1,5 +1,6 @@
 ﻿package com.boox.day.editor.ui.toolbar
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -255,7 +256,7 @@ fun ToolbarMenu(
                     )
                 }
             },
-            onDismiss = { showTaskExportDialog = false }
+            onDismiss = { showTaskExportDialog = false; onClose() }
         )
     }
 
@@ -270,7 +271,7 @@ fun ToolbarMenu(
                 onClose()
                 scope.launch { runExport(context, snackManager, job) }
             },
-            onDismiss = { showExportDialog = false }
+            onDismiss = { showExportDialog = false; onClose() }
         )
     }
 
@@ -294,7 +295,7 @@ fun ToolbarMenu(
                     )
                 }
             },
-            onCancel = { showClearPageConfirmation = false }
+            onCancel = { showClearPageConfirmation = false; onClose() }
         )
     }
 
@@ -318,7 +319,7 @@ fun ToolbarMenu(
                     )
                 }
             },
-            onCancel = { showDeletePageConfirmation = false }
+            onCancel = { showDeletePageConfirmation = false; onClose() }
         )
     }
 
@@ -345,7 +346,7 @@ fun ToolbarMenu(
                     )
                 }
             },
-            onCancel = { showClearMemosConfirmation = false }
+            onCancel = { showClearMemosConfirmation = false; onClose() }
         )
     }
 
@@ -373,7 +374,7 @@ fun ToolbarMenu(
                     }
                 }
             },
-            onCancel = { showClearTasksConfirmation = false }
+            onCancel = { showClearTasksConfirmation = false; onClose() }
         )
     }
 
@@ -381,7 +382,18 @@ fun ToolbarMenu(
     var openToolLabel by remember { mutableStateOf<String?>(null) }
     val openTool = tools.firstOrNull { it.label == openToolLabel }
 
-    Popup(
+    // A window opened from the menu takes its place (8 Dec 2026, Palma 3 audit): the menu used to stay open
+    // behind Export and the Clear/Delete questions, and was still there after they closed. The menu's
+    // composable stays (it holds the window's state); only its popup goes, and closing the window
+    // closes the menu.
+    val windowOpen = showExportDialog || showTaskExportDialog || showClearPageConfirmation ||
+        showDeletePageConfirmation || showClearMemosConfirmation || showClearTasksConfirmation
+    // The two-finger hint waits while the menu or its window is up (8 Dec 2026)
+    DisposableEffect(Unit) {
+        com.boox.day.editor.ui.WholePageState.coveredByMenu = true
+        onDispose { com.boox.day.editor.ui.WholePageState.coveredByMenu = false }
+    }
+    if (!windowOpen) Popup(
         alignment = Alignment.TopEnd,
         onDismissRequest = { onClose() },
         offset = IntOffset(
@@ -677,9 +689,9 @@ private fun MenuItemWithDrawableIcon(
 @Composable
 private fun ColumnScope.DividerCentered() {
     Box(
+        // Full width like the line above the page items (8 Dec 2026: the short centred lines looked stray)
         Modifier
-            .fillMaxWidth(1f / 2f)
-            .align(Alignment.CenterHorizontally)
+            .fillMaxWidth()
             .height(EInkTheme.Divider.subtleThickness)
             .background(EInkTheme.Divider.subtleColor)
     )

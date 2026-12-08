@@ -44,11 +44,14 @@ import java.io.File
 class AboutHeaderRenderTest {
 
     /** The About dialog's width (ModernDialog width fraction, at most 570 dp) and BooxDay's density. */
-    private data class Device(val name: String, val dialogWidthDp: Int, val density: Float)
+    private data class Device(val name: String, val dialogWidthDp: Int, val density: Float, val maxHeaderDp: Float = 95f)
 
     private val devices = listOf(
         Device("go10.3", 570, 385 / 160f),  // 773 dp × 0.82, capped at 570 dp
-        Device("go6", 515, 300 / 160f)      // 572 dp × 0.9
+        Device("go6", 515, 300 / 160f, maxHeaderDp = 150f), // 572 dp × 0.9; two rows since 8 Dec 2026 ("BooxD / ay" on the tablet)
+        // Palma 3 (8 Dec 2026): 439.5 dp − 32. Two rows (name, then the buttons); before, the name
+        // went one letter per line and the header was about 440 dp tall.
+        Device("palma3", 407, 300 / 160f, maxHeaderDp = 150f)
     )
 
     @Test
@@ -99,7 +102,7 @@ class AboutHeaderRenderTest {
             assertEquals("${device.name} support button height", 44 * device.density, bounds.getValue("support").height, 1.5f)
             // Two lines (name, version) beside the buttons: about 81 dp; a wrapped name would add ~27 dp
             val headerDp = bounds.getValue("header").height / device.density
-            assertTrue("${device.name} header is $headerDp dp tall", headerDp < 95f)
+            assertTrue("${device.name} header is $headerDp dp tall", headerDp < device.maxHeaderDp)
             // The button is drawn: dark fill (#3A3A3A) just inside its left edge
             val button = bounds.getValue("button-false")
             val fill = image.getPixel((button.left + 6 * device.density).toInt(), button.center.y.toInt())

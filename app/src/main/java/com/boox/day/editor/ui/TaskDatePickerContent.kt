@@ -1,5 +1,8 @@
 package com.boox.day.editor.ui
 
+import com.boox.day.ui.components.disabledButtonLook
+import com.boox.day.ui.components.dashedBorder
+import com.boox.day.ui.components.DisabledReason
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -292,10 +295,10 @@ private fun TaskDateCell(
             .background(backgroundColor, RoundedCornerShape(theme.cellCornerRadius))
             .then(
                 if (isCurrentDate && !isSelected) {
-                    Modifier.border(
-                        theme.cellCurrentDateBorderWidth,
-                        theme.cellCurrentDateBorderColor,
-                        RoundedCornerShape(theme.cellCornerRadius)
+                    Modifier.dashedBorder(
+                        EInkTheme.Button.disabledBorderWidth,
+                        EInkTheme.Button.disabledBorderColor,
+                        theme.cellCornerRadius
                     )
                 } else Modifier
             )
@@ -384,6 +387,11 @@ fun TaskDatePickerDialog(
 
                 Spacer(modifier = Modifier.height(theme.gridToButtonsSpacing))
 
+                // Why Move/Copy can't be used yet (owner, 8 Dec 2026: small black words)
+                if (selectedDate == null || selectedDate == currentDate) {
+                    DisabledReason("Tap a day first.")
+                }
+
                 // Action buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -463,11 +471,12 @@ fun TaskDatePickerDialog(
                             Box(
                                 modifier = Modifier
                                     .height(EInkTheme.Button.height)
-                                    .background(
-                                        if (canAct) EInkTheme.Button.background else EInkTheme.Colors.lightGray,
-                                        RoundedCornerShape(theme.buttonCornerRadius)
+                                    .then(
+                                        if (canAct) Modifier
+                                            .background(EInkTheme.Button.background, RoundedCornerShape(theme.buttonCornerRadius))
+                                            .border(EInkTheme.Divider.thickness, EInkTheme.Button.borderColor, RoundedCornerShape(theme.buttonCornerRadius))
+                                        else Modifier.disabledButtonLook(theme.buttonCornerRadius)
                                     )
-                                    .border(EInkTheme.Divider.thickness, EInkTheme.Button.borderColor, RoundedCornerShape(theme.buttonCornerRadius))
                                     .noRippleClickable(enabled = canAct) {
                                         selectedDate?.let { onCopy(it) }
                                     }
@@ -476,7 +485,7 @@ fun TaskDatePickerDialog(
                             ) {
                                 Text(
                                     "Copy",
-                                    color = if (canAct) EInkTheme.Button.textColor else EInkTheme.Colors.darkGray,
+                                    color = if (canAct) EInkTheme.Button.textColor else EInkTheme.Button.disabledTextColor,
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -489,9 +498,9 @@ fun TaskDatePickerDialog(
                         Box(
                             modifier = Modifier
                                 .height(EInkTheme.Button.height)
-                                .background(
-                                    if (canAct) EInkTheme.Button.primaryBackground else EInkTheme.Colors.lightGray,
-                                    RoundedCornerShape(theme.buttonCornerRadius)
+                                .then(
+                                    if (canAct) Modifier.background(EInkTheme.Button.primaryBackground, RoundedCornerShape(theme.buttonCornerRadius))
+                                    else Modifier.disabledButtonLook(theme.buttonCornerRadius)
                                 )
                                 .noRippleClickable(enabled = canAct) {
                                     selectedDate?.let { onDateSelected(it) }
@@ -501,7 +510,7 @@ fun TaskDatePickerDialog(
                         ) {
                             Text(
                                 actionButtonLabel,
-                                color = if (canAct) EInkTheme.Button.primaryTextColor else EInkTheme.Colors.darkGray,
+                                color = if (canAct) EInkTheme.Button.primaryTextColor else EInkTheme.Button.disabledTextColor,
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )

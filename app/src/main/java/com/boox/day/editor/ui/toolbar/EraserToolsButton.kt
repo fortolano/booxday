@@ -1,5 +1,10 @@
 package com.boox.day.editor.ui.toolbar
 
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +24,9 @@ import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import com.boox.day.ui.noRippleClickable
+import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
+import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -131,22 +139,26 @@ fun EraserToolsButton(
                     Divider(color = EInkTheme.Divider.subtleColor, thickness = EInkTheme.Divider.subtleThickness)
 
                     // Scribble-to-erase toggle
+                    // The box in the icon column, lined up with the eraser icons above (8 Dec 2026: Material's
+                    // Checkbox sat in its own 48 dp space, out of line), no ripple on e-ink
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(EInkTheme.MenuItem.height)
-                            .clickable { onScribbleToggle(!scribbleToErase) }
+                            .noRippleClickable { onScribbleToggle(!scribbleToErase) }
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Checkbox
+                                toggleableState = ToggleableState(scribbleToErase)
+                            }
                             .padding(horizontal = EInkTheme.MenuItem.horizontalPadding),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)
+                        horizontalArrangement = Arrangement.spacedBy(EInkTheme.MenuItem.iconTextSpacing)
                     ) {
-                        Checkbox(
-                            checked = scribbleToErase,
-                            onCheckedChange = { onScribbleToggle(it) },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = EInkTheme.Checkbox.checkedBackground,
-                                uncheckedColor = EInkTheme.Colors.darkGray
-                            )
+                        Icon(
+                            imageVector = if (scribbleToErase) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
+                            contentDescription = if (scribbleToErase) "On" else "Off",
+                            modifier = Modifier.size(EInkTheme.MenuItem.iconSize),
+                            tint = EInkTheme.MenuItem.textColor
                         )
                         Text(
                             text = "Scribble to Erase",

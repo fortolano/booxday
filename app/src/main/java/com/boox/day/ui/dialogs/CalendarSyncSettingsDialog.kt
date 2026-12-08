@@ -27,7 +27,6 @@ import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import kotlinx.coroutines.delay
@@ -69,6 +68,7 @@ import com.boox.day.tasksync.TaskSyncTarget
 import kotlinx.coroutines.launch
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
+import com.boox.day.ui.theme.LayoutProfiles
 
 /**
  * Tab options for the sync settings dialog.
@@ -278,10 +278,9 @@ fun CalendarSyncSettingsDialog(
                     )
                     .padding(EInkTheme.PopupOverlay.padding)
             ) {
-                // Header
-                DialogHeader(
-                    onDismiss = onDismiss
-                )
+                // Header: title only. The bottom Close is the one way out (Dialog Rulebook Rule 4;
+                // the header X went, 8 Dec 2026, owner's Palma 3 audit)
+                DialogHeader()
 
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacing))
 
@@ -294,16 +293,17 @@ fun CalendarSyncSettingsDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacing))
 
                 // ═══════════════════════════════════════════════════════════════
-                // SUCCESS BANNER - Fixed height to prevent layout shifting
-                // Shows after sync completes with fun message + Done button
+                // SUCCESS BANNER - shows after sync completes with fun message + Done button
+                // Takes room only while shown: its always-reserved 56 dp left an empty band between
+                // the tabs and the account card (8 Dec 2026, owner's Palma 3 audit)
                 // ═══════════════════════════════════════════════════════════════
-                Box(
+                if (showSuccessBanner) Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(56.dp), // Fixed height - always reserved
+                        .height(56.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (showSuccessBanner) {
+                    run {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -499,12 +499,11 @@ fun CalendarSyncSettingsDialog(
 }
 
 /**
- * Dialog header with title and close button.
+ * Dialog header with the title. No close X: the footer's Close is the one way out
+ * (Dialog Rulebook Rule 4; 8 Dec 2026, owner's Palma 3 audit).
  */
 @Composable
-private fun DialogHeader(
-    onDismiss: () -> Unit
-) {
+private fun DialogHeader() {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -526,20 +525,6 @@ private fun DialogHeader(
                 fontSize = EInkTheme.PopupOverlay.titleFontSize,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.PopupOverlay.titleColor
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .size(EInkTheme.Global.touchTarget)
-                .noRippleClickable(onClick = onDismiss),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = "Close",
-                tint = EInkTheme.Colors.primary,
-                modifier = Modifier.size(EInkTheme.Global.iconSize)
             )
         }
     }
@@ -585,7 +570,9 @@ private fun TabSelector(
                         if (tab == SyncSettingsTab.GOOGLE) R.drawable.ic_google_provider else R.drawable.ic_outlook_provider
                     ),
                     contentDescription = tab.label,
-                    modifier = Modifier.height(20.dp),
+                    // Palma 3: at 20 dp the Outlook.com wordmark is 138 dp wide and ran into its
+                    // ~124 dp tab's border; 16 dp makes it 110 dp (8 Dec 2026, owner's Palma 3 audit)
+                    modifier = Modifier.height(if (LayoutProfiles.isPalmaScreen) 16.dp else 20.dp),
                     tint = if (isSelected) EInkTheme.Colors.white else EInkTheme.Colors.primary
                 )
             }

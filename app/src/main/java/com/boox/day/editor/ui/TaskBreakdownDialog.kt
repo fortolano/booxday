@@ -1,5 +1,6 @@
 package com.boox.day.editor.ui
 
+import com.boox.day.ui.components.disabledButtonLook
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -651,14 +652,12 @@ private fun BreakdownPreviewContent(
                 modifier = Modifier
                     .weight(1f)
                     .height(EInkTheme.Button.height)
-                    .background(
-                        if (includedSubtasks.isNotEmpty()) EInkTheme.Button.primaryBackground else EInkTheme.Button.disabledBackground,
-                        RoundedCornerShape(EInkTheme.Global.cornerRadius)
-                    )
-                    .border(
-                        EInkTheme.Button.borderWidth,
-                        if (includedSubtasks.isNotEmpty()) EInkTheme.Colors.primary else EInkTheme.Colors.gray,
-                        RoundedCornerShape(EInkTheme.Global.cornerRadius)
+                    .then(
+                        if (includedSubtasks.isNotEmpty()) Modifier
+                            .background(EInkTheme.Button.primaryBackground, RoundedCornerShape(EInkTheme.Global.cornerRadius))
+                            .border(EInkTheme.Button.borderWidth, EInkTheme.Colors.primary, RoundedCornerShape(EInkTheme.Global.cornerRadius))
+                        // Nothing ticked: the app's disabled look (8 Dec 2026)
+                        else Modifier.disabledButtonLook(EInkTheme.Global.cornerRadius)
                     )
                     .then(
                         if (includedSubtasks.isNotEmpty()) {
@@ -674,7 +673,7 @@ private fun BreakdownPreviewContent(
             ) {
                 Text(
                     text = "Apply (${includedSubtasks.size})",
-                    color = if (includedSubtasks.isNotEmpty()) EInkTheme.Button.primaryTextColor else EInkTheme.Colors.gray,
+                    color = if (includedSubtasks.isNotEmpty()) EInkTheme.Button.primaryTextColor else EInkTheme.Button.disabledTextColor,
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )

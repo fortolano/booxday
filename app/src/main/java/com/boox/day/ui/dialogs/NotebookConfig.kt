@@ -63,6 +63,7 @@ import com.boox.day.io.getLinkedFilesDir
 import com.boox.day.ui.LocalSnackContext
 import com.boox.day.ui.SnackConf
 import com.boox.day.ui.components.BreadCrumb
+import com.boox.day.ui.components.disabledButtonLook
 import com.boox.day.ui.components.PagePreview
 import com.boox.day.ui.theme.EInkTheme
 import android.util.Log
@@ -370,23 +371,27 @@ fun ActionButton(
     isLoading: Boolean = false,
     onClick: () -> Unit
 ) {
-    val backgroundColor = if (enabled) {
-        EInkTheme.ModernDialog.PrimaryButton.background
-    } else {
-        EInkTheme.Colors.lightGray
-    }
+    // Not usable yet: white with a dashed dark-grey outline (owner, 8 Dec 2026), never a grey block.
     val contentColor = if (enabled) {
         EInkTheme.ModernDialog.PrimaryButton.textColor
     } else {
-        EInkTheme.Colors.darkGray
+        EInkTheme.Button.disabledTextColor
     }
+    val shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
 
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 100.dp)
             .height(EInkTheme.Button.height)
-            .background(backgroundColor, RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius))
-            .border(EInkTheme.ModernDialog.borderWidth, backgroundColor, RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius))
+            .then(
+                if (enabled) {
+                    Modifier
+                        .background(EInkTheme.ModernDialog.PrimaryButton.background, shape)
+                        .border(EInkTheme.ModernDialog.borderWidth, EInkTheme.ModernDialog.PrimaryButton.background, shape)
+                } else {
+                    Modifier.disabledButtonLook()
+                }
+            )
             .then(
                 if (enabled && !isLoading) {
                     Modifier.noRippleClickable { onClick() }

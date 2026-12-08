@@ -229,22 +229,13 @@ fun ConflictResolutionDialog(
                             modifier = Modifier.weight(0.4f)
                         )
                     } else {
-                        // Disabled-looking button
-                        Box(
-                            modifier = Modifier
-                                .weight(0.4f)
-                                .height(EInkTheme.Button.height)
-                                .background(EInkTheme.Colors.lightGray, RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius))
-                                .border(EInkTheme.ModernDialog.borderWidth, EInkTheme.Colors.gray, RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                "Resolve",
-                                fontWeight = FontWeight.Bold,
-                                color = EInkTheme.Colors.gray,
-                                fontSize = EInkTheme.Typography.button
-                            )
-                        }
+                        // Not usable until a version is picked: the app's disabled look (8 Dec 2026), no grey fill
+                        ActionButton(
+                            text = "Resolve",
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.weight(0.4f)
+                        )
                     }
                 }
             }

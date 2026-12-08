@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Help
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Mic
@@ -42,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,6 +64,7 @@ import com.boox.day.ui.components.ScrollMoreBar
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.ScrollState
 import com.boox.day.ui.theme.EInkTheme
+import com.boox.day.ui.theme.LayoutProfiles
 
 /**
  * Help Dialog for BooxDay
@@ -72,7 +75,12 @@ import com.boox.day.ui.theme.EInkTheme
 fun HelpDialog(
     onDismiss: () -> Unit
 ) {
-    var selectedSection by remember { mutableIntStateOf(0) }
+    // Palma 3 (8 Dec 2026, owner's Palma 3 audit): its ~407 dp window left the text a 210 dp column
+    // beside the menu, so there Help is one column: the topic list first, then one topic full width.
+    // Nothing is marked in the list until a topic has been opened.
+    val isPalma = LayoutProfiles.isPalmaScreen
+    var selectedSection by remember { mutableIntStateOf(if (isPalma) -1 else 0) }
+    var palmaShowingTopic by remember { mutableStateOf(false) }
 
     val sections = remember {
         listOf(
@@ -94,7 +102,8 @@ fun HelpDialog(
 
     Popup(
         alignment = Alignment.Center,
-        onDismissRequest = onDismiss,
+        // Palma 3: Back from a topic returns to the topic list; from the list it closes Help
+        onDismissRequest = { if (isPalma && palmaShowingTopic) palmaShowingTopic = false else onDismiss() },
         properties = PopupProperties(focusable = true)
     ) {
         Box(
@@ -119,33 +128,59 @@ fun HelpDialog(
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    val menuWidth = helpMenuWidth(sections, maxWidth)
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        // Left Navigation (30%, wider only if a word wouldn't fit)
-                        NavigationMenu(
-                            sections = sections,
-                            selectedIndex = selectedSection,
-                            onSectionSelected = { selectedSection = it },
-                            modifier = Modifier
-                                .width(menuWidth)
-                                .fillMaxHeight()
-                        )
+                    if (isPalma) {
+                        // Palma 3 (8 Dec 2026, owner's Palma 3 audit): one column, list or topic
+                        if (palmaShowingTopic) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                HelpBackToTopics(onBack = { palmaShowingTopic = false })
+                                Divider(color = EInkTheme.Colors.primary, thickness = EInkTheme.Global.borderWidth)
+                                HelpContent(
+                                    sectionIndex = selectedSection,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f)
+                                )
+                            }
+                        } else {
+                            NavigationMenu(
+                                sections = sections,
+                                selectedIndex = selectedSection,
+                                onSectionSelected = {
+                                    selectedSection = it
+                                    palmaShowingTopic = true
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    } else {
+                        val menuWidth = helpMenuWidth(sections, maxWidth)
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            // Left Navigation (30%, wider only if a word wouldn't fit)
+                            NavigationMenu(
+                                sections = sections,
+                                selectedIndex = selectedSection,
+                                onSectionSelected = { selectedSection = it },
+                                modifier = Modifier
+                                    .width(menuWidth)
+                                    .fillMaxHeight()
+                            )
 
-                        // Vertical Divider
-                        Divider(
-                            color = EInkTheme.Colors.primary,
-                            modifier = Modifier
-                                .width(EInkTheme.Global.borderWidth)
-                                .fillMaxHeight()
-                        )
+                            // Vertical Divider
+                            Divider(
+                                color = EInkTheme.Colors.primary,
+                                modifier = Modifier
+                                    .width(EInkTheme.Global.borderWidth)
+                                    .fillMaxHeight()
+                            )
 
-                        // Right Content (the rest)
-                        HelpContent(
-                            sectionIndex = selectedSection,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                        )
+                            // Right Content (the rest)
+                            HelpContent(
+                                sectionIndex = selectedSection,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                            )
+                        }
                     }
                 }
             }
@@ -195,6 +230,36 @@ private fun HelpHeader(onDismiss: () -> Unit) {
                 fontWeight = FontWeight.Medium
             )
         }
+    }
+}
+
+/**
+ * "← Topics" row above a topic on the Palma 3 (8 Dec 2026, owner's Palma 3 audit): goes back to the
+ * topic list. The whole row is the target, at least 48 dp tall (no 48 dp token in EInkTheme).
+ */
+@Composable
+private fun HelpBackToTopics(onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .noRippleClickable { onBack() }
+            .padding(horizontal = EInkTheme.Global.padding, vertical = EInkTheme.Global.paddingSmall),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+            contentDescription = null,
+            tint = EInkTheme.Colors.primary,
+            modifier = Modifier.size(EInkTheme.Global.iconSize)
+        )
+        Text(
+            text = "Topics",
+            fontSize = EInkTheme.Typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = EInkTheme.Colors.primary
+        )
     }
 }
 

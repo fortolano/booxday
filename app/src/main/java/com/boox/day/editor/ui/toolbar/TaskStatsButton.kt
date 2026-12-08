@@ -10,13 +10,29 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.Divider
+import androidx.compose.material.Icon
 import androidx.compose.material.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.AcUnit
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Celebration
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.MilitaryTech
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,9 +41,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
@@ -35,6 +55,7 @@ import com.boox.day.R
 import com.boox.day.data.db.TaskRepository
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
+import com.boox.day.ui.theme.LayoutProfiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -42,28 +63,41 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 /**
- * Get appropriate symbol and message based on streak count.
- * E-Ink optimized: returns text symbols instead of Material icons.
+ * Get appropriate icon and message based on streak count.
+ * 8 Dec 2026 (owner's Palma 3 audit): black vector icons on every tablet; the colour emoji used
+ * before (flame, trophy, bolt) showed as grey blobs on e-ink.
  */
-private fun getStreakFeedback(streak: Int): Pair<String, String> {
+private fun getStreakFeedback(streak: Int): Pair<ImageVector, String> {
     return when {
-        streak == 0 -> "❄" to "Complete a task today!"
-        streak == 1 -> "🔥" to "Keep it up!"
-        streak in 2..4 -> "🔥" to "Building momentum!"
-        streak in 5..9 -> "🔥" to "On fire!"
-        streak in 10..19 -> "⚡" to "Unstoppable!"
-        streak in 20..29 -> "★" to "Productivity star!"
-        else -> "🏆" to "Legendary!"
+        streak == 0 -> Icons.Default.AcUnit to "Complete a task today!"
+        streak == 1 -> Icons.Default.LocalFireDepartment to "Keep it up!"
+        streak in 2..4 -> Icons.Default.LocalFireDepartment to "Building momentum!"
+        streak in 5..9 -> Icons.Default.LocalFireDepartment to "On fire!"
+        streak in 10..19 -> Icons.Default.Bolt to "Unstoppable!"
+        streak in 20..29 -> Icons.Default.Star to "Productivity star!"
+        else -> Icons.Default.EmojiEvents to "Legendary!"
     }
+}
+
+/** A vector icon as big as the text symbol it replaced (sp token turned into dp). */
+@Composable
+private fun StatIcon(icon: ImageVector, size: TextUnit, tint: Color) {
+    val sizeDp = with(LocalDensity.current) { size.toDp() }
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(sizeDp)
+    )
 }
 
 /**
  * Mini stat row for the right column (Best Streak, Total Done, Days Active).
- * E-Ink optimized: enlarged text, uses text symbol instead of Material icon.
+ * E-Ink optimized: enlarged text, black vector icon.
  */
 @Composable
 private fun MiniStatRow(
-    symbol: String,
+    symbol: ImageVector,
     label: String,
     value: String,
     theme: EInkTheme.StatsDialog
@@ -78,11 +112,7 @@ private fun MiniStatRow(
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = symbol,
-                fontSize = theme.miniStatIconSize,
-                color = EInkTheme.Colors.primary
-            )
+            StatIcon(symbol, theme.miniStatIconSize, EInkTheme.Colors.primary)
             Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
             Text(
                 text = label,
@@ -120,6 +150,8 @@ private fun CompactPeriodRow(
             color = EInkTheme.Colors.darkGray,
             modifier = Modifier.width(theme.periodLabelWidth)
         )
+        // Palma 3 (8 Dec 2026, owner's Palma 3 audit): "This Month" touched its bar there; a gap keeps them apart
+        if (LayoutProfiles.isPalmaScreen) Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
 
         // Progress bar - thicker for E-Ink visibility
         Box(
@@ -154,22 +186,25 @@ private fun CompactPeriodRow(
 
 /**
  * Personal best record row (Best Day, Week, Month).
- * E-Ink optimized: enlarged badge and fonts, uses text symbol instead of Material icon.
+ * E-Ink optimized: enlarged badge and fonts, black vector icon in the badge.
  */
 @Composable
 private fun CompactBestRow(
-    symbol: String,
+    symbol: ImageVector,
     category: String,
     label: String?,
     count: Int?,
     theme: EInkTheme.StatsDialog
 ) {
     val hasData = label != null && count != null
+    // Palma 3 (8 Dec 2026, owner's Palma 3 audit): the fixed row height cut "Nov 1 - …" after its first
+    // line there; the row grows so a date range that wraps shows in full. Other tablets keep the fixed height.
+    val isPalma = LayoutProfiles.isPalmaScreen
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(theme.bestRowHeight)
+            .then(if (isPalma) Modifier.heightIn(min = theme.bestRowHeight) else Modifier.height(theme.bestRowHeight))
             .background(EInkTheme.Colors.offWhite, RoundedCornerShape(theme.cornerRadius))
             .padding(horizontal = theme.bestRowPaddingH, vertical = theme.bestRowPaddingV),
         verticalAlignment = Alignment.CenterVertically
@@ -180,12 +215,7 @@ private fun CompactBestRow(
                 .background(if (hasData) EInkTheme.Colors.primary else EInkTheme.Colors.lightGray, CircleShape),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = symbol,
-                fontSize = theme.bestBadgeIconSize,
-                fontWeight = FontWeight.Bold,
-                color = EInkTheme.Colors.white
-            )
+            StatIcon(symbol, theme.bestBadgeIconSize, EInkTheme.Colors.white)
         }
 
         Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
@@ -204,12 +234,91 @@ private fun CompactBestRow(
             )
         }
 
+        // Palma 3 (8 Dec 2026, owner's Palma 3 audit): "November" ran into "23"; a gap keeps the count clear
+        if (isPalma) Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
+
         Text(
             text = count?.toString() ?: "—",
             fontSize = theme.bestCountFontSize,
             fontWeight = FontWeight.Bold,
             color = if (hasData) EInkTheme.Colors.primary else EInkTheme.Colors.gray
         )
+    }
+}
+
+/** Section title: a black vector icon and bold text ("Current Progress", "Personal Bests"). */
+@Composable
+private fun StatsSectionTitle(icon: ImageVector, text: String, theme: EInkTheme.StatsDialog) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        StatIcon(icon, theme.sectionTitleFontSize, EInkTheme.Colors.primary)
+        Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
+        Text(
+            text = text,
+            fontSize = theme.sectionTitleFontSize,
+            fontWeight = FontWeight.Bold,
+            color = EInkTheme.Colors.primary
+        )
+    }
+}
+
+/** Period progress (day, week, month): the left half on tablets, full width on the Palma 3. */
+@Composable
+private fun PeriodStatsSection(
+    isCurrentMonth: Boolean,
+    selectedDate: LocalDate,
+    todayStats: TaskRepository.PeriodStats?,
+    weekStats: TaskRepository.PeriodStats?,
+    monthStats: TaskRepository.PeriodStats?,
+    theme: EInkTheme.StatsDialog,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        StatsSectionTitle(
+            Icons.AutoMirrored.Filled.TrendingUp,
+            if (isCurrentMonth) "Current Progress" else "Period Stats",
+            theme
+        )
+
+        Spacer(modifier = Modifier.height(theme.sectionSpacing))
+
+        todayStats?.let { stats ->
+            CompactPeriodRow(stats.periodLabel, stats.completedCount, stats.totalWithContent, theme)
+        }
+        Spacer(modifier = Modifier.height(theme.periodRowSpacing))
+
+        weekStats?.let { stats ->
+            val weekLabel = if (isCurrentMonth) "This Week" else stats.periodLabel
+            CompactPeriodRow(weekLabel, stats.completedCount, stats.totalWithContent, theme)
+        }
+        Spacer(modifier = Modifier.height(theme.periodRowSpacing))
+
+        monthStats?.let { stats ->
+            val monthLabel = if (isCurrentMonth) "This Month" else
+                selectedDate.format(DateTimeFormatter.ofPattern("MMM yyyy"))
+            CompactPeriodRow(monthLabel, stats.completedCount, stats.totalWithContent, theme)
+        }
+    }
+}
+
+/** Personal bests (day, week, month): the right half on tablets, full width on the Palma 3. */
+@Composable
+private fun PersonalBestsSection(
+    engagementStats: TaskRepository.EngagementStats?,
+    theme: EInkTheme.StatsDialog,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier) {
+        StatsSectionTitle(Icons.Default.MilitaryTech, "Personal Bests", theme)
+
+        Spacer(modifier = Modifier.height(theme.sectionSpacing))
+
+        engagementStats?.let { stats ->
+            CompactBestRow(Icons.Default.Star, "Day", stats.bestDay?.label, stats.bestDay?.count, theme)
+            Spacer(modifier = Modifier.height(theme.bestRowSpacing))
+            CompactBestRow(Icons.AutoMirrored.Filled.TrendingUp, "Week", stats.bestWeek?.label, stats.bestWeek?.count, theme)
+            Spacer(modifier = Modifier.height(theme.bestRowSpacing))
+            CompactBestRow(Icons.Default.Celebration, "Month", stats.bestMonth?.label, stats.bestMonth?.count, theme)
+        }
     }
 }
 
@@ -275,6 +384,10 @@ fun TaskStatsPopup(
     }
 
     val theme = EInkTheme.StatsDialog  // Shorthand for readability
+    // Palma 3 (8 Dec 2026, owner's Palma 3 audit): the 407 dp window stacks the progress and bests
+    // sections and may be taller than the screen, so it scrolls there.
+    val isPalma = LayoutProfiles.isPalmaScreen
+    val palmaScroll = rememberScrollState()
 
     Popup(
         alignment = Alignment.TopStart,  // Anchor at top-left
@@ -300,6 +413,7 @@ fun TaskStatsPopup(
                     .border(EInkTheme.Global.borderWidth, EInkTheme.Colors.primary, RoundedCornerShape(theme.cornerRadius))
                     .padding(theme.padding)
                     .noRippleClickable { /* Consume clicks on dialog content */ }
+                    .then(if (isPalma) Modifier.verticalScroll(palmaScroll) else Modifier)
             ) {
             // Loading state
             if (todayStats == null || engagementStats == null) {
@@ -323,15 +437,11 @@ fun TaskStatsPopup(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     val headerSymbol = when {
-                        isFarFuture -> "◷"
-                        isFarPast -> "↺"
-                        else -> "🏆"
+                        isFarFuture -> Icons.Default.Schedule
+                        isFarPast -> Icons.Default.History
+                        else -> Icons.Default.EmojiEvents
                     }
-                    Text(
-                        text = headerSymbol,
-                        fontSize = theme.titleFontSize,
-                        color = EInkTheme.Colors.primary
-                    )
+                    StatIcon(headerSymbol, theme.titleFontSize, EInkTheme.Colors.primary)
                     Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
                     Text(
                         text = when {
@@ -391,12 +501,7 @@ fun TaskStatsPopup(
                                     .background(EInkTheme.Colors.primary, CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = streakSymbol,
-                                    fontSize = theme.streakBadgeIconSize,
-                                    fontWeight = FontWeight.Bold,
-                                    color = EInkTheme.Colors.white
-                                )
+                                StatIcon(streakSymbol, theme.streakBadgeIconSize, EInkTheme.Colors.white)
                             }
                             Spacer(modifier = Modifier.width(theme.columnSpacing))
                             Column {
@@ -420,9 +525,9 @@ fun TaskStatsPopup(
                             modifier = Modifier.width(theme.miniStatColumnWidth),
                             verticalArrangement = Arrangement.spacedBy(theme.miniStatRowSpacing)
                         ) {
-                            MiniStatRow("🔥", "Best Streak", "${stats.longestStreak}", theme)
-                            MiniStatRow("✓", "Total Done", "${stats.totalCompleted}", theme)
-                            MiniStatRow("⚡", "Days Active", "${stats.totalDaysActive}", theme)
+                            MiniStatRow(Icons.Default.LocalFireDepartment, "Best Streak", "${stats.longestStreak}", theme)
+                            MiniStatRow(Icons.Default.Check, "Total Done", "${stats.totalCompleted}", theme)
+                            MiniStatRow(Icons.Default.Bolt, "Days Active", "${stats.totalDaysActive}", theme)
                         }
                     }
                 }
@@ -434,82 +539,33 @@ fun TaskStatsPopup(
                 // ═══════════════════════════════════════════════════════════
                 // TWO-COLUMN LAYOUT: Period Stats | Personal Bests
                 // ═══════════════════════════════════════════════════════════
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(theme.columnSpacing)
-                ) {
-                    // LEFT COLUMN: Period Stats
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "↗",
-                                fontSize = theme.sectionTitleFontSize,
-                                fontWeight = FontWeight.Bold,
-                                color = EInkTheme.Colors.primary
-                            )
-                            Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
-                            Text(
-                                text = if (isCurrentMonth) "Current Progress" else "Period Stats",
-                                fontSize = theme.sectionTitleFontSize,
-                                fontWeight = FontWeight.Bold,
-                                color = EInkTheme.Colors.primary
-                            )
-                        }
+                if (isPalma) {
+                    // Palma 3 (8 Dec 2026, owner's Palma 3 audit): side by side the halves were ~170 dp
+                    // wide there, so the progress bars shrank to small squares and the best-week dates
+                    // were cut. Stacked, each section gets the full width.
+                    PeriodStatsSection(isCurrentMonth, selectedDate, todayStats, weekStats, monthStats, theme, Modifier.fillMaxWidth())
+                    Spacer(modifier = Modifier.height(theme.dividerSpacing))
+                    Divider(color = EInkTheme.Divider.color, thickness = EInkTheme.Divider.thickness)
+                    Spacer(modifier = Modifier.height(theme.dividerSpacing))
+                    PersonalBestsSection(engagementStats, theme, Modifier.fillMaxWidth())
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(theme.columnSpacing)
+                    ) {
+                        // LEFT COLUMN: Period Stats
+                        PeriodStatsSection(isCurrentMonth, selectedDate, todayStats, weekStats, monthStats, theme, Modifier.weight(1f))
 
-                        Spacer(modifier = Modifier.height(theme.sectionSpacing))
+                        // Vertical divider
+                        Box(
+                            modifier = Modifier
+                                .width(theme.verticalDividerWidth)
+                                .height(180.dp)
+                                .background(theme.verticalDividerColor)
+                        )
 
-                        todayStats?.let { stats ->
-                            CompactPeriodRow(stats.periodLabel, stats.completedCount, stats.totalWithContent, theme)
-                        }
-                        Spacer(modifier = Modifier.height(theme.periodRowSpacing))
-
-                        weekStats?.let { stats ->
-                            val weekLabel = if (isCurrentMonth) "This Week" else stats.periodLabel
-                            CompactPeriodRow(weekLabel, stats.completedCount, stats.totalWithContent, theme)
-                        }
-                        Spacer(modifier = Modifier.height(theme.periodRowSpacing))
-
-                        monthStats?.let { stats ->
-                            val monthLabel = if (isCurrentMonth) "This Month" else
-                                selectedDate.format(DateTimeFormatter.ofPattern("MMM yyyy"))
-                            CompactPeriodRow(monthLabel, stats.completedCount, stats.totalWithContent, theme)
-                        }
-                    }
-
-                    // Vertical divider
-                    Box(
-                        modifier = Modifier
-                            .width(theme.verticalDividerWidth)
-                            .height(180.dp)
-                            .background(theme.verticalDividerColor)
-                    )
-
-                    // RIGHT COLUMN: Personal Bests
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = "🏅",
-                                fontSize = theme.sectionTitleFontSize,
-                                color = EInkTheme.Colors.primary
-                            )
-                            Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
-                            Text(
-                                text = "Personal Bests",
-                                fontSize = theme.sectionTitleFontSize,
-                                fontWeight = FontWeight.Bold,
-                                color = EInkTheme.Colors.primary
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(theme.sectionSpacing))
-
-                        engagementStats?.let { stats ->
-                            CompactBestRow("★", "Day", stats.bestDay?.label, stats.bestDay?.count, theme)
-                            Spacer(modifier = Modifier.height(theme.bestRowSpacing))
-                            CompactBestRow("↗", "Week", stats.bestWeek?.label, stats.bestWeek?.count, theme)
-                            Spacer(modifier = Modifier.height(theme.bestRowSpacing))
-                            CompactBestRow("🎉", "Month", stats.bestMonth?.label, stats.bestMonth?.count, theme)
-                        }
+                        // RIGHT COLUMN: Personal Bests
+                        PersonalBestsSection(engagementStats, theme, Modifier.weight(1f))
                     }
                 }
 

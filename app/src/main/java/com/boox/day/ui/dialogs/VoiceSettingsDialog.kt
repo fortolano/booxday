@@ -1,5 +1,6 @@
 package com.boox.day.ui.dialogs
 
+import com.boox.day.ui.components.disabledButtonLook
 import com.boox.day.ui.permissions.AskState
 import com.boox.day.ui.permissions.rememberPermissionAsk
 import android.content.ActivityNotFoundException
@@ -18,12 +19,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,6 +33,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -96,27 +98,14 @@ fun VoiceSettingsDialog(
                     .padding(EInkTheme.ModernDialog.padding),
                 verticalArrangement = Arrangement.spacedBy(EInkTheme.ModernDialog.contentSpacing)
             ) {
-                // Header with close button
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Voice-to-Text Settings",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = EInkTheme.ModernDialog.titleFontSize,
-                        color = EInkTheme.ModernDialog.titleColor
-                    )
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        modifier = Modifier
-                            .size(EInkTheme.Global.iconSize)
-                            .noRippleClickable { onDismiss() },
-                        tint = EInkTheme.Colors.darkGray
-                    )
-                }
+                // Header: title only. Cancel at the bottom is the one way out (Dialog Rulebook Rule 4;
+                // the header X went, 8 Dec 2026, owner's Palma 3 audit)
+                Text(
+                    text = "Voice-to-Text Settings",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = EInkTheme.ModernDialog.titleFontSize,
+                    color = EInkTheme.ModernDialog.titleColor
+                )
 
                 // Explanatory header
                 Text(
@@ -225,22 +214,16 @@ fun VoiceSettingsDialog(
                         modifier = Modifier
                             .weight(0.4f)
                             .height(EInkTheme.Button.height)
-                            .background(
-                                if (canSave) EInkTheme.Button.primaryBackground
-                                else EInkTheme.Button.disabledBackground,
-                                RoundedCornerShape(EInkTheme.Global.cornerRadius)
+                            .then(
+                                if (canSave) Modifier
+                                    .background(EInkTheme.Button.primaryBackground, RoundedCornerShape(EInkTheme.Global.cornerRadius))
+                                    .border(EInkTheme.Button.primaryBorderWidth, EInkTheme.Button.primaryBorderColor, RoundedCornerShape(EInkTheme.Global.cornerRadius))
+                                // The app's disabled look (8 Dec 2026)
+                                else Modifier.disabledButtonLook(EInkTheme.Global.cornerRadius)
                             )
-                            .border(
-                                EInkTheme.Button.primaryBorderWidth,
-                                if (canSave) EInkTheme.Button.primaryBorderColor
-                                else EInkTheme.Button.disabledBorderColor,
-                                RoundedCornerShape(EInkTheme.Global.cornerRadius)
-                            )
-                            .noRippleClickable {
-                                if (canSave) {
-                                    onSelectMode(selectedMode)
-                                    onDismiss()
-                                }
+                            .noRippleClickable(enabled = canSave) {
+                                onSelectMode(selectedMode)
+                                onDismiss()
                             },
                         contentAlignment = Alignment.Center
                     ) {
@@ -292,26 +275,23 @@ private fun VoiceOptionCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Radio indicator
+            // Round radio indicator, drawn exactly like the app's other radio choices
+            // (components/RadioOption, Preferences' Date Format). It was a square whose filled
+            // centre looked like a stop button for a one-of-two choice (8 Dec 2026, owner's Palma 3
+            // audit). RadioOption itself carries its own label and tap, so only its circle is used here.
             Box(
                 modifier = Modifier
-                    .size(EInkTheme.ModernDialog.RadioIndicator.size)
-                    .border(
-                        EInkTheme.ModernDialog.RadioIndicator.borderWidth,
-                        if (isSelected) EInkTheme.ModernDialog.RadioIndicator.fillColor
-                        else EInkTheme.ModernDialog.RadioIndicator.borderColor,
-                        RoundedCornerShape(EInkTheme.ModernDialog.RadioIndicator.cornerRadius)
-                    ),
+                    .size(EInkTheme.Checkbox.size)
+                    .border(EInkTheme.Checkbox.borderWidth, EInkTheme.Checkbox.borderColor, CircleShape)
+                    .padding(EInkTheme.Global.spacingSmall),
                 contentAlignment = Alignment.Center
             ) {
                 if (isSelected) {
                     Box(
                         modifier = Modifier
-                            .size(EInkTheme.ModernDialog.RadioIndicator.size - EInkTheme.ModernDialog.RadioIndicator.innerPadding * 2)
-                            .background(
-                                EInkTheme.ModernDialog.RadioIndicator.fillColor,
-                                RoundedCornerShape(EInkTheme.ModernDialog.RadioIndicator.cornerRadius)
-                            )
+                            .size(EInkTheme.Global.paddingMedium)
+                            .clip(CircleShape)
+                            .background(EInkTheme.Checkbox.checkedBackground)
                     )
                 }
             }
