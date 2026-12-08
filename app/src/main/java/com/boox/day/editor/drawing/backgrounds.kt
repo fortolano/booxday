@@ -50,10 +50,6 @@ private val defaultPaint = Paint().apply {
 
 // For drawing Hexagons
 private val defaultPaintStroke = defaultPaint.copy().apply { this.style = Paint.Style.STROKE }
-private val marginPaint = Paint().apply {
-    this.color = Color.MAGENTA
-    this.strokeWidth = 2f
-}
 private val paginationLinePaint = Paint().apply {
     color = Color.RED
     strokeWidth = 4f
@@ -367,7 +363,6 @@ fun drawBg(
     scale: Float = 1f, // When exporting, we change scale of canvas. therefore canvas.width/height is scaled
     page: PageView? = null,
     clipRect: Rect? = null, // before the scaling
-    showMargin: Boolean = true, // Exports leave it out: it is a guide for the screen, and came out as a magenta line
     authorCanvasWidth: Int? = null
 ) {
     clipRect?.let {
@@ -418,25 +413,11 @@ fun drawBg(
             }
         }
     }
-    if (showMargin) drawMargin(canvas, scroll, scale)
-
     if (GlobalAppSettings.current.visualizePdfPagination) {
         drawPaginationLine(canvas, scroll, scale)
     }
     if (clipRect != null) {
         canvas.restore()
-    }
-}
-
-// TODO: make sure it respects horizontal scroll
-fun drawMargin(canvas: Canvas, scroll: Offset, scale: Float) {
-    // in landscape orientation add margin to indicate what will be visible in vertical orientation.
-    if (SCREEN_WIDTH > SCREEN_HEIGHT || scale < 1.0f || scroll.x > 1) {
-        val margin = min(SCREEN_HEIGHT, SCREEN_WIDTH) - scroll.x
-        // Draw vertical line with x= SCREEN_HEIGHT
-        canvas.drawLine(
-            margin, padding.toFloat(), margin, (SCREEN_HEIGHT / scale - padding), marginPaint
-        )
     }
 }
 

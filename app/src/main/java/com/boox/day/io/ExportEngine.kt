@@ -539,7 +539,7 @@ class ExportEngine(
             // Scale = 1f (bitmap is native logical size)
             drawBg(
                 context, canvas, data.page.getBackgroundType(), data.page.background,
-                frame.corner, showMargin = false, authorCanvasWidth = data.page.authorCanvasWidth
+                frame.corner, authorCanvasWidth = data.page.authorCanvasWidth
             )
             MemoPageRenderer.drawMemoPage(context, canvas, content, frame.corner)
         } catch (e: Throwable) {
@@ -582,7 +582,6 @@ class ExportEngine(
             data.page.background,
             corner,
             scaleFactor,
-            showMargin = false,
             authorCanvasWidth = data.page.authorCanvasWidth
         )
         MemoPageRenderer.drawMemoPage(context, canvas, data.content, corner)

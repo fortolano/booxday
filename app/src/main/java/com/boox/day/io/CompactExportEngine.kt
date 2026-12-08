@@ -387,7 +387,7 @@ class CompactExportEngine(
             val corner = Offset(block.page.left.toFloat(), block.top.toFloat())
             drawBg(
                 context, canvas, row.getBackgroundType(), row.background,
-                corner, showMargin = false, authorCanvasWidth = row.authorCanvasWidth
+                corner, authorCanvasWidth = row.authorCanvasWidth
             )
             MemoPageRenderer.drawMemoPage(context, canvas, content, corner)
         } catch (e: Throwable) {
@@ -529,7 +529,7 @@ class CompactExportEngine(
             canvas.clipRect(0, 0, width, height)
             drawBg(
                 context, canvas, row.getBackgroundType().resolveForExport(null), row.background,
-                corner, scale, showMargin = false, authorCanvasWidth = row.authorCanvasWidth
+                corner, scale, authorCanvasWidth = row.authorCanvasWidth
             )
             MemoPageRenderer.drawMemoPage(context, canvas, content, corner)
         } finally {
