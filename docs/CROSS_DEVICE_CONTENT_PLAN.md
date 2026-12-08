@@ -207,7 +207,7 @@ For a future screen that is not 300 ppi, one number per model (its true ppi, che
 
 Fit is measured from the content, not from which tablet wrote the page: a Go 10.3 memo that uses only the left 60% of the page opens at real size on a Go 7.
 
-**Parts.** At real size on a page taller or wider than the view, the user steps by parts as well as dragging. Part boundaries are placed in blank rows (`MemoPageRenderer.blankRows`), so a line is never sliced when a blank row is within reach. The counter reads "Page 1 · part 2 of 3" (wording is the owner's call). Stepping is `PageView.jumpTo`, which already exists.
+**Parts (dropped by the owner, 8 Dec 2026: no stepping by parts anywhere; two fingers move the page at real size and in the whole page view, and "Show whole page" in the toolbar menu shows the rest. What follows is the plan as first written).** At real size on a page taller or wider than the view, the user steps by parts as well as dragging. Part boundaries are placed in blank rows (`MemoPageRenderer.blankRows`), so a line is never sliced when a blank row is within reach. The counter reads "Page 1 · part 2 of 3" (wording is the owner's call). Stepping is `PageView.jumpTo`, which already exists.
 
 ### 3.3 Tasks: a list item with its own ink (decisions C and H, accepted)
 
@@ -450,7 +450,7 @@ Nothing visible changes.
 - **`compat/DevicePanel`** (S2): the tablets by their panel pixels (Go 10.3 and Note Air6 C share one entry), 300 ppi each, with a size class (large, medium, small tablet, handheld). An unknown screen is taken as 300 ppi and sized by its short side. **By pixels, not by model name:** the pixels are known for all six, the model strings were never collected for the Go 7, and two models share a panel.
 - **W2:** `LocalDeviceGeometry.fromDevice` records `DevicePanel.of(w, h).ppi`, so a new page on a 10.3-inch tablet says 300. `Page.writtenPpi` (`data/db/Page.kt`) is the way to read it and turns an old 385 into 300. Stored values are left as they are; nothing draws from this figure yet. Not seen on a tablet: a new page's saved figure.
 - **W5:** dropped, see 2.6.
-- **`editor/MemoView`** (S3): `fit` (1 when the page fits, else view width ÷ the width the content needs; also the whole page view's scale), `opening` (100%, 75%, 55%), `parts` (bands that end in a blank row whenever one is inside the screenful; left to right within a band when the page is wider than the view; takes a scale, so the whole page view can step by its own screenfuls) and `plan`. Not used on screen yet.
+- **`editor/MemoView`** (S3): `fit` (1 when the page fits, else view width ÷ the width the content needs; also the whole page view's scale), `opening` (100%, 75%, 55%), `parts` (bands that end in a blank row whenever one is inside the screenful; left to right within a band when the page is wider than the view; takes a scale, so the whole page view can step by its own screenfuls) and `plan`. Not used on screen yet. (`parts` and `plan` were removed in phase 3, 8 Dec 2026, when the owner dropped stepping by parts; `wholePageTops` took their place.)
 
 **Choices made while building (the owner can reverse each)**
 
@@ -464,7 +464,7 @@ Nothing visible changes.
 
 Decision G is taken; decision I is taken too (plain black, 8 Dec 2026). UI goes to the owner one element at a time.
 
-**What changes for the user:** a memo written on a bigger tablet opens with the whole width visible. A tap goes to real size at that spot. Marks at the screen edge show when there is ink beyond it. A long or wide page can be stepped through in parts.
+**What changes for the user:** a memo written on a bigger tablet opens with the whole width visible. A tap goes to real size at that spot. Marks at the screen edge show when there is ink beyond it. ~~A long or wide page can be stepped through in parts.~~ (Dropped by the owner, 8 Dec 2026: two fingers move the page.)
 
 **Tasks**
 
@@ -473,8 +473,8 @@ Decision G is taken; decision I is taken too (plain black, 8 Dec 2026). UI goes 
    - Picture: `MemoPageRenderer.drawMemoPage` into a view-sized bitmap through `canvas.scale`, off the main thread, cached by page id + content version + size. It must draw markers the way the canvas does (it does not pass `markerDots` today). Decision I picks plain black or smooth grey.
    - Taller than the view at that scale: ~~step down by parts; no free scrolling~~ **changed by the owner, 8 Dec 2026:** it moves up and down with the two-finger drag the real-size page already has, with no buttons, swipe or part label; a hint at the bottom ("Drag with two fingers to see more", the look of the app's toast) stays until the page is moved.
 2. **Opening rule** from `MemoView` (3.2). Pages that fit open exactly as today.
-3. **Parts at real size.** Next and previous part controls beside the page counter (`Toolbar.kt` `pageNav`, and `PalmaPageNavControl` in `PalmaToolbars.kt`). New toolbar code goes in `SplitOutOfSharedToolbar { }`.
-4. **Edge marks** (S4) on all four sides, replacing "more below". Tapping a mark steps one part that way.
+3. ~~**Parts at real size.**~~ **Dropped by the owner, 8 Dec 2026:** two fingers already move the page at real size, and "Show whole page" shows the rest. `MemoView.parts` and `plan` are removed. As first written: Next and previous part controls beside the page counter (`Toolbar.kt` `pageNav`, and `PalmaPageNavControl` in `PalmaToolbars.kt`). New toolbar code goes in `SplitOutOfSharedToolbar { }`.
+4. **Edge marks** (S4) on all four sides, replacing "more below". ~~Tapping a mark steps one part that way.~~ (No parts any more: what a tap on a mark does, if anything, is the owner's call when the marks are shown.)
 5. **A way back to the whole page view** from real size: the toolbar entry that is debug-only today, shown only when the page does not fit.
 6. Remote changes while the view is open: redraw from the new content version; keep the reader on the same sheet position, not the same part number.
 7. Render tests for the view at the six sizes (pattern: `ui/Phase4UiPolishRenderTest`, add a Palma profile), looked at once by eye.
@@ -484,9 +484,9 @@ Decision G is taken; decision I is taken too (plain black, 8 Dec 2026). UI goes 
 
 - [ ] A memo written edge to edge on the Go 10.3 opens on each smaller device with all of its ink visible and no gesture.
 - [ ] A memo that fits opens exactly as it does today on every device.
-- [ ] No part boundary crosses a stroke when a blank row is inside the screenful.
+- [x] ~~No part boundary crosses a stroke when a blank row is inside the screenful.~~ No parts any more (owner, 8 Dec 2026).
 - [ ] Opening, paging and closing the view writes no database rows and queues no sync ops (assert on `sync_outbox_op` and the tables' counts).
-- [ ] No bitmap larger than the view is created; opening the view is one screen refresh; a step is one refresh.
+- [ ] No bitmap larger than the view is created; opening the view is one screen refresh; ~~a step is one refresh~~ (no steps: a two-finger drag draws at most one picture every 100 ms).
 - [ ] The pen writes normally right after leaving the view (the page map's finish is reused; check on the Go 10.3 and the Note Air6 C, which has the hardware display controller).
 - [ ] Method sizes measured: `MainScreen` and `SharedToolbar` under their limits.
 - [ ] On tablets: Go 10.3 page on the Palma 3 and on the Note Mini C.
@@ -502,7 +502,7 @@ Decision G is taken; decision I is taken too (plain black, 8 Dec 2026). UI goes 
 - **The opening rule (task 2, 8 Dec 2026):** `MemoNavigator.onPageShown`, called by `MemoNavigationEffects` when a Memos page or the Memos tab comes on screen: it waits for the page's content, and a page wider than the screen opens in the whole page view by itself. A page that fits is not touched. A full screen change puts the view back if it was open (`onCanvasResized`). Seen on the Palma 3: the 7 Dec page opens whole, 8 Dec (fits) opens as before. Not checked: the pen right after leaving the view, the app's cold start on a too-wide page, full screen. The sideways tip and the overview wording (the 75% and 55% steps) are not shown yet: wording is the owner's.
 - **The page changes under the view (task 6, 8 Dec 2026):** while the view is open the navigator listens to the canvas's redraw signal (`DrawCanvas.forceUpdate`: a sync from another tablet, Undo on the toolbar) and draws the same place on the page again, at the new scale if the width changed; it closes when the page now fits. The pen stays off meanwhile (the canvas's redraw honours the open map session). Not checked on a tablet.
 - **Removed (owner, 8 Dec 2026):** the two "Spike" entries in the debug toolbar menu (drag screen mode, frame gap). `PanSpikeSettings` now holds the released values only (Fast (X), 100 ms).
-- **Not built yet:** parts at real size (3), edge marks (4), the render tests at six sizes (7), Help and the tip (8), and the "writes no rows" check.
+- **Not built yet:** edge marks (4), the render tests at six sizes (7), Help and the tip (8), and the "writes no rows" check.
 - **Noticed, for task 4:** at real size with the view moved right, the canvas draws a magenta line at this screen's own right edge (old page-edge marker from before this plan). The owner decides whether it stays once edge marks exist.
 
 **Risks**
@@ -562,7 +562,7 @@ Phases 3 and 4 must be done.
 
 1. The whole page view drawn a quarter turn, with taps mapped back, on the Go 6, Go 7 and Palma 3. The app stays upright; only this view turns.
 2. Entry: a control in the whole page view; where the device has a rotation sensor, offer it when the device is turned (never switch without the user's action until the owner has tried it).
-3. Stepping down the page by parts, as in phase 3.
+3. Moving down the page as in phase 3 (two fingers; stepping by parts was dropped by the owner on 8 Dec 2026).
 4. Read-only. Writing sideways is a separate decision after this ships.
 5. Later, optional: on the large tablets held sideways, two parts side by side.
 

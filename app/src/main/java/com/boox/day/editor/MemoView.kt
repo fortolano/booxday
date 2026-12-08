@@ -1,12 +1,11 @@
 package com.boox.day.editor
 
 import android.graphics.RectF
-import kotlin.math.ceil
 import kotlin.math.min
 
 /**
  * How a memo page is looked at on this screen (Dec 2026): whether it fits, which view it opens in
- * and where it is split into parts. Every threshold is here (decision G of the cross-device plan).
+ * and how far a shrunk page can be moved. Every threshold is here (decision G of the cross-device plan).
  * Pure: page pixels in, page pixels out. Nothing here is saved or synced.
  *
  * Fit is measured from the content, not from which tablet wrote the page: a Go 10.3 memo that uses
@@ -24,8 +23,6 @@ object MemoView {
         /** Whole page as an overview only: too small to read. */
         OVERVIEW,
     }
-
-    data class Plan(val fit: Float, val opening: Opening, val parts: List<RectF>)
 
     /** At or above this share of real size the whole page is readable as it is. */
     const val WHOLE_PAGE_MIN_FIT = 0.75f
@@ -56,44 +53,6 @@ object MemoView {
         else -> Opening.OVERVIEW
     }
 
-    /**
-     * The page as a list of parts, each at most one screenful at [scale], in reading order: top to
-     * bottom, and left to right within a band when the page is wider than the view.
-     *
-     * A band ends in a blank row whenever one lies inside the screenful, so a line of writing is
-     * never sliced there; only something taller than the screen itself is cut. [blankRows] comes
-     * from [SheetGeometry.blankRows]. An empty page is one part.
-     */
-    fun parts(content: RectF?, blankRows: List<Float>, viewWidth: Int, viewHeight: Int, scale: Float = 1f): List<RectF> {
-        val screenW = viewWidth / scale
-        val screenH = viewHeight / scale
-        if (content == null || screenW <= 0f || screenH <= 0f) return listOf(RectF(0f, 0f, screenW, screenH))
-
-        val top = min(0f, content.top)
-        val cuts = mutableListOf(top)
-        var start = top
-        while (content.bottom - start > screenH + EDGE_SLACK_PX) {
-            val limit = start + screenH
-            val cut = blankRows.lastOrNull { it > start && it <= limit } ?: limit
-            cuts += cut
-            start = cut
-        }
-        cuts += content.bottom
-
-        val left = min(0f, content.left)
-        val width = content.right - left
-        val lefts = if (width <= screenW + EDGE_SLACK_PX) {
-            listOf(left)
-        } else {
-            val columns = ceil(width / screenW).toInt()
-            (0 until columns).map { left + it * (width - screenW) / (columns - 1) }
-        }
-
-        return cuts.zipWithNext().flatMap { (bandTop, bandBottom) ->
-            lefts.map { RectF(it, bandTop, it + screenW, bandBottom) }
-        }
-    }
-
     /** Room left under the last ink when the whole page view is moved to its end. */
     const val WHOLE_PAGE_END_ROOM_PX = 60f
 
@@ -108,11 +67,5 @@ object MemoView {
         val screenH = viewHeight / scale
         if (content == null || content.bottom - first <= screenH + EDGE_SLACK_PX) return first..first
         return first..(content.bottom + WHOLE_PAGE_END_ROOM_PX - screenH)
-    }
-
-    /** Fit, opening view and the parts at real size, for a page with [content] on this view. */
-    fun plan(content: RectF?, blankRows: List<Float>, viewWidth: Int, viewHeight: Int): Plan {
-        val fit = fit(content, viewWidth)
-        return Plan(fit, opening(fit), parts(content, blankRows, viewWidth, viewHeight))
     }
 }
