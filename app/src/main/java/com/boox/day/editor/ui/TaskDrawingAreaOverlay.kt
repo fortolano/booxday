@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,6 +16,8 @@ import androidx.compose.material.Divider
 import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,7 +32,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.painterResource
 import com.boox.day.R
+import com.boox.day.data.PageDataManager
 import com.boox.day.data.db.Task
+import com.boox.day.editor.DrawCanvas
+import com.boox.day.editor.utils.TaskStrikeLine
+import com.boox.day.editor.utils.tasksTopOffset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.ui.theme.LayoutProfiles
 
@@ -87,6 +101,31 @@ fun TaskTypedTextOverlay(
     // Connector line color for child tasks
     val connectorColor = EInkTheme.TasksTab.Subtask.textColor
 
+    // A ticked task's strike-through goes through the middle of its handwriting (Dec 2026): where
+    // that is in each row, read from the page's ink off the main thread and again when it changes
+    val tasksPageId = tasks.firstOrNull()?.pageId
+    val hasTicked = tasks.any { it.isCompleted }
+    val strikeMiddles by produceState(emptyMap<Int, Float>(), tasksPageId, rowCount, canvasHeightPx, hasTicked) {
+        if (tasksPageId == null || !hasTicked || canvasHeightPx <= 0) {
+            value = emptyMap()
+            return@produceState
+        }
+        suspend fun read() {
+            value = withContext(Dispatchers.Default) {
+                TaskStrikeLine.middles(
+                    PageDataManager.getStrokes(tasksPageId), canvasHeightPx.toFloat(), rowCount, tasksTopOffset()
+                )
+            }
+        }
+        // The page's ink may still be loading when the rows first show
+        withTimeoutOrNull(3_000L) { while (!PageDataManager.isPageLoaded(tasksPageId)) delay(100) }
+        read()
+        merge(DrawCanvas.forceUpdate.map { }, DrawCanvas.contentChanged).collectLatest {
+            delay(300)  // the page's new content first; a burst of changes is read once
+            read()
+        }
+    }
+
     Column(
         modifier = modifier.fillMaxSize()
     ) {
@@ -128,7 +167,8 @@ fun TaskTypedTextOverlay(
                 isParentTask = isParentTask,
                 recurringState = recurringState,
                 connectorColor = connectorColor,
-                isPalma = isPalma
+                isPalma = isPalma,
+                strikeAt = strikeMiddles[rowIndex] ?: 0.5f
             )
         }
     }
@@ -148,7 +188,9 @@ private fun TaskTypedTextRow(
     isParentTask: Boolean,
     recurringState: Boolean?,
     connectorColor: Color,
-    isPalma: Boolean
+    isPalma: Boolean,
+    /** Where the strike-through of a ticked row goes, as a share of the row's height. */
+    strikeAt: Float = 0.5f
 ) {
     val startPadding = when {
         isChildTask && isPalma -> EInkTheme.TasksTab.Subtask.paddingStartPalma
@@ -235,15 +277,18 @@ private fun TaskTypedTextRow(
             }
         }
 
-        // Strikethrough line for completed tasks (covers handwritten content too)
+        // Strikethrough line for completed tasks (covers handwritten content too): through the
+        // middle of the handwriting where the row has some, else the row's own middle
         if (isCompleted) {
+            val thickness = if (isPalma) 1.dp else EInkTheme.TasksTab.completedStrikethroughThickness
             Divider(
                 color = EInkTheme.TasksTab.completedStrikethroughColor,
-                thickness = if (isPalma) 1.dp else EInkTheme.TasksTab.completedStrikethroughThickness,
+                thickness = thickness,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
-                    .align(Alignment.Center)
+                    .align(Alignment.TopStart)
+                    .offset(y = rowHeight * strikeAt - thickness / 2)
             )
         }
     }
