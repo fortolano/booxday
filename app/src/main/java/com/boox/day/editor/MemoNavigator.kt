@@ -316,6 +316,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         wholeTop = page.scroll.y  // it opens where the real-size view was looking
         layOutWholePage(content, fit)
         log.i("WHOLE_PAGE: open: fit=$fit top=$wholeTop tops=$wholeTops scroll=${page.scroll}")
+        if (byItself) showShrunkPageTipOnce()
         // The page can change under the view (a sync from another tablet, Undo on the toolbar):
         // the canvas is told to redraw, and the view draws the same place on the page again
         wholeWatch?.cancel()
@@ -325,6 +326,16 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
                 onWholePageChanged()
             }
         }
+    }
+
+    /** The first page that opens shrunk on this tablet says why, once (words approved by the owner, 8 Dec 2026). */
+    private fun showShrunkPageTipOnce() {
+        val prefs = page.context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_SHRUNK_TIP_SHOWN, false)) return
+        prefs.edit().putBoolean(KEY_SHRUNK_TIP_SHOWN, true).apply()
+        SnackState.globalSnackFlow.tryEmit(
+            SnackConf(text = "A memo from a bigger tablet opens shrunk. Tap a spot to write there at real size.", duration = SnackConf.DURATION_STANDARD)
+        )
     }
 
     /** Scale and range for [content], the top kept at the same place on the page, and the picture. */
@@ -489,6 +500,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         private const val MAP_HEIGHT_SHARE = 0.6f
 
         private const val PREFS = "memo_viewport"
+        private const val KEY_SHRUNK_TIP_SHOWN = "shrunk_page_tip_shown"
         private const val KEY_FULL_SCREEN_HEIGHT = "full_screen_canvas_height"
 
         /** The navigator of the Memos page shown now (set by the canvas host). */

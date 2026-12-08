@@ -528,6 +528,12 @@ private fun WritingMemosContent() {
 
     SectionSubheader("Full Screen")
     BodyText("The full screen switch hides the calendar, so the page gets the whole screen. Tap it again for the normal view. On Memos it is just before ≡ (inside ≡ on small tablets); on Tasks it is usually inside ≡. When the switch shows a small arrow, there is ink lower on the page than the normal view shows. Slide two fingers on the page to move it and see that ink.")
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    // Cross-device plan phase 3 (Dec 2026); the owner approved the words on 8 Dec 2026
+    SectionSubheader("Pages from a bigger tablet")
+    BodyText("A memo written on a bigger tablet is wider than this screen, so it opens shrunk to show its whole width. Tap a spot to go there at real size and write. Small arrows at the edges show where there is more of the page; slide two fingers to move. To see the whole page again, open ≡ and tap Show whole page.")
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
