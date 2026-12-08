@@ -604,7 +604,7 @@ object EInkTheme {
         val controlColumnWidthPalma = 88.dp
         val checkboxTouchPalma = 42.dp
         val checkboxIconPalma = 21.dp
-        val checkboxBorderWidthPalma = 1.75.dp
+        val checkboxBorderWidthPalma = 1.25.dp           // was 1.75 until 8 Dec 2026: too strong (owner)
         val cardPillTouchPalma = 46.dp
 
         // Touch targets (horizontal widths; vertically fillMaxHeight() = ~48-56dp full row height)

@@ -120,7 +120,8 @@ fun TasksControlColumn(
     isPalma: Boolean = LayoutProfiles.isPalmaScreen
 ) {
     val columnWidth = tasksControlColumnWidth(isPalma = isPalma)
-    val railBorderColor = if (isPalma) EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
+    // Palma 3: the same grey as its row lines, not black (the owner, 8 Dec 2026: the lines were too strong)
+    val railBorderColor = if (isPalma) EInkTheme.TasksTab.rowDividerColor else EInkTheme.Colors.darkGray
     Column(
         modifier = modifier
             .width(columnWidth)
@@ -355,7 +356,7 @@ private fun PalmaTaskControlRowContent(
             onLongPress = onCheckboxLongPress,
             touchSize = EInkTheme.TasksTab.checkboxTouchPalma,
             iconSize = EInkTheme.TasksTab.checkboxIconPalma,
-            borderWidth = if (rowInUse) EInkTheme.TasksTab.checkboxBorderWidthPalma else 1.5.dp,
+            borderWidth = if (rowInUse) EInkTheme.TasksTab.checkboxBorderWidthPalma else 1.dp,
             borderColor = if (rowInUse) EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
         )
 
@@ -384,10 +385,11 @@ private fun PalmaTaskControlRowContent(
                     priority == "A" || priority == "B" -> EInkTheme.Colors.primary
                     else -> EInkTheme.Colors.darkGray
                 }
+                // Thinner on the Palma 3 since 8 Dec 2026 (the owner: the lines were too strong)
                 val pillBorderWidth = when {
-                    !isCompleted && priority == "B" -> 1.75.dp
-                    !isCompleted && priority == "A" -> 1.5.dp
-                    else -> 1.25.dp
+                    !isCompleted && priority == "B" -> 1.25.dp
+                    !isCompleted && priority == "A" -> 1.25.dp
+                    else -> 1.dp
                 }
                 val pillContentColor = when {
                     isCompleted -> EInkTheme.Colors.gray
