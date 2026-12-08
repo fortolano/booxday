@@ -529,7 +529,7 @@ Decision B is taken. Independent review: yes (sync, data).
 **Tasks**
 
 1. **Write here:** in the whole page view, a tap or the first pen touch goes to real size centred on that spot (the tap part exists). The pen touch that triggered it draws nothing.
-2. **Add note:** an action that goes to real size at the first free space below the lowest content, at the left edge. Label and place are the owner's call.
+2. ~~**Add note**~~ **Skipped by the owner, 8 Dec 2026:** a tap on an empty spot of the shrunk page, or a two-finger drag, already does it; one more menu item was not worth it. As first written: an action that goes to real size at the first free space below the lowest content, at the left edge. Label and place are the owner's call.
 3. **Overlap check after a merge:** when applied remote strokes overlap strokes this device wrote since its last sync on the same page, record it on the device (not synced) and show a line on that page offering to move the other tablet's block down. Moving keeps the stroke ids, which sync already carries (`lassoMovedStroke_sameId_arrivesAtItsNewPlace`).
 4. Tests: the overlap rule as pure code; one simulation case with two devices adding offline to the same blank area.
 
@@ -538,7 +538,7 @@ Decision B is taken. Independent review: yes (sync, data).
 - [ ] The 100 mm line from phase 0, drawn on any device, measures 100 mm within 2 mm on every other, and the pen line is 5 px on each.
 - [ ] After a small device adds a note, every older stroke on the page is byte-for-byte unchanged on the large device.
 - [ ] Two offline notes in the same spot are flagged on both devices after sync, never silently stacked; "move below" arrives on the other device.
-- [ ] "Add note" on a Palma 3 lands inside the Palma's width, below everything, on a page written on a Go 10.3.
+- [x] ~~"Add note" on a Palma 3 lands inside the Palma's width, below everything, on a page written on a Go 10.3.~~ No Add note (owner, 8 Dec 2026).
 
 ---
 
