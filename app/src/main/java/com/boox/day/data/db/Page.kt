@@ -43,6 +43,12 @@ data class Page(
     val createdAt: Date = Date(), val updatedAt: Date = Date()
 )
 
+/**
+ * The ppi this page was written at, or null when nobody recorded one. Read this, never
+ * [Page.authorDpi] itself: older builds saved the app's layout density there (385 on a 300 ppi panel).
+ */
+val Page.writtenPpi: Int? get() = com.boox.day.compat.DevicePanel.writtenPpi(authorDpi)
+
 data class PageWithStrokes(
     @Embedded val page: Page, @Relation(
         parentColumn = "id", entityColumn = "pageId", entity = Stroke::class

@@ -105,7 +105,9 @@ data class LocalDeviceGeometry(
             return LocalDeviceGeometry(
                 canvasWidthPx = w,
                 canvasHeightPx = h,
-                physicalDpi = metrics.densityDpi.takeIf { it > 0 } ?: 300,
+                // The panel's own ppi, never metrics.densityDpi: that is the app's layout density
+                // (385 on 10.3-inch screens), which is not what a page is measured in
+                physicalDpi = com.boox.day.compat.DevicePanel.of(w, h).ppi,
                 tasksCanvasHeightPx = measuredTaskH,
                 tasksTopOffsetPx = measuredTop,
                 tasksControlColumnPx = controlCol,
