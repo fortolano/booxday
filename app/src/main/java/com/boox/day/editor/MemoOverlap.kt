@@ -37,7 +37,12 @@ object MemoOverlap {
         while (grew) {
             val top = block.minOf { it.bounds.top } - SAME_NOTE_GAP_PX
             val bottom = block.maxOf { it.bounds.bottom } + SAME_NOTE_GAP_PX
-            val near = rest.filter { it.bounds.bottom >= top && it.bounds.top <= bottom }
+            val left = block.minOf { it.bounds.left } - SAME_NOTE_GAP_PX
+            val right = block.maxOf { it.bounds.right } + SAME_NOTE_GAP_PX
+            // Near above or below, and not off to the side: a note in another column stays put
+            val near = rest.filter {
+                it.bounds.bottom >= top && it.bounds.top <= bottom && it.bounds.right >= left && it.bounds.left <= right
+            }
             grew = near.isNotEmpty()
             block += near
             rest -= near.toSet()
@@ -45,7 +50,18 @@ object MemoOverlap {
         return block
     }
 
-    /** How far down a note with [noteTop] moves to sit under everything on the page ([contentBottom]). */
-    fun moveDownBy(noteTop: Float, contentBottom: Float): Float =
-        (contentBottom + MOVED_NOTE_GAP_PX - noteTop).coerceAtLeast(0f)
+    /**
+     * How far down [note] moves to sit under everything on the page ([contentBottom]).
+     *
+     * Each tablet offers to move the other one's note, so apart they can both be moved. They must
+     * not land on each other again: of the two, the note with the greater first stroke id (the same
+     * answer on every tablet) leaves room above it for [other].
+     */
+    fun moveDownBy(note: List<Ink>, other: List<Ink>, contentBottom: Float): Float {
+        if (note.isEmpty()) return 0f
+        val room = if (other.isNotEmpty() && note.minOf { it.id } > other.minOf { it.id }) {
+            other.maxOf { it.bounds.bottom } - other.minOf { it.bounds.top } + MOVED_NOTE_GAP_PX
+        } else 0f
+        return (contentBottom + MOVED_NOTE_GAP_PX + room - note.minOf { it.bounds.top }).coerceAtLeast(0f)
+    }
 }

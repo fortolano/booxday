@@ -16,6 +16,8 @@ import com.boox.day.devicesync.transport.SyncTransportException
 import com.boox.day.sync.SingleFlight
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import com.boox.day.data.db.DeviceSyncOpType
+import kotlinx.serialization.json.encodeToJsonElement
 import java.io.File
 import java.util.UUID
 
@@ -95,6 +97,7 @@ class DeviceSyncEngine(
 ) {
     private val singleFlight = SingleFlight<String, SyncRunResult>(clock)
     private val json = Json { ignoreUnknownKeys = true }
+    private val overlapJson = Json { encodeDefaults = true }
 
     private sealed class RootInitResult {
         data class Ready(val syncSpaceId: String, val manifest: SyncManifest) : RootInitResult()
@@ -371,6 +374,7 @@ class DeviceSyncEngine(
         if (previous != null && previous != spaceId) {
             Log.i(TAG, "Joined a different sync space: local sync bookkeeping starts over")
             resetLocalSyncTables(db)
+            overlapStore.clearAll()
             identityStore.preSyncBaselinePending = true
             identityStore.lastRemotePeekFingerprint = null
         }
@@ -571,7 +575,10 @@ class DeviceSyncEngine(
                         val skipFailingOps = (fileFailures[fileKey] ?: 0) >= PEER_FAILURES_BEFORE_BACKOFF
                         val out = try {
                             runWithRemoteApplyFlag {
-                                applier.applyBatch(envelope, cursorUpdate, allowMassDeletes, skipFailingOps)
+                                applier.applyBatch(
+                                    envelope, cursorUpdate, allowMassDeletes, skipFailingOps,
+                                    senderHasReadMySeq = peer.peerAcks[identityStore.ensureIdentity().deviceId]
+                                )
                             }
                         } catch (e: SyncApplyFailedException) {
                             fileFailures[fileKey] = (fileFailures[fileKey] ?: 0) + 1
@@ -659,11 +666,18 @@ class DeviceSyncEngine(
                 // Overlapping notes found since the last upload ride on this one (outside the ops
                 // and their hash); they stay queued until an upload has arrived
                 val overlapNotes = overlapStore.notesToSend()
+                overlapStore.markRiding(envelope.seq, overlapNotes)
                 SyncBatchCodec.encodeBatchToFile(
-                    if (overlapNotes.isEmpty()) envelope else envelope.copy(overlaps = overlapNotes), localTmp
+                    if (overlapNotes.isEmpty()) envelope
+                    else envelope.copy(overlaps = overlapJson.encodeToJsonElement(overlapNotes)),
+                    localTmp
                 )
                 transport.uploadOpFile(deviceId, fileName, localTmp)
+                overlapStore.arrived(envelope.seq)
                 overlapStore.clearSent(overlapNotes)
+                overlapStore.recordUploaded(
+                    envelope.seq, envelope.ops.filter { it.type == DeviceSyncOpType.STROKE_ADD }.map { it.entityId }
+                )
                 identityStore.lastUploadedSeq = envelope.seq
                 syncDao.deleteOutboxByIds(rowIds)
                 lastSeq = envelope.seq
@@ -696,6 +710,10 @@ class DeviceSyncEngine(
                 fileName in remoteNames -> {
                     // It did arrive: only the reply was lost.
                     identityStore.descriptorDirty = true
+                    overlapStore.arrived(seq)
+                    overlapStore.recordUploaded(
+                        seq, rows.filter { it.opType == DeviceSyncOpType.STROKE_ADD }.map { it.entityId }
+                    )
                     syncDao.deleteOutboxByIds(rowIds)
                     pushedOps += rows.size
                     pushedBatches++

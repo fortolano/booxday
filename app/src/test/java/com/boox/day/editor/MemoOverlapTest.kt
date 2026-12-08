@@ -36,8 +36,28 @@ class MemoOverlapTest {
         assertTrue(MemoOverlap.otherNote(listOf(ink("a", 80f, 910f, 400f, 955f)), emptyList()).isEmpty())
     }
 
+    @Test fun `a note in another column on the same line is not part of it`() {
+        val arrived = listOf(ink("a1", 80f, 910f, 400f, 955f), ink("right", 1200f, 905f, 1700f, 950f))
+        assertEquals(listOf("a1"), MemoOverlap.otherNote(arrived, mine).map { it.id })
+    }
+
     @Test fun `the moved note goes under everything on the page, and never up`() {
-        assertEquals(1030f + MemoOverlap.MOVED_NOTE_GAP_PX - 910f, MemoOverlap.moveDownBy(noteTop = 910f, contentBottom = 1030f), 0.01f)
-        assertEquals(0f, MemoOverlap.moveDownBy(noteTop = 2000f, contentBottom = 1030f), 0.01f)
+        val gap = MemoOverlap.MOVED_NOTE_GAP_PX
+        val a = listOf(ink("a1", 80f, 910f, 400f, 955f))
+        assertEquals(1030f + gap - 910f, MemoOverlap.moveDownBy(a, mine, contentBottom = 1030f), 0.01f)
+        assertEquals(0f, MemoOverlap.moveDownBy(listOf(ink("a1", 80f, 2000f, 400f, 2050f)), mine, contentBottom = 1030f), 0.01f)
+    }
+
+    @Test fun `when each tablet moves the other one's note, the two do not land on each other`() {
+        val gap = MemoOverlap.MOVED_NOTE_GAP_PX
+        val a = listOf(ink("a1", 80f, 910f, 400f, 955f))
+        val contentBottom = 955f
+        // One tablet moves a, the other moves mine, each from the page as it was
+        val aDown = MemoOverlap.moveDownBy(a, mine, contentBottom)
+        val mineDown = MemoOverlap.moveDownBy(mine, a, contentBottom)
+        val aTop = 910f + aDown; val aBottom = 955f + aDown
+        val mineTop = 900f + mineDown; val mineBottom = 950f + mineDown
+        assertTrue(aBottom + gap <= mineTop || mineBottom + gap <= aTop)
+        assertTrue(aTop >= contentBottom + gap && mineTop >= contentBottom + gap)
     }
 }

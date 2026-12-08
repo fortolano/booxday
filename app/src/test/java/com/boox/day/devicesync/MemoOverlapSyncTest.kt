@@ -7,7 +7,6 @@ import com.boox.day.data.db.DayPage
 import com.boox.day.data.db.Page
 import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.StrokePoint
-import com.boox.day.editor.MemoOverlap
 import com.boox.day.editor.utils.Pen
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -80,8 +79,7 @@ class MemoOverlapSyncTest {
         before.forEach { (id, points) -> assertEquals(points, go103.db.strokeDao().getById(id)!!.points) }
 
         // "Move It Below" on the Go 10.3: the Go 6's note goes under everything, same id
-        val b1 = go103.db.strokeDao().getById("b1")!!
-        val dy = MemoOverlap.moveDownBy(noteTop = b1.top, contentBottom = 430f)
+        val dy = 200f
         go103.wallClock.addAndGet(5_000L)
         go103.db.strokeDao().deleteAll(listOf("b1"))
         go103.db.strokeDao().create(stroke("b1", 80f, 310f + dy, 600f, 360f + dy))

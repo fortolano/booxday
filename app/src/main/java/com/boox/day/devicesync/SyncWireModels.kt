@@ -71,9 +71,10 @@ data class SyncBatchEnvelope(
     /**
      * Notes that landed on top of each other, found by the sender while applying (Dec 2026).
      * Outside [ops] and their hash: a hint for the other tablets, never data. A build without the
-     * field ignores it.
+     * field ignores it. Kept as raw JSON here and read leniently where it is used: a hint this
+     * build cannot read must never stop a batch whose ops are good.
      */
-    val overlaps: List<MemoOverlapNote> = emptyList()
+    val overlaps: JsonElement? = null
 )
 
 /**
@@ -82,9 +83,9 @@ data class SyncBatchEnvelope(
  */
 @Serializable
 data class MemoOverlapNote(
-    val pageId: String,
-    val senderNote: List<String>,
-    val otherNote: List<String>
+    val pageId: String = "",
+    val senderNote: List<String> = emptyList(),
+    val otherNote: List<String> = emptyList()
 )
 
 @Serializable

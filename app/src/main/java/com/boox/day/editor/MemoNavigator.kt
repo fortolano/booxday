@@ -329,10 +329,18 @@ class MemoNavigator(
         overlapStore.clearOffer(pageId)
         OverlapOfferState.pageId = null
         if (offer == null) return
-        val note = PageDataManager.getStrokes(pageId).filter { it.id in offer.moveIds }
+        val strokes = PageDataManager.getStrokes(pageId)
+        fun ink(ids: List<String>) = strokes.filter { it.id in ids }
+            .map { MemoOverlap.Ink(it.id, RectF(it.left, it.top, it.right, it.bottom)) }
+        // Only what is still on top of the other note, with the rest of that note: ink that was
+        // moved clear since (by the other tablet, or by hand) stays where it is
+        val other = ink(offer.otherIds)
+        val noteInk = MemoOverlap.otherNote(ink(offer.moveIds), other)
+        val noteIds = noteInk.map { it.id }.toSet()
+        val note = strokes.filter { it.id in noteIds }
         val content = PageDataManager.contentBounds(pageId)
         if (note.isEmpty() || content == null) return
-        val dy = MemoOverlap.moveDownBy(noteTop = note.minOf { it.top }, contentBottom = content.bottom)
+        val dy = MemoOverlap.moveDownBy(noteInk, other, contentBottom = content.bottom)
         if (dy <= 0f) return
         val moved = note.map { com.boox.day.editor.utils.offsetStroke(it, Offset(0f, dy)) }
         page.replaceStrokes(note.map { it.id }, moved)

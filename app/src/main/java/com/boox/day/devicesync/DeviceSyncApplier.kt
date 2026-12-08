@@ -106,10 +106,16 @@ class DeviceSyncApplier(
         envelope: SyncBatchEnvelope,
         peerCursorUpdate: SyncPeerCursor? = null,
         allowMassDeletes: Boolean = false,
-        skipFailingOps: Boolean = false
+        skipFailingOps: Boolean = false,
+        /**
+         * The last upload of this tablet the sender had read, by its own record in the cloud; null
+         * when not known. Ink this tablet uploaded after that was not on the sender's screen when
+         * it wrote what this batch brings.
+         */
+        senderHasReadMySeq: Long? = null
     ): ApplyOutcome = applyInternal(
         remoteDeviceId = envelope.deviceId,
-        ops = envelope.ops,
+        ops = envelope.ops.also { this.senderHasReadMySeq = senderHasReadMySeq },
         tombstones = emptyList(),
         peerCursorUpdate = peerCursorUpdate,
         allowMassDeletes = allowMassDeletes,
@@ -117,13 +123,21 @@ class DeviceSyncApplier(
     ).also { outcome ->
         // What the sender found while it applied: the same offer on this tablet. The note it moves
         // is the sender's, the one that reached the cloud second.
-        if (outcome is ApplyOutcome.Applied) {
-            for (note in envelope.overlaps) {
-                if (db.pageDao().getById(note.pageId) == null) continue
-                overlapStore.addOffer(note.pageId, moveIds = note.senderNote, otherIds = note.otherNote)
-            }
+        // A hint only: unreadable, or not storable, it is dropped; the batch is in either way.
+        // The page may come in a later file, so it is not asked for here: an offer is checked
+        // against the page's ink when the page is shown.
+        if (outcome is ApplyOutcome.Applied && envelope.overlaps != null) {
+            runCatching {
+                for (note in json.decodeFromJsonElement<List<MemoOverlapNote>>(envelope.overlaps)) {
+                    if (note.pageId.isBlank()) continue
+                    overlapStore.addOffer(note.pageId, moveIds = note.senderNote, otherIds = note.otherNote)
+                }
+            }.onFailure { Log.w(TAG, "Overlap notes not read: ${it.javaClass.simpleName}") }
         }
     }
+
+    /** Set for the batch being applied (batches are applied one at a time). */
+    @Volatile private var senderHasReadMySeq: Long? = null
 
     suspend fun applySnapshot(
         snapshot: SyncSnapshotEnvelope,
@@ -1873,7 +1887,13 @@ class DeviceSyncApplier(
     private fun recordOverlaps(newMemoStrokes: List<Stroke>) {
         if (newMemoStrokes.isEmpty()) return
         val syncDao = db.deviceSyncDao()
-        val unsent = (syncDao.getPendingStrokeAddIds() + syncDao.getUntrackedStrokeIds()).toSet()
+        // Not seen by the sender when it wrote: ink still waiting here, and ink this tablet had
+        // uploaded but the sender had not read (two tablets syncing at the same moment both find
+        // their queue empty when the other's ink comes)
+        val unsent = (
+            syncDao.getPendingStrokeAddIds() + syncDao.getUntrackedStrokeIds() +
+                (senderHasReadMySeq?.let { overlapStore.uploadedAfter(it) } ?: emptySet())
+            ).toSet()
         if (unsent.isEmpty()) return
         fun ink(strokes: List<Stroke>) = strokes.map {
             com.boox.day.editor.MemoOverlap.Ink(it.id, android.graphics.RectF(it.left, it.top, it.right, it.bottom))
