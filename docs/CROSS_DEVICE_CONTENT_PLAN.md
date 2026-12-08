@@ -39,7 +39,7 @@ Paths are relative to `app/src/main/java/com/boox/day/` unless they start with `
 | 2 | Sheet geometry groundwork | Small to medium | none | **Done 7 Dec 2026, on `main`.** Nothing visible changes. Open: the owner draws with each pen once on a tablet. See "What was built" under phase 2 |
 | 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | **Built and on `main` (8 Dec 2026), not released.** A page wider than the screen opens shrunk in plain black (decision I), moves with two fingers, a tap goes to real size with arrows at the edges, "Show whole page" in the menu is the way back; Help topic and a one-time tip. The owner dropped stepping by parts. Seen on the Palma 3, Note Mini C and Go 6 (the drag by the owner on the Go 6). Open: see "Built so far" under phase 3 |
 | 4 | Writing across sizes | Medium | Phase 3 | **Built and on `main` (8 Dec 2026), not released.** A pen touch on a shrunk page goes to real size; two notes written apart in the same spot are found at sync and offered on both tablets ("Notes from two tablets overlap here." / Leave It / Move It Below); "Add note" skipped by the owner. Independent review done, findings fixed. Tried by the owner on the Go 6 and Palma 3. Open: see "Built so far" under phase 4 |
-| 5 | Tasks on every size | Medium | Phase 1 | Not started |
+| 5 | Tasks on every size | Medium | Phase 1 | **Done and on `main` (8 Dec 2026), not released.** Task ink from another tablet leaves 15% air in the row (owner's pick); text rows skipped by the owner; the fit's edge cases checked. Task 3 (sync a task's place as its order) stays unbuilt: optional, and it needs its own decision |
 | 6 | Sideways reading | Large | Phases 3 and 4 | Not started |
 | 7 | Experiments behind an evidence gate | Optional | Phase 0's test set | Not started |
 
@@ -561,17 +561,17 @@ Phase 1 must be done.
 
 **Tasks**
 
-1. **Text-first rows on the handheld:** when a task's fit is below about 60%, show its text in the row (typed, converted, else recognised) with a small mark that handwriting exists, and the handwriting in the task card. Showing recognised text in a row is new (2.4): propose the look to the owner first.
-2. **Edge cases of the fit:** a task whose ink is taller than the local row; a task with ink left of the writing area; an empty task with a box but no ink.
+1. ~~**Text-first rows on the handheld**~~ **Skipped by the owner, 8 Dec 2026:** real Go 10.3 tasks on the Palma 3 and Go 6 are readable as shrunk handwriting, and recognised text can be wrong; to be looked at again only if a real task turns out too small to read. As first written: when a task's fit is below about 60%, show its text in the row (typed, converted, else recognised) with a small mark that handwriting exists, and the handwriting in the task card. Showing recognised text in a row is new (2.4): propose the look to the owner first.
+2. **Edge cases of the fit:** a task whose ink is taller than the local row; a task with ink left of the writing area; an empty task with a box but no ink. **Checked 8 Dec 2026, no change needed:** tall ink is scaled between the row's lines (`tallInk_shrinksUntilItIsBetweenTheRowsLines`); nothing is clamped, so ink left of the writing area keeps its shape and place relative to the row, as on the tablet that wrote it (`nothingIsClamped_theShapeOfInkOutsideTheBoxIsKept`); a task with no ink has scale 1 (`TaskInkFit.fit`, first line).
    - **Owner's wish (7 Dec 2026, seen on the Palma 3):** a fitted task fills its row right up to the edges ("SHORT TASK" from the Note Mini C ends on the row's last pixel, at 87%). The owner would like it a little smaller, to leave some air in the row; about 15% was mentioned. Not decided: propose the look here (a margin inside the row, or a flat reduction) and let the owner pick on the tablet. It is display only (one number in `TaskInkFit`), so nothing stored or synced changes.
    - **Built, and kept at 15% by the owner (8 Dec 2026, on `main`):** ink from another tablet may fill 85% of the row's width and height (`TaskInkFit.AIR`), so it ends with air before the row's end and between its lines; ink written on this tablet is not touched. `TaskInkFit.RULE_VERSION` 2: each tablet makes its copies again from the originals once (`TasksInkLayout.fitRuleChanged`, device-only prefs `task_ink_fit`). Seen on the Palma 3: "SHORT TASK" from the Note Mini C is smaller and ends well before the edge. Task ink tests (38) pass.
 3. **Later, optional:** sync a task's place as its order in the day's list, not as page and row, so each device pages its own number of rows. Full screen re-paging shows the local half of this already. This changes the task wire fields and needs its own decision.
 
 **Done when**
 
-- [ ] No task ink is cut off or under the control column on any of the six sizes (render test + the Palma 3 and Go 6 on a tablet).
-- [ ] A long Go 10.3 task on the Palma 3 is readable as text, and its handwriting opens in one tap.
-- [ ] Recognised text shown in a row is never saved as the task's typed text.
+- [x] No task ink is cut off or under the control column on any of the six sizes (render test + the Palma 3 and Go 6 on a tablet). Seen 8 Dec 2026 on the Palma 3 and the Go 6 (the Go 10.3's 29 Oct tasks, and the Note Mini C's "SHORT TASK"); the fit tests hold the rule for any row. No render test at the six sizes was written.
+- [x] ~~A long Go 10.3 task on the Palma 3 is readable as text, and its handwriting opens in one tap.~~ No text rows (owner, 8 Dec 2026).
+- [x] ~~Recognised text shown in a row is never saved as the task's typed text.~~ No recognised text is shown in a row.
 
 ---
 
