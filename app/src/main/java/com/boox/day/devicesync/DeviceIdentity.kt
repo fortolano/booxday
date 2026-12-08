@@ -228,6 +228,18 @@ class DeviceIdentityStore internal constructor(
         get() = prefs.getBoolean(KEY_POST_RESTORE_PENDING, false)
         set(value) { prefs.edit().putBoolean(KEY_POST_RESTORE_PENDING, value).apply() }
 
+    /**
+     * Sync waits for the user's choice after a backup was restored. Saved before this returns
+     * (`commit`, not `apply`): the app restarts right after a restore, and a write still waiting in
+     * the background is lost when the process ends. Then sync ran unasked after the restart.
+     */
+    fun pauseAfterRestore() {
+        prefs.edit()
+            .putBoolean(KEY_POST_RESTORE_PENDING, true)
+            .putString(KEY_PAUSED_REASON, SyncPausedReason.POST_RESTORE.key)
+            .commit()
+    }
+
     var lastCompactionAt: Long
         get() = prefs.getLong(KEY_LAST_COMPACTION_AT, 0L)
         set(value) { prefs.edit().putLong(KEY_LAST_COMPACTION_AT, value).apply() }

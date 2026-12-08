@@ -64,6 +64,51 @@ class PostRestoreSyncPauseTest {
         uuidGenerator = { id }
     ).apply { ensureIdentity(); deviceName = id; syncEnabled = true }
 
+    /**
+     * Preferences as they are when the process ends right after a write: what was written with
+     * `apply()` (to disk later, in the background) is lost, what was written with `commit()` is kept.
+     */
+    private fun prefsOfAProcessAboutToEnd(real: android.content.SharedPreferences): android.content.SharedPreferences {
+        fun editor(realEditor: android.content.SharedPreferences.Editor): android.content.SharedPreferences.Editor {
+            lateinit var proxy: android.content.SharedPreferences.Editor
+            proxy = java.lang.reflect.Proxy.newProxyInstance(
+                javaClass.classLoader, arrayOf(android.content.SharedPreferences.Editor::class.java)
+            ) { _, method, args ->
+                when (method.name) {
+                    "apply" -> null
+                    "commit" -> realEditor.commit()
+                    else -> { method.invoke(realEditor, *(args ?: emptyArray())); proxy }
+                }
+            } as android.content.SharedPreferences.Editor
+            return proxy
+        }
+        return java.lang.reflect.Proxy.newProxyInstance(
+            javaClass.classLoader, arrayOf(android.content.SharedPreferences::class.java)
+        ) { _, method, args ->
+            if (method.name == "edit") editor(real.edit()) else method.invoke(real, *(args ?: emptyArray()))
+        } as android.content.SharedPreferences
+    }
+
+    /**
+     * The app restarts (the process exits) a few milliseconds after a restore. 7 Dec 2026: the pause
+     * was written in the background, was not on disk yet when the process ended, and sync ran
+     * unasked after the restart. It has to be saved by the time the call returns.
+     */
+    @Test
+    fun restorePause_isSavedBeforeTheAppRestarts() {
+        val signer = DeviceIdentityStore.HmacSigner { "disk:".toByteArray() + it }
+        val real = context.getSharedPreferences("restore_gate_disk_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        DeviceIdentityStore(real, signer, uuidGenerator = { "dev-disk" }).apply { ensureIdentity(); syncEnabled = true }
+        val endingProcess = DeviceIdentityStore(prefsOfAProcessAboutToEnd(real), signer, uuidGenerator = { "dev-disk" })
+
+        PostRestoreSyncGate.markRestoreCompleted(context, endingProcess)
+
+        // The app after the restart
+        val restarted = DeviceIdentityStore(real, signer, uuidGenerator = { "dev-disk" })
+        assertEquals("sync after the restart", SyncPausedReason.POST_RESTORE, restarted.pausedReason)
+        assertTrue("the choice is still to be made after the restart", restarted.postRestorePending)
+    }
+
     @Test
     fun ac11_postRestorePausesAutomaticSync_untilUserExplicitlyChoosesMergeOrPromote() = runBlocking {
         val cloud = FakeSyncTransport()

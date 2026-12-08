@@ -23,8 +23,7 @@ object PostRestoreSyncGate {
      */
     fun markRestoreCompleted(context: Context, identityStore: DeviceIdentityStore = DeviceIdentityStore.get(context)) {
         if (!identityStore.syncEnabled) return
-        identityStore.postRestorePending = true
-        identityStore.pausedReason = SyncPausedReason.POST_RESTORE
+        identityStore.pauseAfterRestore()
     }
 
     /** Choice 1: Keep Multi-Device Sync paused (and optionally disable automatic sync). */
