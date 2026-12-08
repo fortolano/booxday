@@ -338,9 +338,14 @@ class MemoNavigator(
         val noteInk = MemoOverlap.otherNote(ink(offer.moveIds), other)
         val noteIds = noteInk.map { it.id }.toSet()
         val note = strokes.filter { it.id in noteIds }
-        val content = PageDataManager.contentBounds(pageId)
-        if (note.isEmpty() || content == null) return
-        val dy = MemoOverlap.moveDownBy(noteInk, other, contentBottom = content.bottom)
+        if (note.isEmpty()) return
+        // Everything else on the page: the note goes to the first free space under the two
+        val otherIds = offer.otherIds.toSet()
+        val obstacles = strokes.filter { it.id !in noteIds && it.id !in otherIds }.map { RectF(it.left, it.top, it.right, it.bottom) } +
+            PageDataManager.getImages(pageId).map { RectF(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat()) } +
+            PageDataManager.getAttachments(pageId).map { RectF(it.x.toFloat(), it.y.toFloat(), (it.x + it.width).toFloat(), (it.y + it.height).toFloat()) } +
+            PageDataManager.getTextAnnotations(pageId).map { RectF(it.x, it.y, it.x + it.width, it.y + it.height) }
+        val dy = MemoOverlap.moveDownBy(noteInk, other, obstacles)
         if (dy <= 0f) return
         val moved = note.map { com.boox.day.editor.utils.offsetStroke(it, Offset(0f, dy)) }
         page.replaceStrokes(note.map { it.id }, moved)

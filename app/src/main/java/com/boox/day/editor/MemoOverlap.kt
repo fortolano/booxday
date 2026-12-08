@@ -16,8 +16,8 @@ object MemoOverlap {
     /** Arrived ink this close above or below the block is the same note (about a line of writing). */
     const val SAME_NOTE_GAP_PX = 60f
 
-    /** Room left between the page's last content and a note moved below it. */
-    const val MOVED_NOTE_GAP_PX = 60f
+    /** Room left between a moved note and what is above and below it (about 3 mm). */
+    const val MOVED_NOTE_GAP_PX = 36f
 
     private fun onTop(a: RectF, b: RectF): Boolean =
         minOf(a.right, b.right) - maxOf(a.left, b.left) > TOUCH_SLACK_PX &&
@@ -51,17 +51,38 @@ object MemoOverlap {
     }
 
     /**
-     * How far down [note] moves to sit under everything on the page ([contentBottom]).
+     * How far down [note] moves: to the first free space under the two notes, as near as it can be
+     * (the owner, 8 Dec 2026: not to the end of the page). [obstacles] is everything else on the
+     * page; the two notes themselves are not in it.
      *
      * Each tablet offers to move the other one's note, so apart they can both be moved. They must
-     * not land on each other again: of the two, the note with the greater first stroke id (the same
-     * answer on every tablet) leaves room above it for [other].
+     * not land on each other again: of the two, the note with the smaller first stroke id takes the
+     * first free space and the other one the next, worked out the same way on every tablet.
      */
-    fun moveDownBy(note: List<Ink>, other: List<Ink>, contentBottom: Float): Float {
+    fun moveDownBy(note: List<Ink>, other: List<Ink>, obstacles: List<RectF>): Float {
         if (note.isEmpty()) return 0f
-        val room = if (other.isNotEmpty() && note.minOf { it.id } > other.minOf { it.id }) {
-            other.maxOf { it.bounds.bottom } - other.minOf { it.bounds.top } + MOVED_NOTE_GAP_PX
-        } else 0f
-        return (contentBottom + MOVED_NOTE_GAP_PX + room - note.minOf { it.bounds.top }).coerceAtLeast(0f)
+        val under = (note + other).maxOf { it.bounds.bottom }
+        val first = if (other.isEmpty() || note.minOf { it.id } <= other.minOf { it.id }) note else other
+        val firstTop = freeTopFrom(under + MOVED_NOTE_GAP_PX, first, obstacles)
+        val top = if (first === note) firstTop else {
+            val firstHeight = first.maxOf { it.bounds.bottom } - first.minOf { it.bounds.top }
+            freeTopFrom(firstTop + firstHeight + MOVED_NOTE_GAP_PX, note, obstacles)
+        }
+        return (top - note.minOf { it.bounds.top }).coerceAtLeast(0f)
+    }
+
+    /** The highest place at or under [from] where [note], kept in its columns, touches nothing in [obstacles]. */
+    private fun freeTopFrom(from: Float, note: List<Ink>, obstacles: List<RectF>): Float {
+        val left = note.minOf { it.bounds.left }
+        val right = note.maxOf { it.bounds.right }
+        val height = note.maxOf { it.bounds.bottom } - note.minOf { it.bounds.top }
+        val inTheWay = obstacles.filter { it.right > left && it.left < right }.sortedBy { it.top }
+        var top = from
+        for (o in inTheWay) {
+            if (o.bottom + MOVED_NOTE_GAP_PX <= top) continue          // above the place
+            if (o.top - MOVED_NOTE_GAP_PX >= top + height) break       // under it, and so is the rest
+            top = maxOf(top, o.bottom + MOVED_NOTE_GAP_PX)
+        }
+        return top
     }
 }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -143,24 +145,35 @@ object OverlapOfferState {
 @Composable
 private fun MemoOverlapOffer(aboveHint: Boolean) {
     if (OverlapOfferState.pageId == null) return
-    Box(Modifier.fillMaxSize()) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = 6.dp, end = 6.dp, bottom = if (aboveHint) 52.dp else 6.dp)
-                .background(Color.Black)
-                .padding(15.dp, 5.dp)
-        ) {
-            Text(
-                text = "A note from another tablet is on top of your writing here.",
-                color = Color.White,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            OfferAction("Leave It") { MemoNavigator.current?.leaveOverlap() }
-            OfferAction("Move It Below") { MemoNavigator.current?.moveOverlapBelow() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val bar = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(start = 6.dp, end = 6.dp, bottom = if (aboveHint) 52.dp else 6.dp)
+            .background(Color.Black)
+            .padding(15.dp, 5.dp)
+        val words = "Notes from two tablets overlap here."
+        if (maxWidth >= ONE_LINE_OFFER_MIN_WIDTH) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = bar) {
+                Text(text = words, color = Color.White, modifier = Modifier.weight(1f, fill = false))
+                OfferActions()
+            }
+        } else {
+            // A narrow screen (Palma): the words on one line, the two actions on the next
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = bar) {
+                Text(text = words, color = Color.White, maxLines = 1)
+                Row(verticalAlignment = Alignment.CenterVertically) { OfferActions() }
+            }
         }
     }
+}
+
+/** Under this width the words and the two actions do not fit on one line. */
+private val ONE_LINE_OFFER_MIN_WIDTH = 540.dp
+
+@Composable
+private fun OfferActions() {
+    OfferAction("Leave It") { MemoNavigator.current?.leaveOverlap() }
+    OfferAction("Move It Below") { MemoNavigator.current?.moveOverlapBelow() }
 }
 
 @Composable
