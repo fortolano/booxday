@@ -1,6 +1,6 @@
 # BooxDay: Cross-Device Content Plan
 
-**Status:** approved by the owner on 7 Dec 2026, with decisions A to J taken as recommended and K and L decided the same day (section 4). Phase 0 is done (7 Dec 2026). Phase 1 is built, tested and reviewed on branch `cross-device-phase1` (7 Dec 2026); its checks on tablets are still open, so it is not on `main` yet.
+**Status:** approved by the owner on 7 Dec 2026, with decisions A to J taken as recommended and K and L decided the same day (section 4). Phase 0 is done (7 Dec 2026). Phase 1 is built, tested, reviewed and checked on three tablets (7 Dec 2026) and is on `main`; two tablet checks are left open (see its "done when" list). The tablet checks also found and fixed three faults of Multi-Device Sync itself (see "Found on the tablets" under phase 1).
 **Baseline:** `main` at `2890c18` (version 1.0.67, database v36). Multi-Device Sync is merged and switched on in release builds, but no release with it has gone out.
 **Research behind it:** `docs/CROSS_DEVICE_CONTENT_RESEARCH.html` (open it in a browser; it has the device table, the comparison with other apps and the pictures). Private copy: https://claude.ai/artifact/EYRfupEzZSWhoXtMHLi5FQ
 **Related:** `BOOXDAY_MULTI_DEVICE_SYNC_PLAN.md` (repo root). This plan keeps the memo half of its decision D2 and proposes changing the tasks half.
@@ -35,7 +35,7 @@ Paths are relative to `app/src/main/java/com/boox/day/` unless they start with `
 | Phase | Name | Size (estimate) | Blocked by | Status |
 |---|---|---|---|---|
 | 0 | Check and decide | Small, no app changes | Tablets swapped by the owner | **Done 7 Dec 2026.** W3, W4, W6, W7, W8 confirmed, W4 on the owner's tablets (2.6); the Note Mini C measured and the test set collected (2.7). The Go 10.3's `authorDpi` was read on 7 Dec 2026, once it had synced: 385 (2.6, W2) |
-| 1 | One true copy of task ink | Medium to large | Phase 0's checks | **Built, tested and reviewed 7 Dec 2026** (branch `cross-device-phase1`, database v37). Open: the checks on tablets in its "done when" list. See "What was built" under phase 1 |
+| 1 | One true copy of task ink | Medium to large | Phase 0's checks | **Done 7 Dec 2026, on `main`** (database v37). Open: a fresh install and a closed-app sync seen on a tablet. See "What was built" and "Found on the tablets" under phase 1 |
 | 2 | Sheet geometry groundwork | Small to medium | none | Not started |
 | 3 | Reading a wider page on a smaller screen | Medium to large | Phase 2; the owner's pick for I, on tablets | Not started |
 | 4 | Writing across sizes | Medium | Phase 3 | Not started |
@@ -365,9 +365,27 @@ Decisions C, D and H are taken. Independent review: yes (sync, data).
 - [x] A Go 10.3 backup restored on the Palma 3 profile shows its handwritten tasks fitted to the Palma's rows, and "update other devices from this backup" sends the originals, not the fitted copies.
 - [x] A backup made before this change restores as it does today.
 - [x] A backup with the new section decodes with the previous version's schema (the section is skipped, nothing else is lost).
-- [ ] One real backup and restore on a tablet, with a handwritten task that came from another tablet.
+- [x] One real backup and restore on a tablet, with a handwritten task that came from another tablet. (7 Dec 2026, Note Mini C, twice. The first run exposed the restore faults below. The second, on the fixed build: the backup carried all 458 originals and every task's identity; after the restore the app stopped at "Sync Paused After Backup Restore"; after "Merge With Synced Data" all 50 tasks with words were the same tasks in the same rows on the three tablets, the 458 originals byte for byte the same, no ink without an original.)
 - [x] On two tablets: write, sync, move, sort, sync back; the ink looks unchanged on the writer. (7 Dec 2026: a task written with the pen on the Note Mini C, 17 strokes; on the Palma 3 it was moved to 10 Dec, moved back and given priority A. After the sync back the Mini C holds the same 17 originals byte for byte and the same fitted strokes byte for byte; the Palma 3 shows it at 87%. There is no Sort command on that screen and the priority change did not reorder the day, so a sort was not exercised on a tablet; it is covered by test.)
 - [x] Wider test group once: `devicesync.*`, `tasks.*`, `data.db.*`.
+
+**Found on the tablets (7 Dec 2026), and fixed**
+
+These are faults of Multi-Device Sync as it was on `main`, not of the task ink work; they were found by the tablet checks of this phase.
+
+1. **A row detail changed on another tablet did not show.** A priority set on the Palma 3 was saved on the Note Mini C and the Go 10.3 but not shown until the app restarted: sync writes task rows past `TaskRepository`'s page cache and only asked the screen to reload, which read the remembered page. `LiveCanvasReloader` now forgets the day's remembered pages when a remote change is committed (`CrossDeviceTaskInkTest.priorityChangedOnAnotherTablet_showsOnADayAlreadyOpenHere`). Seen fixed on the three tablets (32 priority changes followed live).
+2. **A restore on a synced tablet doubled every typed task on all tablets**, and in Google Tasks and Microsoft To Do (49 tasks; 28 copies in the services with a link, 11 more in To Do without one). Two causes:
+   - the pause that waits for the user's choice after a restore was written with `apply()` and lost when the app restarted 27 ms later, so sync ran unasked. It is now saved with `commit()`, before the restore changes a row, after a running sync round has ended (`PostRestoreSyncGate.beginRestore`); Re-Sync All no longer lifts it;
+   - a backup did not carry `Task.syncTaskId`, so restored tasks were sent as new tasks. Backups carry it now (an added field, format number unchanged). For a backup without it, a task arriving from another tablet takes over the local task with the same day, creation time and words whose own id never left this tablet (`DeviceSyncApplier.adoptTwinNeverSent`).
+   Tests: `TaskInkBackupTest` (the incident replayed, a backup from before identities, two rows with one id), `PostRestoreSyncPauseTest`. Reviewed by GPT 6.2 Astra; its findings on the first version were applied (pause before the restore, handwriting queued under the id given up, two same-word tasks made in the same moment, a duplicate id in a file, stale cache after pre-warming).
+3. **Clean-up of the tablets.** Each tablet's database was put back from the copy made before the restore, the phone-service copies were deleted through the app's own outbox, and a snapshot was made so the bad op files are no longer read. Copies of every step are in the test set (`*-incident`, `*-clean`, `*-before-restore-2`, `*-final`).
+
+**Still open after this (not fixed here):**
+
+- A backup from before task identities, restored on the tablet that first sent those tasks, then merged: a tablet does not read its own sync files back, so nothing arrives to take over and those tasks are sent again as new ones. The same gap means "Merge" does not bring back what this tablet itself wrote after the backup. Needs the merge to read the tablet's own files; its own piece of work.
+- Two tablets of one sync space using two different task services (here Google Tasks on the Go 10.3, Microsoft To Do on the Mini C): a task carries one link, the two services take it from each other, and copies without a link are left in a service. This is how the 11 To Do leftovers came about.
+- A restore reads handwritten tasks again, and the words can come out differently ("Much better" became "Muchbek").
+- Not seen on a tablet: a fresh install that stays on Memos (needs a wipe), and a sync with the app closed (BOOX freezes the app when it is closed from adb).
 
 **What was built (7 Dec 2026), and the rulings made on the way**
 
