@@ -60,7 +60,11 @@ class LiveCanvasReloader(
             runCatching { SleepAgenda.requestRefresh(context) }
         }
     },
-    private val forgetCachedTaskDay: (String) -> Unit = { TaskRepository.forgetCachedDay(it) }
+    private val forgetCachedTaskDay: (String) -> Unit = {
+        TaskRepository.forgetCachedDay(it)
+        // Scores worked out from the old rows (a priority changed on another tablet)
+        runCatching { com.boox.day.ai.intelligence.IntelligenceCache.invalidateAll() }
+    }
 ) {
     private val deferredPageIds = ConcurrentHashMap.newKeySet<String>()
     private val deferredMemoDays = ConcurrentHashMap.newKeySet<String>()

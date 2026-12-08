@@ -978,11 +978,26 @@ class TaskRepository(internal val context: Context) {
          * already read keeps showing its old rows, e.g. a priority set on another tablet.
          */
         fun forgetCachedDay(date: String) {
-            // Keys are copied under the lock, then removed outside it
-            val keysToRemove = synchronized(taskPageCache) {
-                taskPageCache.keys.filter { it.startsWith("$date:") }.toList()
+            synchronized(taskPageCache) {
+                timesForgotten.incrementAndGet()
+                taskPageCache.keys.filter { it.startsWith("$date:") }.toList().forEach { taskPageCache.remove(it) }
             }
-            keysToRemove.forEach { taskPageCache.remove(it) }
+        }
+
+        /** Goes up each time remembered pages are forgotten (see [rememberPageRead]). */
+        private val timesForgotten = java.util.concurrent.atomic.AtomicLong(0)
+
+        /**
+         * Remembers a page that was read from the database when [timesForgotten] stood at
+         * [readWhen]. If pages were forgotten since, the rows may have changed after they were
+         * read (a sync on another thread): then they are not remembered, and the next look reads
+         * them again. (Without this, month pre-warming could put rows back that a sync had just
+         * replaced.)
+         */
+        private fun rememberPageRead(key: String, entry: TaskPageCacheEntry, readWhen: Long) {
+            synchronized(taskPageCache) {
+                if (timesForgotten.get() == readWhen) taskPageCache[key] = entry
+            }
         }
 
         // PERFORMANCE: Cache for task page queries (saves ~25-260ms per cached hit).
@@ -1401,7 +1416,10 @@ class TaskRepository(internal val context: Context) {
         if (date != null) {
             forgetCachedDay(date)
         } else {
-            taskPageCache.clear()
+            synchronized(taskPageCache) {
+                timesForgotten.incrementAndGet()
+                taskPageCache.clear()
+            }
         }
     }
 
@@ -1508,6 +1526,7 @@ class TaskRepository(internal val context: Context) {
         datesWithTasks.forEach { date ->
             val cacheKey = "$date:0"  // Pre-warm first page (most common)
             if (!taskPageCache.containsKey(cacheKey)) {
+                val readWhen = timesForgotten.get()
                 val tasks = taskDao.getTasksForPage(date, 0)
                 // Only a page with every row (Oct 2026): getOrCreateTasksForPage returns cached rows
                 // as they are, so a short page cached here hid its missing rows from moves, which then
@@ -1519,7 +1538,7 @@ class TaskRepository(internal val context: Context) {
                         currentIndex = 0,
                         totalPages = maxIndex + 1
                     )
-                    taskPageCache[cacheKey] = TaskPageCacheEntry(tasks, pageInfo)
+                    rememberPageRead(cacheKey, TaskPageCacheEntry(tasks, pageInfo), readWhen)
                     cachedCount++
                 }
             }
@@ -2019,6 +2038,7 @@ class TaskRepository(internal val context: Context) {
             return cached.tasks to cached.pageInfo
         }
 
+        val readWhen = timesForgotten.get()
         val maxExistingIndex = getMaxTaskPageIndex(date)
 
         // No tasks yet for this date – always create the first page
@@ -2044,8 +2064,8 @@ class TaskRepository(internal val context: Context) {
                 currentIndex = requestedIndex,
                 totalPages = maxExistingIndex + 1
             )
-            // Cache the result
-            taskPageCache[cacheKey] = TaskPageCacheEntry(tasks, info)
+            // Cache the result (not when the rows may have changed since they were read)
+            rememberPageRead(cacheKey, TaskPageCacheEntry(tasks, info), readWhen)
             Log.i(TAG, "PERF: getOrCreateTasksForPage CACHE MISS (loaded) for $cacheKey (${System.currentTimeMillis() - start}ms)")
             return tasks to info
         }
@@ -2077,7 +2097,7 @@ class TaskRepository(internal val context: Context) {
         )
         // Cache the result (use clamped key)
         val clampedKey = "$date:$clampedIndex"
-        taskPageCache[clampedKey] = TaskPageCacheEntry(tasks, info)
+        rememberPageRead(clampedKey, TaskPageCacheEntry(tasks, info), readWhen)
         Log.i(TAG, "PERF: getOrCreateTasksForPage CACHE MISS (clamped) for $clampedKey (${System.currentTimeMillis() - start}ms)")
         return tasks to info
     }

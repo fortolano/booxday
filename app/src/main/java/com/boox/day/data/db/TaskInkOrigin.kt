@@ -167,8 +167,11 @@ interface TaskInkOriginDao {
     @Query("DELETE FROM task_ink_origin WHERE syncTaskId = :syncTaskId")
     fun deleteForTask(syncTaskId: String)
 
-    /** The task goes on under another id (it turned out to be a task another tablet already knows). */
-    @Query("UPDATE task_ink_origin SET syncTaskId = :toSyncTaskId WHERE syncTaskId = :fromSyncTaskId")
+    /**
+     * The task goes on under another id (it turned out to be a task another tablet already knows).
+     * Its originals are to be sent again: what was noted or queued for them named the old id.
+     */
+    @Query("UPDATE task_ink_origin SET syncTaskId = :toSyncTaskId, hlc = '' WHERE syncTaskId = :fromSyncTaskId")
     fun moveToTask(fromSyncTaskId: String, toSyncTaskId: String)
 
     @Query("UPDATE task_ink_removed SET syncTaskId = :toSyncTaskId WHERE syncTaskId = :fromSyncTaskId")

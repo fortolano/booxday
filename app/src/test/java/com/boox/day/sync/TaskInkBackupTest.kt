@@ -179,11 +179,22 @@ class TaskInkBackupTest {
         go103.db.taskDao().update(rows[1].copy(typedText = "Book the dentist", priority = "B"))
         go103.writeTask(2, "t-hand", listOf(40f to 30f, 320f to 70f, 600f to 100f))
         go103.db.taskDao().update(go103.db.taskDao().getBySyncTaskId("t-hand")!!.copy(recognizedText = "Short task"))
+        // Two tasks with the same words in rows made in the same moment (the rows of a page are)
+        val sameMoment = java.util.Date(1_765_000_000_000L)
+        go103.db.taskDao().update(rows[6].copy(typedText = "Call back", priority = "A", createdAt = sameMoment))
+        go103.db.taskDao().update(rows[4].copy(typedText = "Call back", priority = "C", createdAt = sameMoment))
         assertTrue(go103.sync() is SyncRunResult.Success)
         assertTrue(miniC.sync() is SyncRunResult.Success)
         assertTrue(go103.sync() is SyncRunResult.Success)
         val tasks = go103.tasksWithWords()
+        assertEquals("tasks with words", 5, tasks.size)
         assertEquals("the Mini C holds the same tasks", tasks, miniC.tasksWithWords())
+        // A stroke added to the handwritten task on the Mini C that it has not sent yet
+        val handRow = miniC.db.taskDao().getBySyncTaskId("t-hand")!!
+        val frame = miniC.geometry.rowFrame(handRow.rowIndex)
+        miniC.db.strokeDao().create(
+            simStroke("t-hand-added", handRow.pageId, frame.drawLeftPx + 300f to frame.rowTopPx + 20f, frame.drawLeftPx + 420f to frame.rowTopPx + 60f)
+        )
 
         val backup = export(miniC)
         val old = JsonObject(
@@ -203,9 +214,36 @@ class TaskInkBackupTest {
 
         assertEquals("tasks on the Mini C after the merge", tasks, miniC.tasksWithWords())
         assertEquals("tasks on the Go 10.3 after the merge", tasks, go103.tasksWithWords())
-        assertEquals("handwriting of the task on the Mini C", 1, miniC.db.taskInkOriginDao().getForTask("t-hand").size)
-        assertEquals("handwriting of the task on the Go 10.3", 1, go103.db.taskInkOriginDao().getForTask("t-hand").size)
-        assertEquals("task strokes on the Go 10.3", 1, go103.db.strokeDao().getAllStrokes().size)
+        assertEquals("handwriting of the task on the Mini C", 2, miniC.db.taskInkOriginDao().getForTask("t-hand").size)
+        assertEquals("handwriting of the task on the Go 10.3", 2, go103.db.taskInkOriginDao().getForTask("t-hand").size)
+        assertEquals("task strokes on the Go 10.3", 2, go103.db.strokeDao().getAllStrokes().size)
+        // Nothing was sent, or is kept, under the identity the restored task gave up
+        assertEquals("handwriting kept on the Go 10.3", listOf("t-hand", "t-hand"), go103.db.taskInkOriginDao().getAllOrigins().map { it.syncTaskId })
+        assertEquals("handwriting kept on the Mini C", listOf("t-hand", "t-hand"), miniC.db.taskInkOriginDao().getAllOrigins().map { it.syncTaskId })
+        assertEquals("handwriting still to be sent from the Mini C", 0, miniC.db.taskInkOriginDao().getUnsent().size)
+    }
+
+    /** A file in which two rows claim one identity (damaged or made by hand): the second is a task of its own. */
+    @Test
+    fun twoRowsInAFileWithOneIdentity_comeInAsTwoTasks() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103, transport = FakeSyncTransport())
+        val rows = go103.createTaskPage(DAY, 0)
+        go103.db.taskDao().update(rows[0].copy(typedText = "Call the bank", syncTaskId = "t-one"))
+        go103.db.taskDao().update(rows[1].copy(typedText = "Book the dentist", syncTaskId = "t-two"))
+        val backup = export(go103)
+        val damaged = JsonObject(
+            backup + mapOf(
+                "tasks" to JsonArray(backup.getValue("tasks").jsonArray.map { task ->
+                    if (task.jsonObject["syncTaskId"] == JsonPrimitive("t-two")) JsonObject(task.jsonObject + mapOf("syncTaskId" to JsonPrimitive("t-one"))) else task
+                })
+            )
+        )
+
+        restore(go103, damaged)
+
+        val restored = go103.db.taskDao().getAllTasks().filter { !it.typedText.isNullOrBlank() }.sortedBy { it.rowIndex }
+        assertEquals("both tasks are restored", listOf("Call the bank", "Book the dentist"), restored.map { it.typedText })
+        assertEquals("one task per identity", listOf("t-one", null), restored.map { it.syncTaskId })
     }
 
     @Test

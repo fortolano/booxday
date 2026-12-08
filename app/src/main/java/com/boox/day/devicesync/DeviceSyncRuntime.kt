@@ -634,6 +634,11 @@ object DeviceSyncRuntime {
         val app = context.applicationContext
         val db = AppDatabase.getDatabase(app)
         val store = DeviceIdentityStore.get(app)
+        // After a restore the user chooses first what happens to the restored data: a re-sync
+        // would lift that pause and send it out unasked
+        if (store.pausedReason == SyncPausedReason.POST_RESTORE) {
+            return@async SyncRunResult.Paused(SyncPausedReason.POST_RESTORE)
+        }
         syncMutex.withLock {
             db.runInTransaction {
                 db.deviceSyncDao().clearAllPeerCursors()
@@ -646,6 +651,11 @@ object DeviceSyncRuntime {
         }
         syncNow(app)
     }.await()
+
+    /** Returns once no sync round is running (a restore waits here after it has paused sync). */
+    suspend fun awaitSyncIdle() {
+        syncMutex.withLock { }
+    }
 
     /** Starts a fresh cloud sync space after `TRASHED_FOLDER` recovery confirmation. */
     suspend fun startFreshCloudSpace(context: Context): SyncRunResult = runtimeScope.async {

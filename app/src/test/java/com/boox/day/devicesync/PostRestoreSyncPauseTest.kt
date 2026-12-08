@@ -109,6 +109,31 @@ class PostRestoreSyncPauseTest {
         assertTrue("the choice is still to be made after the restart", restarted.postRestorePending)
     }
 
+    /**
+     * Sync stands still before a restore changes a row: the pause is saved first, then a round that
+     * was already running is left to end. A restore that changes nothing puts sync back as it was.
+     */
+    @Test
+    fun restoreBegins_withSyncPausedAndNoRoundRunning_andACancelPutsItBack() = runBlocking {
+        val store = newStore("dev-begin")
+        store.pausedReason = SyncPausedReason.NONE
+        var pausedWhenWaitingForTheRound: SyncPausedReason? = null
+
+        val begun = PostRestoreSyncGate.beginRestore(context, store, awaitSyncIdle = { pausedWhenWaitingForTheRound = store.pausedReason })
+
+        assertNotNull("a restore on a synced tablet", begun)
+        assertEquals("the pause was saved before waiting for the running round", SyncPausedReason.POST_RESTORE, pausedWhenWaitingForTheRound)
+        assertEquals(SyncPausedReason.POST_RESTORE, store.pausedReason)
+        assertTrue(store.postRestorePending)
+
+        begun!!.cancel()
+        assertEquals("sync after a restore that changed nothing", SyncPausedReason.NONE, store.pausedReason)
+        assertFalse(store.postRestorePending)
+
+        store.syncEnabled = false
+        assertEquals("sync is off: nothing to pause", null, PostRestoreSyncGate.beginRestore(context, store, awaitSyncIdle = {}))
+    }
+
     @Test
     fun ac11_postRestorePausesAutomaticSync_untilUserExplicitlyChoosesMergeOrPromote() = runBlocking {
         val cloud = FakeSyncTransport()

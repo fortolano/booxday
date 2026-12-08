@@ -233,12 +233,14 @@ class DeviceIdentityStore internal constructor(
      * (`commit`, not `apply`): the app restarts right after a restore, and a write still waiting in
      * the background is lost when the process ends. Then sync ran unasked after the restart.
      */
-    fun pauseAfterRestore() {
+    fun pauseAfterRestore(): Boolean = savePause(SyncPausedReason.POST_RESTORE, postRestorePending = true)
+
+    /** Both values in one write that is on disk when this returns; false when it could not be saved. */
+    fun savePause(reason: SyncPausedReason, postRestorePending: Boolean): Boolean =
         prefs.edit()
-            .putBoolean(KEY_POST_RESTORE_PENDING, true)
-            .putString(KEY_PAUSED_REASON, SyncPausedReason.POST_RESTORE.key)
+            .putBoolean(KEY_POST_RESTORE_PENDING, postRestorePending)
+            .putString(KEY_PAUSED_REASON, reason.key)
             .commit()
-    }
 
     var lastCompactionAt: Long
         get() = prefs.getLong(KEY_LAST_COMPACTION_AT, 0L)

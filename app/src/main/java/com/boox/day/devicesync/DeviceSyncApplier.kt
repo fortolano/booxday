@@ -1340,18 +1340,42 @@ class DeviceSyncApplier(
     private fun adoptTwinNeverSent(remote: TaskPayload): Task? {
         val words = taskWords(remote.typedText, remote.convertedText, remote.recognizedText) ?: return null
         val taskDao = db.taskDao()
-        val twin = taskDao.getTasksForDay(remote.dayDate).firstOrNull { local ->
+        val syncDao = db.deviceSyncDao()
+        val inkDao = db.taskInkOriginDao()
+        val candidates = taskDao.getTasksForDay(remote.dayDate).filter { local ->
             local.templateId == null &&
                 local.createdAt.time == remote.createdAt &&
                 taskWords(local.typedText, local.convertedText, local.recognizedText) == words &&
                 neverSent(local.syncTaskId)
-        } ?: return null
-        twin.syncTaskId?.let { ownId ->
-            val syncDao = db.deviceSyncDao()
-            syncDao.deleteUnbatchedOutboxForEntity(DeviceSyncEntityType.TASK, ownId)
+        }
+        // The rows of a page are made in the same moment, so two tasks of a day with the same words
+        // can also share that time: then it is the one in the arriving task's own row, and without
+        // one there nothing is taken over (both stay, as before this rule).
+        val twin = candidates.firstOrNull {
+            it.taskPageIndex == remote.preferredPageIndex && it.rowIndex == remote.preferredRowIndex
+        } ?: candidates.singleOrNull() ?: return null
+        val ownId = twin.syncTaskId
+        if (ownId != null) {
+            val ink = inkDao.getForTask(ownId)
+            // Handwriting that already went out names the own id on the other tablets: that id stays
+            val inkAlreadySent = ink.any { origin ->
+                origin.hlc.isNotEmpty() &&
+                    syncDao.countUnbatchedOutboxForEntity(DeviceSyncEntityType.STROKE, origin.strokeId) == 0
+            }
+            if (inkAlreadySent) return null
+            // What sync noted about the task goes on under the arriving id: with the times of its
+            // fields, a field changed here since still wins the merge that follows
+            syncDao.getMeta(DeviceSyncEntityType.TASK, ownId)?.let { syncDao.upsertMeta(it.copy(entityId = remote.syncTaskId)) }
             syncDao.deleteMeta(DeviceSyncEntityType.TASK, ownId)
-            db.taskInkOriginDao().moveToTask(ownId, remote.syncTaskId)
-            db.taskInkOriginDao().moveRemovedToTask(ownId, remote.syncTaskId)
+            syncDao.deleteUnbatchedOutboxForEntity(DeviceSyncEntityType.TASK, ownId)
+            // Its handwriting was noted and queued under the id that is given up: each stroke is
+            // sent again from its original, under the arriving id (moveToTask marks them unsent)
+            for (origin in ink) {
+                syncDao.deleteUnbatchedOutboxForEntity(DeviceSyncEntityType.STROKE, origin.strokeId)
+                syncDao.deleteMeta(DeviceSyncEntityType.STROKE, origin.strokeId)
+            }
+            inkDao.moveToTask(ownId, remote.syncTaskId)
+            inkDao.moveRemovedToTask(ownId, remote.syncTaskId)
         }
         taskDao.setSyncTaskId(twin.id, remote.syncTaskId)
         return twin.copy(syncTaskId = remote.syncTaskId)

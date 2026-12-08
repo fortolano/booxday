@@ -17,6 +17,36 @@ import com.boox.day.devicesync.transport.SyncTransport
  */
 object PostRestoreSyncGate {
 
+    /** A restore that has begun: sync stands still. [cancel] when it ends without changing anything. */
+    class RestoreInProgress internal constructor(
+        private val identityStore: DeviceIdentityStore,
+        private val reasonBefore: SyncPausedReason,
+        private val pendingBefore: Boolean
+    ) {
+        /** The restore failed and nothing was changed: sync goes on as it was. */
+        fun cancel() {
+            identityStore.savePause(reasonBefore, pendingBefore)
+        }
+    }
+
+    /**
+     * Called by `ImportService` BEFORE it changes a row. Sync is paused on disk first, then a round
+     * that is already running is left to end. From here no round can read or send a database that
+     * is half restored, and if the process ends at any later point, sync still waits for the
+     * user's choice. Null when sync is off; throws when the pause could not be saved.
+     */
+    suspend fun beginRestore(
+        context: Context,
+        identityStore: DeviceIdentityStore = DeviceIdentityStore.get(context),
+        awaitSyncIdle: suspend () -> Unit = { DeviceSyncRuntime.awaitSyncIdle() }
+    ): RestoreInProgress? {
+        if (!identityStore.syncEnabled) return null
+        val begun = RestoreInProgress(identityStore, identityStore.pausedReason, identityStore.postRestorePending)
+        check(identityStore.pauseAfterRestore()) { "Multi-Device Sync could not be paused, so nothing was restored" }
+        awaitSyncIdle()
+        return begun
+    }
+
     /**
      * Called by `ImportService` right after a full restore commits (before `PostRestore` restarts the app).
      * Pauses Multi-Device Sync if enabled so the app wakes up with an explicit user choice prompt.

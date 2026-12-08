@@ -296,6 +296,8 @@ class ImportService(
     ): ImportResult = withContext(Dispatchers.IO) {
         var spooled: java.io.File? = null
         var extractedMedia: BackupArchive.ExtractedMedia? = null
+        var syncPause: PostRestoreSyncGate.RestoreInProgress? = null
+        var rowsReplaced = false
         try {
             Log.i(TAG, "Starting backup restore...")
             val db = databaseProvider()
@@ -323,6 +325,11 @@ class ImportService(
             } catch (e: IOException) {
                 throw BackupRejected("Backup media archive is damaged (${e.message})")
             }
+
+            // 1c. Multi-Device Sync stands still before a row changes: paused on disk, and a round that
+            //     was running has ended (it would read and send a half-restored database). It stays
+            //     paused after the restart, until the user chooses what happens with the restored data.
+            syncPause = PostRestoreSyncGate.beginRestore(context)
 
             // 2. One transaction: empty the tables the file covers, then insert every row.
             //    Foreign keys are checked once all rows are in (v2 files list tasks before
@@ -389,6 +396,8 @@ class ImportService(
                 }
             }
 
+            rowsReplaced = true
+
             // 3. Commit staged media strictly AFTER the Room transaction succeeded
             extractedMedia?.commit(context)
             extractedMedia = null
@@ -429,9 +438,11 @@ class ImportService(
             )
         } catch (e: BackupRejected) {
             Log.e(TAG, "Backup not restored: ${e.message}")
+            if (!rowsReplaced) syncPause?.cancel()
             ImportResult.Error(e.message ?: "The backup can't be restored")
         } catch (e: Exception) {
             Log.e(TAG, "Backup restore failed: ${e.javaClass.simpleName}", e)
+            if (!rowsReplaced) syncPause?.cancel()
             ImportResult.Error(e.message ?: "Unknown error during restore")
         } finally {
             extractedMedia?.discard()
@@ -678,7 +689,13 @@ class ImportService(
                 "recurringTaskExceptions" -> forEachElement(reader, key, BackupRecurringTaskException.serializer()) {
                     db.recurringTaskExceptionDao().insert(it.toEntity())
                 }
-                "tasks" -> forEachElement(reader, key, BackupTask.serializer()) { db.taskDao().insert(it.toEntity()) }
+                "tasks" -> forEachElement(reader, key, BackupTask.serializer()) { row ->
+                    val task = row.toEntity()
+                    // One task per identity: a row claiming one that a task already has (a damaged
+                    // or hand-made file, or a task that stayed) comes in as a task of its own
+                    val taken = task.syncTaskId != null && db.taskDao().getBySyncTaskId(task.syncTaskId) != null
+                    db.taskDao().insert(if (taken) task.copy(syncTaskId = null) else task)
+                }
                 "taskSyncLinks" -> forEachElement(reader, key, BackupTaskSyncLink.serializer()) {
                     db.taskSyncDao().insertLink(it.toEntity())
                 }
