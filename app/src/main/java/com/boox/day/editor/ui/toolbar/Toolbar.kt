@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.ZoomOut
 import com.boox.day.ui.theme.LayoutProfiles
 import android.Manifest
 import android.content.ClipboardManager
@@ -2499,6 +2500,17 @@ private fun toolbarMenuTools(
             onClick = { FullScreenState.toggle() }
         ))
     }
+    // Whole page view (Dec 2026, cross-device plan phase 3): the way back to the shrunk page after a
+    // tap took the user to real size. Only on a page wider than this screen (owner, 8 Dec 2026)
+    if (isMemosTab && com.boox.day.editor.MemoNavigator.current?.canShowWholePage == true) {
+        add(ToolbarMenuTool(
+            label = "Show whole page",
+            icon = { tint ->
+                Icon(Icons.Filled.ZoomOut, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint)
+            },
+            onClick = { com.boox.day.editor.MemoNavigator.current?.showWholePageFromMenu() }
+        ))
+    }
     // The page map (Oct 2026, memo canvas navigation spike), debug builds only
     if (BuildConfig.DEBUG && isMemosTab) {
         add(ToolbarMenuTool(
@@ -2507,14 +2519,6 @@ private fun toolbarMenuTools(
                 Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint)
             },
             onClick = { com.boox.day.editor.MemoNavigator.current?.toggleMapFromMenu() }
-        ))
-        // Whole page view (Dec 2026, cross-device plan phase 3): debug builds while it is being built
-        add(ToolbarMenuTool(
-            label = "Whole page",
-            icon = { tint ->
-                Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint)
-            },
-            onClick = { com.boox.day.editor.MemoNavigator.current?.toggleWholePageFromMenu() }
         ))
     }
     // Task sync (owner decisions 46, 52): first in the menu on the Tasks tab, with 2+ synced lists

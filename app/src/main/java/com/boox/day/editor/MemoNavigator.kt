@@ -224,12 +224,18 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
 
     // ── Whole page view (Dec 2026, cross-device plan phase 3) ─────────────────────────────────────
 
-    /** The toolbar menu's Whole page: opens it once the menu has closed, or closes it. */
-    fun toggleWholePageFromMenu() {
-        if (session == Session.WholePage) {
-            closeWholePage()
-            return
-        }
+    /**
+     * The page is wider than this screen and is shown at real size: the toolbar menu then offers
+     * Show whole page, the way back after a tap.
+     */
+    val canShowWholePage: Boolean
+        get() = session != Session.WholePage && MemoView.opening(
+            MemoView.fit(PageDataManager.contentBounds(page.currentPageId), page.viewWidth)
+        ) != MemoView.Opening.REAL_SIZE
+
+    /** The toolbar menu's Show whole page: opens it once the menu has closed. */
+    fun showWholePageFromMenu() {
+        if (session == Session.WholePage) return
         scope.launch(Dispatchers.Main) {
             withTimeoutOrNull(1_500L) { DrawCanvas.toolbarModalVisible.first { !it } }
             openWholePage(byItself = false)
@@ -269,10 +275,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
         val pageId = page.currentPageId
         val content = PageDataManager.contentBounds(pageId)
         val fit = MemoView.fit(content, page.viewWidth)
-        if (MemoView.opening(fit) == MemoView.Opening.REAL_SIZE) {
-            if (!byItself) SnackState.globalSnackFlow.tryEmit(SnackConf(text = "The whole page is on the screen.", duration = SnackConf.DURATION_QUICK))
-            return
-        }
+        if (MemoView.opening(fit) == MemoView.Opening.REAL_SIZE) return
         measure()  // the limits for the jump back to real size
         // At a page change or at the start the canvas takes longer to be ready than after a menu
         if (!beginMapSessionWhenReady(tries = if (byItself) 100 else 30)) {
