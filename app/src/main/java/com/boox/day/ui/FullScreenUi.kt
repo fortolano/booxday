@@ -90,7 +90,7 @@ fun FullScreenEffects(tabManager: EditorTabManager, onEnter: () -> Unit) {
 
     DisposableEffect(tabManager) {
         FullScreenState.beforeChange = {
-            com.boox.day.editor.MemoNavigator.current?.closeMap()
+            com.boox.day.editor.MemoNavigator.current?.beforeCanvasResize()
             tabManager.activeControlTower?.let { tower ->
                 tower.saveAndExitTextBox()
                 val selection = tower.getSnapshotOfSelectionState()

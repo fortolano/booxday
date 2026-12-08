@@ -47,6 +47,9 @@ class MemoNavigator(
     private enum class Session { Drag, Map, WholePage }
 
     private var session: Session? = null
+
+    /** The whole page view was open when a full screen change began (it closes before the canvas changes). */
+    private var reopenAfterResize = false
     private var limits = RectF()
     private var map: PageMapGeometry? = null
     private var axis = PanAxis.Free
@@ -434,9 +437,16 @@ class MemoNavigator(
             else MemoOffscreenInk.Edges.NONE
     }
 
+    /** A full screen change is about to rebuild the canvas: the view closes; [onCanvasResized] brings it back. */
+    fun beforeCanvasResize() {
+        reopenAfterResize = session == Session.WholePage
+        closeMap()
+    }
+
     /** A full screen change rebuilds the canvas: the view closes, and comes back if it was open. */
     fun onCanvasResized() {
-        val wasOpen = session == Session.WholePage
+        val wasOpen = reopenAfterResize || session == Session.WholePage
+        reopenAfterResize = false
         closeMap()
         if (wasOpen) onPageShown()
         else scope.launch(Dispatchers.Main) {
