@@ -5092,7 +5092,10 @@ private fun PersistentCanvasHost(
                     val bottom = withContext(Dispatchers.Default) { pageContentBottom(memosPageId) }
                     val moreBelow = bottom > height + MORE_BELOW_MARGIN_PX
                     fullScreen.memoHasMoreBelow = moreBelow
-                    if (moreBelow && currentTab == EditorTab.Memos && fullScreen.hintedPages.add(memosPageId)) {
+                    // A page that opens shrunk has its own hint in this place (owner, 8 Dec 2026)
+                    if (moreBelow && currentTab == EditorTab.Memos && !pageOpensShrunk(memosPageId, width) &&
+                        fullScreen.hintedPages.add(memosPageId)
+                    ) {
                         snackManager.displaySnack(
                             SnackConf(text = "More of this page is below. Use Full screen to see it all.", duration = SnackConf.DURATION_STANDARD)
                         )
@@ -6563,6 +6566,12 @@ private const val MORE_BELOW_MARGIN_PX = 12
 /** Lowest point of everything on a page (ink, pictures, file chips, text boxes), in canvas pixels (0 when empty), from the loaded page. */
 private fun pageContentBottom(pageId: String): Float =
     com.boox.day.data.PageDataManager.contentBounds(pageId)?.bottom ?: 0f
+
+/** A page wider than the view opens shrunk to its width (the whole page view, cross-device plan phase 3). */
+private fun pageOpensShrunk(pageId: String, viewWidth: Int): Boolean {
+    val fit = com.boox.day.editor.MemoView.fit(com.boox.day.data.PageDataManager.contentBounds(pageId), viewWidth)
+    return com.boox.day.editor.MemoView.opening(fit) != com.boox.day.editor.MemoView.Opening.REAL_SIZE
+}
 
 @Composable
 private fun ResizeHiddenPageInPlace(page: PageView?, isActive: Boolean, surfaceSize: com.boox.day.editor.SurfaceSize?) {
