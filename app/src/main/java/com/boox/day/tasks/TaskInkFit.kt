@@ -57,16 +57,19 @@ object TaskInkFit {
      * - The row is the box the task was written in: no change, ink stays where it was written, also
      *   where it pokes out of the row.
      * - Any other row: the largest scale up to 1 at which the ink ends inside the row's writing
-     *   width and stays between the row's lines, measured from the middle line. Left edge on left
-     *   edge, middle line on middle line.
+     *   width and stays between the row's lines, measured from the middle line, with some air left
+     *   ([AIR]: the owner, 7 Dec 2026, on a task that ended on the row's last pixel). Left edge on
+     *   left edge, middle line on middle line.
      */
     fun fit(ink: Collection<Extent>, boxWidth: Float, boxHeight: Float, row: Row): Fit {
         if (ink.isEmpty() || sameBox(boxWidth, boxHeight, row.width, row.height)) return Fit(1f, row)
         val right = ink.maxOf { it.right }
         val reach = ink.maxOf { max(abs(it.top - it.boxHeight / 2f), abs(it.bottom - it.boxHeight / 2f)) }
         var scale = 1f
-        if (right > row.width) scale = min(scale, row.width / right)
-        if (reach > row.height / 2f) scale = min(scale, (row.height / 2f) / reach)
+        val widthRoom = row.width * AIR
+        val halfHeightRoom = row.height / 2f * AIR
+        if (right > widthRoom) scale = min(scale, widthRoom / right)
+        if (reach > halfHeightRoom) scale = min(scale, halfHeightRoom / reach)
         return Fit(scale.coerceAtLeast(MIN_SCALE), row)
     }
 
@@ -85,6 +88,15 @@ object TaskInkFit {
     }
 
     private const val SAME_BOX_PX = 0.5f
+
+    /**
+     * The share of a row's width and height that ink from another tablet may fill: the rest is air
+     * at the row's end and between its lines. Display only: nothing stored or synced depends on it.
+     */
+    const val AIR = 0.85f
+
+    /** Raised when the fit changes: every tablet then fits its copies again once ([TasksInkLayout]). */
+    const val RULE_VERSION = 2
 
     /** A floor only against nonsense input (a stroke far outside its row); real ink stays well above. */
     private const val MIN_SCALE = 0.05f

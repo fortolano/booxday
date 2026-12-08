@@ -35,19 +35,22 @@ class TaskInkFitTest {
     }
 
     @Test
-    fun longTask_shrinksUntilItsEndIsExactlyAtTheRowsEnd() {
+    fun longTask_shrinksUntilItsEndLeavesAirAtTheRowsEnd() {
         val fit = TaskInkFit.fit(listOf(extent(right = 1400f, top = 40f, bottom = 100f)), go103Width, go103Height, palmaRow)
-        assertEquals(659f / 1400f, fit.scale, 0.0001f)
-        assertEquals("the ink's end sits on the row's right end", palmaRow.left + palmaRow.width, fit.rowX(1400f), 0.01f)
+        assertEquals(659f * TaskInkFit.AIR / 1400f, fit.scale, 0.0001f)
+        // The owner, 7 Dec 2026: a fitted task must not end on the row's last pixel
+        assertEquals("the ink ends with air before the row's right end", palmaRow.left + palmaRow.width * TaskInkFit.AIR, fit.rowX(1400f), 0.01f)
     }
 
     @Test
     fun tallInk_shrinksUntilItIsBetweenTheRowsLines() {
         // Writing that fills the Go 10.3 row from 5 px to 135 px: it reaches 65 px from the middle line
         val fit = TaskInkFit.fit(listOf(extent(right = 300f, top = 5f, bottom = 135f)), go103Width, go103Height, palmaRow)
-        assertEquals(47f / 65f, fit.scale, 0.0001f)
-        assertEquals(palmaRow.top, fit.rowY(5f, go103Height), 0.01f)
-        assertEquals(palmaRow.top + palmaRow.height, fit.rowY(135f, go103Height), 0.01f)
+        assertEquals(47f * TaskInkFit.AIR / 65f, fit.scale, 0.0001f)
+        // Air above and below: the ink fills the middle 85% of the row's height
+        val air = palmaRow.height * (1f - TaskInkFit.AIR) / 2f
+        assertEquals(palmaRow.top + air, fit.rowY(5f, go103Height), 0.01f)
+        assertEquals(palmaRow.top + palmaRow.height - air, fit.rowY(135f, go103Height), 0.01f)
     }
 
     @Test

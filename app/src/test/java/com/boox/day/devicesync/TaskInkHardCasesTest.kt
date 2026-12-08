@@ -234,7 +234,7 @@ class TaskInkHardCasesTest {
 
         assertEquals("the Palma 3 holds the writer's original", written, palma.originalInk("t-long"))
         val row = SimScreens.palma3.rowFrame(0)
-        assertEquals("fitted to the Palma 3's row from it", row.drawLeftPx + row.drawWidthPx, palma.taskInk("t-long").single().right, 0.5f)
+        assertEquals("fitted to the Palma 3's row from it", row.drawLeftPx + row.drawWidthPx * com.boox.day.tasks.TaskInkFit.AIR, palma.taskInk("t-long").single().right, 0.5f)
     }
 
     /**

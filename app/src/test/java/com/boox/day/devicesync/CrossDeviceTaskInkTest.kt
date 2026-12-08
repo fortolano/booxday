@@ -305,7 +305,7 @@ class CrossDeviceTaskInkTest {
         assertEquals("the Go 7 holds the Go 10.3's ink as written", original, go7.originalInk("t-snap"))
         val shown = go7.taskInk("t-snap").single()
         val row = SimScreens.go7.rowFrame(0)
-        assertEquals("fitted to the Go 7's own row: it ends at the row's end", row.drawLeftPx + row.drawWidthPx, shown.right, 0.5f)
+        assertEquals("fitted to the Go 7's own row: it ends with air before the row's end", row.drawLeftPx + row.drawWidthPx * com.boox.day.tasks.TaskInkFit.AIR, shown.right, 0.5f)
     }
 
     /** When a tablet's Tasks rows change height it re-fits the ink it shows. That is its own business. */
