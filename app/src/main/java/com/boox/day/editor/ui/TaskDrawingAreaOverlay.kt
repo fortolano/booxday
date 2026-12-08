@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -101,11 +100,13 @@ fun TaskTypedTextOverlay(
     // Connector line color for child tasks
     val connectorColor = EInkTheme.TasksTab.Subtask.textColor
 
-    // A ticked task's strike-through goes through the middle of its handwriting (Dec 2026): where
-    // that is in each row, read from the page's ink off the main thread and again when it changes
+    // A ticked task's handwriting is struck through in the page itself, with the ink
+    // (drawCompletedStrikes, Dec 2026). The line drawn here is for ticked rows that hold no ink:
+    // which rows those are, read from the page's ink off the main thread and again when it
+    // changes. Null until it is known: no line that would go away a moment later.
     val tasksPageId = tasks.firstOrNull()?.pageId
     val hasTicked = tasks.any { it.isCompleted }
-    val strikeMiddles by produceState(emptyMap<Int, Float>(), tasksPageId, rowCount, canvasHeightPx, hasTicked) {
+    val strikeMiddles by produceState<Map<Int, Float>?>(null, tasksPageId, rowCount, canvasHeightPx, hasTicked) {
         if (tasksPageId == null || !hasTicked || canvasHeightPx <= 0) {
             value = emptyMap()
             return@produceState
@@ -168,7 +169,7 @@ fun TaskTypedTextOverlay(
                 recurringState = recurringState,
                 connectorColor = connectorColor,
                 isPalma = isPalma,
-                strikeAt = strikeMiddles[rowIndex] ?: 0.5f
+                strikeOverRow = hasTypedText || strikeMiddles?.containsKey(rowIndex) == false
             )
         }
     }
@@ -189,8 +190,8 @@ private fun TaskTypedTextRow(
     recurringState: Boolean?,
     connectorColor: Color,
     isPalma: Boolean,
-    /** Where the strike-through of a ticked row goes, as a share of the row's height. */
-    strikeAt: Float = 0.5f
+    /** A ticked row with typed text, or with no handwriting: its line is drawn here, at the row's middle. */
+    strikeOverRow: Boolean = true
 ) {
     val startPadding = when {
         isChildTask && isPalma -> EInkTheme.TasksTab.Subtask.paddingStartPalma
@@ -277,18 +278,16 @@ private fun TaskTypedTextRow(
             }
         }
 
-        // Strikethrough line for completed tasks (covers handwritten content too): through the
-        // middle of the handwriting where the row has some, else the row's own middle
-        if (isCompleted) {
-            val thickness = if (isPalma) 1.dp else EInkTheme.TasksTab.completedStrikethroughThickness
+        // Strikethrough line for completed tasks with typed text or nothing written. Handwriting is
+        // struck through in the page itself, through the middle of the ink (drawCompletedStrikes)
+        if (isCompleted && strikeOverRow) {
             Divider(
                 color = EInkTheme.TasksTab.completedStrikethroughColor,
-                thickness = thickness,
+                thickness = EInkTheme.TasksTab.completedStrikethroughThickness,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
-                    .align(Alignment.TopStart)
-                    .offset(y = rowHeight * strikeAt - thickness / 2)
+                    .align(Alignment.Center)
             )
         }
     }

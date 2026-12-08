@@ -513,6 +513,41 @@ fun drawTasksRuledLines(
     }
 }
 
+/**
+ * A ticked task's strike-through, through the middle of its handwriting, in the same light grey as
+ * the handwriting (the owner, 8 Dec 2026). Drawn here with the ink and over it, not as a line in a
+ * Compose layer above the canvas: on the Go 6 such a thin grey line came out black whatever its
+ * colour, while ink drawn into the page keeps its grey. Rows with no ink get no line here.
+ */
+fun drawCompletedStrikes(canvas: Canvas, page: PageView, zoomLevel: Float = 1f) {
+    val spec = page.tasksRuledLines ?: return
+    val rows = page.completedRowIndices
+    if (rows.isEmpty()) return
+    // The rows the ticked ink is greyed by, just above
+    val rowsHeight = com.boox.day.tasks.TaskPagination.screenRowsHeight(page.viewHeight.toFloat())
+    val rowCount = com.boox.day.tasks.TaskPagination.screenRowCount
+    val topOffset = com.boox.day.editor.utils.tasksTopOffset()
+    if (rowCount <= 0 || rowsHeight <= topOffset) return
+    val middles = com.boox.day.editor.utils.TaskStrikeLine.middles(page.strokes, rowsHeight, rowCount, topOffset)
+    val rowHeight = (rowsHeight - topOffset) / rowCount
+    val density = page.context.resources.displayMetrics.density
+    val paint = Paint().apply {
+        color = EInkTheme.TasksTab.completedStrikethroughColor.toArgb()
+        strokeWidth = kotlin.math.round(density).coerceAtLeast(1f)
+        style = Paint.Style.STROKE
+        isAntiAlias = false
+    }
+    val safeZoom = zoomLevel.takeIf { it > 0f } ?: 1f
+    val left = spec.leftInsetPx + 8f * density
+    val right = canvas.width / safeZoom - 8f * density
+    if (right <= left) return
+    for (row in rows) {
+        val at = middles[row] ?: continue
+        val y = topOffset + (row + at) * rowHeight - page.scroll.y
+        canvas.drawLine(left, y, right, y, paint)
+    }
+}
+
 fun drawOnCanvasFromPage(
     page: PageView,
     canvas: Canvas,
@@ -599,6 +634,9 @@ fun drawOnCanvasFromPage(
             pageDrawingLog.e("PageView.kt: Drawing strokes failed: ${e.message}", e)
             showHint("Error drawing strokes", page.coroutineScope)
         }
+
+        runCatching { drawCompletedStrikes(this, page, zoomLevel) }
+            .onFailure { pageDrawingLog.e("PageView.kt: Drawing strike-throughs failed: ${it.message}", it) }
 
         // Draw text annotations
         try {
