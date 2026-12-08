@@ -44,7 +44,7 @@ class EditorControlTower(
     private val logEditorControlTower = TaggedLog("EditorControlTower")
 
     /** Moves the view (Memos: two-finger drag, page map; Oct 2026). Unused on Tasks, which never moves. */
-    val navigator: MemoNavigator by lazy { MemoNavigator(scope, page) }
+    val navigator: MemoNavigator by lazy { MemoNavigator(scope, page) { registerHistoryOperations(it) } }
 
     // PERFORMANCE FIX: Track observer job for proper lifecycle management
     // When EditorControlTower is replaced (pageId changes), cancel old observers

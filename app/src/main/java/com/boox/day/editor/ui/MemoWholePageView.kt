@@ -6,6 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.Text
@@ -23,7 +27,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.boox.day.ui.noRippleClickable
+import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.editor.MemoNavigator
 import com.boox.day.editor.MemoOffscreenInk
 
@@ -115,8 +123,60 @@ fun MemoWholePageView() {
     val state = WholePageState
     if (!state.visible) {
         MemoEdgeMarks()
+        MemoOverlapOffer(aboveHint = false)
         return
     }
+    WholePagePicture()
+    MemoOverlapOffer(aboveHint = state.hint)
+}
+
+/** The page on screen has two notes on top of each other. MemoNavigator sets it. View state only. */
+object OverlapOfferState {
+    var pageId by mutableStateOf<String?>(null)
+}
+
+/**
+ * The offer on a page where two tablets wrote in the same place while apart (phase 4; the owner
+ * approved the words on 8 Dec 2026). The look of the app's toast with its two actions; it stays
+ * until one is picked.
+ */
+@Composable
+private fun MemoOverlapOffer(aboveHint: Boolean) {
+    if (OverlapOfferState.pageId == null) return
+    Box(Modifier.fillMaxSize()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(start = 6.dp, end = 6.dp, bottom = if (aboveHint) 52.dp else 6.dp)
+                .background(Color.Black)
+                .padding(15.dp, 5.dp)
+        ) {
+            Text(
+                text = "A note from another tablet is on top of your writing here.",
+                color = Color.White,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+            OfferAction("Leave It") { MemoNavigator.current?.leaveOverlap() }
+            OfferAction("Move It Below") { MemoNavigator.current?.moveOverlapBelow() }
+        }
+    }
+}
+
+@Composable
+private fun OfferAction(label: String, onClick: () -> Unit) {
+    Spacer(Modifier.width(16.dp))
+    Box(
+        modifier = Modifier.heightIn(min = EInkTheme.Global.touchTarget).noRippleClickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text = label, color = Color.White, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline)
+    }
+}
+
+@Composable
+private fun WholePagePicture() {
+    val state = WholePageState
     Box(
         Modifier
             .fillMaxSize()

@@ -10,6 +10,7 @@ import com.boox.day.editor.state.PanAxis
 import com.boox.day.editor.state.constrain
 import com.boox.day.editor.state.panAxis
 import com.boox.day.editor.ui.EdgeMarksState
+import com.boox.day.editor.ui.OverlapOfferState
 import com.boox.day.editor.ui.PageMapState
 import com.boox.day.editor.ui.WholePageState
 import com.boox.day.ui.SnackConf
@@ -35,7 +36,12 @@ import kotlin.math.min
  * .showViewportFrame) and the same finish (DrawCanvas.endViewportMove / endMapSession). The page map
  * only shows this state ([PageMapState]); it keeps no position of its own. Main thread.
  */
-class MemoNavigator(private val scope: CoroutineScope, private val page: PageView) {
+class MemoNavigator(
+    private val scope: CoroutineScope,
+    private val page: PageView,
+    /** Puts a change made from here on the toolbar's Undo. */
+    private val registerUndo: (List<com.boox.day.editor.state.Operation>) -> Unit = {}
+) {
     private val log = TaggedLog("MemoNavigator")
 
     private enum class Session { Drag, Map, WholePage }
@@ -63,6 +69,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
     private var wholeDrawing: Job? = null
     private var wholeWatch: Job? = null
     private var opening: Job? = null
+    private var pageWatch: Job? = null
     private var closing: Job? = null
 
     val isWholePageOpen: Boolean get() = session == Session.WholePage
@@ -255,6 +262,7 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
     fun onPageShown() {
         opening?.cancel()
         EdgeMarksState.edges = MemoOffscreenInk.Edges.NONE  // the last page's
+        OverlapOfferState.pageId = null
         opening = scope.launch(Dispatchers.Main) {
             val pageId = page.currentPageId
             // The content comes from the database first; a page never loaded has no width yet
@@ -262,7 +270,75 @@ class MemoNavigator(private val scope: CoroutineScope, private val page: PageVie
             if (page.currentPageId != pageId) return@launch
             openWholePage(byItself = true)
             refreshEdgeMarks()
+            refreshOverlapOffer()
+            watchPage()
         }
+    }
+
+    /** The page on screen changed under the view (a sync, Undo): the marks and the offer follow. */
+    private fun watchPage() {
+        if (pageWatch?.isActive == true) return
+        pageWatch = scope.launch(Dispatchers.Main) {
+            DrawCanvas.forceUpdate.collect {
+                delay(300)  // the canvas's own redraw, and the page's new content, first
+                refreshEdgeMarks()
+                refreshOverlapOffer()
+            }
+        }
+    }
+
+    // ── Notes that landed on top of each other (Dec 2026, cross-device plan phase 4) ─────────────
+
+    private val overlapStore by lazy { MemoOverlapStore.get(page.context) }
+
+    /**
+     * The offer for the page on screen, if its two notes still lie on top of each other. One that
+     * no longer holds (the other tablet moved it, or the ink is gone) is dropped without a word.
+     */
+    private fun refreshOverlapOffer() {
+        val pageId = page.currentPageId
+        val offer = overlapStore.offer(pageId)
+        if (offer == null) {
+            OverlapOfferState.pageId = null
+            return
+        }
+        val strokes = PageDataManager.getStrokes(pageId)
+        fun ink(ids: List<String>) = strokes.filter { it.id in ids }
+            .map { MemoOverlap.Ink(it.id, RectF(it.left, it.top, it.right, it.bottom)) }
+        if (MemoOverlap.otherNote(ink(offer.moveIds), ink(offer.otherIds)).isEmpty()) {
+            overlapStore.clearOffer(pageId)
+            OverlapOfferState.pageId = null
+            return
+        }
+        OverlapOfferState.pageId = pageId
+    }
+
+    /** "Leave It": the page stays as it is, and the offer is not made again. */
+    fun leaveOverlap() {
+        overlapStore.clearOffer(page.currentPageId)
+        OverlapOfferState.pageId = null
+    }
+
+    /**
+     * "Move It Below": the other tablet's note goes under everything on the page, each stroke with
+     * its id, so sync carries it as a move. Undo on the toolbar puts it back.
+     */
+    fun moveOverlapBelow() {
+        val pageId = page.currentPageId
+        val offer = overlapStore.offer(pageId)
+        overlapStore.clearOffer(pageId)
+        OverlapOfferState.pageId = null
+        if (offer == null) return
+        val note = PageDataManager.getStrokes(pageId).filter { it.id in offer.moveIds }
+        val content = PageDataManager.contentBounds(pageId)
+        if (note.isEmpty() || content == null) return
+        val dy = MemoOverlap.moveDownBy(noteTop = note.minOf { it.top }, contentBottom = content.bottom)
+        if (dy <= 0f) return
+        val moved = note.map { com.boox.day.editor.utils.offsetStroke(it, Offset(0f, dy)) }
+        page.replaceStrokes(note.map { it.id }, moved)
+        registerUndo(listOf(com.boox.day.editor.state.Operation.ReplaceStrokes(pageId, remove = moved, add = note)))
+        log.i("OVERLAP: moved ${note.size} strokes down by $dy on $pageId")
+        DrawCanvas.forceUpdate.tryEmit(null)
     }
 
     /**
