@@ -210,7 +210,10 @@ data class PrepUi(
     val tasksHeading: String = "May be related",
     val notes: List<String> = emptyList(),
     val brief: List<String> = emptyList(),
-    val worthAsking: List<String> = emptyList()
+    val worthAsking: List<String> = emptyList(),
+    /** "Getting your brief ready…" while Brief Me works, or why it couldn't; null: the usual note */
+    val briefStatus: String? = null,
+    val briefing: Boolean = false
 )
 
 /** Everything here but Brief Me is read on the tablet, with no AI. */
@@ -264,9 +267,16 @@ fun MeetingPrepCard(
         }
         Pager(page, pages, onPage)
         if (data.brief.isEmpty()) {
-            Text(text = "Brief Me uses your AI.", fontSize = EInkTheme.Typography.bodySmall, color = Ink, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+            Text(
+                text = data.briefStatus ?: "Brief Me uses your AI.",
+                fontSize = if (data.briefStatus != null) EInkTheme.Typography.bodyMedium else EInkTheme.Typography.bodySmall,
+                color = Ink,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+            )
         }
-        Buttons("Close", if (data.brief.isEmpty()) "Brief Me" else null, "Take Notes", rightWidth = 130, onLeft = onClose, onMiddle = onBrief, onRight = onTakeNotes)
+        // No Brief Me while it works (a second tap would start it again)
+        val middle = if (data.brief.isEmpty() && !data.briefing) "Brief Me" else null
+        Buttons("Close", middle, "Take Notes", rightWidth = 130, onLeft = onClose, onMiddle = onBrief, onRight = onTakeNotes)
     }
 }
 

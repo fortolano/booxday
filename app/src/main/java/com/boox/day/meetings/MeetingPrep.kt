@@ -2,7 +2,7 @@ package com.boox.day.meetings
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -195,8 +195,17 @@ RULES:
         if (tasks.isNotEmpty()) appendLine("Open tasks that may be related: ${tasks.joinToString("; ")}")
     }
 
-    /** Null when no model answered. A repeat with the same material costs nothing. */
-    suspend fun brief(context: Context, event: CalendarEvent, lastTime: List<String>, tasks: List<String>): MeetingBrief? {
+    /**
+     * Null when no model answered, after telling [onProblem] why (the Prepare window shows it: a message
+     * at the bottom of the screen was hidden behind the windows). A repeat with the same material costs nothing.
+     */
+    suspend fun brief(
+        context: Context,
+        event: CalendarEvent,
+        lastTime: List<String>,
+        tasks: List<String>,
+        onProblem: (String) -> Unit = { SnackState.globalSnackFlow.tryEmit(SnackConf(text = it, duration = SnackConf.DURATION_ERROR)) }
+    ): MeetingBrief? {
         val text = material(event, lastTime, tasks)
         val hash = text.hashCode().toString()
         val dao = AppDatabase.getDatabase(context.applicationContext).summaryCacheDao()
@@ -233,7 +242,7 @@ RULES:
             }
         }
         LastAiProblem.noteShown("Brief Me", failures.message())
-        SnackState.globalSnackFlow.tryEmit(SnackConf(text = failures.message(), duration = SnackConf.DURATION_ERROR))
+        onProblem(failures.message())
         return null
     }
 }
@@ -274,6 +283,9 @@ private fun PrepFlow(event: CalendarEvent) {
     val scope = rememberCoroutineScope()
     var prep by remember { mutableStateOf<MeetingPrepLoader.Prep?>(null) }
     var brief by remember { mutableStateOf<MeetingBrief?>(null) }
+    // Brief Me's progress and its problem, shown in the window (it looked stuck before: nothing changed)
+    var briefing by remember { mutableStateOf(false) }
+    var briefProblem by remember { mutableStateOf<String?>(null) }
     var page by remember { mutableIntStateOf(1) }
 
     LaunchedEffect(Unit) { prep = MeetingPrepLoader.load(context, event) }
@@ -317,7 +329,12 @@ private fun PrepFlow(event: CalendarEvent) {
                 tasks = if (!split || !first) loaded.tasks else emptyList(),
                 notes = if (!split || !first) loaded.notes.map { "${it.title} (BOOX note)" } else emptyList(),
                 brief = brief?.points.orEmpty(),
-                worthAsking = brief?.worthAsking.orEmpty()
+                worthAsking = brief?.worthAsking.orEmpty(),
+                briefStatus = when {
+                    briefing -> "Getting your brief ready…"
+                    else -> briefProblem
+                },
+                briefing = briefing
             ),
             page = page.coerceIn(1, pages),
             pages = pages,
@@ -333,7 +350,12 @@ private fun PrepFlow(event: CalendarEvent) {
             onPage = { page = it.coerceIn(1, pages) },
             onBrief = {
                 AiFeature.start(sendsCalendar = true) {
-                    scope.launch { brief = MeetingBriefService.brief(context, event, loaded.lastPoints, loaded.tasks) }
+                    scope.launch {
+                        briefing = true
+                        briefProblem = null
+                        brief = MeetingBriefService.brief(context, event, loaded.lastPoints, loaded.tasks) { briefProblem = it }
+                        briefing = false
+                    }
                 }
             },
             onTakeNotes = ::takeNotes
