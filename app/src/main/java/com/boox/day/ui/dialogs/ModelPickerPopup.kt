@@ -1,5 +1,6 @@
 package com.boox.day.ui.dialogs
 
+import com.boox.day.ui.components.DisabledReason
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -163,14 +164,6 @@ fun ModelPickerPopup(job: AiJob, onDismiss: () -> Unit) {
                         color = EInkTheme.PopupOverlay.titleColor,
                         modifier = Modifier.weight(1f)
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(EInkTheme.Global.touchTarget)
-                            .noRippleClickable { onDismiss() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "Close", tint = EInkTheme.Colors.primary, modifier = Modifier.size(24.dp))
-                    }
                 }
                 val settingsTarget = settingsFor
                 if (settingsTarget != null) {
@@ -327,6 +320,10 @@ fun ModelPickerPopup(job: AiJob, onDismiss: () -> Unit) {
 
                 // ── Buttons: BooxDay's choice saves at once; a model goes to its settings ──
                 val selectedModel = snapshot?.models?.firstOrNull { it.id == selectedKey }
+                when {
+                    selectedKey == BOOX_DAY_CHOICE && currentKey == BOOX_DAY_CHOICE -> DisabledReason("BooxDay's choice is already in use.")
+                    selectedKey != BOOX_DAY_CHOICE && selectedModel == null -> DisabledReason("Pick a model first.")
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)

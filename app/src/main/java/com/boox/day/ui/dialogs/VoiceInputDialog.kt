@@ -486,7 +486,7 @@ private fun VoiceRecordingContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(120.dp)
-                .background(EInkTheme.Colors.offWhite, RoundedCornerShape(EInkTheme.Global.cornerRadius))
+                .background(EInkTheme.Colors.background, RoundedCornerShape(EInkTheme.Global.cornerRadius))
                 .border(EInkTheme.Global.borderWidth, EInkTheme.Colors.gray, RoundedCornerShape(EInkTheme.Global.cornerRadius))
                 .padding(8.dp),
             contentAlignment = Alignment.Center

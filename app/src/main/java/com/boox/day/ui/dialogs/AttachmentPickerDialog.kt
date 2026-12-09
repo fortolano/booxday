@@ -1,5 +1,7 @@
 package com.boox.day.ui.dialogs
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import android.os.Environment
 import android.util.Log
 import androidx.compose.foundation.background
@@ -81,6 +83,7 @@ enum class AttachmentFolder(val displayName: String) {
     DOWNLOADS("Downloads")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AttachmentPickerDialog(
     onAttachmentSelected: (filePath: String, displayName: String, fileType: String) -> Unit,
@@ -239,12 +242,14 @@ fun AttachmentPickerDialog(
                         .background(EInkTheme.ModernDialog.borderColor)
                 )
 
-                // Folder tabs - larger touch targets for tablet
-                Row(
+                // Folder tabs - larger touch targets for tablet; they wrap onto a second line where they
+                // don't fit (the Palma 3 cut "Downloads" to "D")
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     AttachmentFolder.entries.forEach { folder ->
                         val isSelected = selectedFolder == folder
@@ -266,6 +271,8 @@ fun AttachmentPickerDialog(
                         ) {
                             Text(
                                 folder.displayName,
+                                maxLines = 1,
+                                softWrap = false,
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (isSelected) EInkTheme.Colors.white else EInkTheme.Colors.darkGray

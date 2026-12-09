@@ -381,7 +381,7 @@ private fun TranslationLanguageSelectionDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
-                            .background(EInkTheme.Colors.offWhite, RoundedCornerShape(EInkTheme.Global.cornerRadius))
+                            .background(EInkTheme.Colors.background, RoundedCornerShape(EInkTheme.Global.cornerRadius))
                             .border(
                                 EInkTheme.Global.borderWidth,
                                 EInkTheme.Colors.gray,

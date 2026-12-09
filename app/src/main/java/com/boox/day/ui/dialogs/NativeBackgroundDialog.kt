@@ -114,43 +114,36 @@ fun NativeBackgroundDialog(
                         .background(EInkTheme.ModernDialog.borderColor)
                 )
 
-                // Template options - single row
-                Row(
+                // Template options: one row of four, or two rows of two where four don't fit (on the
+                // Palma 3 one row pushed "Squared" out of the window, so it couldn't be picked)
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
                             horizontal = EInkTheme.ModernDialog.padding,
                             vertical = EInkTheme.ModernDialog.contentSpacing
-                        ),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    templates.forEach { template ->
-                        BackgroundTemplateOption(
-                            template = template,
-                            isSelected = currentBackground == template.key,
-                            onClick = { onBackgroundSelected(template.key) }
                         )
+                ) {
+                    val perRow = if (maxWidth < 128.dp * 4) 2 else templates.size
+                    Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)) {
+                        templates.chunked(perRow).forEach { row ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceEvenly
+                            ) {
+                                row.forEach { template ->
+                                    BackgroundTemplateOption(
+                                        template = template,
+                                        isSelected = currentBackground == template.key,
+                                        onClick = { onBackgroundSelected(template.key) }
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
-                // Cancel button below templates
                 Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = EInkTheme.ModernDialog.padding)
-                        .padding(bottom = EInkTheme.Global.paddingMedium),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Cancel",
-                        fontSize = EInkTheme.ModernDialog.CancelLink.fontSize,
-                        color = EInkTheme.ModernDialog.CancelLink.textColor,
-                        modifier = Modifier
-                            .noRippleClickable { onDismiss() }
-                            .padding(vertical = EInkTheme.ModernDialog.CancelLink.paddingVertical)
-                    )
-                }
             }
         }
     }
@@ -172,10 +165,6 @@ private fun BackgroundTemplateOption(
     // Wrapper with selection background highlight
     Box(
         modifier = Modifier
-            .background(
-                if (isSelected) EInkTheme.Colors.offWhite else androidx.compose.ui.graphics.Color.Transparent,
-                RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius)
-            )
             .padding(6.dp)
     ) {
         Column(
@@ -190,8 +179,8 @@ private fun BackgroundTemplateOption(
                     .width(104.dp)
                     .height(142.dp)
                     .border(
-                        width = if (isSelected) 2.dp else EInkTheme.ModernDialog.borderWidth,
-                        color = if (isSelected) EInkTheme.Colors.darkGray else EInkTheme.ModernDialog.borderColor,
+                        width = if (isSelected) 3.dp else EInkTheme.ModernDialog.borderWidth,
+                        color = if (isSelected) EInkTheme.Colors.primary else EInkTheme.ModernDialog.borderColor,
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius)
                     )
                     .clip(RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius))

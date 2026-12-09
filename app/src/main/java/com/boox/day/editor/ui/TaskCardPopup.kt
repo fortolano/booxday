@@ -51,6 +51,7 @@ import com.boox.day.data.db.RecurringTaskDraft
 import com.boox.day.data.db.RecurringTaskTemplate
 import com.boox.day.data.db.Task
 import com.boox.day.data.db.TaskDueDates
+import com.boox.day.ui.components.DisabledReason
 import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.components.keyboardHeight
 import com.boox.day.ui.dialogs.ActionButton
@@ -273,7 +274,7 @@ fun TaskCardContent(
                 Footer2({ go(TaskCardScreen.Repeat) }, "Back", {
                     picked?.let { repeatForm = repeatForm.withStart(it) }
                     go(TaskCardScreen.Repeat)
-                }, "Use Date", enabled = picked != null)
+                }, "Use Date", enabled = picked != null, reason = "Tap a day first.")
             }
             TaskCardScreen.RepeatEnd -> {
                 var picked by remember { mutableStateOf(repeatForm.end) }
@@ -285,7 +286,8 @@ fun TaskCardContent(
                 }, "No End Date", {
                     repeatForm = repeatForm.copy(end = picked)
                     go(TaskCardScreen.Repeat)
-                }, "Use Date", enabled = picked != null && !picked!!.isBefore(repeatForm.start))
+                }, "Use Date", enabled = picked != null && !picked!!.isBefore(repeatForm.start),
+                    reason = if (picked == null) "Tap a day first." else "Pick a day on or after the start.")
             }
             TaskCardScreen.List -> data.list?.let { ListScreen(it, subtitle, go, actions) }
             TaskCardScreen.Subtasks -> {
@@ -393,10 +395,11 @@ private fun ColumnScope.DueScreen(task: Task, subtitle: String, today: LocalDate
     }
     val save = { picked?.let { actions.onSaveDue(it) }; go(TaskCardScreen.Main) }
     val canSave = picked != null && picked != saved
+    val reason = if (picked == null) "Tap a day first." else "That's already the due date."
     if (saved != null) {
-        Footer3({ go(TaskCardScreen.Main) }, "Back", { actions.onClearDue(); go(TaskCardScreen.Main) }, "Remove Due Date", save, "Save", enabled = canSave)
+        Footer3({ go(TaskCardScreen.Main) }, "Back", { actions.onClearDue(); go(TaskCardScreen.Main) }, "Remove Due Date", save, "Save", enabled = canSave, reason = reason)
     } else {
-        Footer2({ go(TaskCardScreen.Main) }, "Back", save, "Save", enabled = canSave)
+        Footer2({ go(TaskCardScreen.Main) }, "Back", save, "Save", enabled = canSave, reason = reason)
     }
 }
 
@@ -445,7 +448,8 @@ private fun ColumnScope.ReminderTimeScreen(task: Task, subtitle: String, go: (Ta
         { go(TaskCardScreen.Reminder) }, "Back",
         { if (h != null && m != null) { actions.onReminderChange(h * 60 + m); go(TaskCardScreen.Main) } },
         if (h != null && m != null) "Set ${formatMinuteOfDay(h * 60 + m)}" else "Set Time",
-        enabled = h != null && m != null
+        enabled = h != null && m != null,
+        reason = "Pick an hour and minutes first."
     )
 }
 
@@ -495,6 +499,7 @@ private fun ColumnScope.RepeatScreen(
         RepeatChoice.SOME_DAYS -> form.days.isNotEmpty()
         else -> true
     }
+    val reason = if (form.choice == RepeatChoice.SOME_DAYS) "Pick at least one day." else "Choose how often it repeats."
     val save = {
         val draft = form.toDraft()
         if (draft == null) actions.onStopRepeat?.invoke() else actions.onSaveRepeat(draft)
@@ -502,9 +507,9 @@ private fun ColumnScope.RepeatScreen(
     }
     val pause = actions.onPauseRepeat
     if (series != null && pause != null) {
-        Footer3(back, "Back", { pause(); go(TaskCardScreen.Main) }, if (series.isActive) "Pause Repeats" else "Resume Repeats", save, "Save", enabled = canSave)
+        Footer3(back, "Back", { pause(); go(TaskCardScreen.Main) }, if (series.isActive) "Pause Repeats" else "Resume Repeats", save, "Save", enabled = canSave, reason = reason)
     } else {
-        Footer2(back, "Back", save, "Save", enabled = canSave)
+        Footer2(back, "Back", save, "Save", enabled = canSave, reason = reason)
     }
 }
 
@@ -730,8 +735,12 @@ private fun Footer1(onBack: () -> Unit, back: String) {
 }
 
 @Composable
-private fun Footer2(onBack: () -> Unit, back: String, onPrimary: () -> Unit, primary: String, enabled: Boolean = true) {
+private fun Footer2(
+    onBack: () -> Unit, back: String, onPrimary: () -> Unit, primary: String, enabled: Boolean = true, reason: String? = null
+) {
     Spacer(Modifier.height(EInkTheme.ModernDialog.contentSpacing))
+    // A dashed button says why it can't be used yet (the app's disabled look, 8 Dec 2026)
+    if (!enabled && reason != null) DisabledReason(reason)
     Row(Modifier.fillMaxWidth()) {
         EinkSecondaryButton(text = back, onClick = onBack, modifier = Modifier.weight(0.4f))
         Spacer(Modifier.weight(0.2f))
@@ -742,13 +751,18 @@ private fun Footer2(onBack: () -> Unit, back: String, onPrimary: () -> Unit, pri
 /** DIALOG_RULEBOOK 3-button layout: escape left, secondary or destructive middle, primary right. */
 @Composable
 private fun Footer3(
-    onBack: () -> Unit, back: String, onMiddle: () -> Unit, middle: String, onPrimary: () -> Unit, primary: String, enabled: Boolean = true
+    onBack: () -> Unit, back: String, onMiddle: () -> Unit, middle: String, onPrimary: () -> Unit, primary: String,
+    enabled: Boolean = true, reason: String? = null
 ) {
     Spacer(Modifier.height(EInkTheme.ModernDialog.contentSpacing))
+    if (!enabled && reason != null) DisabledReason(reason)
+    // Each button as wide as its words need: with fixed shares "Convert to Text" filled its button
+    // edge to edge on the Palma 3 while "Back" had room to spare
+    fun share(label: String) = (label.length + 6).toFloat()
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        EinkSecondaryButton(text = back, onClick = onBack, modifier = Modifier.weight(1f))
-        EinkSecondaryButton(text = middle, onClick = onMiddle, modifier = Modifier.weight(1.3f))
-        ActionButton(text = primary, onClick = onPrimary, enabled = enabled, modifier = Modifier.weight(1f))
+        EinkSecondaryButton(text = back, onClick = onBack, modifier = Modifier.weight(share(back)))
+        EinkSecondaryButton(text = middle, onClick = onMiddle, modifier = Modifier.weight(share(middle)))
+        ActionButton(text = primary, onClick = onPrimary, enabled = enabled, modifier = Modifier.weight(share(primary)))
     }
 }
 

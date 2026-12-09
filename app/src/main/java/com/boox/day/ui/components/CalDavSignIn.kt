@@ -283,6 +283,19 @@ internal fun CalDavSignInContent(
         state.message?.let {
             Text(it, fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
         }
+        if (!state.ready && !state.connecting) {
+            // Why Connect can't be used yet, naming the fields still empty ("Add the app password to connect.")
+            val missing = listOfNotNull(
+                "server address".takeIf { text.askAddress && state.address.isBlank() },
+                text.nameLabel.lowercaseFirst().takeIf { state.name.isBlank() },
+                text.passwordLabel.lowercaseFirst().takeIf { state.password.isBlank() }
+            )
+            if (missing.isNotEmpty()) {
+                val words = if (missing.size == 1) missing[0]
+                else missing.dropLast(1).joinToString(", ") + " and " + missing.last()
+                DisabledReason("Add the $words to connect.", Modifier.padding(top = EInkTheme.Global.spacingSmall))
+            }
+        }
         Row(Modifier.fillMaxWidth().padding(top = EInkTheme.Global.spacingSmall)) {
             EinkSecondaryButton(text = "Cancel", onClick = onCancel, modifier = Modifier.weight(0.4f))
             Spacer(Modifier.weight(0.2f))
@@ -454,3 +467,7 @@ internal fun TrustServerContent(
 /** "AB:CD:…" (32 pairs) as two lines of 16. */
 internal fun fingerprintLines(sha256: String): List<String> =
     sha256.split(':').chunked(16).map { it.joinToString(":") }
+
+/** "App password" → "app password"; a name that starts with a brand ("Apple Account email") stays. */
+private fun String.lowercaseFirst(): String =
+    if (substringBefore(' ') in setOf("Apple", "Fastmail")) this else replaceFirstChar { it.lowercase() }

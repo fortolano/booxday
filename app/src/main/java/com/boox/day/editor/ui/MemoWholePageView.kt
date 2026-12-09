@@ -1,5 +1,6 @@
 package com.boox.day.editor.ui
 
+import com.boox.day.ui.SnackState
 import com.boox.day.editor.DrawCanvas
 import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.Canvas
@@ -246,12 +247,14 @@ private fun WholePagePicture() {
         }
         // Hidden while anything covers the page (owner, 8 Dec 2026): a window such as New Event, the
         // Settings windows, a toolbar menu or the expanded events panel. It comes back when they close,
-        // and still stays until the page is moved.
+        // and still stays until the page is moved. A message at the bottom ("Tap inside to add text")
+        // takes its place while it shows: the two sat on top of each other.
         val windowOpen = DrawCanvas.mainScreenModalVisible.collectAsState().value
         val toolbarOpen = DrawCanvas.toolbarModalVisible.collectAsState().value
         val hostOpen = DrawCanvas.canvasHostModalVisible.collectAsState().value
         val eventsOpen = DrawCanvas.eventsOverlayExpanded.collectAsState().value
-        if (state.hint && !windowOpen && !toolbarOpen && !hostOpen && !eventsOpen && !state.coveredByMenu) {
+        val messageShowing = SnackState.anyShowing
+        if (state.hint && !windowOpen && !toolbarOpen && !hostOpen && !eventsOpen && !state.coveredByMenu && !messageShowing) {
             // The look of the app's own toast (ui/SnackBar.kt), but it stays until the page is moved
             Text(
                 text = "Drag with two fingers to see more",

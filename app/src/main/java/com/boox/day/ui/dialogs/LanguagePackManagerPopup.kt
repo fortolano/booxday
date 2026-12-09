@@ -20,8 +20,7 @@ import com.boox.day.ocr.DigitalInkModelManager
 import com.boox.day.ocr.HandwritingLanguages
 import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.components.RadioOption
-import com.boox.day.ui.noRippleClickable
-import com.boox.day.ui.showHint
+import com.boox.day.ui.components.disabledButtonLook
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.showHint
 import com.boox.day.ui.theme.EInkTheme
@@ -224,7 +223,7 @@ internal fun LanguagePackPanel(
         // Prominent quota alert
         Card(
             modifier = Modifier.fillMaxWidth(),
-            backgroundColor = EInkTheme.Colors.offWhite,
+            backgroundColor = EInkTheme.Colors.background,
             border = BorderStroke(1.5.dp, EInkTheme.Colors.primary),
             elevation = 0.dp,
             shape = RoundedCornerShape(EInkTheme.Global.cornerRadius)
@@ -261,10 +260,15 @@ internal fun LanguagePackPanel(
         Spacer(modifier = Modifier.height(EInkTheme.Global.paddingSmall))
 
         // Language list - 2-column grid: nine languages, then the Other language card
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false),
+                .weight(1f, fill = false)
+        ) {
+        // A card narrower than this can't hold "Simplified Chinese" beside its button on one line
+        val stacked = (maxWidth - 16.dp) / 2 < 300.dp
+        Column(
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Split languages into pairs for 2-column layout
@@ -278,6 +282,7 @@ internal fun LanguagePackPanel(
                             LanguagePackRow(
                                 language = language,
                                 quotaReached = quotaReached,
+                                stacked = stacked,
                                 onDownload = { onDownload(language.tag) },
                                 onDelete = { onDelete(language.tag) },
                                 onSetActive = { onSetActive(language.tag) }
@@ -292,6 +297,7 @@ internal fun LanguagePackPanel(
                     }
                 }
             }
+        }
         }
     }
 }
@@ -308,8 +314,8 @@ private fun OtherLanguageCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        backgroundColor = if (language?.isActive == true) EInkTheme.Colors.lightGray else EInkTheme.Colors.background,
-        border = BorderStroke(2.dp, EInkTheme.Colors.primary),
+        backgroundColor = EInkTheme.Colors.background,
+        border = BorderStroke(if (language?.isActive == true) 3.dp else 2.dp, EInkTheme.Colors.primary),
         elevation = 0.dp,
         shape = RoundedCornerShape(EInkTheme.Global.cornerRadius)
     ) {
@@ -456,12 +462,15 @@ internal fun LanguagePickerPanel(
 }
 
 /**
- * Individual language pack row with download/delete/activate actions.
+ * One language card. [stacked]: the name gets the card's whole width and the buttons go below it, for
+ * cards too narrow to hold both on one line (the Palma 3's two columns broke "Spanish" into "Spanis h").
+ * The active language has a heavier black border on white, not a grey fill (grey dithers on e-ink).
  */
 @Composable
 private fun LanguagePackRow(
     language: DigitalInkModelManager.LanguageInfo,
     quotaReached: Boolean,
+    stacked: Boolean,
     onDownload: () -> Unit,
     onDelete: () -> Unit,
     onSetActive: () -> Unit
@@ -471,9 +480,9 @@ private fun LanguagePackRow(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        backgroundColor = if (language.isActive) EInkTheme.Colors.lightGray else EInkTheme.Colors.background,
+        backgroundColor = EInkTheme.Colors.background,
         border = BorderStroke(
-            width = 0.5.dp,
+            width = if (language.isActive) 2.dp else 0.5.dp,
             color = when {
                 language.isActive -> EInkTheme.Colors.primary
                 isProtected && language.isDownloaded -> EInkTheme.Colors.darkGray
@@ -483,151 +492,159 @@ private fun LanguagePackRow(
         elevation = 0.dp,
         shape = RoundedCornerShape(EInkTheme.Global.cornerRadius)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(EInkTheme.Global.paddingMedium),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Left: Language info
-            Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    if (language.isActive) {
-                        Icon(
-                            Icons.Default.CheckCircle,
-                            contentDescription = "Active",
-                            modifier = Modifier.size(16.dp),
-                            tint = EInkTheme.Colors.primary
-                        )
-                    }
-                    // Protected language indicator
-                    if (isProtected && language.isDownloaded) {
-                        Icon(
-                            Icons.Default.Lock,
-                            contentDescription = "Protected",
-                            modifier = Modifier.size(14.dp),
-                            tint = EInkTheme.Colors.darkGray
-                        )
-                    }
-                    Text(
-                        language.displayName,
-                        fontSize = EInkTheme.Typography.bodyMedium,
-                        fontWeight = if (language.isActive) FontWeight.Bold else FontWeight.Normal,
-                        color = EInkTheme.Colors.primary
+        val name: @Composable () -> Unit = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (language.isActive) {
+                    Icon(
+                        Icons.Default.CheckCircle,
+                        contentDescription = "Active",
+                        modifier = Modifier.size(16.dp),
+                        tint = EInkTheme.Colors.primary
+                    )
+                }
+                // Protected language indicator
+                if (isProtected && language.isDownloaded) {
+                    Icon(
+                        Icons.Default.Lock,
+                        contentDescription = "Protected",
+                        modifier = Modifier.size(14.dp),
+                        tint = EInkTheme.Colors.darkGray
                     )
                 }
                 Text(
-                    language.downloadSize,
-                    fontSize = EInkTheme.Typography.bodySmall,
-                    color = EInkTheme.Colors.gray
+                    language.displayName,
+                    fontSize = EInkTheme.Typography.bodyMedium,
+                    fontWeight = if (language.isActive) FontWeight.Bold else FontWeight.Normal,
+                    color = EInkTheme.Colors.primary
                 )
             }
+        }
+        val size: @Composable () -> Unit = {
+            Text(
+                language.downloadSize,
+                fontSize = EInkTheme.Typography.bodySmall,
+                color = EInkTheme.Colors.gray
+            )
+        }
+        val actions: @Composable () -> Unit = {
+            LanguagePackActions(language, quotaReached, isProtected, onDownload, onDelete, onSetActive)
+        }
 
-            // Right: Status + Actions
-            when (language.downloadState) {
-                DigitalInkModelManager.DownloadState.NOT_DOWNLOADED -> {
+        if (stacked) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(EInkTheme.Global.paddingMedium),
+                verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)
+            ) {
+                name()
+                size()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) { actions() }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(EInkTheme.Global.paddingMedium),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    name()
+                    size()
+                }
+                actions()
+            }
+        }
+    }
+}
+
+/** Status and buttons of one language card: Download, Downloading..., Active, Use, Delete or Retry. */
+@Composable
+private fun LanguagePackActions(
+    language: DigitalInkModelManager.LanguageInfo,
+    quotaReached: Boolean,
+    isProtected: Boolean,
+    onDownload: () -> Unit,
+    onDelete: () -> Unit,
+    onSetActive: () -> Unit
+) {
+    when (language.downloadState) {
+        DigitalInkModelManager.DownloadState.NOT_DOWNLOADED -> {
+            DownloadButton("Download", quotaReached, onDownload)
+        }
+
+        DigitalInkModelManager.DownloadState.DOWNLOADING -> {
+            Text(
+                "Downloading...",
+                fontSize = EInkTheme.Typography.bodySmall,
+                color = EInkTheme.Colors.darkGray,
+                fontWeight = FontWeight.Medium
+            )
+        }
+
+        DigitalInkModelManager.DownloadState.READY -> {
+            if (language.isActive) {
+                Text(
+                    "Active",
+                    fontSize = EInkTheme.Typography.bodySmall,
+                    color = EInkTheme.Colors.primary,
+                    fontWeight = FontWeight.Medium
+                )
+            } else if (isProtected) {
+                // Protected language can be activated but NOT deleted
+                SmallButton("Use", onSetActive)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SmallButton("Use", onSetActive)
                     OutlinedButton(
-                        onClick = onDownload,
-                        enabled = !quotaReached,
+                        onClick = onDelete,
                         modifier = Modifier.height(36.dp),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = EInkTheme.Colors.primary,
-                            disabledContentColor = EInkTheme.Colors.darkGray
+                            contentColor = EInkTheme.Colors.red
                         ),
                         border = BorderStroke(
                             EInkTheme.Button.borderWidth,
-                            if (quotaReached) EInkTheme.Colors.gray else EInkTheme.Button.borderColor
+                            EInkTheme.Colors.red
                         )
                     ) {
-                        Text("Download", fontSize = EInkTheme.Typography.bodySmall)
-                    }
-                }
-
-                DigitalInkModelManager.DownloadState.DOWNLOADING -> {
-                    Text(
-                        "Downloading...",
-                        fontSize = EInkTheme.Typography.bodySmall,
-                        color = EInkTheme.Colors.darkGray,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-
-                DigitalInkModelManager.DownloadState.READY -> {
-                    if (language.isActive) {
-                        Text(
-                            "Active",
-                            fontSize = EInkTheme.Typography.bodySmall,
-                            color = EInkTheme.Colors.primary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    } else if (isProtected) {
-                        // Protected language can be activated but NOT deleted
-                        OutlinedButton(
-                            onClick = onSetActive,
-                            modifier = Modifier.height(36.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = EInkTheme.Colors.primary
-                            ),
-                            border = BorderStroke(
-                                EInkTheme.Button.borderWidth,
-                                EInkTheme.Button.borderColor
-                            )
-                        ) {
-                            Text("Use", fontSize = EInkTheme.Typography.bodySmall)
-                        }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            OutlinedButton(
-                                onClick = onSetActive,
-                                modifier = Modifier.height(36.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = EInkTheme.Colors.primary
-                                ),
-                                border = BorderStroke(
-                                    EInkTheme.Button.borderWidth,
-                                    EInkTheme.Button.borderColor
-                                )
-                            ) {
-                                Text("Use", fontSize = EInkTheme.Typography.bodySmall)
-                            }
-                            OutlinedButton(
-                                onClick = onDelete,
-                                modifier = Modifier.height(36.dp),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = EInkTheme.Colors.red
-                                ),
-                                border = BorderStroke(
-                                    EInkTheme.Button.borderWidth,
-                                    EInkTheme.Colors.red
-                                )
-                            ) {
-                                Text("Delete", fontSize = EInkTheme.Typography.bodySmall)
-                            }
-                        }
-                    }
-                }
-
-                DigitalInkModelManager.DownloadState.FAILED -> {
-                    OutlinedButton(
-                        onClick = onDownload,
-                        enabled = !quotaReached,
-                        modifier = Modifier.height(36.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = EInkTheme.Colors.primary
-                        ),
-                        border = BorderStroke(
-                            EInkTheme.Button.borderWidth,
-                            EInkTheme.Button.borderColor
-                        )
-                    ) {
-                        Text("Retry", fontSize = EInkTheme.Typography.bodySmall)
+                        Text("Delete", fontSize = EInkTheme.Typography.bodySmall)
                     }
                 }
             }
         }
+
+        DigitalInkModelManager.DownloadState.FAILED -> {
+            DownloadButton("Retry", quotaReached, onDownload)
+        }
+    }
+}
+
+/** Download or Retry. At the 5-language limit it takes the app's disabled look (the card above says why). */
+@Composable
+private fun DownloadButton(text: String, quotaReached: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(4.dp)
+    OutlinedButton(
+        onClick = onClick,
+        enabled = !quotaReached,
+        modifier = Modifier
+            .height(36.dp)
+            .then(if (quotaReached) Modifier.disabledButtonLook(4.dp) else Modifier),
+        shape = shape,
+        colors = ButtonDefaults.outlinedButtonColors(
+            backgroundColor = EInkTheme.Colors.background,
+            contentColor = EInkTheme.Colors.primary,
+            disabledContentColor = EInkTheme.Button.disabledInk
+        ),
+        border = if (quotaReached) null else BorderStroke(EInkTheme.Button.borderWidth, EInkTheme.Button.borderColor)
+    ) {
+        Text(text, fontSize = EInkTheme.Typography.bodySmall)
     }
 }

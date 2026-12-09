@@ -7,6 +7,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -1379,7 +1380,10 @@ private fun ClearSyncedDataConfirmationDialog(
 
                 Spacer(modifier = Modifier.height(EInkTheme.Global.paddingLarge))
 
-                // Three button row: Cancel, Clear Only, Clear & Sync
+                // Three button row: Cancel, Clear Only, Clear & Sync. Each as wide as its words need and with
+                // a smaller side padding: with equal thirds "Clear & Sync" broke onto two lines on the Palma 3
+                fun share(label: String) = (label.length + 6).toFloat()
+                val buttonPadding = PaddingValues(horizontal = 6.dp)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)
@@ -1387,8 +1391,9 @@ private fun ClearSyncedDataConfirmationDialog(
                     // Cancel button
                     OutlinedButton(
                         onClick = onDismiss,
+                        contentPadding = buttonPadding,
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(share("Cancel"))
                             .height(EInkTheme.Button.height),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = EInkTheme.Colors.primary
@@ -1398,6 +1403,8 @@ private fun ClearSyncedDataConfirmationDialog(
                     ) {
                         Text(
                             text = "Cancel",
+                            maxLines = 1,
+                            softWrap = false,
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Medium
                         )
@@ -1406,8 +1413,9 @@ private fun ClearSyncedDataConfirmationDialog(
                     // Clear only button
                     OutlinedButton(
                         onClick = onClearOnly,
+                        contentPadding = buttonPadding,
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(share("Clear"))
                             .height(EInkTheme.Button.height),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = EInkTheme.Colors.primary
@@ -1417,6 +1425,8 @@ private fun ClearSyncedDataConfirmationDialog(
                     ) {
                         Text(
                             text = "Clear",
+                            maxLines = 1,
+                            softWrap = false,
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Medium
                         )
@@ -1425,8 +1435,9 @@ private fun ClearSyncedDataConfirmationDialog(
                     // Clear & Sync button
                     OutlinedButton(
                         onClick = onClearAndResync,
+                        contentPadding = buttonPadding,
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(share("Clear & Sync"))
                             .height(EInkTheme.Button.height),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = EInkTheme.Colors.white,
@@ -1437,6 +1448,8 @@ private fun ClearSyncedDataConfirmationDialog(
                     ) {
                         Text(
                             text = "Clear & Sync",
+                            maxLines = 1,
+                            softWrap = false,
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Medium
                         )

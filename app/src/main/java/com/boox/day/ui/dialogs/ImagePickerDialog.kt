@@ -1,5 +1,7 @@
 ﻿package com.boox.day.ui.dialogs
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import android.content.ContentUris
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -64,6 +66,7 @@ enum class ImageFolder(val displayName: String) {
     DCIM("DCIM")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ImagePickerDialog(
     onImageSelected: (Uri) -> Unit,
@@ -137,12 +140,14 @@ fun ImagePickerDialog(
                     .background(EInkTheme.Divider.color)
             )
 
-            // Folder tabs - e-ink optimized (all 4 tabs fit on screen)
-            Row(
+            // Folder tabs: they wrap onto a second line where they don't fit (the Palma 3 broke "DCIM"
+            // into one letter per line)
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = EInkTheme.Global.paddingSmall, vertical = EInkTheme.Global.paddingSmall),
-                horizontalArrangement = Arrangement.SpaceEvenly
+                horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)
             ) {
                 ImageFolder.entries.forEach { folder ->
                     val isSelected = selectedFolder == folder
@@ -154,7 +159,7 @@ fun ImagePickerDialog(
                         ),
                         border = if (!isSelected) androidx.compose.foundation.BorderStroke(1.dp, EInkTheme.Colors.primary) else null
                     ) {
-                        Text(folder.displayName, fontSize = EInkTheme.Typography.bodyMedium)
+                        Text(folder.displayName, fontSize = EInkTheme.Typography.bodyMedium, maxLines = 1, softWrap = false)
                     }
                 }
             }

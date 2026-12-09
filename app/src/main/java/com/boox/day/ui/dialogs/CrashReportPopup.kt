@@ -92,17 +92,17 @@ private fun CrashReportPopup(report: CrashReport) {
                     EinkSecondaryButton(
                         text = "Close",
                         onClick = { CrashReportGate.close(context) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(11f)  // shares by the words: label length + 6
                     )
                     EinkSecondaryButton(
                         text = "Copy Report",
                         onClick = { CrashReportGate.copy(context) },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(17f)
                     )
                     ActionButton(
                         text = "Report on GitHub",
                         onClick = { CrashReportGate.reportOnGitHub(context) },
-                        modifier = Modifier.weight(1.3f)
+                        modifier = Modifier.weight(22f)
                     )
                 }
             }

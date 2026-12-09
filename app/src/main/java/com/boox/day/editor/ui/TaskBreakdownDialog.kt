@@ -1,5 +1,6 @@
 package com.boox.day.editor.ui
 
+import androidx.compose.material.icons.outlined.Draw
 import com.boox.day.ui.components.disabledButtonLook
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -78,9 +79,15 @@ fun TaskBreakdownDialog(
             Column(
                 modifier = Modifier.padding(EInkTheme.PopupOverlay.padding)
             ) {
-                // Header with close button (always visible - allows canceling at any point)
+                // Header. The close button shows only while BooxDay works (reading or breaking down):
+                // the other steps have their own Cancel or Close, and two ways out is one too many
+                val ownDismiss = processingState is TaskBreakdownProcessingState.SelectTask ||
+                    processingState is TaskBreakdownProcessingState.Error ||
+                    processingState is TaskBreakdownProcessingState.Ready
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = EInkTheme.Global.touchTarget),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -91,9 +98,8 @@ fun TaskBreakdownDialog(
                         color = EInkTheme.PopupOverlay.titleColor
                     )
 
-                    // E-ink friendly close button
-                    // Always visible - allows user to cancel at any point including during processing
-                    Box(
+                    // E-ink friendly close button, to stop BooxDay while it works
+                    if (!ownDismiss) Box(
                         modifier = Modifier
                             .size(EInkTheme.Global.touchTarget)
                             .border(EInkTheme.Global.borderWidth, EInkTheme.Colors.gray, RoundedCornerShape(EInkTheme.Global.cornerRadius))
@@ -443,7 +449,7 @@ private fun SelectableTaskItem(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(EInkTheme.Colors.offWhite, RoundedCornerShape(EInkTheme.Global.cornerRadius))
+            .background(EInkTheme.Colors.background, RoundedCornerShape(EInkTheme.Global.cornerRadius))
             .border(EInkTheme.Global.borderWidth, EInkTheme.Colors.darkGray, RoundedCornerShape(EInkTheme.Global.cornerRadius))
             .noRippleClickable { onSelect() }
             .padding(16.dp)  // Increased padding for better touch
@@ -455,18 +461,12 @@ private fun SelectableTaskItem(
         ) {
             // Handwritten indicator
             if (taskForBreakdown.isHandwritten) {
-                Box(
-                    modifier = Modifier
-                        .background(EInkTheme.Colors.lightGray, RoundedCornerShape(4.dp))
-                        .border(1.dp, EInkTheme.Colors.gray, RoundedCornerShape(4.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = "✍",
-                        fontSize = EInkTheme.Typography.bodyMedium,
-                        color = EInkTheme.Colors.darkGray
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Outlined.Draw,
+                    contentDescription = "Handwritten",
+                    tint = EInkTheme.Colors.primary,
+                    modifier = Modifier.size(20.dp)
+                )
             }
 
             // Task text
@@ -509,7 +509,7 @@ private fun BreakdownPreviewContent(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(EInkTheme.Colors.offWhite, RoundedCornerShape(EInkTheme.Global.cornerRadius))
+                .background(EInkTheme.Colors.background, RoundedCornerShape(EInkTheme.Global.cornerRadius))
                 .border(EInkTheme.Global.borderWidth, EInkTheme.Colors.darkGray, RoundedCornerShape(EInkTheme.Global.cornerRadius))
                 .padding(14.dp)
         ) {
@@ -694,7 +694,7 @@ private fun SubtaskItem(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                if (isIncluded) EInkTheme.Colors.offWhite else EInkTheme.Colors.white,
+                EInkTheme.Colors.white,
                 RoundedCornerShape(EInkTheme.Global.cornerRadius)
             )
             .border(

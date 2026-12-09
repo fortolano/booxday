@@ -28,11 +28,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.ui.components.DisabledReason
+import com.boox.day.ui.components.disabledButtonLook
 import com.boox.day.ui.theme.EInkTheme
 
 private const val MAX_ROWS = 6
 private const val MAX_COLS = 6
 private val CELL_SIZE = 32.dp
+
+// Below this width the options go under the grid instead of beside it
+private val TWO_COLUMN_MIN_WIDTH = 500.dp
 
 // E-Ink grayscale border colors
 private val BORDER_COLORS = listOf(
@@ -130,14 +135,10 @@ fun TableCreationDialog(
                         .background(EInkTheme.ModernDialog.borderColor)
                 )
 
-                // Main content - horizontal layout
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(EInkTheme.ModernDialog.padding),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp)
-                ) {
-                    // LEFT SIDE: Grid picker
+                val canInsert = selectedRows > 0 && selectedCols > 0
+
+                // Grid picker and the size it shows
+                val gridPicker: @Composable () -> Unit = {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
@@ -188,196 +189,117 @@ fun TableCreationDialog(
 
                         // Size indicator
                         Text(
-                            text = if (selectedRows > 0 && selectedCols > 0) {
-                                "$selectedRows × $selectedCols"
-                            } else {
-                                "Select size"
-                            },
+                            text = if (canInsert) "$selectedRows × $selectedCols" else "Select size",
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = if (selectedRows > 0) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selectedRows > 0 && selectedCols > 0) EInkTheme.Colors.darkGray else EInkTheme.Colors.gray
+                            color = if (canInsert) EInkTheme.Colors.darkGray else EInkTheme.Colors.gray
                         )
                     }
+                }
 
-                    // Vertical divider
-                    Box(
-                        Modifier
-                            .width(EInkTheme.ModernDialog.borderWidth)
-                            .height(190.dp)
-                            .background(EInkTheme.ModernDialog.borderColor)
-                    )
-
-                    // RIGHT SIDE: Options
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        // Border Color Section
-                        Column {
-                            Text(
-                                text = "Border Color",
-                                fontSize = EInkTheme.Typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = EInkTheme.ModernDialog.titleColor
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                BORDER_COLORS.forEach { color ->
-                                    val isColorSelected = selectedBorderColor == color
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(color)
-                                            .border(
-                                                width = if (isColorSelected) 2.dp else EInkTheme.ModernDialog.borderWidth,
-                                                color = if (isColorSelected) EInkTheme.Colors.darkGray else EInkTheme.ModernDialog.borderColor,
-                                                shape = CircleShape
-                                            )
-                                            .noRippleClickable { selectedBorderColor = color }
-                                    )
-                                }
+                // Border colour, cell colour and thickness
+                val options: @Composable () -> Unit = {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TableOptionRow("Border Color") {
+                            BORDER_COLORS.forEach { color ->
+                                ColorChoice(color, selectedBorderColor == color) { selectedBorderColor = color }
                             }
                         }
-
-                        // Cell Background Color Section
-                        Column {
-                            Text(
-                                text = "Cell Color",
-                                fontSize = EInkTheme.Typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = EInkTheme.ModernDialog.titleColor
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                CELL_COLORS.forEach { color ->
-                                    val isColorSelected = selectedCellColor == color
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .clip(CircleShape)
-                                            .background(color)
-                                            .border(
-                                                width = if (isColorSelected) 2.dp else EInkTheme.ModernDialog.borderWidth,
-                                                color = if (isColorSelected) EInkTheme.Colors.darkGray else EInkTheme.ModernDialog.borderColor,
-                                                shape = CircleShape
-                                            )
-                                            .noRippleClickable { selectedCellColor = color }
-                                    )
-                                }
+                        TableOptionRow("Cell Color") {
+                            CELL_COLORS.forEach { color ->
+                                ColorChoice(color, selectedCellColor == color) { selectedCellColor = color }
                             }
                         }
-
-                        // Border Thickness Section
-                        Column {
-                            Text(
-                                text = "Border Thickness",
-                                fontSize = EInkTheme.Typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = EInkTheme.ModernDialog.titleColor
-                            )
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                THICKNESS_OPTIONS.forEach { thickness ->
-                                    val isThicknessSelected = selectedThickness == thickness
-                                    Box(
-                                        modifier = Modifier
-                                            .size(44.dp)
-                                            .background(
-                                                if (isThicknessSelected) EInkTheme.Colors.darkGray else EInkTheme.Colors.background
-                                            )
-                                            .border(
-                                                EInkTheme.ModernDialog.borderWidth,
-                                                if (isThicknessSelected) EInkTheme.Colors.darkGray else EInkTheme.ModernDialog.borderColor
-                                            )
-                                            .noRippleClickable { selectedThickness = thickness },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = "${thickness.toInt()}",
-                                            fontSize = EInkTheme.Typography.bodySmall,
-                                            fontWeight = if (isThicknessSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isThicknessSelected) EInkTheme.Colors.white else EInkTheme.Colors.darkGray
+                        TableOptionRow("Border Thickness") {
+                            THICKNESS_OPTIONS.forEach { thickness ->
+                                val isThicknessSelected = selectedThickness == thickness
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .background(
+                                            if (isThicknessSelected) EInkTheme.Colors.darkGray else EInkTheme.Colors.background
                                         )
-                                    }
+                                        .border(
+                                            EInkTheme.ModernDialog.borderWidth,
+                                            if (isThicknessSelected) EInkTheme.Colors.darkGray else EInkTheme.ModernDialog.borderColor
+                                        )
+                                        .noRippleClickable { selectedThickness = thickness },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "${thickness.toInt()}",
+                                        fontSize = EInkTheme.Typography.bodySmall,
+                                        fontWeight = if (isThicknessSelected) FontWeight.Bold else FontWeight.Normal,
+                                        color = if (isThicknessSelected) EInkTheme.Colors.white else EInkTheme.Colors.darkGray
+                                    )
                                 }
                             }
                         }
+                    }
+                }
 
-                        // Live preview section
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally
+                // Live 3x3 preview
+                val preview: @Composable () -> Unit = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "Preview",
+                            fontSize = EInkTheme.Typography.bodySmall,
+                            color = EInkTheme.Colors.gray
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .border(
+                                    selectedThickness.dp,
+                                    selectedBorderColor,
+                                    RoundedCornerShape(2.dp)
+                                )
                         ) {
-                            Text(
-                                text = "Preview",
-                                fontSize = EInkTheme.Typography.bodySmall,
-                                color = EInkTheme.Colors.gray
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-
-                            // 3x3 preview grid
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .border(
-                                        selectedThickness.dp,
-                                        selectedBorderColor,
-                                        RoundedCornerShape(2.dp)
-                                    )
-                            ) {
-                                Column {
-                                    repeat(3) { row ->
-                                        Row(modifier = Modifier.weight(1f)) {
-                                            repeat(3) { col ->
-                                                Box(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .fillMaxHeight()
-                                                        .background(selectedCellColor)
-                                                        .border(
-                                                            (selectedThickness / 2).dp,
-                                                            selectedBorderColor
-                                                        )
-                                                )
-                                            }
+                            Column {
+                                repeat(3) {
+                                    Row(modifier = Modifier.weight(1f)) {
+                                        repeat(3) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .fillMaxHeight()
+                                                    .background(selectedCellColor)
+                                                    .border(
+                                                        (selectedThickness / 2).dp,
+                                                        selectedBorderColor
+                                                    )
+                                            )
                                         }
                                     }
                                 }
                             }
                         }
+                    }
+                }
 
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        // Insert button
+                // Insert button: the app's disabled look and the reason until a size is picked
+                val insert: @Composable () -> Unit = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        if (!canInsert) DisabledReason("Pick a size in the grid first.")
+                        val shape = RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(EInkTheme.Button.height)
-                                .background(
-                                    if (selectedRows > 0 && selectedCols > 0)
-                                        EInkTheme.ModernDialog.PrimaryButton.background
-                                    else
-                                        EInkTheme.Colors.lightGray,
-                                    RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius)
+                                .then(
+                                    if (canInsert) Modifier.background(EInkTheme.ModernDialog.PrimaryButton.background, shape)
+                                    else Modifier.disabledButtonLook(EInkTheme.ModernDialog.cornerRadius)
                                 )
-                                .noRippleClickable {
-                                    if (selectedRows > 0 && selectedCols > 0) {
-                                        onTableCreated(
-                                            selectedRows,
-                                            selectedCols,
-                                            selectedBorderColor.toArgb(),
-                                            selectedThickness,
-                                            selectedCellColor.toArgb()
-                                        )
-                                        onDismiss()
-                                    }
+                                .noRippleClickable(enabled = canInsert) {
+                                    onTableCreated(
+                                        selectedRows,
+                                        selectedCols,
+                                        selectedBorderColor.toArgb(),
+                                        selectedThickness,
+                                        selectedCellColor.toArgb()
+                                    )
+                                    onDismiss()
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -385,12 +307,104 @@ fun TableCreationDialog(
                                 "Insert Table",
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = EInkTheme.Colors.white
+                                color = if (canInsert) EInkTheme.Colors.white else EInkTheme.Button.disabledInk
                             )
+                        }
+                    }
+                }
+
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    if (maxWidth < TWO_COLUMN_MIN_WIDTH) {
+                        // Narrow screens (Palma 3): grid on top, options beside the preview, button below
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(EInkTheme.ModernDialog.padding),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            gridPicker()
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Box(
+                                Modifier
+                                    .height(EInkTheme.ModernDialog.borderWidth)
+                                    .fillMaxWidth()
+                                    .background(EInkTheme.ModernDialog.borderColor)
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                options()
+                                preview()
+                            }
+                            Spacer(modifier = Modifier.height(20.dp))
+                            insert()
+                        }
+                    } else {
+                        // Main content - horizontal layout
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(EInkTheme.ModernDialog.padding),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp)
+                        ) {
+                            gridPicker()
+
+                            // Vertical divider
+                            Box(
+                                Modifier
+                                    .width(EInkTheme.ModernDialog.borderWidth)
+                                    .height(190.dp)
+                                    .background(EInkTheme.ModernDialog.borderColor)
+                            )
+
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                options()
+                                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { preview() }
+                                Spacer(modifier = Modifier.height(12.dp))
+                                insert()
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+/** A label with its row of choices. */
+@Composable
+private fun TableOptionRow(label: String, choices: @Composable RowScope.() -> Unit) {
+    Column {
+        Text(
+            text = label,
+            fontSize = EInkTheme.Typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+            color = EInkTheme.ModernDialog.titleColor
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), content = choices)
+    }
+}
+
+/** One colour circle; the chosen one has a heavier ring. */
+@Composable
+private fun ColorChoice(color: Color, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(color)
+            .border(
+                width = if (selected) 2.dp else EInkTheme.ModernDialog.borderWidth,
+                color = if (selected) EInkTheme.Colors.darkGray else EInkTheme.ModernDialog.borderColor,
+                shape = CircleShape
+            )
+            .noRippleClickable(onClick = onClick)
+    )
 }

@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -90,6 +94,10 @@ class SnackState {
         private val rateLimitLock = Any()
 
         val globalSnackFlow = MutableSharedFlow<SnackConf>(extraBufferCapacity = 10)
+
+        /** True while the app's one message bar shows a message (other bottom hints step aside). */
+        var anyShowing by mutableStateOf(false)
+            internal set
         val cancelGlobalSnack = MutableSharedFlow<String>(extraBufferCapacity = 10)
 
         /**
@@ -254,6 +262,9 @@ fun SnackBar(state: SnackState) {
             }
         }
     }
+
+    val showing = snacks.isNotEmpty()
+    SideEffect { SnackState.anyShowing = showing }
 
     Column(
         Modifier
