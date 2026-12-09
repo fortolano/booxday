@@ -1,5 +1,8 @@
 package com.boox.day.ui.dialogs
 
+import com.boox.day.ui.components.ScrollMoreBar
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -267,8 +270,12 @@ internal fun LanguagePackPanel(
         ) {
         // A card narrower than this can't hold "Simplified Chinese" beside its button on one line
         val stacked = (maxWidth - 16.dp) / 2 < 300.dp
+        // Scrolls where the cards are taller than the panel (stacked cards on the Go 6's shorter screen)
+        val gridScroll = rememberScrollState()
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(gridScroll),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Split languages into pairs for 2-column layout
@@ -298,6 +305,7 @@ internal fun LanguagePackPanel(
                 }
             }
         }
+        ScrollMoreBar(gridScroll)
         }
     }
 }
@@ -638,8 +646,9 @@ private fun DownloadButton(text: String, quotaReached: Boolean, onClick: () -> U
             .height(36.dp)
             .then(if (quotaReached) Modifier.disabledButtonLook(4.dp) else Modifier),
         shape = shape,
+        // Transparent: the button's own surface would paint over the dashed outline drawn behind it
         colors = ButtonDefaults.outlinedButtonColors(
-            backgroundColor = EInkTheme.Colors.background,
+            backgroundColor = Color.Transparent,
             contentColor = EInkTheme.Colors.primary,
             disabledContentColor = EInkTheme.Button.disabledInk
         ),

@@ -141,7 +141,9 @@ fun TasksControlColumn(
                     Modifier.drawBehind {
                         val t = TaskRuleLines.thickness(rules.strokeWidthPx).toFloat()
                         val color = Color(rules.lineColorArgb)
-                        for (top in TaskRuleLines.tops(rules, rules.rowsHeightPx)) {
+                        // The same bottom limit as the canvas (drawTasksRuledLines): the rows, unless the
+                        // column (as tall as the canvas) ends first, as during a full screen resize
+                        for (top in TaskRuleLines.tops(rules, minOf(rules.rowsHeightPx, size.height))) {
                             drawRect(color, topLeft = Offset(0f, top.toFloat()), size = Size(size.width, t))
                         }
                     }
