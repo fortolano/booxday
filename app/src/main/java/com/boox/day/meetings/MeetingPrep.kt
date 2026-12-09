@@ -210,7 +210,15 @@ RULES:
         val hash = text.hashCode().toString()
         val dao = AppDatabase.getDatabase(context.applicationContext).summaryCacheDao()
         val id = "${TYPE}_${event.id}"
-        withContext(Dispatchers.IO) { dao.get(id) }?.takeIf { it.contentHash == hash }?.let { row ->
+        // The saved brief is a shortcut only: a failed read or write never stops Brief Me
+        val saved = try {
+            withContext(Dispatchers.IO) { dao.get(id) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        saved?.takeIf { it.contentHash == hash }?.let { row ->
             runCatching { gson.fromJson(row.resultJson, MeetingBrief::class.java) }.getOrNull()?.let { return it }
         }
         val failures = MemoToTasksService.ModelFailures()
@@ -227,8 +235,14 @@ RULES:
                 if (response is AiResponse.Success) {
                     val brief = runCatching { gson.fromJson(JsonExtractor.extract(response.data), MeetingBrief::class.java) }.getOrNull()
                     if (brief != null && brief.points.isNotEmpty()) {
-                        withContext(Dispatchers.IO) {
-                            dao.save(SummaryCache(id = id, type = TYPE, dateKey = event.dayId, contentHash = hash, resultJson = gson.toJson(brief), generatedAt = System.currentTimeMillis(), validHours = 24 * 365))
+                        try {
+                            withContext(Dispatchers.IO) {
+                                dao.save(SummaryCache(id = id, type = TYPE, dateKey = event.dayId, contentHash = hash, resultJson = gson.toJson(brief), generatedAt = System.currentTimeMillis(), validHours = 24 * 365))
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w("MeetingBrief", "Couldn't save the brief: ${e.javaClass.simpleName}")
                         }
                         return brief
                     }
@@ -353,8 +367,16 @@ private fun PrepFlow(event: CalendarEvent) {
                     scope.launch {
                         briefing = true
                         briefProblem = null
-                        brief = MeetingBriefService.brief(context, event, loaded.lastPoints, loaded.tasks) { briefProblem = it }
-                        briefing = false
+                        try {
+                            brief = MeetingBriefService.brief(context, event, loaded.lastPoints, loaded.tasks) { briefProblem = it }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w("MeetingBrief", "Brief Me failed: ${e.javaClass.simpleName}")
+                            briefProblem = "Brief Me couldn't finish. Try again."
+                        } finally {
+                            briefing = false
+                        }
                     }
                 }
             },
