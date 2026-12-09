@@ -1276,7 +1276,8 @@ private fun DayCell(
         Text(
             text = day.toString(),
             color = textColor,
-            fontSize = EInkTheme.Typography.bodyLarge,
+            // Go 6: one point smaller, so its small calendar feels less busy (owner, 8 Dec 2026)
+            fontSize = if (LayoutProfiles.isNarrowScreen && !LayoutProfiles.isPalmaScreen) 15.sp else EInkTheme.Typography.bodyLarge,
             fontWeight = when {
                 (isToday || isSelected) && !isOtherMonth -> FontWeight.Bold
                 LayoutProfiles.isPalmaScreen -> FontWeight.SemiBold
