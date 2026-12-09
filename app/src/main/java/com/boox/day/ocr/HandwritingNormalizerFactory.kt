@@ -1,7 +1,7 @@
 package com.boox.day.ocr
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 /**
  * Factory for creating and caching language-specific HandwritingNormalizer instances.

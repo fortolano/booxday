@@ -1,7 +1,7 @@
 package com.boox.day.speech
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.ai.AiRetryExecutor
 import com.boox.day.api.Modality
 import com.boox.day.api.ModelConfigProvider

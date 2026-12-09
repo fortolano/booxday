@@ -2,7 +2,7 @@ package com.boox.day.ocr
 
 import android.graphics.Bitmap
 import android.util.Base64
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.ai.AiRetryExecutor
 import com.boox.day.ai.JsonExtractor
 import com.boox.day.ai.StructuredOutputSchemas

@@ -2,7 +2,7 @@ package com.boox.day.editor.drawing
 
 import android.content.Context
 import android.text.Spanned
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import io.noties.markwon.Markwon
 
 /**

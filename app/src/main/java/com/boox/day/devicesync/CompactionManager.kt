@@ -2,7 +2,7 @@ package com.boox.day.devicesync
 
 import android.content.Context
 import android.util.Base64
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.APP_SETTINGS_KEY
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.AppDatabase

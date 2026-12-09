@@ -127,7 +127,7 @@ private fun WeekOverlay(selected: LocalDate) {
                 }
         }
         data = week
-        android.util.Log.d("WeekPage", "Week of $start ready in ${SystemClock.elapsedRealtime() - began} ms")
+        com.boox.day.diagnostics.Log.d("WeekPage", "Week of $start ready in ${SystemClock.elapsedRealtime() - began} ms")
     }
 
     val week = data ?: return

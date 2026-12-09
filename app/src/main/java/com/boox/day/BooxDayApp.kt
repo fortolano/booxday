@@ -3,7 +3,7 @@ package com.boox.day
 import android.app.Application
 import android.content.Context
 import android.os.Build
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.ai.TaskAiContextBuilderV1
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.AppDatabase

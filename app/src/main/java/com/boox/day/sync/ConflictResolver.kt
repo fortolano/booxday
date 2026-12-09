@@ -4,7 +4,7 @@ import com.boox.day.data.db.LocalEvent
 import com.boox.day.data.db.LocalEventRepository
 import com.boox.day.data.db.SyncStatus
 import com.google.api.services.calendar.model.Event
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

@@ -1,6 +1,6 @@
 package com.boox.day.ai.intelligence
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.ai.*
 import com.boox.day.data.db.Task
 import com.boox.day.ai.intelligence.scorers.*

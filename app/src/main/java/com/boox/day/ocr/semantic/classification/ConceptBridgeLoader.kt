@@ -1,7 +1,7 @@
 package com.boox.day.ocr.semantic.classification
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 

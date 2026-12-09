@@ -1,7 +1,7 @@
 package com.boox.day.ai
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import com.boox.day.data.ai.AiPreferences
 import com.boox.day.data.ai.AiPreferences.Companion.keptOptions

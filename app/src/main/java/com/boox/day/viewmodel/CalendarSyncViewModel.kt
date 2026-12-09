@@ -15,7 +15,7 @@ import com.boox.day.sync.SyncScheduler
 import com.boox.day.sync.deletedCalendarIds
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

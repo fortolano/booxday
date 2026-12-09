@@ -9,7 +9,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Update
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.TAG
 import com.boox.day.data.PagePersistenceGate
 import java.util.Collections

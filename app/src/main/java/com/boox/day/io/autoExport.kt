@@ -5,7 +5,7 @@ import androidx.core.net.toUri
 import com.boox.day.TAG
 import com.boox.day.data.db.BookRepository
 import com.boox.day.ui.SnackState.Companion.logAndShowError
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

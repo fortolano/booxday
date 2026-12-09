@@ -16,7 +16,7 @@ import com.boox.day.TAG
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.ui.views.hasFilePermission
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

@@ -27,7 +27,7 @@ import com.boox.day.editor.drawing.drawBg
 import com.boox.day.ui.SnackState.Companion.logAndShowError
 import com.boox.day.ui.components.getFolderList
 import com.boox.day.utils.ensureNotMainThread
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.utils.TaggedLog
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
@@ -564,7 +564,7 @@ class ExportEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            android.util.Log.e("ExportEngine", "Failed to render bitmap for page $pageId", e)
+            com.boox.day.diagnostics.Log.e("ExportEngine", "Failed to render bitmap for page $pageId", e)
             null
         }
     }

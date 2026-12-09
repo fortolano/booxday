@@ -3,7 +3,7 @@ package com.boox.day.ui.dialogs
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement

@@ -6,7 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.DeviceSyncSchema

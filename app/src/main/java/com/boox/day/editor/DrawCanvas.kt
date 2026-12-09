@@ -118,7 +118,7 @@ import com.onyx.android.sdk.extension.isNullOrEmpty
 import com.onyx.android.sdk.pen.RawInputCallback
 import com.onyx.android.sdk.pen.TouchHelper
 import com.onyx.android.sdk.pen.data.TouchPointList
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.utils.TaggedLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException

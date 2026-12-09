@@ -1472,14 +1472,14 @@ fun AddEditEventDialog(
                                 onClick = {
                                     val cloudCalendarId = if (syncEnabled) selectedCalendarId else ""
                                     val providerId = if (syncEnabled) selectedProviderId else null
-                                    android.util.Log.d("AddEditEventDialog", "=== SAVE CLICKED ===")
-                                    android.util.Log.d("AddEditEventDialog", "syncEnabled: $syncEnabled")
-                                    android.util.Log.d("AddEditEventDialog", "selectedProviderId: $selectedProviderId")
-                                    android.util.Log.d("AddEditEventDialog", "providerId (passed): $providerId")
-                                    android.util.Log.d("AddEditEventDialog", "selectedCalendarId: $selectedCalendarId")
-                                    android.util.Log.d("AddEditEventDialog", "cloudCalendarId (passed): $cloudCalendarId")
-                                    android.util.Log.d("AddEditEventDialog", "title: ${title.trim()}")
-                                    android.util.Log.d("AddEditEventDialog", "isValid: $isValid")
+                                    com.boox.day.diagnostics.Log.d("AddEditEventDialog", "=== SAVE CLICKED ===")
+                                    com.boox.day.diagnostics.Log.d("AddEditEventDialog", "syncEnabled: $syncEnabled")
+                                    com.boox.day.diagnostics.Log.d("AddEditEventDialog", "selectedProviderId: $selectedProviderId")
+                                    com.boox.day.diagnostics.Log.d("AddEditEventDialog", "providerId (passed): $providerId")
+                                    com.boox.day.diagnostics.Log.d("AddEditEventDialog", "selectedCalendarId: $selectedCalendarId")
+                                    com.boox.day.diagnostics.Log.d("AddEditEventDialog", "cloudCalendarId (passed): $cloudCalendarId")
+                                    com.boox.day.diagnostics.Log.d("AddEditEventDialog", "title: ${title.trim()}")
+                                    com.boox.day.diagnostics.Log.d("AddEditEventDialog", "isValid: $isValid")
                                     onSave(
                                         cloudCalendarId,
                                         title.trim(),

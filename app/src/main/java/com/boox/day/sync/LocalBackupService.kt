@@ -2,7 +2,7 @@ package com.boox.day.sync
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File

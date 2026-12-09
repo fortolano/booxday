@@ -1,6 +1,6 @@
 package com.boox.day.api.ai
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.api.ExtraBody
 import com.boox.day.api.OpenRouterAccount
 import com.boox.day.api.OpenRouterClient

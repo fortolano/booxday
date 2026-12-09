@@ -1,7 +1,7 @@
 package com.boox.day.booxnotes
 
 import android.database.sqlite.SQLiteDatabase
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.io.File
 
 /** What Boox's own note list says about a note */

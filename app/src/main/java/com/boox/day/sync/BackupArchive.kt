@@ -2,7 +2,7 @@ package com.boox.day.sync
 
 import android.content.Context
 import android.net.Uri
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.core.net.toUri
 import com.boox.day.data.ensureImagesFolder
 import kotlinx.serialization.Serializable

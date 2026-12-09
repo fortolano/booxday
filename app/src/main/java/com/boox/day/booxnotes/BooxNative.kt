@@ -101,7 +101,7 @@
  */
 package com.boox.day.booxnotes
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import org.json.JSONObject
 
 object BooxNative {
@@ -581,14 +581,14 @@ object BooxNative {
      */
     fun parsePointFileToStrokes(pointFile: java.io.File): List<Stroke> {
         if (!pointFile.exists() || !pointFile.canRead()) {
-            android.util.Log.w("BooxNative", "Cannot read point file: ${pointFile.name}")
+            com.boox.day.diagnostics.Log.w("BooxNative", "Cannot read point file: ${pointFile.name}")
             return emptyList()
         }
 
         return try {
             val bytes = pointFile.readBytes()
             if (bytes.size < 80) {
-                android.util.Log.w("BooxNative", "Point file too small: ${pointFile.name}")
+                com.boox.day.diagnostics.Log.w("BooxNative", "Point file too small: ${pointFile.name}")
                 return emptyList()
             }
 
@@ -600,7 +600,7 @@ object BooxNative {
             val pointsTableStart = buffer.getInt()
 
             if (pointsTableStart <= 76 || pointsTableStart >= bytes.size - 4) {
-                android.util.Log.w("BooxNative", "Invalid points table offset: $pointsTableStart in ${pointFile.name}")
+                com.boox.day.diagnostics.Log.w("BooxNative", "Invalid points table offset: $pointsTableStart in ${pointFile.name}")
                 return emptyList()
             }
 
@@ -626,7 +626,7 @@ object BooxNative {
                 }
             }
 
-            android.util.Log.d("BooxNative", "Found ${entries.size} stroke entries in points table")
+            com.boox.day.diagnostics.Log.d("BooxNative", "Found ${entries.size} stroke entries in points table")
 
             // Read points for each stroke
             val strokes = mutableListOf<Stroke>()
@@ -655,11 +655,11 @@ object BooxNative {
                 }
             }
 
-            android.util.Log.d("BooxNative", "Parsed ${strokes.size} strokes (${strokes.sumOf { it.points.size }} total points) from ${pointFile.name}")
+            com.boox.day.diagnostics.Log.d("BooxNative", "Parsed ${strokes.size} strokes (${strokes.sumOf { it.points.size }} total points) from ${pointFile.name}")
             strokes
 
         } catch (e: Exception) {
-            android.util.Log.e("BooxNative", "Error parsing point file: ${pointFile.name}", e)
+            com.boox.day.diagnostics.Log.e("BooxNative", "Error parsing point file: ${pointFile.name}", e)
             emptyList()
         }
     }
@@ -677,7 +677,7 @@ object BooxNative {
         val pointDir = java.io.File("$KSYNC_BASE_PATH/point/$uniqueId")
 
         if (!pointDir.exists() || !pointDir.isDirectory) {
-            android.util.Log.d("BooxNative", "Point directory not found for note: $uniqueId")
+            com.boox.day.diagnostics.Log.d("BooxNative", "Point directory not found for note: $uniqueId")
             return emptyList()
         }
 
@@ -694,7 +694,7 @@ object BooxNative {
             ?.sorted()  // Sort for consistent order
             ?: emptyList()
 
-        android.util.Log.d("BooxNative", "Found ${pageIds.size} pages with stroke data for note $uniqueId")
+        com.boox.day.diagnostics.Log.d("BooxNative", "Found ${pageIds.size} pages with stroke data for note $uniqueId")
         return pageIds
     }
 
@@ -712,7 +712,7 @@ object BooxNative {
         val pointDir = java.io.File("$KSYNC_BASE_PATH/point/$uniqueId/$pageId")
 
         if (!pointDir.exists() || !pointDir.isDirectory) {
-            android.util.Log.w("BooxNative", "Point directory not found: ${pointDir.absolutePath}")
+            com.boox.day.diagnostics.Log.w("BooxNative", "Point directory not found: ${pointDir.absolutePath}")
             return emptyList()
         }
 
@@ -720,7 +720,7 @@ object BooxNative {
             it.isFile && it.name.endsWith("#points")
         } ?: emptyList()
 
-        android.util.Log.d("BooxNative", "Found ${pointFiles.size} point files in ${pointDir.absolutePath}")
+        com.boox.day.diagnostics.Log.d("BooxNative", "Found ${pointFiles.size} point files in ${pointDir.absolutePath}")
         return pointFiles
     }
 
@@ -757,7 +757,7 @@ object BooxNative {
         val pointFiles = getPointFilesForPage(uniqueId, pageId)
 
         if (pointFiles.isEmpty()) {
-            android.util.Log.w("BooxNative", "No point files found for page $pageId in note $uniqueId")
+            com.boox.day.diagnostics.Log.w("BooxNative", "No point files found for page $pageId in note $uniqueId")
             return emptyList()
         }
 
@@ -769,7 +769,7 @@ object BooxNative {
             allStrokes.addAll(strokesFromFile)
         }
 
-        android.util.Log.d("BooxNative", "Loaded ${allStrokes.size} strokes for page $pageId (total ${allStrokes.sumOf { it.points.size }} points)")
+        com.boox.day.diagnostics.Log.d("BooxNative", "Loaded ${allStrokes.size} strokes for page $pageId (total ${allStrokes.sumOf { it.points.size }} points)")
         return allStrokes
     }
 

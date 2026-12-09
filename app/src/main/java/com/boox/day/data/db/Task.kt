@@ -14,7 +14,7 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import com.aventrix.jnanoid.jnanoid.NanoIdUtils
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.editor.DrawCanvas

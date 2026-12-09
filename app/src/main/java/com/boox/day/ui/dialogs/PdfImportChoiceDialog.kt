@@ -13,7 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.boox.day.ui.theme.EInkTheme
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 @Composable
 fun PdfImportChoiceDialog(

@@ -7,7 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Environment
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import android.widget.Toast
 import com.onyx.android.sdk.api.device.screensaver.ScreenResourceManager
 import com.onyx.android.sdk.api.device.screensaver.ScreenUtils

@@ -12,7 +12,7 @@ import com.boox.day.sync.outlook.OutlookAuthManager
 import com.boox.day.sync.outlook.OutlookCalendarService
 import com.boox.day.sync.provider.GoogleCalendarProvider
 import com.boox.day.sync.provider.OutlookCalendarProvider
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.time.LocalDate
 
 /**

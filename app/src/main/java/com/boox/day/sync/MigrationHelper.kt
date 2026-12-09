@@ -9,7 +9,7 @@ import com.boox.day.data.db.ConnectedAccountEntity
 import com.boox.day.data.model.AccountType
 import com.boox.day.data.model.ConnectedAccount
 import com.boox.day.data.model.ProviderId
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

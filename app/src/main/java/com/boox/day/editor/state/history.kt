@@ -71,7 +71,7 @@ class History(pageView: PageView) {
                         DrawCanvas.commitCompletion.await()
                     }
                     if (completed == null) {
-                        android.util.Log.w("History", "Commit await timeout - proceeding with undo")
+                        com.boox.day.diagnostics.Log.w("History", "Commit await timeout - proceeding with undo")
                     }
                 }
                 val zoneAffected = undoRedo(type = actions.type)

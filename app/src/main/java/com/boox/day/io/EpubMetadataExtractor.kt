@@ -1,6 +1,6 @@
 package com.boox.day.io
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.io.File
 import java.util.zip.ZipFile
 

@@ -1,7 +1,7 @@
 package com.boox.day.ocr.semantic.classification
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.ocr.model.Domain
 import com.boox.day.ocr.model.Intent
 import kotlinx.serialization.encodeToString

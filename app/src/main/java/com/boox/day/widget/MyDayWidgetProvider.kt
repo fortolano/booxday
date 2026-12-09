@@ -17,7 +17,7 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews

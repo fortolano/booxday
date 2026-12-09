@@ -1,6 +1,6 @@
 package com.boox.day.ocr
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
 import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognition

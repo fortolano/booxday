@@ -28,7 +28,7 @@ import com.boox.day.sync.provider.CalendarProvider
 import com.boox.day.sync.provider.CalendarProviderException
 import com.boox.day.sync.provider.GoogleCalendarProvider
 import com.boox.day.sync.provider.OutlookCalendarProvider
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll

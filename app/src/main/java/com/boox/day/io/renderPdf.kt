@@ -11,7 +11,7 @@ import com.artifex.mupdf.fitz.Matrix
 import com.artifex.mupdf.fitz.android.AndroidDrawDevice
 import com.boox.day.TAG
 import com.boox.day.ui.SnackState
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.io.File
 import kotlin.math.roundToInt
 

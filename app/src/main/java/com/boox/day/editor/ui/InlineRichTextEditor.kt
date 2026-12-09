@@ -4,7 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.text.Editable
 import android.text.TextWatcher
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import android.util.TypedValue
 import android.view.ActionMode
 import android.view.Gravity

@@ -1,7 +1,7 @@
 package com.boox.day.ocr.semantic.classification
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.ocr.model.AmbiguousTermResolution
 import com.boox.day.ocr.model.ClassificationExplanation
 import com.boox.day.ocr.model.Domain

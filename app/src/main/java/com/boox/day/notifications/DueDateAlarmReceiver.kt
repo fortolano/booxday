@@ -3,7 +3,7 @@ package com.boox.day.notifications
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.APP_SETTINGS_KEY
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.AppDatabase

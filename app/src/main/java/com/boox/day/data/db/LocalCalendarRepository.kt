@@ -1,7 +1,7 @@
 package com.boox.day.data.db
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.flow.Flow
 
 /**

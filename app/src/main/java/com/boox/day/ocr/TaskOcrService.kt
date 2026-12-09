@@ -1,7 +1,7 @@
 package com.boox.day.ocr
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.Task

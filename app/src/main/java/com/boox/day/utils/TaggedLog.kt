@@ -1,6 +1,6 @@
 package com.boox.day.utils
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 /**
  * A logger with a fixed tag, writing to Android's log (logcat) only. It replaced the ShipBook

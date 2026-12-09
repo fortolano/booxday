@@ -33,7 +33,7 @@ import com.boox.day.sync.outlook.OutlookCalendarService
 import com.boox.day.sync.provider.GoogleCalendarProvider
 import com.boox.day.sync.provider.OutlookCalendarProvider
 import com.boox.day.sync.provider.CalendarProviderException
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow

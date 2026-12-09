@@ -4,7 +4,7 @@ import com.boox.day.ui.permissions.AskState
 import com.boox.day.ui.permissions.rememberPermissionAsk
 import android.Manifest
 import android.content.pm.PackageManager
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background

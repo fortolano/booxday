@@ -50,7 +50,7 @@ import com.boox.day.ui.theme.InkaTheme
 import com.boox.day.ui.views.StartupFailureScreen
 import com.boox.day.ui.views.hasFilePermission
 import com.boox.day.tips.TipsService
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import android.view.MotionEvent
 import com.boox.day.utils.TaggedLog
 import kotlinx.coroutines.Dispatchers

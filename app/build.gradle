@@ -117,6 +117,10 @@ android {
             }
         }
         release {
+            // Safe shrinking (owner, 8 Dec 2026): R8 removes unused code only. Its full mode is off
+            // (gradle.properties) and it never renames (-dontobfuscate): those broke every AI request
+            // (1.0.66 to 1.1.1) and Brief Me (to 1.1.2) by changing code read by name at run time.
+            // 60.6 MB against 121 MB unshrunk. Debug log lines stay out of release builds by diagnostics/Log.kt.
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

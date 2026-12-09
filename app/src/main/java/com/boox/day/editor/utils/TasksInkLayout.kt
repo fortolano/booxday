@@ -16,7 +16,7 @@ import com.boox.day.devicesync.taskRows
 import com.boox.day.tasks.TaskInkStore
 import com.boox.day.tasks.TaskRows
 import com.boox.day.data.ensurePreviewsFullFolder
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.util.Date
 import kotlin.math.abs
 import kotlin.math.max

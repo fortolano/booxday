@@ -8,7 +8,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 

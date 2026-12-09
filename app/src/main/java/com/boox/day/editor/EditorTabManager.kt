@@ -75,7 +75,7 @@ class EditorTabManager(
      * Called before disposing EditorState during day switch.
      */
     fun saveToolState(tab: EditorTab, state: EditorState) {
-        android.util.Log.i("TOOL_STATE", "Saving $tab state: mode=${state.mode}, pen=${state.pen.penName}")
+        com.boox.day.diagnostics.Log.i("TOOL_STATE", "Saving $tab state: mode=${state.mode}, pen=${state.pen.penName}")
         val sessionState = ToolSessionState(
             mode = state.mode,
             pen = state.pen,
@@ -97,7 +97,7 @@ class EditorTabManager(
     fun restoreToolState(tab: EditorTab, state: EditorState): Boolean {
         val sessionState = if (tab == EditorTab.Memos) memosSessionState else tasksSessionState
         return if (sessionState != null) {
-            android.util.Log.i("TOOL_STATE", "Restoring $tab state: mode=${sessionState.mode}, pen=${sessionState.pen.penName}")
+            com.boox.day.diagnostics.Log.i("TOOL_STATE", "Restoring $tab state: mode=${sessionState.mode}, pen=${sessionState.pen.penName}")
             state.mode = sessionState.mode
             state.pen = sessionState.pen
             state.eraser = sessionState.eraser
@@ -105,7 +105,7 @@ class EditorTabManager(
             state.penSettings = state.penSettings + sessionState.penSettings
             true
         } else {
-            android.util.Log.i("TOOL_STATE", "No saved state for $tab")
+            com.boox.day.diagnostics.Log.i("TOOL_STATE", "No saved state for $tab")
             false
         }
     }

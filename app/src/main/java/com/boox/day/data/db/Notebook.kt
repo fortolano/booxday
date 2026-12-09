@@ -12,7 +12,7 @@ import androidx.room.Query
 import androidx.room.Update
 import com.boox.day.TAG
 import com.boox.day.data.model.BackgroundType
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.util.Date
 import java.util.UUID
 

@@ -2,7 +2,7 @@ package com.boox.day.sync
 
 import android.content.Context
 import com.boox.day.data.db.AppDatabase
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 /**
  * Detects the current backup/restore state to determine appropriate UI.

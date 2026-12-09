@@ -1,7 +1,7 @@
 package com.boox.day.ai
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.ai.AgenticProposal
 import com.boox.day.data.ai.ProposalAction
 import com.boox.day.data.ai.ProposalExecutionResult

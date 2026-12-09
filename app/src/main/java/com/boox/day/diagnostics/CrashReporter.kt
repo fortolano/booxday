@@ -3,7 +3,7 @@ package com.boox.day.diagnostics
 import android.content.Context
 import android.os.Build
 import android.os.Process
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import com.boox.day.compat.OnyxCompat
 import java.io.File

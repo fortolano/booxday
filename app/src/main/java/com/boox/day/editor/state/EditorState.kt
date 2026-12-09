@@ -13,7 +13,7 @@ import com.boox.day.editor.utils.Pen
 import com.boox.day.editor.utils.PenSetting
 import com.boox.day.ui.SnackConf
 import com.boox.day.ui.SnackState
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.utils.TaggedLog
 
 enum class Mode {

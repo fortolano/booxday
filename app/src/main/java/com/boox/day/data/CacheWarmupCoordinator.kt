@@ -1,6 +1,6 @@
 package com.boox.day.data
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.PERF_LOGS
 import com.boox.day.data.db.BooxNoteRepository
 import com.boox.day.data.db.CalendarEventRepository

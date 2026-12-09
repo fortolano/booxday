@@ -3,7 +3,7 @@ package com.boox.day.sync.provider
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.room.withTransaction
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.CalDavAccount

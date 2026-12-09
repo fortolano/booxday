@@ -5,7 +5,7 @@ import android.app.Application
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import android.view.FrameMetrics
 import android.view.MotionEvent
 import android.view.Window

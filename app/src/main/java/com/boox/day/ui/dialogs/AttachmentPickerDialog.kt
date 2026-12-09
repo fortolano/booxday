@@ -3,7 +3,7 @@ package com.boox.day.ui.dialogs
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import android.os.Environment
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*

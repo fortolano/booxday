@@ -12,7 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import android.graphics.Bitmap
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.io.File
 import java.io.FileOutputStream
 

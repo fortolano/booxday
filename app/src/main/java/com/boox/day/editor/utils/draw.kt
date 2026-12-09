@@ -6,7 +6,7 @@ import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.StrokePoint
 import com.boox.day.editor.PageView
 import com.boox.day.editor.pressure
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 
 // touchpoints are in page coordinates

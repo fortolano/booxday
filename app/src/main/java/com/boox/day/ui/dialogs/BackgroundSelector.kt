@@ -92,7 +92,7 @@ import com.boox.day.ui.components.EInkToggle
 import compose.icons.FeatherIcons
 import compose.icons.feathericons.Loader
 import com.boox.day.ui.theme.EInkTheme
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File

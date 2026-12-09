@@ -1,7 +1,7 @@
 package com.boox.day.today
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.room.InvalidationTracker
 import com.boox.day.data.db.AppDatabase
 import kotlinx.coroutines.CoroutineScope

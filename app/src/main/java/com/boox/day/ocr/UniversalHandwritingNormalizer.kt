@@ -1,6 +1,6 @@
 package com.boox.day.ocr
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 /**
  * Lightweight, language-agnostic handwriting normalizer.

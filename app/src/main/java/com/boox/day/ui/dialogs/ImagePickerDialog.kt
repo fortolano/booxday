@@ -49,7 +49,7 @@ import com.boox.day.ui.theme.EInkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 private const val TAG = "ImagePickerDialog"
 

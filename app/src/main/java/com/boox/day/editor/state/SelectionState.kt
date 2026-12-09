@@ -25,7 +25,7 @@ import com.boox.day.editor.utils.offsetStroke
 import com.boox.day.editor.utils.AnimationModeOwners
 import com.boox.day.io.copyBitmapToClipboard
 import com.boox.day.ui.showHint
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.CoroutineScope
 import java.util.Date
 import java.util.UUID

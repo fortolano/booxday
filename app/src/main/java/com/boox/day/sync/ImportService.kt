@@ -41,7 +41,7 @@ import com.boox.day.data.db.encodeStrokePoints
 import com.boox.day.editor.utils.Pen
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer

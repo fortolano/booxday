@@ -1,6 +1,6 @@
 package com.boox.day.tasks
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.PagePersistenceGate
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.DeviceSyncEntityType

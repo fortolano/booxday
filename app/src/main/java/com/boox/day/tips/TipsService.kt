@@ -17,7 +17,7 @@ import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.ui.SnackConf
 import com.boox.day.ui.SnackState
 import com.boox.day.ui.views.EditorTab
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

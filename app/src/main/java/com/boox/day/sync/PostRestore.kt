@@ -2,7 +2,7 @@ package com.boox.day.sync
 
 import android.content.Context
 import android.content.Intent
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.io.File
 
 /**

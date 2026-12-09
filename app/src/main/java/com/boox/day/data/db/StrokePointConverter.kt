@@ -1,6 +1,6 @@
 package com.boox.day.data.db
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.TAG
 import com.boox.day.ui.SnackConf
 import com.boox.day.ui.SnackState

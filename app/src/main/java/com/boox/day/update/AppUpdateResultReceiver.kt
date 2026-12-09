@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 /**
  * The install session's result (Oct 2026, see [AppUpdateInstaller]). Android asking for the user's

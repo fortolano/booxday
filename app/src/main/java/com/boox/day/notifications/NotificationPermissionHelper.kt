@@ -10,7 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.activity.result.ActivityResultLauncher
 import androidx.core.content.ContextCompat
 

@@ -28,7 +28,7 @@ import com.onyx.android.sdk.api.device.epd.UpdateOption
 import com.onyx.android.sdk.device.Device
 import com.onyx.android.sdk.pen.TouchHelper
 import com.onyx.android.sdk.pen.style.StrokeStyle
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.utils.TaggedLog
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay

@@ -1,6 +1,6 @@
 package com.boox.day.sync.caldav
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.model.ProviderEvent
 import com.boox.day.data.model.timedEventLastDay
 import net.fortuna.ical4j.data.CalendarBuilder

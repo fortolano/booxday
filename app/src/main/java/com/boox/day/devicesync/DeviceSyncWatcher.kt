@@ -1,6 +1,6 @@
 package com.boox.day.devicesync
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.room.InvalidationTracker
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.editor.DrawCanvas

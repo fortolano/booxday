@@ -1,7 +1,7 @@
 package com.boox.day.ai
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.aventrix.jnanoid.jnanoid.NanoIdUtils
 import com.boox.day.api.ModelConfigProvider
 import com.boox.day.api.ai.AiClient

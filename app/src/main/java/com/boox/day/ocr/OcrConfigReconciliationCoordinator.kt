@@ -1,7 +1,7 @@
 package com.boox.day.ocr
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import com.boox.day.api.config.OcrQuotaConfig
 import com.boox.day.booxnotes.BooxNoteIndexer

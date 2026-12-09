@@ -41,7 +41,7 @@ import com.boox.day.TAG
 import com.boox.day.data.db.FolderRepository
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 
 @ExperimentalComposeUiApi

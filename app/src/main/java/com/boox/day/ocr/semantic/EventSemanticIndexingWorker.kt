@@ -11,7 +11,7 @@ import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.CalendarEventRepository
 import com.boox.day.data.db.LocalEventRepository
 import com.boox.day.ocr.OcrQuotaManager
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

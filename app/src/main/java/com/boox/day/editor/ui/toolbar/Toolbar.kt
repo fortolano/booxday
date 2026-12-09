@@ -1893,7 +1893,7 @@ fun SharedToolbar(
                             .then(
                                 if (BuildConfig.DEBUG && !isPalmaToolbar) Modifier.onSizeChanged { size ->
                                     if (size.width < moreButtonPx) {
-                                        android.util.Log.w(
+                                        com.boox.day.diagnostics.Log.w(
                                             "Toolbar",
                                             "Toolbar wider than the screen: the menu button squeezed to ${with(toolbarDensity) { size.width.toDp() }} " +
                                                 "— move a tool into the menu (regularToolbarOverflow / compactToolbarFit)"

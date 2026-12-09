@@ -334,3 +334,7 @@
 -dontwarn org.jparsec.**
 -dontwarn com.github.erosb.jsonsKema.**
 -dontwarn java.beans.**
+
+# Safe shrinking (owner, 8 Dec 2026): remove unused code only, never rename. Renaming breaks anything read
+# by name at run time (Gson fields without @SerializedName, reflection); crash stacks stay readable too.
+-dontobfuscate

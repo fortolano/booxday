@@ -1,7 +1,7 @@
 package com.boox.day.ocr
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.io.BufferedReader
 import java.io.InputStreamReader
 

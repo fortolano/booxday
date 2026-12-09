@@ -1,6 +1,6 @@
 package com.boox.day.update
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

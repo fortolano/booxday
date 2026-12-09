@@ -1,7 +1,7 @@
 package com.boox.day.ui.views
 
 import android.app.Activity
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable

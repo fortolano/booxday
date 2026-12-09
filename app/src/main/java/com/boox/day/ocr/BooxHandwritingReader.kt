@@ -10,7 +10,7 @@ import android.os.MemoryFile
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.db.Stroke
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred

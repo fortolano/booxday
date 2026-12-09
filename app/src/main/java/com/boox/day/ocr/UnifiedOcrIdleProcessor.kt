@@ -3,7 +3,7 @@ package com.boox.day.ocr
 import android.content.Context
 import android.os.BatteryManager
 import com.boox.day.BuildConfig
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.booxnotes.BooxNoteIndexer
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.UnifiedOcrRepository

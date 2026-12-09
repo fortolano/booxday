@@ -52,7 +52,7 @@ import com.boox.day.sync.SyncResult
 import com.boox.day.ui.components.ScrollableWithIndicator
 import com.boox.day.sync.MultiAccountSyncViewModel
 import com.boox.day.ui.messages.AiFeedbackMessages
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.ui.components.AccountCalendarList
 import com.boox.day.ui.components.CALDAV_TAB_LABEL
 import com.boox.day.ui.components.CalDavAddButtons

@@ -21,7 +21,7 @@ import com.boox.day.editor.drawing.drawImage
 import com.boox.day.editor.drawing.drawStroke
 import com.boox.day.editor.state.EditorState
 import com.boox.day.editor.state.PlacementMode
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 

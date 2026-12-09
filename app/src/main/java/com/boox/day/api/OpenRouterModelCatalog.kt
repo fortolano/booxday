@@ -1,7 +1,7 @@
 package com.boox.day.api
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue

@@ -33,7 +33,7 @@ import com.boox.day.data.db.UnifiedOcrText
 import com.boox.day.data.db.isUndecodable
 import com.boox.day.data.getDbDir
 import com.google.gson.stream.JsonWriter
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer

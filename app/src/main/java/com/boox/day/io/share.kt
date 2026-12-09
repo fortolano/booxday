@@ -13,7 +13,7 @@ import androidx.core.app.ShareCompat
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import com.boox.day.TAG
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException

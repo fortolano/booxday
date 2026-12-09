@@ -15,7 +15,7 @@ import com.boox.day.data.db.TextAnnotationRepository
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.editor.DrawCanvas
 import com.boox.day.utils.DateTimeFormatUtils
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant

@@ -3,7 +3,7 @@ package com.boox.day.data.model
 import com.boox.day.TAG
 import com.boox.day.data.AppRepository
 import com.boox.day.ui.SnackState.Companion.logAndShowError
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 sealed class BackgroundType(val key: String, val folderName: String) {
     data object Image : BackgroundType("image", "images")

@@ -4,7 +4,7 @@ import android.graphics.*
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.db.TextAnnotation
 import com.boox.day.editor.state.TextBoxState
 import android.text.Spanned

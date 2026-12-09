@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.os.Environment
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.db.DayPageRepository
 import com.boox.day.data.db.PageRepository
 import com.boox.day.ocr.source.MemoBitmapSource

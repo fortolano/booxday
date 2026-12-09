@@ -1,7 +1,7 @@
 package com.boox.day.ocr.source
 
 import android.graphics.Bitmap
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.booxnotes.BooxNative
 import com.boox.day.ocr.model.OcrSource
 import kotlinx.coroutines.Dispatchers

@@ -1,6 +1,6 @@
 package com.boox.day.ai
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.api.ModelConfigProvider
 import com.boox.day.api.ai.AiModel
 import com.boox.day.api.ai.AiResponse

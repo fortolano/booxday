@@ -1,7 +1,7 @@
 package com.boox.day.devicesync.transport
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.devicesync.SyncBatchCodec
 import com.boox.day.devicesync.SyncManifest
 import com.boox.day.devicesync.SyncProviderId

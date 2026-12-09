@@ -1,7 +1,7 @@
 package com.boox.day.notifications
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder

@@ -14,7 +14,7 @@ import com.boox.day.editor.ui.TaskExportAction
 import com.boox.day.editor.ui.TaskExportFormat
 import com.boox.day.editor.ui.TaskExportScope
 import com.boox.day.share.HandwrittenRows
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.io.File
 import java.io.FileWriter
 import java.time.LocalDate

@@ -8,7 +8,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.util.Collections
 import com.boox.day.booxnotes.LinkConfidence
 import com.boox.day.booxnotes.MatchReason

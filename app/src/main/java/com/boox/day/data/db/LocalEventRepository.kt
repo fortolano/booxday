@@ -1,7 +1,7 @@
 package com.boox.day.data.db
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.booxnotes.SmartLinkRefreshCoordinator
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings

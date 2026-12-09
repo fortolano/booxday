@@ -2,7 +2,7 @@ package com.boox.day.data.db
 
 import android.content.Context
 import android.graphics.Rect
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.editor.utils.calculateRowBounds

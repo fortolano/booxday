@@ -1,7 +1,7 @@
 package com.boox.day.startup
 
 import android.os.Build
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow

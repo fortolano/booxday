@@ -1,7 +1,7 @@
 package com.boox.day.compat
 
 import android.content.Context
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import android.view.SurfaceView
 import com.onyx.android.sdk.api.device.epd.EpdController
 import com.onyx.android.sdk.pen.RawInputCallback

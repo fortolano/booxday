@@ -10,7 +10,7 @@ import com.google.api.services.drive.Drive
 import com.google.api.services.drive.model.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import java.io.ByteArrayOutputStream
 
 /**

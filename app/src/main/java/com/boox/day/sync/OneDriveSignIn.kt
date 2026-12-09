@@ -17,7 +17,7 @@ import com.microsoft.identity.client.exception.MsalClientException
 import com.microsoft.identity.client.exception.MsalDeclinedScopeException
 import com.microsoft.identity.client.exception.MsalIntuneAppProtectionPolicyRequiredException
 import com.microsoft.identity.client.exception.MsalUnsupportedBrokerException
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

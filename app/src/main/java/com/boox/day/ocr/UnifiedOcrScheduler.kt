@@ -4,7 +4,7 @@ import android.content.Context
 import android.os.Build
 import com.boox.day.BuildConfig
 import android.os.Environment
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.db.BooxNoteRepository
 import com.boox.day.data.db.DayPageRepository
 import com.boox.day.data.db.PageRepository

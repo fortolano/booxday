@@ -267,7 +267,7 @@ import com.boox.day.data.model.serviceName
 import com.boox.day.ui.state.CalendarSourceFilter
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.ui.theme.InkaTheme
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -5124,7 +5124,7 @@ private fun PersistentCanvasHost(
         DisposableEffect(memosPageId) {
             onDispose {
                 memosState.value?.let { oldState ->
-                    android.util.Log.i("TOOL_STATE", "DisposableEffect: Saving Memos state")
+                    com.boox.day.diagnostics.Log.i("TOOL_STATE", "DisposableEffect: Saving Memos state")
                     tabManager.saveToolState(EditorTab.Memos, oldState)
                 }
             }
@@ -5169,7 +5169,7 @@ private fun PersistentCanvasHost(
                 }
             } else {
                 // Initialize or Recreate (first run or resize)
-                android.util.Log.i("PERF", "Creating NEW Memos objects (init/resize)")
+                com.boox.day.diagnostics.Log.i("PERF", "Creating NEW Memos objects (init/resize)")
                 
                 // Dispose old if exists
                 memosControlTower.value?.cancelObservers()
@@ -5197,7 +5197,7 @@ private fun PersistentCanvasHost(
                     hasInternalToolbar = false
                     val restored = tabManager.restoreToolState(EditorTab.Memos, this)
                     if (!restored) {
-                        android.util.Log.i("TOOL_STATE", "Fallback to Draw mode for Memos")
+                        com.boox.day.diagnostics.Log.i("TOOL_STATE", "Fallback to Draw mode for Memos")
                         mode = com.boox.day.editor.state.Mode.Draw
                     }
                 }
@@ -5322,7 +5322,7 @@ private fun PersistentCanvasHost(
         DisposableEffect(tasksPageId) {
             onDispose {
                 tasksState.value?.let { oldState ->
-                    android.util.Log.i("TOOL_STATE", "DisposableEffect: Saving Tasks state")
+                    com.boox.day.diagnostics.Log.i("TOOL_STATE", "DisposableEffect: Saving Tasks state")
                     tabManager.saveToolState(EditorTab.Tasks, oldState)
                 }
             }
@@ -5359,7 +5359,7 @@ private fun PersistentCanvasHost(
                 }
             } else {
                 // Initialize or Recreate
-                android.util.Log.i("PERF", "Creating NEW Tasks objects (init/resize)")
+                com.boox.day.diagnostics.Log.i("PERF", "Creating NEW Tasks objects (init/resize)")
                 
                 tasksControlTower.value?.cancelObservers()
                 tasksHistory.value?.cleanHistory()
@@ -5387,7 +5387,7 @@ private fun PersistentCanvasHost(
                     hasInternalToolbar = false
                     val restored = tabManager.restoreToolState(EditorTab.Tasks, this)
                     if (!restored) {
-                        android.util.Log.i("TOOL_STATE", "Fallback to Draw mode for Tasks")
+                        com.boox.day.diagnostics.Log.i("TOOL_STATE", "Fallback to Draw mode for Tasks")
                         mode = com.boox.day.editor.state.Mode.Draw
                     }
                 }

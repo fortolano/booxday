@@ -8,7 +8,7 @@ import com.boox.day.data.db.LocalEventRepository
 import com.boox.day.data.db.SyncStatus
 import com.boox.day.data.model.ProviderId
 import com.boox.day.data.model.timedEventLastDay
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext

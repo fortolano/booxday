@@ -14,7 +14,7 @@ import com.boox.day.editor.DrawCanvas
 import com.boox.day.editor.PageView
 import com.boox.day.editor.state.EditorState
 import com.boox.day.editor.state.History
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 @Composable
 @ExperimentalComposeUiApi

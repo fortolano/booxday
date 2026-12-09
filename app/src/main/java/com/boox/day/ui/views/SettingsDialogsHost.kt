@@ -2,7 +2,7 @@ package com.boox.day.ui.views
 
 import android.content.Context
 import android.os.PowerManager
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState

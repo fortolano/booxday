@@ -2,7 +2,7 @@ package com.boox.day.ocr.source
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.DayPageRepository
 import com.boox.day.data.db.PageRepository

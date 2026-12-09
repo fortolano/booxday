@@ -66,7 +66,7 @@ import com.boox.day.ui.components.BreadCrumb
 import com.boox.day.ui.components.disabledButtonLook
 import com.boox.day.ui.components.PagePreview
 import com.boox.day.ui.theme.EInkTheme
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.launch
 
 @ExperimentalComposeUiApi

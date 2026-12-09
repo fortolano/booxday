@@ -33,7 +33,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import android.widget.Toast
 import java.io.File
 import java.time.Instant

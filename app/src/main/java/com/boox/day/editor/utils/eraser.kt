@@ -11,7 +11,7 @@ import com.boox.day.data.model.SimplePointF
 import com.boox.day.editor.PageView
 import com.boox.day.editor.state.History
 import com.boox.day.editor.state.Operation
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 enum class Eraser(val _name: String) {
     PEN("PEN"), SELECT("SELECT"),

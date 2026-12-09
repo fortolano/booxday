@@ -2,7 +2,7 @@ package com.boox.day.utils
 
 import android.os.Looper
 import com.boox.day.TAG
-import android.util.Log
+import com.boox.day.diagnostics.Log
 
 
 fun logCallStack(reason: String, n: Int = 8) {

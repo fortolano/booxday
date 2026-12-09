@@ -8,7 +8,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 

@@ -1,6 +1,6 @@
 package com.boox.day.tasks
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import com.boox.day.data.db.Task
 import com.boox.day.data.db.TaskRepository
 import com.boox.day.tasks.TaskPagination

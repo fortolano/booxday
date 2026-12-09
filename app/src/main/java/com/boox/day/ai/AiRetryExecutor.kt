@@ -1,6 +1,6 @@
 package com.boox.day.ai
 
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.annotation.VisibleForTesting
 import com.boox.day.api.AiPickStatus
 import com.boox.day.api.OpenRouterAccount

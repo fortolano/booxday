@@ -2,7 +2,7 @@ package com.boox.day.security
 
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Log
+import com.boox.day.diagnostics.Log
 import androidx.annotation.VisibleForTesting
 
 /**
