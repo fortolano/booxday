@@ -638,6 +638,7 @@ private fun TaskManagementContent() {
     BulletPoint("Or cross the task out, as on paper: a straight line through its middle ticks it. Undo or erase the line to untick it. An underline or the Marker doesn't count. Cross out = done in the task actions menu turns this off.")
     BulletPoint("The flame in the calendar header counts the days in a row on which you finished a task. Tap it for your stats. On small screens it is in the Settings menu (Task streak).")
     BulletPoint("≡ → Clear This Day's Tasks empties the task pages of the day on screen.")
+    BulletPoint("Close gaps in the task actions menu moves the tasks of a page or of the whole day up into the empty rows between them. Their order stays.")
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 

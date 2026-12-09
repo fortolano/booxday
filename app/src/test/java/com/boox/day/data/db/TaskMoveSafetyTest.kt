@@ -216,6 +216,35 @@ class TaskMoveSafetyTest {
         assertTrue(AppDatabase.getDatabase(context).strokeDao().getAllForPage(pageId).isEmpty())
     }
 
+    /**
+     * Handwriting crosses the row lines by a few pixels. A row that only holds such an edge of its
+     * neighbour's ink is free: tasks moved one after another land on rows 0, 1, 2 (Dec 2026).
+     */
+    @Test
+    fun handwrittenTasksMovedOneAfterAnotherLeaveNoEmptyRowsBetweenThem() {
+        val (source, _) = repo.getOrCreateTasksForPage(SOURCE, 0)
+        val strokes = StrokeRepository(context)
+        val rowHeight = CANVAS_HEIGHT / 10
+        val written = listOf(1, 4, 7).map { source[it] }
+        written.forEach { task ->
+            // Two strokes in the row, each reaching 6 px over both of its lines
+            val top = task.rowIndex * rowHeight - 6f
+            val bottom = (task.rowIndex + 1) * rowHeight + 6f
+            strokes.create(listOf(100f, 200f).map { x ->
+                Stroke(size = 6f, pen = Pen.BALLPEN, top = top, bottom = bottom, left = x, right = x + 40f,
+                    points = listOf(StrokePoint(x, top), StrokePoint(x + 40f, bottom)), pageId = task.pageId)
+            })
+        }
+
+        val rows = written.map { task ->
+            val result = repo.moveTaskWithStrokes(tasks.getById(task.id)!!, TARGET, 0, CANVAS_HEIGHT, context)
+            assertTrue(result.success)
+            tasks.getById(result.movedTaskId!!)!!.rowIndex
+        }
+
+        assertEquals(listOf(0, 1, 2), rows)
+    }
+
     private fun deleteDatabaseFiles() {
         val file = File(getDbDir(context), APP_DATABASE_FILE_NAME)
         listOf("", "-wal", "-shm", "-journal").forEach { File(file.path + it).delete() }

@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,6 +53,7 @@ import com.boox.day.ui.theme.EInkTheme
  * Focused on bulk task operations only:
  * - "Move tasks..." - Opens dialog to move tasks (current page or all pages)
  * - "Copy tasks..." - Opens dialog to copy tasks (current page or all pages)
+ * - "Close gaps..." - Moves tasks up into the empty rows between them (current page or all pages)
  * - "Delete tasks..." - Opens dialog to delete tasks (current page or all pages)
  * - "Convert to text..." - Replaces handwritten strokes with recognized text
  *
@@ -66,6 +68,8 @@ fun TaskBulkActionsButton(
     onConvertHandwriting: () -> Unit,
     /** "Add task", first in the menu on the regular toolbar (owner, 8 Dec 2026); null hides it */
     onAddTask: (() -> Unit)? = null,
+    /** "Close gaps..." (Dec 2026); null hides it */
+    onCloseGaps: (() -> Unit)? = null,
     /** "Start-the-day review" (plan T4); null hides it */
     onStartDayReview: (() -> Unit)? = null,
     /** "Cross out = done" switch (plan T4); null hides it */
@@ -128,6 +132,7 @@ fun TaskBulkActionsButton(
                         onDeleteTasks = onDeleteTasks,
                         onConvertHandwriting = onConvertHandwriting,
                         onAddTask = onAddTask,
+                        onCloseGaps = onCloseGaps,
                         onStartDayReview = onStartDayReview,
                         crossOutEnabled = crossOutEnabled,
                         onCrossOutToggle = onCrossOutToggle,
@@ -149,6 +154,7 @@ fun TaskBulkActionsMenuItems(
     onCopyTasks: () -> Unit,
     onDeleteTasks: () -> Unit,
     onConvertHandwriting: () -> Unit,
+    onCloseGaps: (() -> Unit)?,
     onStartDayReview: (() -> Unit)?,
     crossOutEnabled: Boolean,
     onCrossOutToggle: ((Boolean) -> Unit)?,
@@ -190,6 +196,20 @@ fun TaskBulkActionsMenuItems(
             onCopyTasks()
         }
     )
+
+    if (onCloseGaps != null) {
+        DividerCentered()
+
+        // Close gaps (Dec 2026): tasks move up into the empty rows between them
+        TaskBulkMenuItem(
+            icon = Icons.Default.VerticalAlignTop,
+            label = "Close gaps...",
+            onClick = {
+                onDone()
+                onCloseGaps()
+            }
+        )
+    }
 
     DividerCentered()
 

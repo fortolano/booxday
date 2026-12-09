@@ -608,6 +608,7 @@ fun MainScreen(
     var sortProcessingState by remember { mutableStateOf<SortProcessingState>(SortProcessingState.Processing()) }
     var sortResult by remember { mutableStateOf<TaskAiService.SortResult?>(null) }
     var showSortScopePopup by remember { mutableStateOf(false) }
+    var showCloseGapsPopup by remember { mutableStateOf(false) }
     var placementPlan by remember { mutableStateOf<List<PlacedSortedTask>?>(null) }
     var sortScoredContext by remember { mutableStateOf<ScoredContext?>(null) }
     var sortPriorityAssignments by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -1188,6 +1189,7 @@ fun MainScreen(
                 showVoiceToTaskDialog ||
                 (showTaskPreviewDialog && voiceTaskResult != null) ||
                 showSortScopePopup ||
+                showCloseGapsPopup ||
                 showSortPreviewDialog ||
                 showDailySummaryDialog ||
                 showWeeklySummaryDialog ||
@@ -2462,6 +2464,12 @@ fun MainScreen(
                             activeTaskOperation = com.boox.day.editor.ui.TaskOperationType.DELETE
                         }
                     },
+                    onTaskCloseGaps = {
+                        // Full screen (Oct 2026): this tool runs in the normal view (ui/FullScreenState)
+                        com.boox.day.ui.FullScreenState.exitThen {
+                            showCloseGapsPopup = true
+                        }
+                    },
                     onStartDayReview = {
                         // Full screen (Oct 2026): this tool runs in the normal view (ui/FullScreenState)
                         com.boox.day.ui.FullScreenState.exitThen {
@@ -3711,6 +3719,45 @@ fun MainScreen(
                 onDismiss = {
                     showTaskPreviewDialog = false
                     voiceTaskResult = null
+                }
+            )
+        }
+
+        // Close gaps (Dec 2026): tasks move up into the empty rows between them
+        if (showCloseGapsPopup) {
+            val capturedDate = selectedDate
+            val capturedPageIndex = currentTaskPageIndex
+            SortScopePopup(
+                title = "Close gaps",
+                question = "Tasks move up into the empty rows between them. Their order stays. Where?",
+                onDismiss = { showCloseGapsPopup = false },
+                onScopeSelected = { gapsScope ->
+                    showCloseGapsPopup = false
+                    scope.launch(Dispatchers.IO) {
+                        val repository = appRepository.taskRepository
+                        val result = repository.closeTaskGaps(
+                            date = capturedDate,
+                            pageIndex = if (gapsScope == SortScope.PAGE) capturedPageIndex else null,
+                            canvasHeight = actualCanvasHeight
+                        )
+                        // Whole day: the page on screen may be one of the empty last pages that went
+                        val pageToShow = capturedPageIndex.coerceIn(0, repository.getMaxTaskPageIndex(capturedDate).coerceAtLeast(0))
+                        withContext(Dispatchers.Main) {
+                            if (result.isSuccess && selectedDate == capturedDate) {
+                                loadTasksPage(capturedDate, pageToShow)
+                                TasksCanvasRefresh.request()
+                            }
+                            val moved = result.getOrNull()
+                            SnackState.globalSnackFlow.tryEmit(
+                                when {
+                                    moved == null -> SnackConf(text = "Couldn't close the gaps", duration = SnackConf.DURATION_ERROR)
+                                    moved == 0 -> SnackConf(text = "No gaps to close", duration = SnackConf.DURATION_STANDARD)
+                                    moved == 1 -> SnackConf(text = "Moved 1 task up", duration = SnackConf.DURATION_STANDARD)
+                                    else -> SnackConf(text = "Moved $moved tasks up", duration = SnackConf.DURATION_STANDARD)
+                                }
+                            )
+                        }
+                    }
                 }
             )
         }
