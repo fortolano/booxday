@@ -483,8 +483,34 @@ data class TasksRuledLinesSpec(
 )
 
 /**
- * Draws the horizontal Tasks row separator lines directly onto [canvas] in page coordinates.
- * Uses crisp non-antialiased strokes so horizontal lines stay sharp without gray fringe on E-Ink.
+ * Where the Tasks row lines go, in whole pixels. The canvas and the control column (checkbox, priority,
+ * card) both draw from these numbers, so each line runs straight across both. Before, the column put
+ * its line inside the bottom of each row and the canvas centred its own on the row edge, each rounding
+ * its own way, and the two were 1 to 3 px apart on every tablet (owner, 8 Dec 2026).
+ */
+object TaskRuleLines {
+    /** Line thickness in whole pixels, at least one. */
+    fun thickness(strokePx: Float): Int = kotlin.math.round(strokePx).toInt().coerceAtLeast(1)
+
+    /** Top pixel of the line under each row, the line centred on the row edge and kept inside [maxBottomPx]. */
+    fun tops(rowCount: Int, rowsHeightPx: Float, topOffsetPx: Float, strokePx: Float, maxBottomPx: Float): IntArray {
+        if (rowCount <= 0 || rowsHeightPx <= topOffsetPx) return IntArray(0)
+        val t = thickness(strokePx)
+        val rowHeight = (rowsHeightPx - topOffsetPx) / rowCount
+        val lastTop = kotlin.math.floor(maxBottomPx).toInt() - t
+        return IntArray(rowCount) { i ->
+            val edge = topOffsetPx + (i + 1) * rowHeight
+            kotlin.math.round(edge - t / 2f).toInt().coerceAtMost(lastTop)
+        }
+    }
+
+    fun tops(spec: TasksRuledLinesSpec, maxBottomPx: Float): IntArray =
+        tops(spec.rowCount, spec.rowsHeightPx, spec.topOffsetPx, spec.strokeWidthPx, maxBottomPx)
+}
+
+/**
+ * Draws the horizontal Tasks row separator lines directly onto [canvas] in page coordinates, as whole
+ * pixel rows ([TaskRuleLines]) so they meet the control column's lines exactly.
  */
 fun drawTasksRuledLines(
     canvas: Canvas,
@@ -492,24 +518,17 @@ fun drawTasksRuledLines(
     zoomLevel: Float = 1f
 ) {
     if (spec == null || spec.rowCount <= 0 || spec.rowsHeightPx <= spec.topOffsetPx) return
-    val visibleHeight = spec.rowsHeightPx - spec.topOffsetPx
-    val rowHeight = visibleHeight / spec.rowCount
-    if (rowHeight <= 0f) return
-
     val safeZoom = zoomLevel.takeIf { it > 0f } ?: 1f
-    val strokePx = spec.strokeWidthPx.coerceAtLeast(1f)
     val paint = Paint().apply {
         color = spec.lineColorArgb
-        strokeWidth = strokePx
-        style = Paint.Style.STROKE
+        style = Paint.Style.FILL
         isAntiAlias = false
     }
     val right = (canvas.width / safeZoom).coerceAtLeast(spec.leftInsetPx)
-    val maxY = (canvas.height / safeZoom) - (strokePx / 2f)
-
-    for (i in 0 until spec.rowCount) {
-        val y = (spec.topOffsetPx + (i + 1) * rowHeight).coerceAtMost(maxY)
-        canvas.drawLine(spec.leftInsetPx, y, right, y, paint)
+    val t = TaskRuleLines.thickness(spec.strokeWidthPx)
+    // The same bottom limit as the control column (the rows), unless the canvas ends first
+    for (top in TaskRuleLines.tops(spec, minOf(spec.rowsHeightPx, canvas.height / safeZoom))) {
+        canvas.drawRect(spec.leftInsetPx, top.toFloat(), right, (top + t).toFloat(), paint)
     }
 }
 

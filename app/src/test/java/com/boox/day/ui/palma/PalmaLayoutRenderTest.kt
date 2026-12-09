@@ -562,6 +562,12 @@ class PalmaLayoutRenderTest {
         assertEquals(android.graphics.Color.WHITE, bmp.getPixel(40, 50))
         assertEquals(0xFF555555.toInt(), bmp.getPixel(200, 50))
         assertEquals(0xFF555555.toInt(), bmp.getPixel(200, 100))
+        // The canvas draws the whole pixel rows TaskRuleLines gives, the rows the control column draws
+        // too, so a line runs straight from the column into the writing area (owner, 8 Dec 2026)
+        assertEquals(listOf(49, 99, 149, 198), com.boox.day.editor.drawing.TaskRuleLines.tops(spec, 200f).toList())
+        assertEquals(android.graphics.Color.WHITE, bmp.getPixel(200, 48))
+        assertEquals(0xFF555555.toInt(), bmp.getPixel(200, 49))
+        assertEquals(android.graphics.Color.WHITE, bmp.getPixel(200, 51))
 
         // 2. Pure handwritten/blank task pages skip Compose overlay over SurfaceView completely
         val handwrittenOnly = (0 until 10).map { r ->

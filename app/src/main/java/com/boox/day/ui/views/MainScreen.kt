@@ -5836,6 +5836,7 @@ private fun PersistentCanvasHost(
                     ) {
                         TasksControlColumn(
                             tasks = tasks,
+                            rules = tasksRuledLinesSpec,
                             taskHasContent = taskHasContent,
                             onCheckboxToggle = { task ->
                                 lastInteractedTaskSlot.slot = (taskPageInfo?.currentIndex ?: 0) * rowCount + task.rowIndex

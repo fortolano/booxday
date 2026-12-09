@@ -1,5 +1,10 @@
 package com.boox.day.editor.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Size
+import com.boox.day.editor.drawing.TasksRuledLinesSpec
+import com.boox.day.editor.drawing.TaskRuleLines
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -117,9 +122,13 @@ fun TasksControlColumn(
     onChevronLongPress: (Task) -> Unit,
     onLongPressRow: (Task) -> Unit,
     modifier: Modifier = Modifier,
-    isPalma: Boolean = LayoutProfiles.isPalmaScreen
+    isPalma: Boolean = LayoutProfiles.isPalmaScreen,
+    rules: TasksRuledLinesSpec? = null
 ) {
     val columnWidth = tasksControlColumnWidth(isPalma = isPalma)
+    // With [rules] the column is as tall as the canvas rows and draws the canvas's own row lines
+    // (TaskRuleLines), so each line runs straight from the column into the writing area
+    val rowsHeight = rules?.let { with(LocalDensity.current) { it.rowsHeightPx.toDp() } }
     // Palma 3: the same grey as its row lines, not black (the owner, 8 Dec 2026: the lines were too strong)
     val railBorderColor = if (isPalma) EInkTheme.TasksTab.rowDividerColor else EInkTheme.Colors.darkGray
     Column(
@@ -127,6 +136,17 @@ fun TasksControlColumn(
             .width(columnWidth)
             .fillMaxHeight()
             .background(EInkTheme.TasksTab.controlColumnBackground)
+            .then(
+                if (rules != null) {
+                    Modifier.drawBehind {
+                        val t = TaskRuleLines.thickness(rules.strokeWidthPx).toFloat()
+                        val color = Color(rules.lineColorArgb)
+                        for (top in TaskRuleLines.tops(rules, rules.rowsHeightPx)) {
+                            drawRect(color, topLeft = Offset(0f, top.toFloat()), size = Size(size.width, t))
+                        }
+                    }
+                } else Modifier
+            )
             .then(
                 if (isPalma) {
                     Modifier.drawBehind {
@@ -141,6 +161,8 @@ fun TasksControlColumn(
                 } else Modifier
             )
     ) {
+      // The rows fill the canvas rows' height (in full screen that can stop short of the bottom)
+      Column(modifier = if (rowsHeight != null) Modifier.height(rowsHeight) else Modifier.fillMaxHeight()) {
         // Top spacer to match toolbar overlay offset - keeps rows aligned with canvas lines
         Spacer(modifier = Modifier.height(TASKS_TOOLBAR_OFFSET))
 
@@ -157,6 +179,7 @@ fun TasksControlColumn(
                     rowIndex = index,
                     totalRows = tasks.size,
                     isPalma = isPalma,
+                    showDivider = rules == null,
                     onCheckboxToggle = { onCheckboxToggle(task) },
                     onCheckboxLongPress = onCheckboxLongPress,
                     onPriorityChange = { newPriority -> onPriorityChange(task, newPriority) },
@@ -168,6 +191,7 @@ fun TasksControlColumn(
                 )
             }
         }
+      }
     }
 }
 
@@ -187,6 +211,7 @@ private fun TaskControlRow(
     rowIndex: Int,
     totalRows: Int,
     isPalma: Boolean,
+    showDivider: Boolean,
     onCheckboxToggle: () -> Unit,
     onCheckboxLongPress: () -> Unit,
     onPriorityChange: (String) -> Unit,
@@ -302,8 +327,8 @@ private fun TaskControlRow(
             }
         }
 
-        // Horizontal divider between rows (except last)
-        if (rowIndex < totalRows - 1) {
+        // Horizontal divider between rows (except last), when the column doesn't draw the canvas's lines
+        if (showDivider && rowIndex < totalRows - 1) {
             Divider(
                 color = EInkTheme.TasksTab.rowDividerColor,
                 thickness = EInkTheme.TasksTab.rowDividerThickness,
