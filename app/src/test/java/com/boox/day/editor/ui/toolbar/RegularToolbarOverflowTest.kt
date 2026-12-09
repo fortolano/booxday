@@ -21,10 +21,16 @@ class RegularToolbarOverflowTest {
     private val go103Width = 773.dp  // 385 dpi
 
     @Test
-    fun go103TasksBarHasTaskAiAndFullScreenInMenu() {
+    fun go103AndMiniCTasksBarsPutAddTaskInTheTaskToolsMenu() {
+        // Owner, 8 Dec 2026: Add task leaves the bar first (into the task tools menu); the room it leaves
+        // brings the full screen switch back, so Memos and Tasks show the same row of icons
         assertEquals(
-            setOf(BarTool.FullScreen),
+            setOf(BarTool.QuickAdd),
             regularToolbarOverflow(barWidth = go103Width, isMemos = false, hasPageNav = true)
+        )
+        assertEquals(
+            setOf(BarTool.QuickAdd),
+            regularToolbarOverflow(barWidth = 819.dp, isMemos = false, hasPageNav = true)  // Note Mini C
         )
     }
 
@@ -38,6 +44,7 @@ class RegularToolbarOverflowTest {
 
     @Test
     fun noteMaxUses44dpPageChevronsWithNoOverflow() {
+        // 13-inch tablets (Note Max, Tab X C): every tool on the bar, Add task too (owner, 8 Dec 2026)
         val noteMaxWidth = 997.dp
         assertEquals(44.dp, regularNavChevronWidth(noteMaxWidth))
         assertEquals(

@@ -1,5 +1,6 @@
 package com.boox.day.editor.ui.toolbar
 
+import androidx.compose.material.icons.filled.AddTask
 import com.boox.day.ui.LocalNestedPopupOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,7 +53,7 @@ import com.boox.day.ui.theme.EInkTheme
  * - "Move tasks..." - Opens dialog to move tasks (current page or all pages)
  * - "Copy tasks..." - Opens dialog to copy tasks (current page or all pages)
  * - "Delete tasks..." - Opens dialog to delete tasks (current page or all pages)
- * - "Convert handwriting..." - Replaces handwritten strokes with recognized text
+ * - "Convert to text..." - Replaces handwritten strokes with recognized text
  *
  * Page operations (Delete Page) moved to Hamburger menu.
  * AI features (Daily/Weekly Summary) moved to Task AI menu.
@@ -63,6 +64,8 @@ fun TaskBulkActionsButton(
     onCopyTasks: () -> Unit,
     onDeleteTasks: () -> Unit,
     onConvertHandwriting: () -> Unit,
+    /** "Add task", first in the menu on the regular toolbar (owner, 8 Dec 2026); null hides it */
+    onAddTask: (() -> Unit)? = null,
     /** "Start-the-day review" (plan T4); null hides it */
     onStartDayReview: (() -> Unit)? = null,
     /** "Cross out = done" switch (plan T4); null hides it */
@@ -124,6 +127,7 @@ fun TaskBulkActionsButton(
                         onCopyTasks = onCopyTasks,
                         onDeleteTasks = onDeleteTasks,
                         onConvertHandwriting = onConvertHandwriting,
+                        onAddTask = onAddTask,
                         onStartDayReview = onStartDayReview,
                         crossOutEnabled = crossOutEnabled,
                         onCrossOutToggle = onCrossOutToggle,
@@ -148,8 +152,23 @@ fun TaskBulkActionsMenuItems(
     onStartDayReview: (() -> Unit)?,
     crossOutEnabled: Boolean,
     onCrossOutToggle: ((Boolean) -> Unit)?,
-    onDone: () -> Unit
+    onDone: () -> Unit,
+    onAddTask: (() -> Unit)? = null
 ) {
+    // Add task: on the Mini C, Go 10.3 and Note Air it left the bar for this menu (owner, 8 Dec 2026),
+    // which gave the bar's ≡ room to grow and move in from the edge
+    if (onAddTask != null) {
+        TaskBulkMenuItem(
+            icon = Icons.Default.AddTask,
+            label = "Add task",
+            onClick = {
+                onDone()
+                onAddTask()
+            }
+        )
+        DividerCentered()
+    }
+
     // Move tasks
     TaskBulkMenuItem(
         icon = Icons.AutoMirrored.Filled.DriveFileMove,
@@ -190,7 +209,7 @@ fun TaskBulkActionsMenuItems(
     // Convert handwriting to text
     TaskBulkMenuItem(
         icon = Icons.Default.TextFields,
-        label = "Convert handwriting...",
+        label = "Convert to text...",
         onClick = {
             onDone()
             onConvertHandwriting()

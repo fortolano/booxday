@@ -1,5 +1,6 @@
 package com.boox.day.editor.ui.toolbar
 
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -127,9 +128,10 @@ internal fun PalmaAllTopToolbar(
                         onNextPage = onNextPage,
                         onLabelClick = onPageLabelClick
                     )
-                    Spacer(modifier = Modifier.width(2.dp))
+                    // A clear gap so a tap meant for > doesn't open full screen (owner, 8 Dec 2026)
+                    Spacer(modifier = Modifier.width(8.dp))
                 }
-                FullScreenToolbarButton(buttonSize = 42.dp)
+                FullScreenToolbarButton(buttonSize = 46.dp)
             }
         }
 
@@ -241,7 +243,7 @@ private fun PalmaPageNavControl(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
             modifier = Modifier
-                .size(width = 36.dp, height = 44.dp)
+                .size(width = 44.dp, height = 46.dp)
                 .clickable(indication = null, interactionSource = leftInteraction) { onPreviousPage() }
                 .background(
                     if (leftPressed) EInkTheme.Selection.background else Color.Transparent,
@@ -252,13 +254,14 @@ private fun PalmaPageNavControl(
             PalmaNavChevron(
                 isLeft = true,
                 color = if (leftPressed) EInkTheme.Selection.foreground else EInkTheme.Colors.primary,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(26.dp)
             )
         }
 
         Box(
             modifier = Modifier
-                .height(44.dp)
+                .height(46.dp)
+                .widthIn(min = 36.dp)
                 .padding(horizontal = 4.dp)
                 .then(
                     if (isLabelClickable) Modifier.noRippleClickable { onLabelClick() }
@@ -272,7 +275,7 @@ private fun PalmaPageNavControl(
                 softWrap = false,
                 maxLines = 1,
                 overflow = TextOverflow.Visible,
-                fontSize = 15.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary,
                 textAlign = TextAlign.Center,
@@ -282,7 +285,7 @@ private fun PalmaPageNavControl(
 
         Box(
             modifier = Modifier
-                .size(width = 36.dp, height = 44.dp)
+                .size(width = 44.dp, height = 46.dp)
                 .clickable(indication = null, interactionSource = rightInteraction) { onNextPage() }
                 .background(
                     if (rightPressed) EInkTheme.Selection.background else Color.Transparent,
@@ -293,7 +296,7 @@ private fun PalmaPageNavControl(
             PalmaNavChevron(
                 isLeft = false,
                 color = if (rightPressed) EInkTheme.Selection.foreground else EInkTheme.Colors.primary,
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(26.dp)
             )
         }
     }

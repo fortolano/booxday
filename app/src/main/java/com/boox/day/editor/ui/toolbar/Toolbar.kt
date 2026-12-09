@@ -1302,6 +1302,21 @@ fun SharedToolbar(
                         )
                 }
 
+                val regularBarWidth = with(LocalDensity.current) { context.resources.displayMetrics.widthPixels.toDp() }
+                // Regular bar (Oct 2026): the tools that don't fit beside page navigation and "…" go into "…"
+                val barOverflow: Set<BarTool> = if (isCompactToolbar) emptySet() else {
+                    regularToolbarOverflow(
+                        barWidth = regularBarWidth,
+                        isMemos = currentTab == EditorTab.Memos,
+                        hasPageNav = activeState.dayDate != null
+                    )
+                }
+                // Quick Add - opens TypeTaskDialog for next empty row (or creates new page)
+                val onQuickAdd: () -> Unit = {
+                    activeButton = "quickAdd"  // Set button as active
+                    activeState.isDrawing = false  // Disable drawing when Quick Add is active
+                    onQuickAddTask?.invoke()
+                }
                 val taskActionsTool: @Composable () -> Unit = {
                         // Tasks bulk actions dropdown
                         TaskBulkActionsButton(
@@ -1309,6 +1324,7 @@ fun SharedToolbar(
                             onCopyTasks = { onTaskCopyTasks?.invoke() },
                             onDeleteTasks = { onTaskDeleteTasks?.invoke() },
                             onConvertHandwriting = { onConvertHandwriting?.invoke() },
+                            onAddTask = if (!isCompactToolbar && !isPalmaToolbar && BarTool.QuickAdd in barOverflow) onQuickAdd else null,
                             onStartDayReview = onStartDayReview,
                             crossOutEnabled = GlobalAppSettings.current.taskCrossOutEnabled,
                             onCrossOutToggle = { enabled ->
@@ -1532,12 +1548,6 @@ fun SharedToolbar(
                         )
                 }
 
-                // Quick Add - opens TypeTaskDialog for next empty row (or creates new page)
-                val onQuickAdd: () -> Unit = {
-                    activeButton = "quickAdd"  // Set button as active
-                    activeState.isDrawing = false  // Disable drawing when Quick Add is active
-                    onQuickAddTask?.invoke()
-                }
                 val quickAddTool: @Composable () -> Unit = {
                         ToolbarButton(
                             iconId = R.drawable.add_task_40px,
@@ -1574,15 +1584,6 @@ fun SharedToolbar(
                     )
                 }
 
-                val regularBarWidth = with(LocalDensity.current) { context.resources.displayMetrics.widthPixels.toDp() }
-                // Regular bar (Oct 2026): the tools that don't fit beside page navigation and "…" go into "…"
-                val barOverflow: Set<BarTool> = if (isCompactToolbar) emptySet() else {
-                    regularToolbarOverflow(
-                        barWidth = regularBarWidth,
-                        isMemos = currentTab == EditorTab.Memos,
-                        hasPageNav = activeState.dayDate != null
-                    )
-                }
 
                 // Regular bar, after the eraser: each tool follows a gap (no dividers since Oct 2026)
                 val midTools: @Composable RowScope.() -> Unit = {
@@ -1606,7 +1607,8 @@ fun SharedToolbar(
                         if (BarTool.MeetingNotes !in barOverflow) { ToolbarGap(REGULAR_TOOL_GAP); meetingNotesTool() }
                     }
 
-                    // TASKS-ONLY: Quick Add and AI buttons
+                    // TASKS-ONLY: Quick Add and AI buttons. Quick add is the first to leave the bar, into the
+                    // task tools menu (owner, 8 Dec 2026): on the bar only where there's room (13-inch tablets)
                     if (currentTab == EditorTab.Tasks) {
                         if (BarTool.QuickAdd !in barOverflow) { ToolbarGap(REGULAR_TOOL_GAP); quickAddTool() }
                         if (BarTool.TaskAi !in barOverflow) { ToolbarGap(REGULAR_TOOL_GAP); taskAiTool() }
@@ -1914,7 +1916,7 @@ fun SharedToolbar(
                             isSelected = activeButton == "menu",
                             contentDescription = "Menu",
                             modifier = Modifier.size(largeToolSize),
-                            iconSize = MENU_BUTTON_ICON_SIZE,
+                            iconSize = if (!isCompactToolbar && !isPalmaToolbar) REGULAR_MENU_BUTTON_ICON_SIZE else MENU_BUTTON_ICON_SIZE,
                             iconPadding = 4
                         )
                         if (activeState.menuStates.isMenuOpen) {
@@ -2062,19 +2064,11 @@ fun SharedToolbar(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = buildAnnotatedString {
-                                append("Memos")
-                                if (memosPageCount > 1) {
-                                    withStyle(SpanStyle(
-                                        fontSize = if (currentTab == EditorTab.Memos)
-                                            EInkTheme.EventsPanel.tabCountFontSizeSelected
-                                        else
-                                            EInkTheme.EventsPanel.tabCountFontSizeUnselected
-                                    )) {
-                                        append(" · $memosPageCount")
-                                    }
-                                }
-                            },
+                            // No page count here (owner, 8 Dec 2026): "Memos · 2" broke onto two lines on the
+                            // Note Mini C; the page counter beside the tabs already shows it. The Palma 3 keeps it.
+                            text = "Memos",
+                            maxLines = 1,
+                            softWrap = false,
                             fontSize = if (currentTab == EditorTab.Memos) 14.5.sp else 13.sp,
                             fontWeight = if (currentTab == EditorTab.Memos) FontWeight.Bold else FontWeight.Normal,
                             color = if (currentTab == EditorTab.Memos) EInkTheme.Toolbar.iconColorSelected else EInkTheme.Colors.gray
@@ -2110,19 +2104,11 @@ fun SharedToolbar(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = buildAnnotatedString {
-                                append("Tasks")
-                                if (tasksPageCount > 1) {
-                                    withStyle(SpanStyle(
-                                        fontSize = if (currentTab == EditorTab.Tasks)
-                                            EInkTheme.EventsPanel.tabCountFontSizeSelected
-                                        else
-                                            EInkTheme.EventsPanel.tabCountFontSizeUnselected
-                                    )) {
-                                        append(" · $tasksPageCount")
-                                    }
-                                }
-                            },
+                            // No page count here (owner, 8 Dec 2026): "Tasks · 2" broke onto two lines on the
+                            // Note Mini C; the page counter beside the tabs already shows it. The Palma 3 keeps it.
+                            text = "Tasks",
+                            maxLines = 1,
+                            softWrap = false,
                             fontSize = if (currentTab == EditorTab.Tasks) 14.5.sp else 13.sp,
                             fontWeight = if (currentTab == EditorTab.Tasks) FontWeight.Bold else FontWeight.Normal,
                             color = if (currentTab == EditorTab.Tasks) EInkTheme.Toolbar.iconColorSelected else EInkTheme.Colors.gray
@@ -2187,9 +2173,11 @@ fun SharedToolbar(
                     FullScreenToolbarButton()
                 }
 
-                // Toolbar menu (≡) at the end of both bars
+                // Toolbar menu (≡) at the end of both bars; on the regular bar a little in from the edge,
+                // at the same place on Memos and Tasks (owner, 8 Dec 2026: it was hard to touch)
                 ToolbarGap(toolGap)
                 menuButtonBox()
+                if (!isCompactToolbar) Spacer(Modifier.width(regularMenuEndSpace(regularBarWidth)))
             }
 
             Box(
@@ -2245,11 +2233,24 @@ private fun RowScope.ToolbarGap(min: Dp) {
     Spacer(Modifier.weight(1f))
 }
 
-/** Smallest gap between neighbouring controls on the regular toolbar (Go 10.3); the compact bar uses [COMPACT_TOOL_GAP]. */
-private val REGULAR_TOOL_GAP = 4.dp
+/**
+ * Smallest gap between neighbouring controls on the regular toolbar (Go 10.3); the compact bar uses
+ * [COMPACT_TOOL_GAP]. 3 dp since 8 Dec 2026 (was 4): the Go 10.3's Memos bar had 1 dp to spare, and the
+ * ≡ moved in from the edge needed the room. The free width is still shared evenly among the gaps.
+ */
+private val REGULAR_TOOL_GAP = 3.dp
 
 /** Icon size of the toolbar menu button (≡) at the end of the bar (Oct 2026). */
 private val MENU_BUTTON_ICON_SIZE = 30.dp
+
+/** The regular bar's ≡ icon, 20% bigger (owner, 8 Dec 2026). The button stays 48 dp. */
+private val REGULAR_MENU_BUTTON_ICON_SIZE = 36.dp
+
+/**
+ * Space after ≡ on the regular bar, so it sits in from the screen edge (owner, 8 Dec 2026): 18 dp where
+ * the bar is wide (Note Mini C, 819 dp), 11 dp on the Go 10.3 and Note Air (773 dp), all their room.
+ */
+internal fun regularMenuEndSpace(barWidth: Dp): Dp = if (barWidth >= 801.dp) 18.dp else 11.dp
 
 /**
  * Drawing box of the page navigation arrows (Oct 2026): their glyphs now match the bar's other
@@ -2431,12 +2432,13 @@ private fun toolbarMenuTools(
                                 GlobalAppSettings.current.copy(taskCrossOutEnabled = enabled)
                             )
                         },
-                        onDone = closeMenu
+                        onDone = closeMenu,
+                        onAddTask = if (!isCompactToolbar && !isPalmaToolbar && BarTool.QuickAdd in barOverflow) onQuickAdd else null
                     )
                 }
             ))
         }
-        if (!isPalmaToolbar && (if (isCompactToolbar) !compactFit.first else BarTool.QuickAdd in barOverflow)) {
+        if (!isPalmaToolbar && isCompactToolbar && !compactFit.first) {
             add(ToolbarMenuTool(
                 label = "Quick add task",
                 icon = { tint -> MenuIcon(R.drawable.add_task_40px, tint) },
@@ -2602,11 +2604,12 @@ internal fun regularToolbarOverflow(barWidth: Dp, isMemos: Boolean, hasPageNav: 
         gap + t.buttonSizeLarge + gap + t.buttonSizeLarge +                          // undo, redo
         (if (hasPageNav) gap + navChevron * 2 + 32.dp else 0.dp) +                   // page navigation (label 32dp)
         (if (isMemos) gap + t.buttonSizeMedium else 0.dp) +                          // full screen (Memos)
-        gap + t.buttonSizeLarge                                                      // ≡
+        gap + t.buttonSizeLarge + regularMenuEndSpace(barWidth)                     // ≡ and the space after it
     val leaveFirst = if (isMemos) {
         listOf(BarTool.MeetingNotes, BarTool.Insert, BarTool.Ai, BarTool.Lasso)
     } else {
-        listOf(BarTool.FullScreen, BarTool.TaskAi, BarTool.QuickAdd, BarTool.TaskActions)
+        // Quick add leaves first, into the task tools menu as "Add task" (owner, 8 Dec 2026)
+        listOf(BarTool.QuickAdd, BarTool.FullScreen, BarTool.TaskAi, BarTool.TaskActions)
     }
     val toolWidth = gap + t.buttonSizeMedium  // the full screen button too (FullScreenToolbarButton)
     var width = fixed + toolWidth * leaveFirst.size
