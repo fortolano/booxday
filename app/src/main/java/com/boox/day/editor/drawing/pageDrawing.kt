@@ -586,7 +586,7 @@ fun drawOnCanvasFromPage(
     canvas.withClip(canvasClipBounds) {
         drawColor(Color.WHITE)
 
-        drawBg(page.context, this, backgroundType, background, page.scroll, zoomLevel, page)
+        drawBg(page.context, this, backgroundType, background, page.scroll, zoomLevel, page, forScreen = true)
         drawTasksRuledLines(this, page.tasksRuledLines, zoomLevel)
         if (GlobalAppSettings.current.debugMode) {
             drawDebugRectWithLabels(canvas, RectF(canvasClipBounds), Color.BLACK)

@@ -332,8 +332,7 @@ class CompactionManager(
                 page.notebookId == null &&
                 page.parentFolderId == null &&
                 page.linkedEventId == null &&
-                page.background == "blank" &&
-                page.backgroundType == "native" &&
+                com.boox.day.data.model.PageBackgrounds.isPlain(page.background, page.backgroundType) &&
                 pageId !in attachmentPageIds &&
                 !strokeDaoForBlank.pageHasAnyContent(pageId)
         }

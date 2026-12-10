@@ -12,6 +12,7 @@ import androidx.room.Update
 import com.boox.day.diagnostics.Log
 import com.boox.day.TAG
 import com.boox.day.data.PagePersistenceGate
+import com.boox.day.data.model.PageBackgrounds
 import java.util.Collections
 import java.util.Date
 import java.util.UUID
@@ -158,7 +159,7 @@ class DayPageRepository(context: Context) {
             }
             val newPage = Page(
                 id = UUID.randomUUID().toString(),
-                background = "blank",
+                background = PageBackgrounds.forNewPage(),
                 backgroundType = "native"
             )
             pageDao.create(newPage)
@@ -227,7 +228,7 @@ class DayPageRepository(context: Context) {
 
             val newPage = Page(
                 id = UUID.randomUUID().toString(),
-                background = "blank",
+                background = PageBackgrounds.forNewPage(),
                 backgroundType = "native"
             )
             pageDao.create(newPage)

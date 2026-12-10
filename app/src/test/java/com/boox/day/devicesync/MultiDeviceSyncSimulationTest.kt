@@ -225,9 +225,10 @@ class MultiDeviceSyncSimulationTest {
         val go103 = SimDevice("dev-go103", "Go 10.3", geomGo103, cloud)
         val miniC = SimDevice("dev-minic", "Note Mini C", geomNoteMiniC, cloud)
 
-        // Initial shared day + page (with custom lined background) synced across both devices
+        // Initial shared day + page (with a custom background: Hexed, which no new page starts with,
+        // so the page is sent without ink; see PageBackgrounds.isPlain) synced across both devices
         val pageId = "memo-page-1"
-        go103.db.pageDao().create(Page(id = pageId, background = "lined"))
+        go103.db.pageDao().create(Page(id = pageId, background = "hexed"))
         go103.db.dayPageDao().insert(DayPage(date = "2026-12-05", pageIds = listOf(pageId), openPageId = pageId))
         assertTrue(go103.sync() is SyncRunResult.Success)
         assertTrue(miniC.sync() is SyncRunResult.Success)
@@ -275,7 +276,8 @@ class MultiDeviceSyncSimulationTest {
         val devB = SimDevice("dev-b", "Note Mini C", geomNoteMiniC, cloud)
 
         // Case 1: Both open 2026-12-06 offline; A leaves it blank, B writes ink -> collapses to B's page only!
-        devA.db.pageDao().create(Page(id = "blank-a"))
+        // A's page started Lined, the pattern picked for new pages (9 Dec 2026): still an untouched page.
+        devA.db.pageDao().create(Page(id = "blank-a", background = "lined"))
         devA.db.dayPageDao().insert(DayPage(date = "2026-12-06", pageIds = listOf("blank-a"), openPageId = "blank-a"))
 
         devB.db.pageDao().create(Page(id = "real-b"))

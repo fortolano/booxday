@@ -767,7 +767,7 @@ class PageView(
         if (backgroundType == BackgroundType.Native)
             drawBg(
                 context, windowedCanvas, backgroundType,
-                pageFromDb?.background ?: "blank", scroll, 1f, this
+                pageFromDb?.background ?: "blank", scroll, 1f, this, forScreen = true
             )
         else
             windowedCanvas.drawColor(Color.WHITE)
@@ -1065,7 +1065,8 @@ class PageView(
             scroll,
             zoomLevel.value,
             this,
-            redrawRect
+            redrawRect,
+            forScreen = true
         )
         cacheBitmapIfSynced()
 

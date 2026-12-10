@@ -508,7 +508,9 @@ object DeviceSyncRuntime {
             val taskPageIds = db.taskDao().getAllTasks().mapTo(HashSet()) { it.pageId }
             db.pageDao().getAllPages().count { p ->
                 p.id !in taskPageIds &&
-                    (strokeDao.pageHasAnyContent(p.id) || p.background != "blank" || p.linkedEventId != null)
+                    (strokeDao.pageHasAnyContent(p.id) ||
+                        !com.boox.day.data.model.PageBackgrounds.isPlain(p.background, p.backgroundType) ||
+                        p.linkedEventId != null)
             }
         }.getOrDefault(0)
         CloudPreviewInfo(

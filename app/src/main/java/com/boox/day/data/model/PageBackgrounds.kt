@@ -1,0 +1,49 @@
+package com.boox.day.data.model
+
+import android.content.Context
+import com.boox.day.data.datastore.AppSettings
+import com.boox.day.data.datastore.GlobalAppSettings
+
+/**
+ * The memo page backgrounds offered in Page background (Insert → Background), and the one a new memo
+ * page starts with (9 Dec 2026). Before, every new page started blank whatever was picked, so a
+ * pattern chosen for today was gone on tomorrow's page; [AppSettings.defaultNativeTemplate] was kept
+ * but never read.
+ */
+object PageBackgrounds {
+    data class Choice(val key: String, val name: String)
+
+    val choices = listOf(
+        Choice("blank", "Blank"),
+        Choice("dotted", "Dotted"),
+        Choice("lined", "Lined"),
+        Choice("squared", "Squared"),
+    )
+
+    private const val BLANK = "blank"
+    private const val PREFS = "page_background"
+    private const val KEY_APPLY_TO_NEW = "apply_to_new_pages"
+
+    fun nameOf(key: String): String = choices.firstOrNull { it.key == key }?.name ?: "Blank"
+
+    /**
+     * A background that is no content of its own: Blank or one of the patterns above. A new page may
+     * start with a pattern now, so Multi-Device Sync's "untouched page" (left alone until it holds
+     * ink, text, a picture, a file or an event) takes any of these, not only Blank: otherwise every
+     * day merely looked at would send an empty page to the other tablets.
+     */
+    fun isPlain(background: String, backgroundType: String): Boolean =
+        backgroundType == "native" && choices.any { it.key == background }
+
+    /** What a new memo page starts with: the background picked for new pages, else Blank. */
+    fun forNewPage(settings: AppSettings = GlobalAppSettings.current): String =
+        settings.defaultNativeTemplate.takeIf { key -> choices.any { it.key == key } } ?: BLANK
+
+    /** "Also use for new pages" in Page background, on until the user turns it off (this tablet only). */
+    fun appliesToNewPages(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_APPLY_TO_NEW, true)
+
+    fun setAppliesToNewPages(context: Context, on: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_APPLY_TO_NEW, on).apply()
+    }
+}

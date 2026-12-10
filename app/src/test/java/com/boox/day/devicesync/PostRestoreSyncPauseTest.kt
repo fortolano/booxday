@@ -155,12 +155,13 @@ class PostRestoreSyncPauseTest {
             reloader = LiveCanvasReloader(context, dbB, emitForceUpdate = {}, notifyTaskDayChanged = {}, onAfterUiRefresh = {})
         )
 
-        // Device B already has cloud data ("cloud-page-1")
-        dbB.pageDao().create(Page(id = "cloud-page-1", background = "lined"))
+        // Device B already has cloud data ("cloud-page-1"). Hexed: a background no new page starts
+        // with, so these pages count as touched without ink (see PageBackgrounds.isPlain)
+        dbB.pageDao().create(Page(id = "cloud-page-1", background = "hexed"))
         assertTrue(engineB.syncNow() is SyncRunResult.Success)
 
         // Device A restores an older manual backup ("backup-page-old") -> PostRestoreSyncGate pauses sync!
-        dbA.pageDao().create(Page(id = "backup-page-old", background = "lined"))
+        dbA.pageDao().create(Page(id = "backup-page-old", background = "hexed"))
         PostRestoreSyncGate.markRestoreCompleted(context, storeA)
         assertTrue(storeA.postRestorePending)
         assertEquals(SyncPausedReason.POST_RESTORE, storeA.pausedReason)
@@ -184,7 +185,7 @@ class PostRestoreSyncPauseTest {
         assertNotNull("Cloud page merged in cleanly", dbA.pageDao().getById("cloud-page-1"))
 
         // Choice 3: Update Other Devices From This Backup -> publishes restoreEpoch snapshot picked up by B!
-        dbA.pageDao().create(Page(id = "restored-authoritative-page", background = "lined"))
+        dbA.pageDao().create(Page(id = "restored-authoritative-page", background = "hexed"))
         PostRestoreSyncGate.markRestoreCompleted(context, storeA)
         val promoted = PostRestoreSyncGate.updateOtherDevicesFromThisBackup(
             context = context,

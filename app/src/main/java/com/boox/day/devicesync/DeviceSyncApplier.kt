@@ -869,8 +869,7 @@ class DeviceSyncApplier(
         return page.notebookId == null &&
             page.parentFolderId == null &&
             page.linkedEventId == null &&
-            page.background == "blank" &&
-            page.backgroundType == "native" &&
+            com.boox.day.data.model.PageBackgrounds.isPlain(page.background, page.backgroundType) &&
             db.attachmentDao().getByPageId(pageId).isEmpty() &&
             !strokeDao.pageHasAnyContent(pageId)
     }

@@ -10,6 +10,7 @@ import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.Attachment
 import com.boox.day.data.db.ConnectedAccountEntity
+import com.boox.day.data.model.PageBackgrounds
 import com.boox.day.data.db.DayPage
 import com.boox.day.data.db.DeviceSyncEntityType
 import com.boox.day.data.db.DeviceSyncOpType
@@ -395,8 +396,7 @@ class DeviceSyncScanner(
                 page.notebookId == null &&
                     page.parentFolderId == null &&
                     page.linkedEventId == null &&
-                    page.background == "blank" &&
-                    page.backgroundType == "native" &&
+                    PageBackgrounds.isPlain(page.background, page.backgroundType) &&
                     page.id !in attachmentPageIds &&
                     !strokeDao.pageHasAnyContent(page.id)
 

@@ -4,11 +4,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.BitmapShader
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -31,6 +33,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -54,6 +57,90 @@ private val paginationLinePaint = Paint().apply {
     color = Color.RED
     strokeWidth = 4f
     pathEffect = DashPathEffect(floatArrayOf(10f, 5f), 0f)
+}
+
+/**
+ * Page patterns on the e-ink canvas (9 Dec 2026): black pixels only, nothing grey.
+ *
+ * The canvas is shown in BOOX's black-and-white handwriting mode (onSurfaceInit), and the print
+ * patterns below are thin mid-grey lines. A reader with a BOOX Gen 2 tablet found that only Dotted
+ * worked after 1.1.0: a 1-pixel grey line drops to white, or to a few scattered pixels where the
+ * screen dithers, while a 6-pixel grey dot keeps some black. Marker ink had the same trouble
+ * (useMarkerDots). These are made of whole black pixels, so every refresh mode and every tablet
+ * shows them alike: a line is every other pixel along it (it reads as a fine grey line and stays
+ * lighter than ink), a dot is 3 x 3 pixels. They sit where the print patterns do, every [lineHeight]
+ * page pixels, with no line along the page's top or left edge, so ink written on a line stays on it.
+ * Exports keep the print patterns.
+ */
+internal const val SCREEN_DOT_SIZE = 3
+
+/**
+ * Lines and dots start this far into the page, as before: the first line is at [lineHeight], none runs
+ * along the top or left edge. Lines still run edge to edge along their own length.
+ */
+internal const val SCREEN_PATTERN_START = lineHeight / 2
+
+/** The parts patterns are made of, each one [lineHeight]-square tile. */
+private enum class PatternPart { ROWS, COLUMNS, DOTS }
+
+private fun patternParts(background: String): List<PatternPart>? = when (background) {
+    "lined" -> listOf(PatternPart.ROWS)
+    "squared" -> listOf(PatternPart.ROWS, PatternPart.COLUMNS)
+    "dotted" -> listOf(PatternPart.DOTS)
+    else -> null
+}
+
+private val patternShaders = HashMap<PatternPart, BitmapShader>()
+
+private fun patternTile(part: PatternPart): Bitmap {
+    val tile = Bitmap.createBitmap(lineHeight, lineHeight, Bitmap.Config.ARGB_8888)
+    when (part) {
+        PatternPart.ROWS -> for (x in 0 until lineHeight step 2) tile.setPixel(x, 0, Color.BLACK)
+        PatternPart.COLUMNS -> for (y in 0 until lineHeight step 2) tile.setPixel(0, y, Color.BLACK)
+        PatternPart.DOTS -> {
+            val reach = SCREEN_DOT_SIZE / 2
+            for (dy in -reach..reach) for (dx in -reach..reach) {
+                tile.setPixel(Math.floorMod(dx, lineHeight), Math.floorMod(dy, lineHeight), Color.BLACK)
+            }
+        }
+    }
+    return tile
+}
+
+private fun patternShader(part: PatternPart): BitmapShader = synchronized(patternShaders) {
+    patternShaders.getOrPut(part) { BitmapShader(patternTile(part), Shader.TileMode.REPEAT, Shader.TileMode.REPEAT) }
+}
+
+/**
+ * Draws [background] for the e-ink canvas (white, then its pattern). False, with nothing drawn, for a
+ * background without a screen pattern (Blank): the caller draws it the print way.
+ */
+internal fun drawScreenPattern(canvas: Canvas, background: String, scroll: Offset, scale: Float): Boolean {
+    val parts = patternParts(background) ?: return false
+    canvas.drawColor(Color.WHITE)
+    // Whole pixels, so the pattern lands on the same pixels every time the page is drawn
+    val sx = scroll.x.roundToInt()
+    val sy = scroll.y.roundToInt()
+    val right = sx + canvas.width / scale
+    val bottom = sy + canvas.height / scale
+    val fromLeft = max(SCREEN_PATTERN_START, sx).toFloat()
+    val fromTop = max(SCREEN_PATTERN_START, sy).toFloat()
+    canvas.save()
+    canvas.translate(-sx.toFloat(), -sy.toFloat())  // page coordinates: the tiles start at the page's corner
+    for (part in parts) {
+        val paint = Paint().apply {
+            shader = patternShader(part)
+            isAntiAlias = false
+            isFilterBitmap = false
+        }
+        when (part) {
+            PatternPart.ROWS -> canvas.drawRect(sx.toFloat(), fromTop, right, bottom, paint)
+            PatternPart.COLUMNS -> canvas.drawRect(fromLeft, sy.toFloat(), right, bottom, paint)
+            PatternPart.DOTS -> canvas.drawRect(fromLeft, fromTop, right, bottom, paint)
+        }
+    }
+    canvas.restore()
+    return true
 }
 
 fun drawLinedBg(canvas: Canvas, scroll: Offset, scale: Float) {
@@ -363,7 +450,8 @@ fun drawBg(
     scale: Float = 1f, // When exporting, we change scale of canvas. therefore canvas.width/height is scaled
     page: PageView? = null,
     clipRect: Rect? = null, // before the scaling
-    authorCanvasWidth: Int? = null
+    authorCanvasWidth: Int? = null,
+    forScreen: Boolean = false // the e-ink canvas: patterns of black pixels (drawScreenPattern)
 ) {
     clipRect?.let {
         canvas.save()
@@ -401,7 +489,7 @@ fun drawBg(
         }
 
         is BackgroundType.Native -> {
-            when (background) {
+            if (!forScreen || !drawScreenPattern(canvas, background, scroll, scale)) when (background) {
                 "blank" -> canvas.drawColor(Color.WHITE)
                 "dotted" -> drawDottedBg(canvas, scroll, scale)
                 "lined" -> drawLinedBg(canvas, scroll, scale)

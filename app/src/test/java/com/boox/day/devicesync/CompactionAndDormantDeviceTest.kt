@@ -110,8 +110,9 @@ class CompactionAndDormantDeviceTest {
         val devB = Node("dev-b", cloud, wall)
         val dormantC = Node("dev-c", cloud, wall)
 
-        // All 3 devices initially sync page-0
-        devA.db.pageDao().create(Page(id = "page-0", background = "lined"))
+        // All 3 devices initially sync page-0 (Hexed: a background no new page starts with, so the
+        // page counts as touched without ink; plain patterns no longer do, see PageBackgrounds.isPlain)
+        devA.db.pageDao().create(Page(id = "page-0", background = "hexed"))
         assertTrue(devA.engine.syncNow() is SyncRunResult.Success)
         assertTrue(devB.engine.syncNow() is SyncRunResult.Success)
         assertTrue(dormantC.engine.syncNow() is SyncRunResult.Success)
@@ -131,7 +132,7 @@ class CompactionAndDormantDeviceTest {
             assertTrue(devB.engine.syncNow() is SyncRunResult.Success)
         }
         // Device B also writes 1 op batch of its own
-        devB.db.pageDao().create(Page(id = "page-b-1", background = "lined"))
+        devB.db.pageDao().create(Page(id = "page-b-1", background = "hexed"))
         assertTrue(devB.engine.syncNow() is SyncRunResult.Success)
         assertTrue(devA.engine.syncNow() is SyncRunResult.Success)
 
