@@ -354,18 +354,22 @@ object SleepScreenPublisher {
         return listOf(digest.hashCode(), over, on, sizeClass, memoHash, choice).joinToString("|")
     }
 
+    /**
+     * Saves the image under its own name from the first byte (10 Dec 2026). Without All Files Access
+     * Android lets an app put only pictures in Pictures/: the "booxday-today.tmp" this wrote first was
+     * refused (EPERM), so nobody without that access got a sleep screen ("the image couldn't be made").
+     * No temp file is needed: every image has a new name, and BOOX hears of it only once it is whole.
+     * Keep every name written here an image name (.png, .jpg).
+     */
     private fun write(bitmap: Bitmap, name: String): File {
         val dir = folder().apply { mkdirs() }
-        val tmp = File(dir, "$NAME_PREFIX.tmp")
-        val ok = tmp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        if (!ok) {
-            tmp.delete()
-            throw java.io.IOException("Failed to encode PNG for $name")
-        }
         val target = File(dir, name)
-        if (!tmp.renameTo(target)) {
-            target.delete()
-            check(tmp.renameTo(target)) { "Could not save ${target.absolutePath}" }
+        try {
+            val ok = target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (!ok) throw java.io.IOException("Failed to encode PNG for $name")
+        } catch (t: Throwable) {
+            runCatching { target.delete() }
+            throw t
         }
         return target
     }
