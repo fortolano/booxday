@@ -1335,7 +1335,8 @@ private fun ChooseCloudSection(
         color = EInkTheme.Colors.primary
     )
     Text(
-        text = "BooxDay has no servers. Your notes sync directly through a visible BooxDay/Sync folder in your own cloud.",
+        text = "BooxDay has no servers: it all goes through a BooxDay/Sync folder in your own cloud. Online calendars, " +
+            "Google Tasks or Microsoft To Do, and BOOX Notes aren't copied: each tablet connects to those itself.",
         fontSize = EInkTheme.Typography.bodySmall,
         color = EInkTheme.Colors.darkGray
     )

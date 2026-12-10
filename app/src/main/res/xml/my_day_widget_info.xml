@@ -8,6 +8,7 @@
     android:minResizeHeight="300dp"
     android:minResizeWidth="180dp"
     android:minWidth="240dp"
+    android:previewImage="@drawable/widget_my_day_tall_preview_image"
     android:previewLayout="@layout/widget_my_day_preview"
     android:resizeMode="horizontal|vertical"
     android:targetCellHeight="4"

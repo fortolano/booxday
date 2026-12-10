@@ -324,7 +324,7 @@ object TipsRepository {
         ),
         Tip(
             id = "events_local",
-            message = "Want an event only on this tablet? Under Save to, pick This device only: it never syncs.",
+            message = "Keep an event out of Google or Outlook? Under Save to, pick This device only.",
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
@@ -401,7 +401,12 @@ object TipsRepository {
         ),
         Tip(
             id = "general_sleep_screen",
-            message = "Turn on Today on sleep screen in Settings → Preferences, and choose what it shows: month, events, tasks or memo.",
+            message = "Your day on the sleep screen: Settings → Preferences → My Day on your sleep screen. Pick what it shows.",
+            contexts = setOf(TipContext.GENERAL)
+        ),
+        Tip(
+            id = "general_home_widget",
+            message = "Add My Day to your BOOX home screen: hold an empty spot, tap Widgets, then pick My Day under BooxDay.",
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(

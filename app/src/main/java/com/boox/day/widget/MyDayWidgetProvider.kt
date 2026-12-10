@@ -145,11 +145,13 @@ class MyDayWidgetActionReceiver : BroadcastReceiver() {
         if (intent.action != MyDayWidget.ACTION_COMPLETE_TASK) return
         val taskId = intent.getStringExtra(MyDayWidget.EXTRA_TASK_ID)
         if (taskId.isNullOrBlank()) return
+        // A ticked row's box unticks it (9 Dec 2026); taps from widgets drawn before that always tick
+        val done = intent.getBooleanExtra(MyDayWidget.EXTRA_SET_DONE, true)
         val pending = goAsync()
         MyDayWidget.widgetScope.launch {
             try {
                 withTimeoutOrNull(MyDayWidgetProvider.UPDATE_TIMEOUT_MS) {
-                    MyDayWidget.completeTask(context, taskId)
+                    MyDayWidget.setTaskDone(context, taskId, done)
                 }
             } finally {
                 pending.finish()
@@ -196,6 +198,8 @@ object MyDayWidget {
     const val ACTION_COMPLETE_TASK = "com.boox.day.action.WIDGET_COMPLETE_TASK"
     const val EXTRA_OPEN_TODAY = "open_today"
     const val EXTRA_TASK_ID = "widget_task_id"
+    /** What a box tap makes the task: true ticks it, false unticks it. */
+    const val EXTRA_SET_DONE = "widget_task_done"
 
     internal val widgetScope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error ->
@@ -275,6 +279,27 @@ object MyDayWidget {
 
     fun hasActiveWidgets(context: Context): Boolean = activeWidgetIds(context).isNotEmpty()
 
+    /** The look the Settings card shows and offers to add on this tablet: Tall where it fits, else Small. */
+    fun bestLook(): WidgetLook {
+        val offered = screenDiagonalInches()?.let { offeredLooks(it) } ?: setOf(WidgetLook.COMPACT)
+        return if (WidgetLook.TALL in offered) WidgetLook.TALL else WidgetLook.COMPACT
+    }
+
+    /**
+     * True when the home screen lets an app ask to add its widget. BOOX's own home screen doesn't
+     * (no pin screen in com.onyx; the other BOOX launcher, onyxquickstep, has one): there the card
+     * gives the steps instead (Note Mini C, 9 Dec 2026).
+     */
+    fun canAskToAdd(context: Context): Boolean = runCatching {
+        AppWidgetManager.getInstance(context.applicationContext)?.isRequestPinAppWidgetSupported == true
+    }.getOrDefault(false)
+
+    /** Asks the home screen to add [look]; it shows its own confirmation. False when it can't. */
+    fun askToAdd(context: Context, look: WidgetLook): Boolean = runCatching {
+        val app = context.applicationContext
+        AppWidgetManager.getInstance(app)?.requestPinAppWidget(ComponentName(app, providerClass(look)), null, null) == true
+    }.getOrDefault(false)
+
     fun isWidgetLaunchIntent(intent: Intent?): Boolean {
         val action = intent?.action ?: return false
         return action == ACTION_OPEN_TODAY ||
@@ -324,12 +349,15 @@ object MyDayWidget {
     }
 
     /** Completes [taskId] from a widget checkbox tap, notifies MainScreen & TaskSync, and redraws immediately. */
-    internal suspend fun completeTask(context: Context, taskId: String): Boolean = withContext(Dispatchers.IO) {
+    internal suspend fun completeTask(context: Context, taskId: String): Boolean = setTaskDone(context, taskId, true)
+
+    /** Ticks or unticks [taskId] from a widget box tap, tells MainScreen and Task Sync, and redraws at once. */
+    internal suspend fun setTaskDone(context: Context, taskId: String, done: Boolean): Boolean = withContext(Dispatchers.IO) {
         val app = context.applicationContext ?: return@withContext false
         val db = AppDatabase.getDatabase(app)
         val existing = db.taskDao().getById(taskId) ?: return@withContext false
-        if (!existing.isCompleted) {
-            TaskRepository(app).setCompleted(taskId, true)
+        if (existing.isCompleted != done) {
+            TaskRepository(app).setCompleted(taskId, done)
             TaskRepository.notifyDayChangedBySync(existing.dayDate)
             if (TaskSync.isOn(app)) {
                 runCatching { TaskSyncTriggers.afterEdit(app) }
@@ -691,6 +719,7 @@ object MyDayWidget {
 
         val rowIds = intArrayOf(R.id.widget_task_row_1, R.id.widget_task_row_2, R.id.widget_task_row_3, R.id.widget_task_row_4)
         val checkIds = intArrayOf(R.id.widget_task_check_1, R.id.widget_task_check_2, R.id.widget_task_check_3, R.id.widget_task_check_4)
+        val boxIds = intArrayOf(R.id.widget_task_box_1, R.id.widget_task_box_2, R.id.widget_task_box_3, R.id.widget_task_box_4)
         val priorityIds = intArrayOf(R.id.widget_task_priority_1, R.id.widget_task_priority_2, R.id.widget_task_priority_3, R.id.widget_task_priority_4)
         val titleIds = intArrayOf(R.id.widget_task_title_1, R.id.widget_task_title_2, R.id.widget_task_title_3, R.id.widget_task_title_4)
 
@@ -698,19 +727,27 @@ object MyDayWidget {
             val task = snapshot.tasks.getOrNull(i)
             if (task != null) {
                 views.setViewVisibility(rowIds[i], View.VISIBLE)
-                if (task.priority.isNotEmpty()) {
+                // A ticked task keeps no priority badge: nothing left to rank
+                if (task.priority.isNotEmpty() && !task.done) {
                     views.setViewVisibility(priorityIds[i], View.VISIBLE)
                     views.setTextViewText(priorityIds[i], task.priority)
                 } else {
                     views.setViewVisibility(priorityIds[i], View.GONE)
                 }
-                val label: CharSequence = if (task.isHandwritten) {
-                    SpannableString(task.title).apply {
-                        setSpan(StyleSpan(Typeface.ITALIC), 0, task.title.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    }
-                } else task.title
+                val label = SpannableString(task.title).apply {
+                    if (task.isHandwritten) setSpan(StyleSpan(Typeface.ITALIC), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (task.done) setSpan(StrikethroughSpan(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
                 views.setTextViewText(titleIds[i], label)
-                views.setOnClickPendingIntent(checkIds[i], completeTaskPendingIntent(context, task.id, REQUEST_COMPLETE_TASK_BASE + i))
+                views.setImageViewResource(boxIds[i], if (task.done) R.drawable.widget_ic_checkbox_checked else R.drawable.widget_ic_checkbox_black)
+                views.setContentDescription(
+                    checkIds[i],
+                    context.getString(if (task.done) R.string.widget_uncomplete_task_cd else R.string.widget_complete_task_cd)
+                )
+                views.setOnClickPendingIntent(
+                    checkIds[i],
+                    completeTaskPendingIntent(context, task.id, REQUEST_COMPLETE_TASK_BASE + i, done = !task.done)
+                )
                 views.setOnClickPendingIntent(titleIds[i], openTaskPendingIntent(context, task.id, REQUEST_FOCUS_TASK_BASE + i))
             } else {
                 views.setViewVisibility(rowIds[i], View.GONE)
@@ -808,10 +845,11 @@ object MyDayWidget {
         )
     }
 
-    internal fun completeTaskPendingIntent(context: Context, taskId: String, requestCode: Int): PendingIntent {
+    internal fun completeTaskPendingIntent(context: Context, taskId: String, requestCode: Int, done: Boolean = true): PendingIntent {
         val intent = Intent(context, MyDayWidgetActionReceiver::class.java).apply {
             action = ACTION_COMPLETE_TASK
             putExtra(EXTRA_TASK_ID, taskId)
+            putExtra(EXTRA_SET_DONE, done)
         }
         return PendingIntent.getBroadcast(
             context,

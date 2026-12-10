@@ -78,12 +78,17 @@ data class WidgetEventRow(
     val hasLinkedNote: Boolean,
 )
 
-/** One open top-level task row with an interactive checkbox and optional inverted priority badge. */
+/**
+ * One top-level task row with an interactive checkbox and optional inverted priority badge. Open tasks
+ * come first; ticked ones fill the rows left over, struck through with a filled box, so a tick on the
+ * widget shows where it landed and can be taken back with a second tap (9 Dec 2026).
+ */
 data class WidgetTaskRow(
     val id: String,
     val title: String,
     val priority: String,
     val isHandwritten: Boolean,
+    val done: Boolean = false,
 )
 
 /** Immutable snapshot rendered into BooxDay's Interactive Daily Planner home-screen widget. */
@@ -207,7 +212,7 @@ object MyDayWidgetData {
         // Number handwritten tasks cleanly when multiple unread handwritten tasks appear on today's page.
         val unreadHandwrittenCount = openTasks.count { it.title.isNullOrBlank() }
         var handwrittenIndex = 0
-        val taskRows = openTasks.take(MAX_TASK_ROWS).map { task ->
+        val openRows = openTasks.take(MAX_TASK_ROWS).map { task ->
             val raw = task.title?.trim().orEmpty()
             val isHandwritten = raw.isEmpty()
             val displayTitle = if (isHandwritten) {
@@ -222,6 +227,17 @@ object MyDayWidgetData {
                 isHandwritten = isHandwritten,
             )
         }
+        val doneRows = topLevelTasks.filter { it.completed }.take(MAX_TASK_ROWS - openRows.size).map { task ->
+            val raw = task.title?.trim().orEmpty()
+            WidgetTaskRow(
+                id = task.id,
+                title = raw.ifEmpty { strings.handwrittenTask },
+                priority = task.priority.trim(),
+                isHandwritten = raw.isEmpty(),
+                done = true,
+            )
+        }
+        val taskRows = openRows + doneRows
 
         val tasksFooterLabel = when {
             unfinishedCount > MAX_TASK_ROWS -> strings.moreTasks(unfinishedCount - MAX_TASK_ROWS)

@@ -431,6 +431,7 @@
                 android:contentDescription="@string/widget_complete_task_cd">
 
                 <ImageView
+                    android:id="@+id/widget_task_box_1"
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:layout_gravity="center"
@@ -483,6 +484,7 @@
                 android:contentDescription="@string/widget_complete_task_cd">
 
                 <ImageView
+                    android:id="@+id/widget_task_box_2"
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:layout_gravity="center"
@@ -535,6 +537,7 @@
                 android:contentDescription="@string/widget_complete_task_cd">
 
                 <ImageView
+                    android:id="@+id/widget_task_box_3"
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:layout_gravity="center"
@@ -587,6 +590,7 @@
                 android:contentDescription="@string/widget_complete_task_cd">
 
                 <ImageView
+                    android:id="@+id/widget_task_box_4"
                     android:layout_width="18dp"
                     android:layout_height="18dp"
                     android:layout_gravity="center"

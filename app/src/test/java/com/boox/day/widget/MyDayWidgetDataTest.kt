@@ -217,6 +217,11 @@ class MyDayWidgetDataTest {
         assertEquals(0, after.unfinishedTaskCount)
         assertEquals("All done", after.taskCountBadge)
         assertEquals("All tasks done for today", after.tasksFooterLabel)
+
+        // 9 Dec 2026: the ticked task stays on the widget, struck through, and a second tap unticks it
+        assertTrue(after.tasks.single { it.id == "slot-0" }.done)
+        assertTrue(MyDayWidget.setTaskDone(context, "slot-0", false))
+        assertFalse(db.taskDao().getById("slot-0")!!.isCompleted)
     }
 
     @Test

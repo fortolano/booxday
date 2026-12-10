@@ -2,9 +2,10 @@
 <resources>
     <string name="widget_my_day_label">My Day</string>
     <string name="widget_my_day_description">Today\'s schedule, interactive tasks, and quick jumps to Events, Memos, and Tasks from BooxDay.</string>
-    <string name="widget_my_day_compact_label">My Day – Compact</string>
-    <string name="widget_my_day_tall_label">My Day – Tall</string>
-    <string name="widget_my_day_wide_label">My Day – Wide</string>
+    <!-- Short enough for BOOX's widget list, which cut "My Day – Compact" to "My Day – Co…" (Note Mini C) -->
+    <string name="widget_my_day_compact_label">My Day Small</string>
+    <string name="widget_my_day_tall_label">My Day Tall</string>
+    <string name="widget_my_day_wide_label">My Day Wide</string>
     <string name="widget_my_day_compact_description">Your next two events and how many tasks are left, with + Event, Memos and Tasks.</string>
     <string name="widget_my_day_wide_description">Today\'s schedule and tasks side by side. Tick a task from its box.</string>
     <string name="widget_action_add_event">+ Event</string>
@@ -15,6 +16,7 @@
     <string name="widget_today_aside">Today</string>
     <string name="widget_tap_to_tick">Tap box to complete</string>
     <string name="widget_complete_task_cd">Complete task</string>
+    <string name="widget_uncomplete_task_cd">Untick task</string>
     <string name="widget_linked_note_badge">B</string>
     <string name="widget_nothing_scheduled">Nothing planned today</string>
     <string name="widget_no_events_today">No events today</string>

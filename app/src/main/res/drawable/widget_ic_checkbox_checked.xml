@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A ticked task's box on the My Day widget: solid black with a white tick (same square as
+     widget_ic_checkbox_black), so it reads as done in every refresh mode. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="18dp"
+    android:height="18dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M6,2 L18,2 A4,4 0 0 1 22,6 L22,18 A4,4 0 0 1 18,22 L6,22 A4,4 0 0 1 2,18 L2,6 A4,4 0 0 1 6,2 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M6.5,12.5 L10.2,16.2 L17.6,7.8"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.6" />
+</vector>

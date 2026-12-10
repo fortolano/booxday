@@ -709,7 +709,7 @@ private fun CalendarSyncContent() {
     BulletPoint("On the iCloud & more tab: Add iCloud, Fastmail, Nextcloud or Other Account. These sign in with a password made for BooxDay; the form says where to make it.")
     BulletPoint("A home server with its own security certificate asks Trust This Server? the first time.")
     BulletPoint("Disconnect removes an account from BooxDay.")
-    BulletPoint("A new event goes to a Cloud Calendar when an account is connected. Under Save to, pick This device only to keep it on the tablet: it never syncs.")
+    BulletPoint("A new event goes to a Cloud Calendar when an account is connected. Under Save to, pick This device only to keep it out of your online calendars (with Multi-Device Sync on, your other BOOX tablets still get it).")
     BulletPoint("Events sync from two months back to three months ahead.")
     BulletPoint(
         "BooxDay asks Google for little access to your calendar: only your events and your list of calendars." +
@@ -727,13 +727,22 @@ private fun CalendarSyncContent() {
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
+    // What Multi-Device Sync carries (9 Dec 2026): a reader asked whether it includes BOOX Notes,
+    // Google or Outlook events and tasks from other apps. Checked against devicesync/ that day.
+    SectionSubheader("Multi-Device Sync: What Goes Where")
+    BulletItem("Copied to your other BOOX tablets", "memo pages (ink, typed text, pictures, backgrounds), tasks (handwritten and typed, ticks, dates, order), events saved as This device only, and most settings.")
+    BulletItem("Each tablet gets itself", "Google, Outlook, iCloud and other online calendars, and Google Tasks, Microsoft To Do or CalDAV tasks. Sign in to them on each tablet; a memo made for an event finds that event once the account is connected there.")
+    BulletItem("Stays on each tablet", "BOOX Notes, BooxDay's links to them, and files linked in a memo (the link travels, the file doesn't). Sign-ins and your OpenRouter key never leave the tablet.")
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
     SectionSubheader("Privacy")
     BodyText(
         if (TASK_SYNC_AVAILABLE) {
-            "Calendar sync sends and receives events. With Task Sync on (Preferences), your tasks' words, done marks and dates also sync with Google Tasks, Microsoft To Do or your CalDAV server (with To Do or a CalDAV server also priority and reminder times); handwriting ink stays on the tablet. Memos are never synced. Cloud backup, if you turn it on, copies memos and tasks to your own Google Drive or OneDrive. " +
+            "Calendar sync sends and receives events. With Task Sync on (Preferences), your tasks' words, done marks and dates also sync with Google Tasks, Microsoft To Do or your CalDAV server (with To Do or a CalDAV server also priority and reminder times); handwriting ink never goes to those services. Memos never go to a calendar or task service. Multi-Device Sync, if you turn it on, copies memos and tasks to a folder in your own Google Drive, OneDrive or WebDAV for your other tablets. Cloud backup, if you turn it on, copies memos and tasks to your own Google Drive or OneDrive. " +
                 CALDAV_PASSWORD_HELP
         } else {
-            "Calendar sync sends and receives events only. Memos and tasks are never synced; cloud backup, if you turn it on, copies them to your own Google Drive or OneDrive. " +
+            "Calendar sync sends and receives events only: memos and tasks never go to a calendar service. Multi-Device Sync, if you turn it on, copies them to a folder in your own Google Drive, OneDrive or WebDAV for your other tablets; cloud backup, if you turn it on, copies them to your own Google Drive or OneDrive. " +
                 CALDAV_PASSWORD_HELP
         }
     )
@@ -930,8 +939,13 @@ private fun EInkOptimizationContent() {
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Today on Sleep Screen")
-    BodyText("Shows your day as the tablet's sleep screen. Turn it on in Preferences (Boox tablets only; off at first), then choose what it shows: the month calendar, events, tasks and, on larger tablets, the memo page. It replaces your Boox sleep screen, and Boox doesn't let apps read that, so BooxDay asks for an image to go back to when you turn it off. Without one, Boox shows its own image.")
+    SectionSubheader("My Day on Your Home Screen")
+    BodyText("A widget with today's events and open tasks; tick a task from its box, tap it again to untick. To add it: hold an empty spot on the Boox home screen, tap Widgets, then pick My Day under BooxDay (near the end of the list). Preferences shows whether it's on your home screen.")
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader("My Day on Your Sleep Screen")
+    BodyText("Shows your day when you press the power button and the tablet sleeps, not when it's turned off (then Boox shows its own power-off image). Turn it on in Preferences (Boox tablets only; off at first), then choose what it shows: the month calendar, events, tasks and, on larger tablets, the memo page. The card says once Boox has taken the picture. It replaces your Boox sleep screen, and Boox doesn't let apps read that, so BooxDay asks for an image to go back to when you turn it off. Without one, Boox shows its own image.")
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 

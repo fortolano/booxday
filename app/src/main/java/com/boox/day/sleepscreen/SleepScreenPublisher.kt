@@ -38,6 +38,8 @@ object SleepScreenPublisher {
     private const val KEY_DATE = "date"
     private const val KEY_FILE = "file"
     private const val KEY_OWNED_FILES = "owned_files"
+    /** The last image whose copy BOOX was seen to make: it is on the sleep screen. */
+    private const val KEY_CONFIRMED_FILE = "confirmed_file"
     private const val NAME_PREFIX = "booxday-today"
     /** The user's own image on its way back to BOOX ([handBack]). */
     private const val BACK_PREFIX = "booxday-back"
@@ -125,6 +127,7 @@ object SleepScreenPublisher {
                     .putStringSet(KEY_OWNED_FILES, owned)
                     .apply()
                 deleteImages(app, keep = setOf(file.name, previous))
+                awaitBooxCopy(app, file.name)
             } else {
                 file.delete()
             }
@@ -134,6 +137,57 @@ object SleepScreenPublisher {
             lastWrite.failed(app, "the image couldn't be made")
             false
         }
+    }
+
+    /**
+     * Whether BOOX took the last image (9 Dec 2026). The Onyx SDK's setScreensaver only sends BOOX a
+     * broadcast and always answers true (read in onyxsdk-device 1.3.6), and BOOX's system app listens
+     * for it only while it runs (a receiver it registers itself: Note Mini C, Android 16), so "accepted"
+     * said nothing. BOOX copies an image it takes into Pictures/ under the same name, which is what its
+     * sleep screen shows: that copy is the proof. Without All Files Access the copy can't be seen, so
+     * not finding it means "not confirmed", never "failed".
+     */
+    enum class Shown { NOT_YET, ON_SLEEP_SCREEN, SENT_NOT_CONFIRMED, FAILED }
+
+    data class Status(val shown: Shown, val atMs: Long, val failReason: String?)
+
+    fun status(context: Context): Status {
+        val record = lastWrite.read(context)
+        val file = prefs(context).getString(KEY_FILE, null)
+        return when {
+            record.okMs == 0L && record.failMs == 0L -> Status(Shown.NOT_YET, 0L, null)
+            record.failMs > record.okMs -> Status(Shown.FAILED, record.failMs, record.failReason)
+            file != null && isConfirmed(context, file) -> Status(Shown.ON_SLEEP_SCREEN, record.okMs, null)
+            else -> Status(Shown.SENT_NOT_CONFIRMED, record.okMs, null)
+        }
+    }
+
+    /** The image BOOX was last given (BooxDay's own copy), for the card's picture. */
+    fun currentImage(): File? = runCatching {
+        folder().listFiles { f -> TODAY_FILE_PATTERN.matches(f.name) }?.maxByOrNull { it.name }
+    }.getOrNull()
+
+    private fun booxCopy(name: String): File? = folder().parentFile?.let { File(it, name) }
+
+    private fun isConfirmed(context: Context, name: String): Boolean {
+        if (prefs(context).getString(KEY_CONFIRMED_FILE, null) == name) return true
+        // BOOX may copy it after the hand-off's own wait: look again
+        val seen = runCatching { booxCopy(name)?.exists() == true }.getOrDefault(false)
+        if (seen) prefs(context).edit().putString(KEY_CONFIRMED_FILE, name).apply()
+        return seen
+    }
+
+    /** Up to 6 s for BOOX's copy of [name] (it made it within a second on the Go 10.3). */
+    private suspend fun awaitBooxCopy(context: Context, name: String) {
+        repeat(12) {
+            if (runCatching { booxCopy(name)?.exists() == true }.getOrDefault(false)) {
+                prefs(context).edit().putString(KEY_CONFIRMED_FILE, name).apply()
+                Log.i(TAG, "BOOX took the sleep image")
+                return
+            }
+            kotlinx.coroutines.delay(500)
+        }
+        Log.i(TAG, "BOOX's copy of the sleep image not seen")
     }
 
     /** The image as it would look now, for the Settings preview. Null when it can't be drawn. */

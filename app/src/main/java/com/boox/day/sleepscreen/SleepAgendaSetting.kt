@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +44,10 @@ import com.boox.day.ui.ScreenCentre
 import com.boox.day.ui.components.EInkToggle
 import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.components.SettingCard
+import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -93,10 +96,31 @@ fun SleepAgendaSetting() {
         }
     }
 
+    // 9 Dec 2026: the card shows the picture itself and whether BOOX took it, so "Where will I see
+    // this?" and "Did it work?" are answered on the card (readers took the widget for this, and this
+    // for the widget)
+    var previewVersion by remember { mutableIntStateOf(0) }
+    val thumbnail by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, enabled, previewVersion) {
+        value = if (!enabled) null else withContext(Dispatchers.Default) {
+            val full = SleepScreenPublisher.preview(context) ?: return@withContext null
+            val width = 360
+            val height = (full.height * width / full.width.toFloat()).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(full, width, height, true).also { if (it !== full) full.recycle() }.asImageBitmap()
+        }
+    }
+    var status by remember { mutableStateOf(SleepScreenPublisher.status(context)) }
+    LaunchedEffect(enabled) {
+        // The hand-off runs in the background: follow it while the card is open
+        while (enabled) {
+            status = withContext(Dispatchers.IO) { SleepScreenPublisher.status(context) }
+            delay(2_000)
+        }
+    }
+
     SettingCard(
-        title = "Today on sleep screen",
-        description = "Show today's events and tasks when the tablet sleeps. It updates when they change. " +
-            "Anyone who picks up the tablet can see them."
+        title = "My Day on your sleep screen",
+        description = "When you press the power button, the sleep screen shows today's events and tasks. " +
+            "Not when the tablet is turned off. Anyone who picks up the tablet can see it."
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)) {
             Row(
@@ -105,9 +129,10 @@ fun SleepAgendaSetting() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (enabled) "Enabled" else "Disabled",
-                    fontSize = EInkTheme.Typography.bodyMedium,
-                    color = EInkTheme.Colors.darkGray
+                    text = "Show it when the tablet sleeps",
+                    fontSize = EInkTheme.Typography.bodyLarge,
+                    color = EInkTheme.Colors.primary,
+                    modifier = Modifier.weight(1f)
                 )
                 EInkToggle(
                     checked = enabled,
@@ -125,21 +150,15 @@ fun SleepAgendaSetting() {
                     }
                 )
             }
-            // Oct 2026 (plan B2): it updates unseen, so say when (or what went wrong)
+            // Oct 2026 (plan B2): it updates unseen, so say when (or what went wrong). Off means nothing
+            // to preview (owner, 5 Nov 2026)
             if (enabled) {
-                Text(
-                    text = com.boox.day.today.LastWrite.statusText(
-                        SleepScreenPublisher.lastWrite.read(context), done = "updated",
-                        use24Hour = GlobalAppSettings.current.timeFormat == com.boox.day.data.datastore.AppSettings.TimeFormat.TwentyFourHour
-                    ),
-                    fontSize = EInkTheme.Typography.bodySmall,
-                    color = EInkTheme.Colors.primary
-                )
-                // Off means nothing to preview (owner, 5 Nov 2026)
-                EinkSecondaryButton(
-                    text = if (loadingPreview) "Preparing preview…" else "Preview",
-                    width = 190.dp,
-                    onClick = {
+                SleepScreenPictureAndStatus(
+                    thumbnail = thumbnail,
+                    status = status,
+                    loadingLarge = loadingPreview,
+                    use24Hour = GlobalAppSettings.current.timeFormat == com.boox.day.data.datastore.AppSettings.TimeFormat.TwentyFourHour,
+                    onOpenLarge = {
                         if (!loadingPreview) {
                             loadingPreview = true
                             scope.launch {
@@ -151,7 +170,7 @@ fun SleepAgendaSetting() {
                     }
                 )
                 Spacer(Modifier.height(EInkTheme.Global.spacingSmall))
-                ContentChoices()
+                ContentChoices(onChanged = { previewVersion++ })
                 Spacer(Modifier.height(EInkTheme.Global.spacingSmall))
                 SleepBackImageRow(backImage) { pickImage.launch(arrayOf("image/*")) }
             }
@@ -205,7 +224,7 @@ private fun turnedOffMessage(handedBack: Boolean?): String = when (handedBack) {
 
 /** What to show, one switch each; the last one on can't be turned off. Saved at once, and the image follows. */
 @Composable
-private fun ContentChoices() {
+private fun ContentChoices(onChanged: () -> Unit) {
     val context = LocalContext.current
     var choice by remember { mutableStateOf(GlobalAppSettings.current.sleepScreenContent) }
     val withMemo = !com.boox.day.ui.theme.LayoutProfiles.isSmallTablet  // 6 and 7 inch: no room for it
@@ -213,6 +232,69 @@ private fun ContentChoices() {
         choice = changed
         KvProxy(context).setAppSettings(GlobalAppSettings.current.copy(sleepScreenContent = changed))
         SleepAgenda.requestRefresh(context, force = true)
+        onChanged()
+    }
+}
+
+/**
+ * The sleep screen's picture as it looks now (tap for a big one) beside what BooxDay knows about it:
+ * on the sleep screen only once BOOX was seen to take it (SleepScreenPublisher.status).
+ */
+@Composable
+internal fun SleepScreenPictureAndStatus(
+    thumbnail: androidx.compose.ui.graphics.ImageBitmap?,
+    status: SleepScreenPublisher.Status,
+    loadingLarge: Boolean,
+    use24Hour: Boolean,
+    onOpenLarge: () -> Unit
+) {
+    val nowMs = System.currentTimeMillis()
+    val zone = java.time.ZoneId.systemDefault()
+    fun at(ms: Long) = com.boox.day.today.LastWrite.whenText(ms, nowMs, zone, use24Hour)
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
+        Box(
+            modifier = Modifier
+                .width(112.dp)
+                .aspectRatio(3f / 4f)
+                .border(1.5.dp, EInkTheme.Colors.primary, RoundedCornerShape(6.dp))
+                .padding(3.dp)
+                .noRippleClickable(onClick = onOpenLarge),
+            contentAlignment = Alignment.Center
+        ) {
+            if (thumbnail != null) {
+                Image(
+                    bitmap = thumbnail,
+                    contentDescription = "Your sleep screen: tap to see it bigger",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                Text("…", fontSize = EInkTheme.Typography.titleLarge, color = EInkTheme.Colors.primary)
+            }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            when (status.shown) {
+                SleepScreenPublisher.Shown.ON_SLEEP_SCREEN -> com.boox.day.widget.MyDayStatusLine(
+                    confirmed = true, title = "On your sleep screen", detail = "Updated ${at(status.atMs)}."
+                )
+                SleepScreenPublisher.Shown.SENT_NOT_CONFIRMED -> com.boox.day.widget.MyDayStatusLine(
+                    confirmed = false, title = "Sent to BOOX ${at(status.atMs)}",
+                    detail = "BooxDay couldn't confirm BOOX took it. Press the power button to check."
+                )
+                SleepScreenPublisher.Shown.FAILED -> com.boox.day.widget.MyDayStatusLine(
+                    confirmed = false, title = "Not updated",
+                    detail = "The last try failed ${at(status.atMs)}" + (status.failReason?.let { ": $it." } ?: ".")
+                )
+                SleepScreenPublisher.Shown.NOT_YET -> com.boox.day.widget.MyDayStatusLine(
+                    confirmed = false, title = "Getting it ready…", detail = null
+                )
+            }
+            Text(
+                text = if (loadingLarge) "Opening…" else "Tap the picture to see it bigger.",
+                fontSize = EInkTheme.Typography.bodySmall,
+                color = EInkTheme.Colors.primary
+            )
+        }
     }
 }
 

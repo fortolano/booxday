@@ -342,7 +342,9 @@ fun PreferencesDialog(
                             }
                         }
 
-                        // Today's agenda on the BOOX sleep screen (Oct 2026; BOOX tablets only)
+                        // My Day outside the app, side by side so the two places can't be mixed up
+                        // (9 Dec 2026): the home-screen widget, then the sleep screen (BOOX tablets only)
+                        com.boox.day.widget.MyDayHomeScreenSetting()
                         com.boox.day.sleepscreen.SleepAgendaSetting()
 
                         // A Markdown note for each day (Oct 2026, export/DailyNotes)
