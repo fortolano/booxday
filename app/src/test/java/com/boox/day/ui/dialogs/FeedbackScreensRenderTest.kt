@@ -126,8 +126,7 @@ abstract class FeedbackScreensRenderBase(private val device: String) {
         val thumb = Bitmap.createScaledBitmap(sleep, 360, 486, true).asImageBitmap()
         val now = System.currentTimeMillis()
         for ((name, status) in listOf(
-            "myday-sleep-confirmed" to SleepScreenPublisher.Status(SleepScreenPublisher.Shown.ON_SLEEP_SCREEN, now, null),
-            "myday-sleep-sent" to SleepScreenPublisher.Status(SleepScreenPublisher.Shown.SENT_NOT_CONFIRMED, now, null),
+            "myday-sleep-sent" to SleepScreenPublisher.Status(SleepScreenPublisher.Shown.SENT, now, null),
         )) {
             render(name) {
                 SettingCard("My Day on your sleep screen", "When you press the power button, the sleep screen shows today's events and tasks. Not when the tablet is turned off. Anyone who picks up the tablet can see it.") {

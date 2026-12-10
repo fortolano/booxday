@@ -22,12 +22,20 @@ import kotlinx.coroutines.sync.withLock
  * Draws today's agenda and hands it to BOOX as the sleep screen (Oct 2026).
  *
  * BOOX takes the image through the Onyx SDK (ScreenResourceManager.setScreensaver): its system app
- * (com.onyx) copies the file and its sleep screen (OnyxDaydreamService) shows the copy. Tested on the
- * Go 10.3 (Android 15): full size, upright. The copy lands in Pictures/ under the same file name.
+ * (com.onyx) is told the file's path and its sleep screen (OnyxDaydreamService) shows it. Tested on
+ * the Go 10.3 (Android 15): full size, upright.
+ *
+ * The image goes straight into Pictures/ (owner, 10 Dec 2026). BOOX shows a sleep image from
+ * Pictures/<name>: a file handed over from anywhere else it copies there, and that copy belongs to
+ * BOOX, so without All Files Access BooxDay could never delete it (a copy stayed for every update,
+ * and turning the setting off left the last agenda on the sleep screen). A file already in Pictures/
+ * is shown as it is, with no copy: it stays BooxDay's own, which any app may delete, and once it is
+ * deleted BOOX shows its own image again (Go 10.3, firmware 4.2). Builds up to 1.1.4 wrote to
+ * Pictures/BooxDay ([oldFolder]); what they left is cleaned up where Android allows it.
  *
  * BOOX ignores a hand-off whose file name it already has: with one fixed name the sleep screen kept
  * the first image of the day (Go 10.3, 24 Oct 2026). So every image gets a new name, and the older
- * files are deleted here and in Pictures/, keeping the one before in case BOOX has not switched yet.
+ * files are deleted, keeping the one before in case BOOX has not switched yet.
  *
  * Nothing is drawn or handed over when the day looks the same as last time ([fingerprint]).
  */
@@ -38,8 +46,6 @@ object SleepScreenPublisher {
     private const val KEY_DATE = "date"
     private const val KEY_FILE = "file"
     private const val KEY_OWNED_FILES = "owned_files"
-    /** The last image whose copy BOOX was seen to make: it is on the sleep screen. */
-    private const val KEY_CONFIRMED_FILE = "confirmed_file"
     /** When the newest image was handed to BOOX ("up to date" checks don't change it). */
     private const val KEY_SENT_MS = "sent_ms"
     private const val NAME_PREFIX = "booxday-today"
@@ -52,8 +58,11 @@ object SleepScreenPublisher {
 
     private val mutex = Mutex()
 
-    /** The folder BooxDay writes the image to; BOOX reads it from there. */
-    fun folder(): File = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "BooxDay")
+    /** Pictures/: where BooxDay writes the image and BOOX shows it from. */
+    fun folder(): File = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
+
+    /** Pictures/BooxDay: where builds up to 1.1.4 wrote the image (BOOX then made its own copy in Pictures/). */
+    private fun oldFolder(): File = File(folder(), "BooxDay")
 
     /** The day the image on the sleep screen shows, or null when none was handed over. */
     fun shownDate(context: Context): String? = prefs(context).getString(KEY_DATE, null)
@@ -69,19 +78,6 @@ object SleepScreenPublisher {
         context: Context,
         force: Boolean = false,
         expectedGeneration: Long? = null
-    ): Boolean {
-        var handed: String? = null
-        val result = publishLocked(context, force, expectedGeneration) { handed = it }
-        // Outside the lock: a refresh that replaces this one only cuts the wait short
-        handed?.let { awaitBooxCopy(context.applicationContext, it) }
-        return result
-    }
-
-    private suspend fun publishLocked(
-        context: Context,
-        force: Boolean,
-        expectedGeneration: Long?,
-        onHanded: (String) -> Unit
     ): Boolean = mutex.withLock {
         val app = context.applicationContext
         try {
@@ -143,7 +139,6 @@ object SleepScreenPublisher {
                     .putStringSet(KEY_OWNED_FILES, owned)
                     .apply()
                 deleteImages(app, keep = setOf(file.name, previous))
-                onHanded(file.name)
             } else {
                 file.delete()
             }
@@ -158,64 +153,35 @@ object SleepScreenPublisher {
     }
 
     /**
-     * Whether BOOX took the last image (9 Dec 2026). The Onyx SDK's setScreensaver only sends BOOX a
-     * broadcast and always answers true (read in onyxsdk-device 1.3.6), and BOOX's system app listens
-     * for it only while it runs (a receiver it registers itself: Note Mini C, Android 16), so "accepted"
-     * said nothing. BOOX copies an image it takes into Pictures/ under the same name, which is what its
-     * sleep screen shows: that copy is the proof. Without All Files Access the copy can't be seen, so
-     * not finding it means "not confirmed", never "failed".
+     * What BooxDay knows about the sleep image. "Sent" is all it can know: the Onyx SDK's setScreensaver
+     * only sends BOOX a broadcast and answers true whenever the file is a usable picture (read in
+     * onyxsdk-device 1.3.6), BOOX's system app listens for it only while it runs, and since the image
+     * goes straight into Pictures/ BOOX makes no copy that would prove it took it (until 1.1.4 that
+     * copy was the proof).
      */
-    enum class Shown { NOT_YET, ON_SLEEP_SCREEN, SENT_NOT_CONFIRMED, FAILED }
+    enum class Shown { NOT_YET, SENT, FAILED }
 
     data class Status(val shown: Shown, val atMs: Long, val failReason: String?)
 
     /**
-     * What is known, with when it happened: BOOX's copy seen (and when the picture was sent), sent but
-     * not seen, the last try failed, or nothing yet. Not "it is on the sleep screen now": the user can
-     * pick another sleep image in BOOX Settings, which BooxDay can't read.
+     * What is known, with when it happened: the picture was sent, the last try failed, or nothing yet.
+     * Not "it is on the sleep screen now": the user can pick another sleep image in BOOX Settings,
+     * which BooxDay can't read.
      */
     fun status(context: Context): Status {
         val record = lastWrite.read(context)
-        val prefs = prefs(context)
-        val file = prefs.getString(KEY_FILE, null)
-        val sentMs = prefs.getLong(KEY_SENT_MS, 0L).takeIf { it > 0L } ?: record.okMs
+        val sentMs = prefs(context).getLong(KEY_SENT_MS, 0L).takeIf { it > 0L } ?: record.okMs
         return when {
             record.okMs == 0L && record.failMs == 0L -> Status(Shown.NOT_YET, 0L, null)
             record.failMs > record.okMs -> Status(Shown.FAILED, record.failMs, record.failReason)
-            file != null && isConfirmed(context, file) -> Status(Shown.ON_SLEEP_SCREEN, sentMs, null)
-            else -> Status(Shown.SENT_NOT_CONFIRMED, sentMs, null)
+            else -> Status(Shown.SENT, sentMs, null)
         }
     }
 
-    /** The image BOOX was last given (BooxDay's own copy), for the card's picture. */
+    /** The image BOOX was last given, for the card's picture. */
     fun currentImage(): File? = runCatching {
         folder().listFiles { f -> TODAY_FILE_PATTERN.matches(f.name) }?.maxByOrNull { it.name }
     }.getOrNull()
-
-    private fun booxCopy(name: String): File? = folder().parentFile?.let { File(it, name) }
-
-    private fun isConfirmed(context: Context, name: String): Boolean {
-        if (prefs(context).getString(KEY_CONFIRMED_FILE, null) == name) return true
-        // BOOX may copy it after the hand-off's own wait: look again
-        val seen = runCatching { booxCopy(name)?.exists() == true }.getOrDefault(false)
-        if (seen) prefs(context).edit().putString(KEY_CONFIRMED_FILE, name).apply()
-        return seen
-    }
-
-    /** Up to 6 s for BOOX's copy of [name] (it made it within a second on the Go 10.3). */
-    private suspend fun awaitBooxCopy(context: Context, name: String) {
-        repeat(12) {
-            // Only while it is still the newest image: a later hand-off has its own wait
-            if (prefs(context).getString(KEY_FILE, null) != name) return
-            if (runCatching { booxCopy(name)?.exists() == true }.getOrDefault(false)) {
-                prefs(context).edit().putString(KEY_CONFIRMED_FILE, name).apply()
-                Log.i(TAG, "BOOX took the sleep image")
-                return
-            }
-            kotlinx.coroutines.delay(500)
-        }
-        Log.i(TAG, "BOOX's copy of the sleep image not seen")
-    }
 
     /** The image as it would look now, for the Settings preview. Null when it can't be drawn. */
     suspend fun preview(context: Context): Bitmap? = try {
@@ -257,7 +223,7 @@ object SleepScreenPublisher {
         val owned = ownedFiles(app)
         prefs(app).edit().clear().apply()
         deleteImages(app, keep = emptySet(), extraOwned = owned)
-        runCatching { File(folder(), "$NAME_PREFIX.tmp").delete() }  // left by a write that was cut short
+        runCatching { File(oldFolder(), "$NAME_PREFIX.tmp").delete() }  // left by a write that was cut short (up to 1.1.4)
     }
 
     /**
@@ -291,11 +257,15 @@ object SleepScreenPublisher {
         }
     }
 
-    /** Deletes BooxDay's sleep images, in its folder and BOOX's copies in Pictures/, except [keep]. */
+    /**
+     * Deletes BooxDay's sleep images except [keep]: in Pictures/, and what builds up to 1.1.4 left in
+     * Pictures/BooxDay. BOOX's copies from those builds (in Pictures/, BOOX's own files) only go when
+     * BooxDay has All Files Access. The old folder goes too once it is empty.
+     */
     private fun deleteImages(context: Context, keep: Set<String>, extraOwned: Set<String> = emptySet()) {
         val owned = ownedFiles(context) + extraOwned
         val stillPresent = mutableSetOf<String>()
-        listOfNotNull(folder(), folder().parentFile).forEach { dir ->
+        listOf(folder(), oldFolder()).forEach { dir ->
             runCatching {
                 dir.listFiles { f -> isOurImage(f.name, owned) && f.isFile && f.name !in keep }
                     ?.forEach {
@@ -306,6 +276,7 @@ object SleepScreenPublisher {
                     }
             }.onFailure { Log.w(TAG, "Old sleep images not cleaned up in $dir: ${it.message}") }
         }
+        runCatching { oldFolder().delete() }  // only when nothing is left in it
         if (extraOwned.isEmpty()) {
             val remainingOwned = owned.filterTo(mutableSetOf()) { it in keep || it in stillPresent }
             if (remainingOwned != owned) {
@@ -359,7 +330,7 @@ object SleepScreenPublisher {
      * Android lets an app put only pictures in Pictures/: the "booxday-today.tmp" this wrote first was
      * refused (EPERM), so nobody without that access got a sleep screen ("the image couldn't be made").
      * No temp file is needed: every image has a new name, and BOOX hears of it only once it is whole.
-     * Keep every name written here an image name (.png, .jpg).
+     * Keep every name written to Pictures/ an image name (.png, .jpg).
      */
     private fun write(bitmap: Bitmap, name: String): File {
         val dir = folder().apply { mkdirs() }

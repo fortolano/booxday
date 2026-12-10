@@ -96,7 +96,7 @@ fun SleepAgendaSetting() {
         }
     }
 
-    // 9 Dec 2026: the card shows the picture itself and whether BOOX took it, so "Where will I see
+    // 9 Dec 2026: the card shows the picture itself and when it was sent to BOOX, so "Where will I see
     // this?" and "Did it work?" are answered on the card (readers took the widget for this, and this
     // for the widget)
     var previewVersion by remember { mutableIntStateOf(0) }
@@ -238,7 +238,7 @@ private fun ContentChoices(onChanged: () -> Unit) {
 
 /**
  * The sleep screen's picture as it looks now (tap for a big one) beside what BooxDay knows about it:
- * on the sleep screen only once BOOX was seen to take it (SleepScreenPublisher.status).
+ * when it was sent to BOOX, or why the last try failed (SleepScreenPublisher.status).
  */
 @Composable
 internal fun SleepScreenPictureAndStatus(
@@ -274,13 +274,9 @@ internal fun SleepScreenPictureAndStatus(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (status.shown) {
-                SleepScreenPublisher.Shown.ON_SLEEP_SCREEN -> com.boox.day.widget.MyDayStatusLine(
-                    confirmed = true, title = "BOOX took it ${at(status.atMs)}",
-                    detail = "It shows when the tablet sleeps, unless you pick another sleep image in BOOX Settings."
-                )
-                SleepScreenPublisher.Shown.SENT_NOT_CONFIRMED -> com.boox.day.widget.MyDayStatusLine(
-                    confirmed = false, title = "Sent to BOOX ${at(status.atMs)}",
-                    detail = "BooxDay couldn't confirm BOOX took it. Press the power button to check."
+                SleepScreenPublisher.Shown.SENT -> com.boox.day.widget.MyDayStatusLine(
+                    confirmed = true, title = "Sent to BOOX ${at(status.atMs)}",
+                    detail = "Press the power button to see it. BOOX shows it unless you pick another sleep image in BOOX Settings."
                 )
                 SleepScreenPublisher.Shown.FAILED -> com.boox.day.widget.MyDayStatusLine(
                     confirmed = false, title = "Not updated",

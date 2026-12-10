@@ -945,7 +945,7 @@ private fun EInkOptimizationContent() {
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
     SectionSubheader("My Day on Your Sleep Screen")
-    BodyText("Shows your day when you press the power button and the tablet sleeps, not when it's turned off (then Boox shows its own power-off image). Turn it on in Preferences (Boox tablets only; off at first), then choose what it shows: the month calendar, events, tasks and, on larger tablets, the memo page. The card says once Boox has taken the picture. It replaces your Boox sleep screen, and Boox doesn't let apps read that, so BooxDay asks for an image to go back to when you turn it off. Without one, Boox shows its own image.")
+    BodyText("Shows your day when you press the power button and the tablet sleeps, not when it's turned off (then Boox shows its own power-off image). Turn it on in Preferences (Boox tablets only; off at first), then choose what it shows: the month calendar, events, tasks and, on larger tablets, the memo page. The card says when the picture was last sent to Boox. It replaces your Boox sleep screen, and Boox doesn't let apps read that, so BooxDay asks for an image to go back to when you turn it off. Without one, Boox shows its own image.")
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
