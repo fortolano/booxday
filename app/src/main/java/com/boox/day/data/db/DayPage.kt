@@ -81,6 +81,7 @@ interface DayPageDao {
 }
 
 class DayPageRepository(context: Context) {
+    private val appContext = context.applicationContext
     private val db = AppDatabase.getDatabase(context)
     private val dayPageDao = db.dayPageDao()
     private val pageDao = db.pageDao()
@@ -152,6 +153,7 @@ class DayPageRepository(context: Context) {
             return cachedPageId
         }
 
+        val background = PageBackgrounds.forNewPage(appContext)
         val pageId = db.runInTransaction<String> {
             val existing = dayPageDao.getByDate(date)
             if (existing != null && existing.pageIds.isNotEmpty()) {
@@ -159,7 +161,7 @@ class DayPageRepository(context: Context) {
             }
             val newPage = Page(
                 id = UUID.randomUUID().toString(),
-                background = PageBackgrounds.forNewPage(),
+                background = background,
                 backgroundType = "native"
             )
             pageDao.create(newPage)
@@ -222,13 +224,14 @@ class DayPageRepository(context: Context) {
      * @throws IllegalStateException if date doesn't exist in database
      */
     fun createNewPageForDate(date: String): String {
+        val background = PageBackgrounds.forNewPage(appContext)
         val (newPageId, totalPages) = db.runInTransaction<Pair<String, Int>> {
             val dayPage = dayPageDao.getByDate(date)
                 ?: throw IllegalStateException("Cannot add page to non-existent date: $date")
 
             val newPage = Page(
                 id = UUID.randomUUID().toString(),
-                background = PageBackgrounds.forNewPage(),
+                background = background,
                 backgroundType = "native"
             )
             pageDao.create(newPage)

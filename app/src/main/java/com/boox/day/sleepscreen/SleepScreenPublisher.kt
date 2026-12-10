@@ -40,6 +40,8 @@ object SleepScreenPublisher {
     private const val KEY_OWNED_FILES = "owned_files"
     /** The last image whose copy BOOX was seen to make: it is on the sleep screen. */
     private const val KEY_CONFIRMED_FILE = "confirmed_file"
+    /** When the newest image was handed to BOOX ("up to date" checks don't change it). */
+    private const val KEY_SENT_MS = "sent_ms"
     private const val NAME_PREFIX = "booxday-today"
     /** The user's own image on its way back to BOOX ([handBack]). */
     private const val BACK_PREFIX = "booxday-back"
@@ -67,6 +69,19 @@ object SleepScreenPublisher {
         context: Context,
         force: Boolean = false,
         expectedGeneration: Long? = null
+    ): Boolean {
+        var handed: String? = null
+        val result = publishLocked(context, force, expectedGeneration) { handed = it }
+        // Outside the lock: a refresh that replaces this one only cuts the wait short
+        handed?.let { awaitBooxCopy(context.applicationContext, it) }
+        return result
+    }
+
+    private suspend fun publishLocked(
+        context: Context,
+        force: Boolean,
+        expectedGeneration: Long?,
+        onHanded: (String) -> Unit
     ): Boolean = mutex.withLock {
         val app = context.applicationContext
         try {
@@ -124,14 +139,17 @@ object SleepScreenPublisher {
                     .putString(KEY_FINGERPRINT, fingerprint)
                     .putString(KEY_DATE, today.toString())
                     .putString(KEY_FILE, file.name)
+                    .putLong(KEY_SENT_MS, nowMs)
                     .putStringSet(KEY_OWNED_FILES, owned)
                     .apply()
                 deleteImages(app, keep = setOf(file.name, previous))
-                awaitBooxCopy(app, file.name)
+                onHanded(file.name)
             } else {
                 file.delete()
             }
             accepted
+        } catch (c: kotlinx.coroutines.CancellationException) {
+            throw c  // cut short, not failed
         } catch (t: Throwable) {
             Log.e(TAG, "Sleep screen not updated", t)
             lastWrite.failed(app, "the image couldn't be made")
@@ -151,14 +169,21 @@ object SleepScreenPublisher {
 
     data class Status(val shown: Shown, val atMs: Long, val failReason: String?)
 
+    /**
+     * What is known, with when it happened: BOOX's copy seen (and when the picture was sent), sent but
+     * not seen, the last try failed, or nothing yet. Not "it is on the sleep screen now": the user can
+     * pick another sleep image in BOOX Settings, which BooxDay can't read.
+     */
     fun status(context: Context): Status {
         val record = lastWrite.read(context)
-        val file = prefs(context).getString(KEY_FILE, null)
+        val prefs = prefs(context)
+        val file = prefs.getString(KEY_FILE, null)
+        val sentMs = prefs.getLong(KEY_SENT_MS, 0L).takeIf { it > 0L } ?: record.okMs
         return when {
             record.okMs == 0L && record.failMs == 0L -> Status(Shown.NOT_YET, 0L, null)
             record.failMs > record.okMs -> Status(Shown.FAILED, record.failMs, record.failReason)
-            file != null && isConfirmed(context, file) -> Status(Shown.ON_SLEEP_SCREEN, record.okMs, null)
-            else -> Status(Shown.SENT_NOT_CONFIRMED, record.okMs, null)
+            file != null && isConfirmed(context, file) -> Status(Shown.ON_SLEEP_SCREEN, sentMs, null)
+            else -> Status(Shown.SENT_NOT_CONFIRMED, sentMs, null)
         }
     }
 
@@ -180,6 +205,8 @@ object SleepScreenPublisher {
     /** Up to 6 s for BOOX's copy of [name] (it made it within a second on the Go 10.3). */
     private suspend fun awaitBooxCopy(context: Context, name: String) {
         repeat(12) {
+            // Only while it is still the newest image: a later hand-off has its own wait
+            if (prefs(context).getString(KEY_FILE, null) != name) return
             if (runCatching { booxCopy(name)?.exists() == true }.getOrDefault(false)) {
                 prefs(context).edit().putString(KEY_CONFIRMED_FILE, name).apply()
                 Log.i(TAG, "BOOX took the sleep image")

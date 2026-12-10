@@ -1,8 +1,10 @@
 package com.boox.day.data.model
 
 import android.content.Context
+import com.boox.day.APP_SETTINGS_KEY
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
+import com.boox.day.data.db.KvProxy
 
 /**
  * The memo page backgrounds offered in Page background (Insert → Background), and the one a new memo
@@ -38,6 +40,18 @@ object PageBackgrounds {
     /** What a new memo page starts with: the background picked for new pages, else Blank. */
     fun forNewPage(settings: AppSettings = GlobalAppSettings.current): String =
         settings.defaultNativeTemplate.takeIf { key -> choices.any { it.key == key } } ?: BLANK
+
+    /**
+     * Same, read from the saved settings while they aren't loaded yet: at a cold start today's page
+     * can be made before MainActivity loads them, and the in-memory defaults would make it Blank.
+     */
+    fun forNewPage(context: Context): String {
+        if (GlobalAppSettings.loaded) return forNewPage(GlobalAppSettings.current)
+        val saved = runCatching {
+            KvProxy(context.applicationContext).get(APP_SETTINGS_KEY, AppSettings.serializer())
+        }.getOrNull()
+        return forNewPage(saved ?: GlobalAppSettings.current)
+    }
 
     /** "Also use for new pages" in Page background, on until the user turns it off (this tablet only). */
     fun appliesToNewPages(context: Context): Boolean =

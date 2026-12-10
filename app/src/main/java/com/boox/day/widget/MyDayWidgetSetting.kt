@@ -68,7 +68,9 @@ fun MyDayHomeScreenSetting() {
 
     SettingCard(
         title = "My Day on your home screen",
-        description = "Today's events and open tasks on your BOOX home screen. Tick a task right there."
+        // The Small widget (the only one on 6 and 7 inch tablets) has no task boxes
+        description = if (look == WidgetLook.COMPACT) "Your next events and how many tasks are left, on your BOOX home screen."
+        else "Today's events and open tasks on your BOOX home screen. Tick a task right there."
     ) {
         MyDayHomeScreenContent(
             look = look,

@@ -834,6 +834,7 @@ object MyDayWidget {
     internal fun openTaskPendingIntent(context: Context, taskId: String, requestCode: Int): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             action = ACTION_OPEN_TASKS
+            data = android.net.Uri.parse("booxday-widget://open-task/${android.net.Uri.encode(taskId)}")
             putExtra(EXTRA_TASK_ID, taskId)
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
@@ -848,6 +849,10 @@ object MyDayWidget {
     internal fun completeTaskPendingIntent(context: Context, taskId: String, requestCode: Int, done: Boolean = true): PendingIntent {
         val intent = Intent(context, MyDayWidgetActionReceiver::class.java).apply {
             action = ACTION_COMPLETE_TASK
+            // Its own identity per task and state (9 Dec 2026): request codes are per row, and with
+            // FLAG_UPDATE_CURRENT a widget redrawn with another task in that row rewrote the extras of
+            // the action another widget still showed, so a tap there could tick a different task
+            data = android.net.Uri.parse("booxday-widget://task/${android.net.Uri.encode(taskId)}?done=$done")
             putExtra(EXTRA_TASK_ID, taskId)
             putExtra(EXTRA_SET_DONE, done)
         }

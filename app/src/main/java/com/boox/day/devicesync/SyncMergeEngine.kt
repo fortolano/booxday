@@ -45,8 +45,11 @@ object SyncMergeEngine {
             return DayPageMergeResult(listOf(winner), dropped)
         }
 
-        // Case 1a: Local only has an untouched blank auto-page, remote has real content -> drop local blank
-        if (localEmptySingle && liveRemote.isNotEmpty() && !remoteEmptySingle) {
+        // Case 1a: Local only has an untouched blank auto-page, remote has real content -> drop local blank.
+        // Never when the remote day lists that page too (9 Dec 2026): it is shared, not a stray blank of
+        // ours, and dropping it deleted a page the merged day still listed (a shared page whose ink was
+        // erased, or one shared with a pattern before plain patterns counted as untouched).
+        if (localEmptySingle && liveRemote.isNotEmpty() && !remoteEmptySingle && liveLocal[0] !in liveRemote) {
             return DayPageMergeResult(liveRemote, setOf(liveLocal[0]))
         }
 

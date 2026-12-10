@@ -730,8 +730,8 @@ private fun CalendarSyncContent() {
     // What Multi-Device Sync carries (9 Dec 2026): a reader asked whether it includes BOOX Notes,
     // Google or Outlook events and tasks from other apps. Checked against devicesync/ that day.
     SectionSubheader("Multi-Device Sync: What Goes Where")
-    BulletItem("Copied to your other BOOX tablets", "memo pages (ink, typed text, pictures, backgrounds), tasks (handwritten and typed, ticks, dates, order), events saved as This device only, and most settings.")
-    BulletItem("Each tablet gets itself", "Google, Outlook, iCloud and other online calendars, and Google Tasks, Microsoft To Do or CalDAV tasks. Sign in to them on each tablet; a memo made for an event finds that event once the account is connected there.")
+    BulletItem("Copied to your other BOOX tablets", "memo pages (ink, typed text, pictures, backgrounds), tasks (handwritten and typed, ticks, dates, order, also ones that came from Google Tasks, Microsoft To Do or CalDAV), events saved as This device only, and most settings.")
+    BulletItem("Each tablet gets itself", "Google, Outlook, iCloud and other online calendars: connect them on each tablet; a memo made for an event finds that event once the account is connected there. Task Sync with a task service is also turned on per tablet.")
     BulletItem("Stays on each tablet", "BOOX Notes, BooxDay's links to them, and files linked in a memo (the link travels, the file doesn't). Sign-ins and your OpenRouter key never leave the tablet.")
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
@@ -940,7 +940,7 @@ private fun EInkOptimizationContent() {
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
     SectionSubheader("My Day on Your Home Screen")
-    BodyText("A widget with today's events and open tasks; tick a task from its box, tap it again to untick. To add it: hold an empty spot on the Boox home screen, tap Widgets, then pick My Day under BooxDay (near the end of the list). Preferences shows whether it's on your home screen.")
+    BodyText("A widget with today's events and tasks. On My Day Tall and Wide, tick a task from its box; a ticked task stays in view, struck through, while there's room, and tapping its box again unticks it. My Day Small (the one on 6 and 7 inch tablets) shows the next events and how many tasks are left. To add it: hold an empty spot on the Boox home screen, tap Widgets, then pick My Day under BooxDay (near the end of the list). Preferences shows whether it's on your home screen.")
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 

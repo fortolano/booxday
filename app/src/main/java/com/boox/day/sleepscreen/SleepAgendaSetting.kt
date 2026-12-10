@@ -217,7 +217,7 @@ fun SleepAgendaSetting() {
 }
 
 private fun turnedOffMessage(handedBack: Boolean?): String = when (handedBack) {
-    true -> "Turned off. Your image is back on the sleep screen."
+    true -> "Turned off. Your image was sent back to BOOX for the sleep screen."
     false -> "Turned off. BOOX didn't take your image, so it shows its own. To pick your own: BOOX Settings, then Screensaver."
     null -> "Turned off. The sleep screen shows BOOX's own image again. To pick your own: BOOX Settings, then Screensaver."
 }
@@ -275,7 +275,8 @@ internal fun SleepScreenPictureAndStatus(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (status.shown) {
                 SleepScreenPublisher.Shown.ON_SLEEP_SCREEN -> com.boox.day.widget.MyDayStatusLine(
-                    confirmed = true, title = "On your sleep screen", detail = "Updated ${at(status.atMs)}."
+                    confirmed = true, title = "BOOX took it ${at(status.atMs)}",
+                    detail = "It shows when the tablet sleeps, unless you pick another sleep image in BOOX Settings."
                 )
                 SleepScreenPublisher.Shown.SENT_NOT_CONFIRMED -> com.boox.day.widget.MyDayStatusLine(
                     confirmed = false, title = "Sent to BOOX ${at(status.atMs)}",
