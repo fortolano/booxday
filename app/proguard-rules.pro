@@ -335,6 +335,14 @@
 -dontwarn com.github.erosb.jsonsKema.**
 -dontwarn java.beans.**
 
+# Classes the tablet's system also has (9 Dec 2026, 1.1.4 release check): the app declares the shared
+# library org.apache.http.legacy (merged manifest), so at run time those names load from the system's
+# jar, not from the APK. R8 merged an ML Kit handwriting class into the APK's
+# org.apache.http.impl.auth.BasicSchemeFactory, and the start crashed with NoSuchMethodError
+# (BasicSchemeFactory.zza) on the Palma 3. Keeping them whole keeps R8 from merging anything into them.
+-keep class org.apache.http.** { *; }
+-keep interface org.apache.http.** { *; }
+
 # Safe shrinking (owner, 8 Dec 2026): remove unused code only, never rename. Renaming breaks anything read
 # by name at run time (Gson fields without @SerializedName, reflection); crash stacks stay readable too.
 -dontobfuscate
