@@ -42,6 +42,10 @@ import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -82,23 +86,30 @@ fun WelcomeView(navController: NavController) {
         setRecommendedMode()
     }
 
-    WelcomeViewContent(
-        onGetStarted = {
-            KvProxy(context).setAppSettings(
-                GlobalAppSettings.current.copy(
-                    showWelcome = false,
-                    onboardingDismissedAt = System.currentTimeMillis()
-                )
+    // 10 Dec 2026 (owner): Get Started leads to the startup window (files, reminders, microphone:
+    // all optional), and that window leads to the main screen. Kept across a trip to Android settings
+    var askPermissions by rememberSaveable { mutableStateOf(false) }
+    val finish = {
+        KvProxy(context).setAppSettings(
+            GlobalAppSettings.current.copy(
+                showWelcome = false,
+                onboardingDismissedAt = System.currentTimeMillis()
             )
-            // Navigate to main and remove welcome from backstack
-            // NOTE: Do NOT call refreshScreen() here - GC refresh captures the current
-            // screen state (WelcomeView) and redraws it during the 1-2s refresh cycle,
-            // causing a "flash" effect while MainScreen tries to render underneath.
-            navController.navigate("main") {
-                popUpTo("welcome") { inclusive = true }
-            }
+        )
+        // Navigate to main and remove welcome from backstack
+        // NOTE: Do NOT call refreshScreen() here - GC refresh captures the current
+        // screen state (WelcomeView) and redraws it during the 1-2s refresh cycle,
+        // causing a "flash" effect while MainScreen tries to render underneath.
+        navController.navigate("main") {
+            popUpTo("welcome") { inclusive = true }
         }
-    )
+    }
+
+    if (askPermissions) {
+        com.boox.day.ui.dialogs.StartupPermissionsStep(onFinished = finish, onBack = { askPermissions = false })
+    } else {
+        WelcomeViewContent(onGetStarted = { askPermissions = true })
+    }
 }
 
 @Composable

@@ -296,6 +296,16 @@ fun AboutDialog(
                             UpdateLink(text = "Debug: set test sleep screen (app folder)") {
                                 com.boox.day.sleepscreen.SleepScreenSpike.run(context, com.boox.day.sleepscreen.SleepScreenSpike.Where.APP_FILES)
                             }
+                            // The Welcome screen and its startup window (StartupPermissions) again, with the data kept
+                            UpdateLink(text = "Debug: show Welcome at next start") {
+                                com.boox.day.data.db.KvProxy(context).setAppSettings(
+                                    com.boox.day.data.datastore.GlobalAppSettings.current.copy(showWelcome = true)
+                                )
+                                // The start reads this flag before the saved settings: both must say "not done"
+                                context.getSharedPreferences(com.boox.day.QUICK_SETTINGS_PREFS, android.content.Context.MODE_PRIVATE)
+                                    .edit().putBoolean(com.boox.day.SHOW_WELCOME_COMPLETED_KEY, false).apply()
+                                android.widget.Toast.makeText(context, "Close BooxDay and open it again.", android.widget.Toast.LENGTH_LONG).show()
+                            }
                         }
                     }
                 }
