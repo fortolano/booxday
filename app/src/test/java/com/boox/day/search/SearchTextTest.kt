@@ -73,4 +73,18 @@ class SearchTextTest {
         assertFalse(SearchText.matchesSubstrings("anything", emptyList()))
         assertEquals("", SearchText.ftsPrefixQuery(" - "))
     }
+
+    // Audit BD-15 (Dec 2026): the list was cut to 50 before the filter, so a BOOX note found
+    // behind 50 better hits was missing under its own Notes filter
+    @Test
+    fun aSourcesOwnResultsAreNotPushedOutByOtherSources() {
+        fun hit(type: String, n: Int, score: Double) = com.boox.day.data.db.UnifiedOcrSearchResult(
+            id = "$type-$n", sourceType = type, sourceId = "$n", pageId = "$n", sourceTitle = null,
+            sourceDate = "2026-11-%02d".format(n % 28 + 1), snippet = "", score = score
+        )
+        val all = (1..40).map { hit("TASK", it, 2.0) } + (1..30).map { hit("MEMO", it, 1.0) } + hit("BOOX_NOTE", 1, 1.0)
+
+        assertEquals(50, com.boox.day.ui.dialogs.shownSearchResults(all, null).size)
+        assertEquals(listOf("BOOX_NOTE-1"), com.boox.day.ui.dialogs.shownSearchResults(all, "BOOX_NOTE").map { it.id })
+    }
 }
