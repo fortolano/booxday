@@ -179,4 +179,62 @@ class DailyNoteMarkdownTest {
         assertFalse(tmp.exists())
         tempDir.deleteRecursively()
     }
+
+    // Audit BD-14 (Dec 2026): a note in a picked folder is written over in place; a cut write lost the user's own lines
+    @Test
+    fun aCutWriteInAPickedFolderDoesNotLoseTheUsersOwnLines() {
+        val keepDir = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "daily-note-kept").apply { deleteRecursively() }
+        val original = "BLOCK v1\nMy private journal"
+        var document = original.toByteArray()  // the file in the picked folder
+        val update: (String?) -> String = { existing -> "BLOCK v2 with more words\n" + existing!!.substringAfter('\n') }
+
+        // 1. The write fails after a few bytes, and the old text can't be written back either
+        val failed = runCatching {
+            DailyNoteWriter.writeOverSafely(keepDir, "note", document, update) { bytes ->
+                document = bytes.copyOf(5)  // "wt" emptied the file, then the write stopped
+                throw java.io.IOException("No space left on device")
+            }
+        }
+        assertTrue(failed.isFailure)
+        assertEquals("BLOCK", document.decodeToString())
+
+        // 2. The next write finds the cut note and makes the new one from the text kept on the tablet
+        DailyNoteWriter.writeOverSafely(keepDir, "note", document, update) { document = it }
+        assertEquals("BLOCK v2 with more words\nMy private journal", document.decodeToString())
+        assertTrue("nothing stays kept after a whole write", keepDir.listFiles().isNullOrEmpty())
+
+        // 3. A failed write whose old text CAN be written back leaves the note as it was
+        val before = document
+        val failedAgain = runCatching {
+            var first = true
+            DailyNoteWriter.writeOverSafely(keepDir, "note", document, { "replacement" }) { bytes ->
+                if (first) { first = false; document = ByteArray(0); throw java.io.IOException("cut") }
+                document = bytes
+            }
+        }
+        assertTrue(failedAgain.isFailure)
+        assertEquals(before.decodeToString(), document.decodeToString())
+
+        // 3b. The write fails, and writing the old text back is cut short too: still found next time
+        var call = 0
+        runCatching {
+            DailyNoteWriter.writeOverSafely(keepDir, "note", document, { "replacement" }) { bytes ->
+                call++
+                document = if (call == 1) ByteArray(0) else bytes.copyOf(8)
+                throw java.io.IOException("cut")
+            }
+        }
+        assertEquals("BLOCK v2", document.decodeToString())
+        DailyNoteWriter.writeOverSafely(keepDir, "note", document, { existing -> existing!! }) { document = it }
+        assertEquals(before.decodeToString(), document.decodeToString())
+
+        // 4. Kept text never replaces a note the user changed since
+        runCatching {
+            DailyNoteWriter.writeOverSafely(keepDir, "note", document, update) { throw java.io.IOException("can't open") }
+        }
+        document = "BLOCK v2 with more words\nRewritten by the user".toByteArray()
+        DailyNoteWriter.writeOverSafely(keepDir, "note", document, { existing -> existing!! + "!" }) { document = it }
+        assertEquals("BLOCK v2 with more words\nRewritten by the user!", document.decodeToString())
+        keepDir.deleteRecursively()
+    }
 }

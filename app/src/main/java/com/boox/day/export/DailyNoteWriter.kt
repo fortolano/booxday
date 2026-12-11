@@ -135,18 +135,81 @@ object DailyNoteWriter {
         val resolver = context.contentResolver
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val existing = findChild(context, tree, fileName)
-        val old = existing?.let { uri ->
+        val current = existing?.let { uri ->
             val stream = resolver.openInputStream(uri)
                 ?: error("Could not read existing $fileName")
-            stream.use { it.readBytes().decodeToString() }
+            stream.use { it.readBytes() }
         }
-        val content = update(old)
-        // application/octet-stream: providers keep the name as given (no ".txt" added)
-        val target = existing ?: DocumentsContract.createDocument(resolver, parent, "application/octet-stream", fileName)
-            ?: error("The folder refused a new file")
-        resolver.openOutputStream(target, "wt")?.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-            ?: error("Could not write $fileName")
+        var target = existing
+        writeOverSafely(
+            keepDir = File(context.filesDir, KEEP_DIR),
+            key = "${tree.toString().hashCode().toUInt().toString(16)}-$fileName",
+            current = current,
+            update = update
+        ) { bytes ->
+            // application/octet-stream: providers keep the name as given (no ".txt" added)
+            val doc = target ?: DocumentsContract.createDocument(resolver, parent, "application/octet-stream", fileName)
+                ?: error("The folder refused a new file")
+            target = doc
+            resolver.openOutputStream(doc, "wt")?.use { it.write(bytes) } ?: error("Could not write $fileName")
+        }
     }
+
+    /**
+     * Writes a note in a picked folder, where the only way is to write over the file itself (Dec
+     * 2026). A write that is cut short (storage full, the app closed) leaves only the start of the
+     * new text, and the user's own lines after BooxDay's part are gone. So the note's text from
+     * before the write is kept on the tablet until the write is whole:
+     * - the write fails: the old text is written back;
+     * - that fails too, or the app was closed: the next write finds the cut note (it is the start
+     *   of what was being written, or of the old text being written back) and makes the new note
+     *   from the kept text;
+     * - a note the user changed since is never replaced by the kept text.
+     *
+     * @param current the note's bytes now, null when there is no note yet
+     * @param write writes the whole note; throws when it can't
+     */
+    internal fun writeOverSafely(
+        keepDir: File,
+        key: String,
+        current: ByteArray?,
+        update: (existing: String?) -> String,
+        write: (ByteArray) -> Unit
+    ) {
+        val keptOld = File(keepDir, "$key.old")
+        val keptNew = File(keepDir, "$key.new")
+        fun forget() {
+            keptOld.delete()
+            keptNew.delete()
+        }
+
+        var old = current
+        if (keptOld.isFile) {
+            val attempted = if (keptNew.isFile) keptNew.readBytes() else null
+            val keptBytes = keptOld.readBytes()
+            fun isStartOf(whole: ByteArray?) = current != null && whole != null && current.size < whole.size &&
+                current.contentEquals(whole.copyOf(current.size))
+            if (isStartOf(attempted) || isStartOf(keptBytes)) old = keptBytes else forget()
+        }
+
+        val content = update(old?.decodeToString()).toByteArray(Charsets.UTF_8)
+        val before = old
+        if (before != null) {
+            keepDir.mkdirs()
+            keptOld.writeBytes(before)
+            keptNew.writeBytes(content)
+        }
+        try {
+            write(content)
+        } catch (e: Exception) {
+            // The old text goes back; when that can't be written either, it stays kept for the next write
+            if (before != null && runCatching { write(before) }.isSuccess) forget()
+            throw e
+        }
+        forget()
+    }
+
+    private const val KEEP_DIR = "daily-notes-kept"
 
     /** [name] inside [tree], which may be the picked folder or a folder inside it. */
     private fun findChild(context: Context, tree: Uri, name: String): Uri? {
