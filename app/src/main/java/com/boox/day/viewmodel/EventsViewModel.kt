@@ -712,7 +712,14 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                     location = location,
                     description = description,
                     attendees = attendees,
-                    syncEnabled = syncEnabled
+                    syncEnabled = syncEnabled,
+                    // An all-day event over several days keeps its length (Outlook; Dec 2026)
+                    endDate = if (isAllDay && cloudEvent.isAllDay) runCatching {
+                        val days = java.time.temporal.ChronoUnit.DAYS.between(
+                            LocalDate.parse(cloudEvent.dayId), LocalDate.parse(cloudEvent.endDayId.ifEmpty { cloudEvent.dayId })
+                        ).coerceAtLeast(0)
+                        LocalDate.parse(date).plusDays(days).toString()
+                    }.getOrNull() else null
                 )
 
                 val result = multiAccountSyncManager.updateEvent(

@@ -519,12 +519,37 @@ class CalendarSyncManager(
 
             Log.d(TAG, "Creating event: ${data.title} on ${data.calendarId}")
 
-            // Insert event to Google Calendar
-            val createdEvent = service.events().insert(data.calendarId, event).execute()
+            // A create sent later carries BooxDay's own id for the event (Dec 2026): a try whose
+            // answer was lost has already made it, Google then answers 409 and the event made
+            // then is used, instead of a second one.
+            val ownId = googleEventIdFor(data.clientId)
+            if (ownId != null) event.id = ownId
 
-            // Get calendar info for caching
-            val calendarEntry = service.calendarList().get(data.calendarId).execute()
-            val calendarInfo = GoogleCalendarInfo.fromCalendarListEntry(calendarEntry)
+            // Insert event to Google Calendar
+            fun insertOrFind(id: String?): Event? = try {
+                service.events().insert(data.calendarId, event.setId(id)).execute()
+            } catch (e: com.google.api.client.googleapis.json.GoogleJsonResponseException) {
+                if (e.statusCode != 409 || id == null) throw e
+                // Made by an earlier try. Null: deleted in Google since
+                service.events().get(data.calendarId, id).execute().takeIf { it.status != "cancelled" }
+            }
+            // Deleted in Google since, while the tablet still has it waiting: made anew, under a
+            // second id that is again the same on every try
+            val createdEvent = insertOrFind(ownId)
+                ?: ownId?.let { insertOrFind(it + "1") }
+                ?: return@withContext EventOperationResult.Error("This event was deleted in Google Calendar")
+
+            // The calendar's name and colour, for the tablet's copy. The event is made by now: a
+            // failure here must not report the create as failed (it was then sent a second time).
+            val calendarInfo = try {
+                GoogleCalendarInfo.fromCalendarListEntry(service.calendarList().get(data.calendarId).execute())
+            } catch (e: Exception) {
+                Log.w(TAG, "Calendar details not read after creating an event: ${e.javaClass.simpleName}")
+                GoogleCalendarInfo(
+                    id = data.calendarId, name = data.calendarId, isPrimary = false,
+                    accessRole = "writer", isWritable = true
+                )
+            }
 
             // Convert to local entity and cache
             val calendarEvent = createdEvent.toCalendarEvent(calendarInfo)

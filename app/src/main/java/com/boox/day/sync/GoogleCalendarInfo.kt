@@ -256,6 +256,16 @@ data class NewEventData(
 )
 
 /**
+ * BooxDay's own id for an event ([NewEventData.clientId]) as an id Google accepts for a new event:
+ * letters a to v and digits, 5 characters or more. A local event's id is a UUID, which fits once its
+ * dashes are gone. Null when it doesn't fit: Google then gives the event an id itself.
+ */
+internal fun googleEventIdFor(clientId: String?): String? {
+    val id = clientId?.replace("-", "")?.lowercase() ?: return null
+    return id.takeIf { it.length in 5..1024 && it.all { c -> c in 'a'..'v' || c in '0'..'9' } }
+}
+
+/**
  * Data class for updating an existing event
  */
 data class UpdateEventData(
@@ -271,5 +281,7 @@ data class UpdateEventData(
     val location: String? = null,
     val description: String? = null,
     val attendees: String? = null,  // Comma-separated emails for Google Calendar invites
-    val syncEnabled: Boolean = false  // Whether to sync this event to Google Calendar (hybrid mode)
+    val syncEnabled: Boolean = false,  // Whether to sync this event to Google Calendar (hybrid mode)
+    /** The last day of an all-day event that runs over several days ("yyyy-MM-dd"); null: [date]. Outlook only. */
+    val endDate: String? = null
 )

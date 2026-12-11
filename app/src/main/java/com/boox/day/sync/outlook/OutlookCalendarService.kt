@@ -500,21 +500,45 @@ class OutlookCalendarService(
     // ═══════════════════════════════════════════════════════════════════════════
 
     /**
+     * An event's start and end as Graph takes them. All-day: midnight to the next midnight (Dec
+     * 2026): Graph asks for both at midnight, and BooxDay sent midnight to 1:00 with the all-day
+     * mark. An all-day event over several days keeps its length. Timed: the end given, else an
+     * hour after the start.
+     */
+    internal fun graphTimes(
+        date: LocalDate,
+        startHour: Int,
+        startMinute: Int,
+        endHour: Int?,
+        endMinute: Int?,
+        isAllDay: Boolean,
+        /** The last day of an all-day event over several days; null or before [date]: one day. */
+        lastDay: LocalDate? = null
+    ): Pair<LocalDateTime, LocalDateTime> {
+        if (isAllDay) {
+            val last = lastDay?.takeIf { !it.isBefore(date) } ?: date
+            return date.atStartOfDay() to last.plusDays(1).atStartOfDay()
+        }
+        val start = date.atTime(startHour, startMinute)
+        val end = if (endHour != null && endMinute != null) date.atTime(endHour, endMinute) else start.plusHours(1)
+        return start to end
+    }
+
+    /**
      * Build JSON body for creating a new event.
      */
     private fun buildEventJson(event: NewEventData): String {
         val timeZone = ZoneId.systemDefault().id
 
-        // Parse date and construct start/end datetime
-        val date = LocalDate.parse(event.date)
-        val startDateTime = date.atTime(event.startTimeHour, event.startTimeMinute)
-        val endDateTime = if (event.endTimeHour != null && event.endTimeMinute != null) {
-            date.atTime(event.endTimeHour, event.endTimeMinute)
-        } else {
-            startDateTime.plusHours(1)
-        }
+        val (startDateTime, endDateTime) = graphTimes(
+            LocalDate.parse(event.date), event.startTimeHour, event.startTimeMinute,
+            event.endTimeHour, event.endTimeMinute, event.isAllDay
+        )
 
         val json = JsonObject().apply {
+            // The same on every try of one create (Dec 2026): Outlook then makes the event once,
+            // also when the answer to an earlier try was lost
+            event.clientId?.takeIf { it.isNotBlank() }?.let { addProperty("transactionId", it) }
             addProperty("subject", event.title)
             add("start", JsonObject().apply {
                 addProperty("dateTime", startDateTime.format(DATE_TIME_FORMATTER))
@@ -567,14 +591,11 @@ class OutlookCalendarService(
 
         json.addProperty("subject", event.title)
 
-        // Parse date and construct start/end datetime
-        val date = LocalDate.parse(event.date)
-        val startDateTime = date.atTime(event.startTimeHour, event.startTimeMinute)
-        val endDateTime = if (event.endTimeHour != null && event.endTimeMinute != null) {
-            date.atTime(event.endTimeHour, event.endTimeMinute)
-        } else {
-            startDateTime.plusHours(1)
-        }
+        val (startDateTime, endDateTime) = graphTimes(
+            LocalDate.parse(event.date), event.startTimeHour, event.startTimeMinute,
+            event.endTimeHour, event.endTimeMinute, event.isAllDay,
+            lastDay = event.endDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+        )
 
         json.add("start", JsonObject().apply {
             addProperty("dateTime", startDateTime.format(DATE_TIME_FORMATTER))

@@ -163,6 +163,14 @@ class CalDavOfflinePushTest {
         assertEquals(SyncStatus.SYNCED, sent.syncStatus)
         assertTrue("linked to the server's event", sent.providerEventId!!.startsWith("caldav:acc-1:"))
 
+        // Audit BD-12 (Dec 2026): an edit saved within two seconds of the event's last sync was
+        // taken for a flag an old build set by mistake, and marked sent without being sent
+        localEvents.updateEvent(sent.copy(title = "Dentist at noon"))
+        assertEquals(SyncStatus.PENDING_UPDATE, localEvents.getEventById(pending.id)!!.syncStatus)
+        service.syncPendingChanges()
+        assertEquals(SyncStatus.SYNCED, localEvents.getEventById(pending.id)!!.syncStatus)
+        assertTrue("the edit reached the server", files.values.single().second.contains("Dentist at noon"))
+
         // No connection at all: reported as no network, so the worker tries again later
         server.shutdown()
         localEvents.createEvent(pending.copy(id = "second", title = "Haircut", syncStatus = SyncStatus.PENDING_CREATE, providerEventId = null))

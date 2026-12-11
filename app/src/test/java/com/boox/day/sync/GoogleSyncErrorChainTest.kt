@@ -22,6 +22,16 @@ import org.junit.Test
  */
 class GoogleSyncErrorChainTest {
 
+    // Audit BD-10 (Dec 2026): a create sent later carries the tablet's own id, so a try whose
+    // answer was lost isn't made a second time
+    @Test
+    fun `a local event id becomes an id Google accepts`() {
+        assertEquals("3f2a9c0e7b1d4e5fa6b7c8d9e0f1a2b3", googleEventIdFor("3F2A9C0E-7B1D-4E5F-A6B7-C8D9E0F1A2B3"))
+        assertEquals(null, googleEventIdFor("caldav:acc:xyz"))
+        assertEquals(null, googleEventIdFor("abc"))
+        assertEquals(null, googleEventIdFor(null))
+    }
+
     private val refused = GoogleAuthIOException(GoogleAuthException("NeedPermission"))
 
     @Test

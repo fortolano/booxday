@@ -55,18 +55,33 @@ internal class OfflineEventChanges(
 
     /**
      * What a sync fetched for [accountId], with its changes still waiting to be sent laid over it:
-     * an event deleted offline stays out, an event edited offline keeps the edit ([cached], as the
-     * tablet shows it). An event the service no longer has stays out (its waiting edit is dropped
-     * when sending finds it gone).
+     * an event deleted offline stays out, an event edited offline keeps the edit. An event the
+     * service no longer has stays out (its waiting edit is dropped when sending finds it gone).
+     *
+     * The edit comes from the waiting copy itself (Dec 2026), on top of the tablet's event
+     * ([cached]) or, when that is gone or stale, of what was fetched. Taken from [cached] alone it
+     * was lost for Google, whose fetch has already written the server's version into the cache.
      */
     suspend fun withWaitingChanges(accountId: String, fetched: List<CalendarEvent>, cached: List<CalendarEvent>): List<CalendarEvent> {
         val waiting = localEventDao.getWaitingChangesForAccount(accountId)
         if (waiting.isEmpty()) return fetched
         val deleted = waiting.filter { it.syncStatus == SyncStatus.PENDING_DELETE }.mapNotNull { it.remoteId() }.toSet()
-        val edited = waiting.filter { it.syncStatus == SyncStatus.PENDING_UPDATE }.mapNotNull { it.remoteId() }.toSet()
+        val edited = waiting.filter { it.syncStatus == SyncStatus.PENDING_UPDATE }
+            .mapNotNull { copy -> copy.remoteId()?.let { it to copy } }.toMap()
         val cachedById = cached.associateBy { it.id }
         return fetched.filter { it.id !in deleted }.map { event ->
-            if (event.id in edited) cachedById[event.id] ?: event else event
+            val copy = edited[event.id] ?: return@map event
+            (cachedById[event.id] ?: event).copy(
+                title = copy.title,
+                dayId = copy.dayId,
+                endDayId = copy.endDayId,
+                startTime = copy.startTime,
+                endTime = copy.endTime,
+                isAllDay = copy.isAllDay,
+                location = copy.location,
+                description = copy.description,
+                attendees = copy.attendees
+            )
         }
     }
 

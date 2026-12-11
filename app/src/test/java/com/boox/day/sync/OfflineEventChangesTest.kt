@@ -83,6 +83,12 @@ class OfflineEventChangesTest {
         // A sync before the push: the server still has both as they were
         val kept = changes.withWaitingChanges("acc", fetched = listOf(dentist, yoga), cached = events.getEventsInRange("2026-11-01", "2026-11-30"))
         assertEquals(listOf("Dentist (moved)"), kept.map { it.title })
+
+        // Audit BD-11 (Dec 2026): Google's fetch has already written the server's version into the
+        // tablet's events by the time the waiting changes are laid over it. The edit still shows.
+        events.cacheEvents(listOf(dentist))
+        val afterGoogleFetch = changes.withWaitingChanges("acc", fetched = listOf(dentist, yoga), cached = events.getEventsInRange("2026-11-01", "2026-11-30"))
+        assertEquals(listOf("Dentist (moved)" to "Clinic B"), afterGoogleFetch.map { it.title to it.location })
     }
 
     @Test

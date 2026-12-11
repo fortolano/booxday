@@ -42,6 +42,10 @@ class LocalEventService(
 
         /** A PENDING_UPDATE whose updatedAt is this close to lastSyncedAt came from a sync write. */
         private const val STALE_PENDING_UPDATE_WINDOW_MS = 2_000L
+
+        private const val PREFS = "local_event_service"
+        /** The one pass that clears PENDING_UPDATE flags old builds set by mistake has run. */
+        private const val KEY_OLD_FLAGS_CLEARED = "old_pending_update_flags_cleared"
     }
 
     // ========== Mode Detection ==========
@@ -455,6 +459,16 @@ class LocalEventService(
         val pendingEvents = localEventRepository.getPendingSyncEvents()
         Log.d(TAG, "SYNC_PENDING: Found ${pendingEvents.size} pending events")
 
+        // Flags left by builds before Oct 2026 are cleared in ONE pass per install (Dec 2026).
+        // Applied on every push, the rule below also took a real edit saved within two seconds of
+        // its event's last sync for such a flag, and marked it sent without sending it.
+        // And only for rows last written before this build was installed: an edit made since is real.
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val clearOldFlags = !prefs.getBoolean(KEY_OLD_FLAGS_CLEARED, false)
+        val installedAt = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        }.getOrDefault(0L)
+
         var created = 0
         var updated = 0
         var deleted = 0
@@ -480,7 +494,9 @@ class LocalEventService(
                     // milliseconds after lastSyncedAt). Those hold nothing new — mark them synced
                     // instead of uploading them over newer remote edits.
                     val syncedAt = event.lastSyncedAt
-                    if (syncedAt != null && event.updatedAt - syncedAt in 0..STALE_PENDING_UPDATE_WINDOW_MS) {
+                    if (clearOldFlags && event.updatedAt < installedAt &&
+                        syncedAt != null && event.updatedAt - syncedAt in 0..STALE_PENDING_UPDATE_WINDOW_MS
+                    ) {
                         localEventRepository.updateSyncStatus(event.id, SyncStatus.SYNCED)
                         Log.i(TAG, "SYNC_PENDING: ${event.id} was flagged by its own sync confirmation; marked SYNCED")
                         continue
@@ -508,6 +524,7 @@ class LocalEventService(
             }
         }
 
+        if (clearOldFlags) prefs.edit().putBoolean(KEY_OLD_FLAGS_CLEARED, true).apply()
         Log.i(TAG, "SYNC_PENDING: Complete - created=$created, updated=$updated, deleted=$deleted, errors=${errors.size}")
         SyncPendingResult(created, updated, deleted, errors)
     }
@@ -610,7 +627,8 @@ class LocalEventService(
             location = event.location,
             description = event.description,
             attendees = event.attendees,
-            syncEnabled = true
+            syncEnabled = true,
+            endDate = event.endDayId
         )
 
         val result = multiAccountSyncManager.updateEvent(
@@ -709,7 +727,9 @@ class LocalEventService(
             endTimeMinute = endDateTime?.minute,
             isAllDay = event.isAllDay,
             location = event.location,
-            description = event.description
+            description = event.description,
+            // The same for every try, so a try whose answer was lost isn't made twice
+            clientId = event.id
         )
 
         return when (val result = calendarSyncManager.createEvent(newEventData)) {
