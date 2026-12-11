@@ -57,9 +57,12 @@ fun TaskBreakdownDialog(
     breakdownResult: TaskAiService.BreakdownResult?,
     processingState: TaskBreakdownProcessingState,
     onSelectTask: (TaskAiService.TaskForBreakdown, convertHandwrittenToText: Boolean) -> Unit,
-    onApplyBreakdown: (TaskAiService.BreakdownResult) -> Unit,
+    onApplyBreakdown: (TaskAiService.BreakdownResult, convertHandwrittenToText: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    // The "Convert handwritten" choice made when the task was picked; it is carried out at Apply
+    // (Dec 2026: done at the pick, Cancel or a failed AI answer had already replaced the ink)
+    var convertChoice by remember { mutableStateOf(false) }
     Popup(
         alignment = Alignment.Center,
         onDismissRequest = onDismiss,
@@ -123,6 +126,7 @@ fun TaskBreakdownDialog(
                             modifier = Modifier.weight(1f, fill = false),
                             tasks = availableTasks,
                             onSelectTask = { task, convertHandwritten ->
+                                convertChoice = convertHandwritten
                                 onSelectTask(task, convertHandwritten)
                             },
                             onCancel = onDismiss
@@ -250,7 +254,7 @@ fun TaskBreakdownDialog(
                             BreakdownPreviewContent(
                                 modifier = Modifier.weight(1f, fill = false),
                                 result = breakdownResult,
-                                onApply = onApplyBreakdown,
+                                onApply = { onApplyBreakdown(it, convertChoice) },
                                 onCancel = onDismiss
                             )
                         }

@@ -2653,7 +2653,13 @@ fun MainScreen(
                                     density = context.resources.displayMetrics.density,
                                     parentTaskIds = parentTaskIds
                                 )
-                                tasksForBreakdown = tasks
+                                // The strokes each handwritten row holds as it was read: "Convert
+                                // handwritten" at Apply leaves a row alone whose ink changed since
+                                tasksForBreakdown = withContext(Dispatchers.IO) {
+                                    tasks.map {
+                                        if (it.isHandwritten) it.copy(inkStrokeIds = appRepository.taskRepository.rowStrokeIds(it.task, actualCanvasHeight)) else it
+                                    }
+                                }
                                 taskBreakdownProcessingState = TaskBreakdownProcessingState.SelectTask
                             }
                         } }
@@ -4492,28 +4498,12 @@ fun MainScreen(
                 availableTasks = tasksForBreakdown,
                 breakdownResult = taskBreakdownResult,
                 processingState = taskBreakdownProcessingState,
-                onSelectTask = { taskForBreakdown, convertHandwritten ->
-                    // User selected a task - trigger AI breakdown
+                onSelectTask = { taskForBreakdown, _ ->
+                    // User selected a task - trigger AI breakdown. Nothing is changed yet: the
+                    // "Convert handwritten" choice is carried out at Apply (Dec 2026)
                     selectedTaskForBreakdown = taskForBreakdown
                     taskBreakdownProcessingState = TaskBreakdownProcessingState.ProcessingBreakdown
                     scope.launch {
-                        // If user chose to convert handwritten tasks, do it FIRST
-                        if (convertHandwritten) {
-                            withContext(Dispatchers.IO) {
-                                // Convert ALL handwritten tasks to typed text
-                                for (hwTask in tasksForBreakdown.filter { it.isHandwritten }) {
-                                    // Set typed text from OCR result
-                                    appRepository.taskRepository.setTypedText(hwTask.task.id, hwTask.displayText)
-                                    // Clear the handwritten strokes
-                                    appRepository.taskRepository.clearStrokesForRow(hwTask.task, actualCanvasHeight)
-                                }
-                            }
-                            // Refresh the current tasks after conversion
-                            val (tasks, pageInfo) = appRepository.taskRepository.getOrCreateTasksForPage(selectedDate, currentTaskPageIndex)
-                            currentTasks = tasks
-                            currentTaskPageInfo = pageInfo
-                        }
-
                         // Now proceed with AI breakdown using Intelligence Engine V3
                         // Get scored context with ComplexityScorer signals
                         val planningDate = LocalDate.parse(selectedDate)
@@ -4541,8 +4531,12 @@ fun MainScreen(
                         }
                     }
                 },
-                onApplyBreakdown = { result ->
+                onApplyBreakdown = { result, convertHandwritten ->
                     showTaskBreakdownDialog = false
+                    // "Convert handwritten → typed text": the handwritten tasks the dialog listed
+                    val handwrittenToConvert = if (convertHandwritten) {
+                        tasksForBreakdown.filter { it.isHandwritten }.map { Triple(it.task, it.displayText, it.inkStrokeIds) }
+                    } else emptyList()
                     scope.launch {
                         var placementPageIndex = currentTaskPageIndex
                         var placementStartRow = -1
@@ -4616,6 +4610,14 @@ fun MainScreen(
                                         appRepository.taskRepository.setTypedText(subtaskSlot.task.id, subtask.text)
                                         appRepository.taskRepository.setParentTask(subtaskSlot.task.id, parentSlot.task.id)
                                     }
+
+                                    // The other handwritten tasks become typed text now, with the
+                                    // breakdown, in the same transaction (the picked task's row was
+                                    // handled above unless it stays in place)
+                                    appRepository.taskRepository.convertHandwrittenRows(
+                                        handwrittenToConvert.filter { keepOriginalInPlace || it.first.id != originalTask?.id },
+                                        actualCanvasHeight
+                                    )
                                 }
                                 applySucceeded = true
                             } catch (e: Exception) {

@@ -2933,6 +2933,9 @@ class TaskRepository(internal val context: Context) {
         taskDao.setEstimatedMinutes(targetTaskId, fresh.estimatedMinutes)
         taskDao.setTemplateId(targetTaskId, fresh.templateId)
         taskDao.updateRolloverTracking(targetTaskId, fresh.migrationCount, fresh.originalDate, fresh.lastMigratedAt)
+        // The task's own reminder time goes too, before the due day (whose write schedules the
+        // reminder): without it the new row fell back to the default time (Dec 2026)
+        taskDao.setReminderMinuteOfDay(targetTaskId, fresh.reminderMinuteOfDay)
         writeDueDay(targetTaskId, fresh.dueDay)
         if (fresh.dueDay != null) cancelTaskNotification(fresh.id)
         // Task sync: the new parent row is the original task, so its synced copy goes with it
@@ -2943,6 +2946,32 @@ class TaskRepository(internal val context: Context) {
         }
         taskDao.clearTaskMetadata(fresh.id)
         invalidateTaskCache(fresh.dayDate)
+    }
+
+    /**
+     * Break Down's "Convert handwritten → typed text", carried out when the user taps Apply
+     * (Dec 2026). It used to run when a task was picked, so Cancel or a failed AI answer had
+     * already replaced the handwriting. Each row is read again: one that is no longer the task
+     * the dialog listed (typed since, moved, cleared) is left alone.
+     *
+     * @param rows each listed task with the words read from its handwriting and, when recorded,
+     *   the strokes that were read: a row with other ink now (more was written on another tablet
+     *   and synced in while the dialog was open) keeps its handwriting
+     * @return how many rows were converted
+     */
+    fun convertHandwrittenRows(rows: List<Triple<Task, String, Set<String>?>>, canvasHeight: Float): Int {
+        var converted = 0
+        for ((listed, words, inkRead) in rows) {
+            if (words.isBlank()) continue
+            val fresh = taskDao.getById(listed.id) ?: continue
+            if (!fresh.typedText.isNullOrBlank() || !fresh.convertedText.isNullOrBlank()) continue
+            if (fresh.syncTaskId != listed.syncTaskId || fresh.dayDate != listed.dayDate) continue
+            if (inkRead != null && rowStrokeIds(fresh, canvasHeight) != inkRead) continue
+            setTypedText(fresh.id, words)
+            clearStrokesForRow(fresh, canvasHeight)
+            converted++
+        }
+        return converted
     }
 
     /**
@@ -2976,25 +3005,8 @@ class TaskRepository(internal val context: Context) {
     fun clearStrokesForRow(task: Task, canvasHeight: Float): Int {
         val sourcePageId = task.pageId
         val sourceRowIndex = task.rowIndex
-
-        // Full screen Tasks (Oct 2026): pages of more rows of the same height (tasks/TaskPagination)
-        val rowCount = TaskPagination.rowsPerPage(task.dayDate)
-        val rowsHeight = TaskPagination.rowsHeight(canvasHeight, rowCount, tasksTopOffset())
-
-        // Calculate row bounds
-        val rowBounds = calculateRowBounds(
-            rowIndex = sourceRowIndex,
-            canvasHeight = rowsHeight,
-            rowCount = rowCount
-        )
-
-        // Get strokes in this row — from memory, or the DB when the page isn't loaded
-        // (plan §13.2-4, Oct 2026: a cleared row's ink used to stay behind on unloaded pages)
         val strokeRepository = StrokeRepository(context)
-        val sourceRect = rowBounds.toRect()
-        val allStrokes = PageDataManager.getStrokesInRectangle(sourceRect, sourcePageId)
-            ?: strokeRepository.getAllForPage(sourcePageId)
-        val strokesInRow = extractStrokesForRow(allStrokes, rowBounds, rowsHeight, rowCount = rowCount)
+        val strokesInRow = strokesInRow(task, canvasHeight)
 
         // Delete strokes if any (page-scoped; the cache follows after commit)
         if (strokesInRow.isNotEmpty()) {
@@ -3007,6 +3019,26 @@ class TaskRepository(internal val context: Context) {
         }
 
         return 0
+    }
+
+    /** The ids of the strokes in [task]'s row now. */
+    fun rowStrokeIds(task: Task, canvasHeight: Float): Set<String> =
+        strokesInRow(task, canvasHeight).mapTo(HashSet()) { it.id }
+
+    private fun strokesInRow(task: Task, canvasHeight: Float): List<Stroke> {
+        // Full screen Tasks (Oct 2026): pages of more rows of the same height (tasks/TaskPagination)
+        val rowCount = TaskPagination.rowsPerPage(task.dayDate)
+        val rowsHeight = TaskPagination.rowsHeight(canvasHeight, rowCount, tasksTopOffset())
+        val rowBounds = calculateRowBounds(
+            rowIndex = task.rowIndex,
+            canvasHeight = rowsHeight,
+            rowCount = rowCount
+        )
+        // From memory, or the DB when the page isn't loaded
+        // (plan §13.2-4, Oct 2026: a cleared row's ink used to stay behind on unloaded pages)
+        val allStrokes = PageDataManager.getStrokesInRectangle(rowBounds.toRect(), task.pageId)
+            ?: StrokeRepository(context).getAllForPage(task.pageId)
+        return extractStrokesForRow(allStrokes, rowBounds, rowsHeight, rowCount = rowCount)
     }
 
     /**

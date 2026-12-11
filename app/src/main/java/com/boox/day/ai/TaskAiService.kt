@@ -438,7 +438,9 @@ object TaskAiService {
         val task: Task,
         val displayText: String,       // typedText or OCR'd text
         val isHandwritten: Boolean,    // true if text was OCR'd from strokes
-        val ocrConfidence: Float = 1.0f
+        val ocrConfidence: Float = 1.0f,
+        /** The strokes in the row when its handwriting was read; null: not recorded. */
+        val inkStrokeIds: Set<String>? = null
     )
 
     /**

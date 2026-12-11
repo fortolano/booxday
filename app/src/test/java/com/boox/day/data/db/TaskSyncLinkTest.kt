@@ -135,6 +135,48 @@ class TaskSyncLinkTest {
         assertTrue(sync.getOutbox().isEmpty())
     }
 
+    // Audit BD-03 (Dec 2026): the new parent fell back to the default reminder time
+    @Test
+    fun breakDownCarriesTheTasksOwnReminderTime() {
+        val original = writeTask(DAY, 0, "Plan trip", remoteId = null)
+        val newParent = writeTask(DAY, 3, "Plan trip", remoteId = null)
+        tasks.setReminderMinuteOfDay(original, 15 * 60 + 30)
+        tasks.setDueDay(original, NEXT_DAY)
+
+        repo.moveTaskSchedulingTo(tasks.getById(original)!!, newParent)
+
+        assertEquals(NEXT_DAY, tasks.getById(newParent)?.dueDay)
+        assertEquals(15 * 60 + 30, tasks.getById(newParent)?.reminderMinuteOfDay)
+        assertNull(tasks.getById(original)?.reminderMinuteOfDay)
+    }
+
+    // Audit BD-02 (Dec 2026): Break Down converts handwriting at Apply, and only rows still as listed
+    @Test
+    fun breakDownConvertsOnlyRowsThatAreStillAsListed() {
+        val (page, _) = repo.getOrCreateTasksForPage(DAY, 0)
+        val handwritten = page[0]
+        val typedSince = page[1]
+        repo.setTypedText(typedSince.id, "Typed meanwhile")
+        repo.invalidateTaskCache()
+
+        val converted = repo.convertHandwrittenRows(
+            listOf(
+                Triple(handwritten, "Call Jo", emptySet()),
+                Triple(typedSince, "Old reading", null),
+                Triple(page[2], "  ", null),
+                // Ink was added to this row after it was read: it keeps its handwriting
+                Triple(page[3], "Old reading", setOf("a-stroke-that-is-gone"))
+            ),
+            CANVAS_HEIGHT
+        )
+
+        assertEquals(1, converted)
+        assertEquals("Call Jo", tasks.getById(handwritten.id)?.typedText)
+        assertEquals("Typed meanwhile", tasks.getById(typedSince.id)?.typedText)
+        assertNull(tasks.getById(page[2].id)?.typedText)
+        assertNull(tasks.getById(page[3].id)?.typedText)
+    }
+
     @Test
     fun aCopyIsANewTaskWithNoLink() {
         val row = writeTask(DAY, 0, "Water plants", remoteId = "g-water")
