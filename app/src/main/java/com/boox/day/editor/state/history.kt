@@ -26,6 +26,9 @@ sealed class Operation {
     data class ReplaceStrokes(val pageId: String, val remove: List<Stroke>, val add: List<Stroke>) : Operation()
     data class DeleteStroke(val strokeIds: List<String>) : Operation()
     data class AddStroke(val strokes: List<Stroke>) : Operation()
+    /** A moved picture or file chip, as one save (see PageView.replaceImages). */
+    data class ReplaceImages(val remove: List<Image>, val add: List<Image>) : Operation()
+    data class ReplaceAttachments(val remove: List<Attachment>, val add: List<Attachment>) : Operation()
     data class AddImage(val images: List<Image>) : Operation()
     data class DeleteImage(val imageIds: List<String>) : Operation()
     data class AddTextAnnotation(val annotations: List<TextAnnotation>) : Operation()
@@ -141,6 +144,16 @@ class History(pageView: PageView) {
                 return Operation.AddStroke(strokes = strokes) to strokeBounds(strokes)
             }
 
+            is Operation.ReplaceImages -> {
+                pageModel.replaceImages(operation.remove.map { it.id }, operation.add)
+                return Operation.ReplaceImages(operation.add, operation.remove) to
+                    imageBoundsInt(operation.remove + operation.add)
+            }
+            is Operation.ReplaceAttachments -> {
+                pageModel.replaceAttachments(operation.remove.map { it.id }, operation.add)
+                return Operation.ReplaceAttachments(operation.add, operation.remove) to
+                    attachmentBoundsInt(operation.remove + operation.add)
+            }
             is Operation.AddImage -> {
                 pageModel.addImage(operation.images)
                 return Operation.DeleteImage(imageIds = operation.images.map { it.id }) to imageBoundsInt(
@@ -190,8 +203,7 @@ class History(pageView: PageView) {
             }
 
             is Operation.UpdateImage -> {
-                pageModel.removeImages(listOf(operation.after.id))
-                pageModel.addImage(listOf(operation.before))
+                pageModel.replaceImages(listOf(operation.after.id), listOf(operation.before))  // one save
                 return Operation.UpdateImage(
                     before = operation.after,
                     after = operation.before

@@ -25,6 +25,7 @@ import com.boox.day.data.PageDataManager.collectAndPersistBitmapsBatch
 import com.boox.day.data.PageDataManager.updateOnExit
 import com.boox.day.data.PagePersistenceGate
 import com.boox.day.data.PagePersistenceWriter
+import com.boox.day.data.UnsavedStrokes
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.Attachment
@@ -476,6 +477,7 @@ class PageView(
                     dbStrokes.replaceOnPage(pageId, sourceIds, replacements)
                 }
             }
+            UnsavedStrokes.drop(sourceIds)  // in the writer's order, as in removeStrokesFromPersistLayer
         }
         PageDataManager.indexStrokes(coroutineScope, pageId)
         PageDataManager.recomputeHeight(pageId)
@@ -508,6 +510,8 @@ class PageView(
                 }
             } catch (e: Exception) {
                 log.e("saveStrokesToPersistLayer: Failed to insert ${strokes.size} strokes for $pageId: ${e.message}", e)
+                // Kept and tried again, and the user is told: the ink on screen is not saved yet
+                UnsavedStrokes.keep(context, strokes)
             }
         }
     }
@@ -570,6 +574,26 @@ class PageView(
     }
 
     /**
+     * A moved picture: the old row goes and the moved one comes in ONE save. As two saves, a crash
+     * or a failed insert between them left the picture in neither place (Dec 2026).
+     */
+    fun replaceImages(sourceIds: List<String>, replacements: List<Image>) {
+        images = images.filter { it.id !in sourceIds } + replacements
+        PagePersistenceWriter.submit("move ${replacements.size} images") {
+            AppDatabase.getDatabase(context).runInTransaction {
+                appRepository.imageRepository.deleteAll(sourceIds)
+                dbImages.create(replacements)
+            }
+        }
+        PageDataManager.indexImages(coroutineScope, currentPageId)
+        PageDataManager.recomputeHeight(currentPageId)
+        persistPageUpdatedAt()
+        persistBitmapDebounced()
+        PageDataManager.invalidatePreviewCache(currentPageId)
+        DrawCanvas.contentChanged.tryEmit(Unit)
+    }
+
+    /**
      * Clear all strokes and images from memory (used when clearing page content).
      * Note: Database deletion is handled separately by DayPageRepository.
      * Also redraws the canvas to show the cleared state.
@@ -577,6 +601,7 @@ class PageView(
     fun clearAllContent() {
         strokes = emptyList()
         images = emptyList()
+        UnsavedStrokes.dropPage(currentPageId)
         PageDataManager.clearPageData(currentPageId)
         height = viewHeight
 
@@ -643,6 +668,9 @@ class PageView(
         val pageId = currentPageId
         PagePersistenceWriter.submit("delete ${strokeIds.size} strokes on $pageId") {
             appRepository.strokeRepository.deleteByIdsOnPage(pageId, strokeIds)
+            // In the writer's order: a stroke whose queued insert failed after it was removed
+            // on screen (Undo right after writing) is not saved later
+            UnsavedStrokes.drop(strokeIds)
         }
     }
 
@@ -705,6 +733,23 @@ class PageView(
         // Update Page.updatedAt for OCR staleness detection
         persistPageUpdatedAt()
 
+        persistBitmapDebounced()
+        PageDataManager.invalidatePreviewCache(currentPageId)
+        DrawCanvas.contentChanged.tryEmit(Unit)
+    }
+
+    /** A moved file chip: the old row goes and the moved one comes in ONE save (see [replaceImages]). */
+    fun replaceAttachments(sourceIds: List<String>, replacements: List<Attachment>) {
+        PageDataManager.removeAttachments(currentPageId, sourceIds)
+        replacements.forEach { PageDataManager.addAttachment(currentPageId, it) }
+        PagePersistenceWriter.submit("move ${replacements.size} attachments") {
+            AppDatabase.getDatabase(context).runInTransaction {
+                appRepository.attachmentRepository.deleteAll(sourceIds)
+                appRepository.attachmentRepository.create(replacements)
+            }
+        }
+        PageDataManager.indexAttachments(coroutineScope, currentPageId)
+        persistPageUpdatedAt()
         persistBitmapDebounced()
         PageDataManager.invalidatePreviewCache(currentPageId)
         DrawCanvas.contentChanged.tryEmit(Unit)

@@ -1503,6 +1503,7 @@ object PageDataManager {
     }
 
     fun removeStroke(pageId: String, strokeId: String) {
+        UnsavedStrokes.drop(listOf(strokeId))  // removed ink is not saved later
         synchronized(accessLock) {
             strokes[pageId]?.removeAll { it.id == strokeId }
             strokesById[pageId]?.remove(strokeId)
@@ -1515,6 +1516,7 @@ object PageDataManager {
      */
     fun removeStrokes(strokeIds: List<String>, pageId: String) {
         if (strokeIds.isEmpty()) return
+        UnsavedStrokes.drop(strokeIds)  // removed ink is not saved later
         synchronized(accessLock) {
             val strokeIdSet = strokeIds.toSet()
             strokes[pageId]?.removeAll { it.id in strokeIdSet }

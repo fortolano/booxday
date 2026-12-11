@@ -343,18 +343,31 @@ class SelectionState {
                 offsetStroke(it, offset = offset.toOffset())
             }
 
-            if (placementMode == PlacementMode.Move)
-                page.removeStrokes(selectedStrokesCopy.map { it.id })
-
-            page.addStrokes(displacedStrokes)
-
-
-            if (offset.x != 0 || offset.y != 0 || placementMode == PlacementMode.Paste) {
-                // A displacement happened or this is a paste commit - create history for this
-                operationList += Operation.DeleteStroke(displacedStrokes.map { it.id })
-                // in case we are on a move operation, this history point re-adds the original strokes
+            // A move is ONE save (Dec 2026): as a delete and then an insert, a crash or a failed
+            // insert between the two left the moved ink in neither place. Undo is one save too.
+            val pageId = page.currentPageId
+            val moveInOneSave = placementMode == PlacementMode.Move &&
+                displacedStrokes.all { it.pageId == pageId }
+            val moved = offset.x != 0 || offset.y != 0
+            if (moveInOneSave) {
+                // Put down where it was picked up: nothing to save
+                if (moved) page.replaceStrokes(selectedStrokesCopy.map { it.id }, displacedStrokes)
+            } else {
                 if (placementMode == PlacementMode.Move)
-                    operationList += Operation.AddStroke(selectedStrokesCopy)
+                    page.removeStrokes(selectedStrokesCopy.map { it.id })
+                page.addStrokes(displacedStrokes)
+            }
+
+            if (moved || placementMode == PlacementMode.Paste) {
+                // A displacement happened or this is a paste commit - create history for this
+                if (moveInOneSave) {
+                    operationList += Operation.ReplaceStrokes(pageId, remove = displacedStrokes, add = selectedStrokesCopy)
+                } else {
+                    operationList += Operation.DeleteStroke(displacedStrokes.map { it.id })
+                    // in case we are on a move operation, this history point re-adds the original strokes
+                    if (placementMode == PlacementMode.Move)
+                        operationList += Operation.AddStroke(selectedStrokesCopy)
+                }
             }
         }
         if (!selectedImagesCopy.isNullOrEmpty()) {
@@ -364,9 +377,9 @@ class SelectionState {
                 offsetImage(it, offset = offset.toOffset())
             }
             if (placementMode == PlacementMode.Move)
-                page.removeImages(selectedImagesCopy.map { it.id })
-
-            page.addImage(displacedImages)
+                page.replaceImages(selectedImagesCopy.map { it.id }, displacedImages)  // one save
+            else
+                page.addImage(displacedImages)
 
             val originals = originalImagesBeforeResize ?: selectedImagesCopy
             val resized = originalImagesBeforeResize != null
@@ -376,10 +389,10 @@ class SelectionState {
                         before = originals.first(),
                         after = displacedImages.first()
                     )
+                } else if (placementMode == PlacementMode.Move) {
+                    operationList += Operation.ReplaceImages(remove = displacedImages, add = originals)
                 } else {
                     operationList += Operation.DeleteImage(displacedImages.map { it.id })
-                    if (placementMode == PlacementMode.Move)
-                        operationList += Operation.AddImage(originals)
                 }
             }
             originalImagesBeforeResize = null
@@ -391,15 +404,16 @@ class SelectionState {
                 offsetAttachment(it, offset = offset.toOffset())
             }
             if (placementMode == PlacementMode.Move)
-                page.removeAttachments(selectedAttachmentsCopy.map { it.id })
-
-            page.addAttachments(displacedAttachments)
+                page.replaceAttachments(selectedAttachmentsCopy.map { it.id }, displacedAttachments)  // one save
+            else
+                page.addAttachments(displacedAttachments)
 
             if (offset.x != 0 || offset.y != 0 || placementMode == PlacementMode.Paste) {
                 // A displacement happened or this is a paste commit - create history for this
-                operationList += Operation.DeleteAttachment(displacedAttachments.map { it.id })
                 if (placementMode == PlacementMode.Move)
-                    operationList += Operation.AddAttachment(selectedAttachmentsCopy)
+                    operationList += Operation.ReplaceAttachments(remove = displacedAttachments, add = selectedAttachmentsCopy)
+                else
+                    operationList += Operation.DeleteAttachment(displacedAttachments.map { it.id })
             }
         }
         // Redraw both the original position (to clear ghost artifacts) and the final position

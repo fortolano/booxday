@@ -158,6 +158,16 @@ class BooxDayApp : Application() {
         }
         // Oct 2026: OpenRouter's model list, so retired models are skipped (refreshed daily with a key)
         com.boox.day.api.OpenRouterModelCatalog.init(this)
+        // Dec 2026: ink whose save failed is kept and tried again; the user is told both ways
+        com.boox.day.data.UnsavedStrokes.tell = { saved ->
+            com.boox.day.ui.SnackState.globalSnackFlow.tryEmit(
+                com.boox.day.ui.SnackConf(
+                    text = if (saved) "Your writing is saved now."
+                    else "Your last writing isn't saved yet. Free up storage. BooxDay keeps trying.",
+                    duration = com.boox.day.ui.SnackConf.DURATION_ERROR
+                )
+            )
+        }
         // Oct 2026: whether a picked AI model failed last time (AI Models card)
         com.boox.day.api.AiPickStatus.init(this)
         // 2 Nov 2026: the last AI failure a dialog showed, with the tries behind it
