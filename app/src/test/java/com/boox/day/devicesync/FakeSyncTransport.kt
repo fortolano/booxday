@@ -37,6 +37,8 @@ class FakeSyncTransport(
     @Volatile var corruptNextDownload: Boolean = false
     /** The next op upload is stored in the cloud but the reply is "lost" (the caller sees a network error). */
     val loseReplyOfNextUploads = AtomicInteger(0)
+    /** Op file numbers a listing leaves out for now, per device (the cloud not showing a file yet). */
+    val unlistedOpSeqs = java.util.concurrent.ConcurrentHashMap<String, Set<Long>>()
     /** Runs once, right after the next descriptor listing: a peer doing something while this cycle is under way. */
     @Volatile var afterNextDescriptorListing: (suspend () -> Unit)? = null
 
@@ -126,6 +128,7 @@ class FakeSyncTransport(
         devOps.entries.mapNotNull { (fileName, bytes) ->
             val seq = SyncBatchCodec.parseOpFileSeq(fileName) ?: return@mapNotNull null
             if (seq <= afterSeq) return@mapNotNull null
+            if (seq in unlistedOpSeqs[deviceId].orEmpty()) return@mapNotNull null
             RemoteOpFile(
                 deviceId = deviceId,
                 seq = seq,

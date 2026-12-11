@@ -286,6 +286,31 @@ class DeviceIdentityStore internal constructor(
             }
         }
 
+    /**
+     * A number missing from a peer's update files: [missingSeq] is not listed although a later one
+     * is (Dec 2026). The pull stops in front of it, because reading on would leave that change
+     * out for good. A cloud listing can leave a file out for a moment, so the next pulls look
+     * again. A file that stays missing ([GAP_SIGHTINGS] pulls over at least [GAP_WAIT_MS]) is
+     * really gone, and the pull goes on without it, as it always did.
+     *
+     * @return true when the pull may go on past the missing number
+     */
+    fun mayPassGap(peerDeviceId: String, missingSeq: Long, nowMs: Long): Boolean {
+        val key = KEY_PEER_GAP_PREFIX + peerDeviceId
+        val parts = prefs.getString(key, null)?.split('|')?.mapNotNull { it.toLongOrNull() }
+        val known = parts?.takeIf { it.size == 3 && it[0] == missingSeq }
+        val firstSeen = known?.get(1) ?: nowMs
+        val sightings = (known?.get(2) ?: 0L) + 1
+        prefs.edit().putString(key, "$missingSeq|$firstSeen|$sightings").apply()
+        return sightings >= GAP_SIGHTINGS && nowMs - firstSeen >= GAP_WAIT_MS
+    }
+
+    /** The peer's files are in order again (or the missing one was passed): nothing is waited for. */
+    fun clearGap(peerDeviceId: String) {
+        val key = KEY_PEER_GAP_PREFIX + peerDeviceId
+        if (prefs.contains(key)) prefs.edit().remove(key).apply()
+    }
+
     fun recordSyncSuccess(nowMs: Long = System.currentTimeMillis()) {
         prefs.edit()
             .putLong(KEY_LAST_SYNC_AT, nowMs)
@@ -370,6 +395,10 @@ class DeviceIdentityStore internal constructor(
         private const val KEY_PENDING_MASS_DELETE_COUNT = "pending_mass_delete_count"
         private const val KEY_DUPLICATE_SEQ_RECOVERED_V1 = "duplicate_seq_recovered_v1"
         private const val KEY_LAST_REMOTE_PEEK_FP = "last_remote_peek_fp"
+        private const val KEY_PEER_GAP_PREFIX = "peer_gap_"
+        /** A missing update file is waited for this many pulls and at least this long before it counts as gone. */
+        const val GAP_SIGHTINGS = 3L
+        const val GAP_WAIT_MS = 10 * 60_000L
         private const val KEY_LAST_JOINED_SPACE_ID = "last_joined_space_id"
         private const val KEY_DESCRIPTOR_DIRTY = "descriptor_dirty"
         private const val KEY_APPLIED_RESTORE_EPOCH = "applied_restore_epoch"

@@ -542,6 +542,63 @@ class CrossDeviceTaskInkTest {
         assertEquals("page and row on the Mini C", 1 to 2, arrived!!.taskPageIndex to arrived.rowIndex)
     }
 
+    // Audit BD-06 (Dec 2026): the task stayed on the tablet that edited it only, and lost its ink there
+    @Test
+    fun taskEditedOnOneTabletAndDeletedLaterOnTheOther_isKeptOnBoth_withItsHandwriting() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val miniC = device("dev-minic", "Note Mini C", SimScreens.noteMiniC, startsLaterMs = 1_000L)
+        go103.writeTask(DAY, 0, "t-kept", listOf(40f to 50f, 170f to 90f, 300f to 60f))
+        syncAll(go103, miniC, go103)
+        val written = go103.originalInk("t-kept")
+        assertEquals("the handwriting reached the Mini C", written, miniC.originalInk("t-kept"))
+
+        // The Mini C changes the task while it can't reach the cloud; the change is noted for sending
+        miniC.wallClock.addAndGet(10_000L)
+        miniC.db.taskDao().setPriority(miniC.db.taskDao().getBySyncTaskId("t-kept")!!.id, "A")
+        miniC.scanner.scan()
+        // Later the Go 10.3 clears the task, handwriting and all, and syncs first
+        go103.wallClock.addAndGet(20_000L)
+        go103.db.strokeDao().deleteAll(go103.taskInk("t-kept").map { it.id })
+        go103.db.taskDao().clearTaskMetadata(go103.db.taskDao().getBySyncTaskId("t-kept")!!.id)
+        syncAll(go103, miniC, go103, miniC, go103)
+
+        for (dev in listOf(go103, miniC)) {
+            val task = dev.db.taskDao().getBySyncTaskId("t-kept")
+            assertNotNull("the task on the ${dev.name}", task)
+            assertEquals("priority on the ${dev.name}", "A", task!!.priority)
+            assertEquals("its handwriting on the ${dev.name}", written, dev.originalInk("t-kept"))
+            assertEquals("strokes shown on the ${dev.name}", 1, dev.taskInk("t-kept").size)
+            assertEquals("nothing left to send on the ${dev.name}", 0, dev.db.deviceSyncDao().countOutboxOps())
+        }
+        // Audit BD-09: a pull that changed tasks asks for the reminders to be set again
+        assertTrue("reminders set again on the Go 10.3", go103.reminderReschedules.get() > 0)
+    }
+
+    // Review (Dec 2026): writing more on a task changes no task field, so the delete took the task
+    // and the new handwriting with it
+    @Test
+    fun handwritingAddedToATaskTheOtherTabletDeletes_keepsTheTaskOnBoth() = runBlocking {
+        val go103 = device("dev-go103", "Go 10.3", SimScreens.go103)
+        val miniC = device("dev-minic", "Note Mini C", SimScreens.noteMiniC, startsLaterMs = 1_000L)
+        go103.writeTask(DAY, 0, "t-more", listOf(40f to 50f, 170f to 90f, 300f to 60f))
+        syncAll(go103, miniC, go103)
+
+        // The Mini C writes one more word on the task, offline
+        miniC.wallClock.addAndGet(10_000L)
+        miniC.addInk("t-more", listOf(20f to 20f, 60f to 30f))
+        // Later the Go 10.3 clears the task and syncs first
+        go103.wallClock.addAndGet(20_000L)
+        go103.db.strokeDao().deleteAll(go103.taskInk("t-more").map { it.id })
+        go103.db.taskDao().clearTaskMetadata(go103.db.taskDao().getBySyncTaskId("t-more")!!.id)
+        syncAll(go103, miniC, go103, miniC, go103)
+
+        for (dev in listOf(go103, miniC)) {
+            assertNotNull("the task on the ${dev.name}", dev.db.taskDao().getBySyncTaskId("t-more"))
+            assertEquals("strokes of the task on the ${dev.name}", 2, dev.originalInk("t-more").size)
+        }
+        assertEquals("the same handwriting on both", go103.originalInk("t-more"), miniC.originalInk("t-more"))
+    }
+
     private fun distance(a: Pair<Float, Float>, b: Pair<Float, Float>): Float =
         kotlin.math.hypot(a.first - b.first, a.second - b.second)
 

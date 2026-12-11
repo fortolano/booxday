@@ -64,6 +64,15 @@ class LiveCanvasReloader(
         TaskRepository.forgetCachedDay(it)
         // Scores worked out from the old rows (a priority changed on another tablet)
         runCatching { com.boox.day.ai.intelligence.IntelligenceCache.invalidateAll() }
+    },
+    /**
+     * Reminders are set again from the rows as they are now (Dec 2026). A due day or time changed
+     * or added on another tablet kept its old reminder, or got none, until the app was started again.
+     */
+    private val rescheduleReminders: () -> Unit = {
+        com.boox.day.notifications.NotificationRescheduleWorker.enqueue(
+            context, com.boox.day.notifications.NotificationRescheduleWorker.REASON_SYNC
+        )
     }
 ) {
     private val deferredPageIds = ConcurrentHashMap.newKeySet<String>()
@@ -99,6 +108,11 @@ class LiveCanvasReloader(
         // remembered before, whether the screen is redrawn now or later
         for (day in summary.modifiedTaskDays) {
             runCatching { forgetCachedTaskDay(day) }
+        }
+
+        // Not held back with the redraw: reminders belong to the rows, not to the screen
+        if (summary.modifiedTaskDays.isNotEmpty() || summary.modifiedEventDays.isNotEmpty() || summary.settingsChanged) {
+            runCatching { rescheduleReminders() }
         }
 
         // Queue reflowed task days unconditionally until full-screen reflow exits

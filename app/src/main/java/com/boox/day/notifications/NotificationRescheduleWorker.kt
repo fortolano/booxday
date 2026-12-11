@@ -30,6 +30,8 @@ class NotificationRescheduleWorker(
         const val KEY_REASON = "reason"
         const val REASON_BOOT = "boot"
         const val REASON_TIMEZONE = "timezone"
+        /** Tasks, events or reminder settings arrived from another tablet (Multi-Device Sync). */
+        const val REASON_SYNC = "sync"
 
         fun enqueue(context: Context, reason: String) {
             val request = OneTimeWorkRequestBuilder<NotificationRescheduleWorker>()

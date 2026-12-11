@@ -540,9 +540,24 @@ class DeviceSyncEngine(
             var currentSeq = lastAppliedSeq
             val currentSnapEpoch = cursor?.appliedSnapshotEpoch ?: pulled.appliedSnapshotEpoch ?: 0L
 
+            var gapSeen = false
             for ((seq, groupUnsorted) in bySeq) {
                 val isLegacyDuplicateRecovery = seq <= currentSeq && groupUnsorted.size > 1
                 if (seq <= currentSeq && !isLegacyDuplicateRecovery) continue
+                // A number is missing in front of this file (Dec 2026). Reading on would move the
+                // cursor past a change this tablet never got, for good. The pull stops here and
+                // looks again next time; a file that stays missing is passed (see mayPassGap).
+                // Only where this tablet knows the number before it: at a first read a peer's
+                // files may start anywhere (older ones are in the snapshot).
+                if (!isLegacyDuplicateRecovery && currentSeq > 0 && seq > currentSeq + 1) {
+                    gapSeen = true
+                    if (!identityStore.mayPassGap(peer.deviceId, currentSeq + 1, clock())) {
+                        throw SyncApplyDeferredException("update ${currentSeq + 1} of a peer is not listed yet (update $seq is)")
+                    }
+                    Log.w(TAG, "A peer's update ${currentSeq + 1} stays missing: reading on from $seq")
+                    identityStore.clearGap(peer.deviceId)
+                    gapSeen = false
+                }
                 val group = groupUnsorted.sortedBy { it.fileName }
                 val filesToApply = if (isLegacyDuplicateRecovery) group.drop(1) else group
                 if (!announcedPeerDownload && filesToApply.isNotEmpty()) {
@@ -606,6 +621,7 @@ class DeviceSyncEngine(
                     currentSeq = seq
                 }
             }
+            if (!gapSeen) identityStore.clearGap(peer.deviceId)
         }
         return null
     }

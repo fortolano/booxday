@@ -458,6 +458,55 @@ class MultiDeviceSyncSimulationTest {
         }
     }
 
+    // Audit BD-07 (Dec 2026): a listing that left one file out moved the cursor past it for good
+    @Test
+    fun aPeersFileTheCloudDoesNotListYet_isWaitedFor_notSkipped() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val devA = SimDevice("dev-a", "Go 10.3", geomGo103, cloud)
+        val devB = SimDevice("dev-b", "Note Mini C", geomNoteMiniC, cloud)
+
+        val rowsA = devA.createTaskPage("2026-12-05", 0)
+        devA.db.taskDao().update(rowsA[0].copy(typedText = "Prepare slides", syncTaskId = "task-slides"))
+        assertTrue(devA.sync() is SyncRunResult.Success)
+        assertTrue(devB.sync() is SyncRunResult.Success)
+        val read = cloud.opFileSeqsForDevice("dev-a").max()
+
+        // Two more files from A: a priority, then a new task
+        devA.wallClock.addAndGet(10_000L)
+        devA.db.taskDao().setPriority(devA.db.taskDao().getBySyncTaskId("task-slides")!!.id, "A")
+        assertTrue(devA.sync() is SyncRunResult.Success)
+        devA.wallClock.addAndGet(10_000L)
+        devA.db.taskDao().update(devA.db.taskDao().getById(rowsA[1].id)!!.copy(typedText = "Book room", syncTaskId = "task-room"))
+        assertTrue(devA.sync() is SyncRunResult.Success)
+        assertEquals(listOf(read + 1, read + 2), cloud.opFileSeqsForDevice("dev-a").filter { it > read })
+
+        // The cloud's listing leaves the first of them out for a moment
+        cloud.unlistedOpSeqs["dev-a"] = setOf(read + 1)
+        assertTrue(devB.sync() is SyncRunResult.Success)
+        assertNull("nothing behind the missing file is read yet", devB.db.taskDao().getBySyncTaskId("task-room"))
+
+        cloud.unlistedOpSeqs.clear()
+        assertTrue(devB.sync() is SyncRunResult.Success)
+        assertEquals("the change in the file that was missing", "A", devB.db.taskDao().getBySyncTaskId("task-slides")!!.priority)
+        assertNotNull(devB.db.taskDao().getBySyncTaskId("task-room"))
+
+        // A file that is really gone holds the others back only for a while
+        devA.wallClock.addAndGet(10_000L)
+        devA.db.taskDao().setPriority(devA.db.taskDao().getBySyncTaskId("task-room")!!.id, "B")
+        assertTrue(devA.sync() is SyncRunResult.Success)
+        devA.wallClock.addAndGet(10_000L)
+        devA.db.taskDao().update(devA.db.taskDao().getById(rowsA[2].id)!!.copy(typedText = "Send notes", syncTaskId = "task-notes"))
+        assertTrue(devA.sync() is SyncRunResult.Success)
+        cloud.unlistedOpSeqs["dev-a"] = setOf(read + 3)
+        repeat(2) {
+            assertTrue(devB.sync() is SyncRunResult.Success)
+            devB.wallClock.addAndGet(6 * 60_000L)
+        }
+        assertNull("still waiting for the missing file", devB.db.taskDao().getBySyncTaskId("task-notes"))
+        assertTrue(devB.sync() is SyncRunResult.Success)
+        assertNotNull("read on after three pulls and ten minutes", devB.db.taskDao().getBySyncTaskId("task-notes"))
+    }
+
     // ── AC-5: Tombstone Consistency & Mass-Delete Circuit Breaker ───────────────────────────
 
     @Test

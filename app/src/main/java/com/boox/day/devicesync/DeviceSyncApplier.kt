@@ -26,6 +26,7 @@ import com.boox.day.data.db.RecurringTaskTemplate
 import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.SyncBlobState
 import com.boox.day.data.db.SyncEntityMeta
+import com.boox.day.data.db.SyncOutboxOp
 import com.boox.day.data.db.SyncPeerCursor
 import com.boox.day.data.db.SyncStatus
 import com.boox.day.data.db.SyncTombstone
@@ -314,7 +315,7 @@ class DeviceSyncApplier(
                             inkChangedTasks
                         )
                         DeviceSyncOpType.TASK_DELETE -> applyTaskDelete(
-                            op, geometry, now, modifiedPageIds, modifiedTaskDays
+                            op, remoteDeviceId, geometry, now, modifiedPageIds, modifiedTaskDays
                         )
 
                         DeviceSyncOpType.STROKE_ADD -> applyStrokeAdd(
@@ -322,7 +323,7 @@ class DeviceSyncApplier(
                             newMemoStrokes
                         )
                         DeviceSyncOpType.STROKE_DELETE -> applyStrokeDelete(
-                            op, now, modifiedPageIds, modifiedMemoDays, modifiedTaskDays, inkChangedTasks
+                            op, remoteDeviceId, now, modifiedPageIds, modifiedMemoDays, modifiedTaskDays, inkChangedTasks
                         )
 
                         DeviceSyncOpType.TEXT_UPSERT -> applyTextUpsert(op, remoteDeviceId, modifiedPageIds, modifiedMemoDays)
@@ -712,6 +713,7 @@ class DeviceSyncApplier(
     /** Called by the engine at the start of each sync cycle. */
     fun beginCycle() {
         pagesKeptAgainstDelete.clear()
+        tasksKeptAgainstDelete.clear()
     }
 
     /** What the peers hold for a day after a DAY_PAGE op, kept until the batch's pages and ink are in. */
@@ -1431,6 +1433,7 @@ class DeviceSyncApplier(
 
     private fun applyTaskDelete(
         op: SyncWireOp,
+        remoteDeviceId: String,
         geometry: LocalDeviceGeometry,
         now: Long,
         modifiedPageIds: MutableSet<String>,
@@ -1443,13 +1446,26 @@ class DeviceSyncApplier(
 
         // Concurrent edit-vs-delete protection (§7.1):
         // If local device has a newer edit OR an un-synced local edit in the outbox, keep local edit!
-        val hasLocalUnsyncedEdit = syncDao.getAllOutboxOps().any {
+        val outbox = syncDao.getAllOutboxOps()
+        val hasLocalUnsyncedEdit = outbox.any {
             it.entityType == DeviceSyncEntityType.TASK &&
                 it.entityId == op.entityId &&
                 it.opType != DeviceSyncOpType.TASK_DELETE
         }
-        if (hasLocalUnsyncedEdit) return false
-        if (meta != null && HlcTimestamp.compareRaw(meta.lastHlc, op.hlc) > 0) return false
+        val hasNewerEdit = meta != null && HlcTimestamp.compareRaw(meta.lastHlc, op.hlc) > 0
+        // Handwriting added to the task that the other tablet had not seen when it deleted it
+        // (Dec 2026): not sent yet, or stamped after the delete. Writing more on a task changes
+        // no task field, so the two checks above miss it.
+        val ink = if (existing != null) db.taskInkOriginDao().getForTask(op.entityId) else emptyList()
+        val inkIds = ink.mapTo(HashSet()) { it.strokeId }
+        val hasUnseenInk = ink.any { it.hlc.isEmpty() || HlcTimestamp.compareRaw(it.hlc, op.hlc) > 0 } ||
+            outbox.any {
+                it.entityType == DeviceSyncEntityType.STROKE && it.opType == DeviceSyncOpType.STROKE_ADD && it.entityId in inkIds
+            }
+        if (hasLocalUnsyncedEdit || hasNewerEdit || hasUnseenInk) {
+            if (existing != null) keepTaskAgainstDelete(op, meta, remoteDeviceId, restampTask = !hasNewerEdit, now = now)
+            return false
+        }
 
         if (existing != null) {
             // CRITICAL (§6.5): drop task_sync_link BEFORE mutating/clearing task so task_sync_row_deleted
@@ -1482,6 +1498,61 @@ class DeviceSyncApplier(
         syncDao.upsertTombstone(SyncTombstone(DeviceSyncEntityType.TASK, op.entityId, op.hlc, now))
         return true
     }
+
+    /**
+     * A task this tablet keeps although another tablet deleted it (Dec 2026). Keeping it is not
+     * enough: the tablet that deleted it refuses an edit stamped before its delete, so the task
+     * stayed on this tablet only; and the delete of the task's ink, sent with it, emptied the row
+     * here while the task was kept. So, as for a page kept against its delete:
+     * - the clock moves past the delete, and the task is queued again with a stamp after it
+     *   ([restampTask]; not needed when the edit here is already the newer one), so every tablet
+     *   takes the task back. Queued here, not left to the scan: an older update of the task from
+     *   a third tablet, later in this pull, would make it look unchanged to the scan;
+     * - its handwriting is sent again too (the other tablet deleted its copy), and the deletes of
+     *   that ink which the SAME tablet sent with its task delete are refused for the rest of this
+     *   pull ([tasksKeptAgainstDelete]). A stroke another tablet erased on purpose still goes.
+     */
+    private fun keepTaskAgainstDelete(
+        op: SyncWireOp,
+        meta: SyncEntityMeta?,
+        deletedByDeviceId: String,
+        restampTask: Boolean,
+        now: Long
+    ) {
+        val syncDao = db.deviceSyncDao()
+        tasksKeptAgainstDelete[op.entityId] = deletedByDeviceId
+        HlcTimestamp.parse(op.hlc)?.let { hlc.advancePast(it) }
+        if (restampTask && meta != null) {
+            val payloadJson = meta.extraMetaJson
+            if (payloadJson != null) {
+                val ts = hlc.tick().format()
+                syncDao.deleteUnbatchedOutboxForEntity(DeviceSyncEntityType.TASK, op.entityId)
+                syncDao.insertOutboxOp(
+                    SyncOutboxOp(
+                        opId = UUID.randomUUID().toString(),
+                        opType = DeviceSyncOpType.TASK_UPSERT,
+                        entityType = DeviceSyncEntityType.TASK,
+                        entityId = op.entityId,
+                        hlc = ts,
+                        payloadJson = payloadJson,
+                        createdAt = now
+                    )
+                )
+                syncDao.upsertMeta(meta.copy(lastHlc = ts))
+            } else {
+                // No copy of what was last sent: the scan after this pull finds the task "changed"
+                syncDao.upsertMeta(meta.copy(contentHash = ""))
+            }
+        }
+        // Its originals count as not sent: the scan sends them again, stamped after the ink's delete
+        db.taskInkOriginDao().clearHlcForTask(op.entityId)
+    }
+
+    /**
+     * Tasks a TASK_DELETE of this pull did not remove, with the tablet that sent the delete (see
+     * [keepTaskAgainstDelete]); for the whole pull.
+     */
+    private val tasksKeptAgainstDelete = HashMap<String, String>()
 
     /**
      * Claims `(dayDate, preferredPageIndex, preferredRowIndex)` for a task, resolving slot collisions
@@ -1914,6 +1985,7 @@ class DeviceSyncApplier(
 
     private fun applyStrokeDelete(
         op: SyncWireOp,
+        remoteDeviceId: String,
         now: Long,
         modifiedPageIds: MutableSet<String>,
         modifiedMemoDays: MutableSet<String>,
@@ -1931,6 +2003,8 @@ class DeviceSyncApplier(
         // Task ink: the original goes with the stroke (also one this tablet has not fitted yet), and
         // the rest of the task's ink is fitted again without it
         val inkOrigin = db.taskInkOriginDao().get(op.entityId)
+        // The task was just kept against its delete: the ink the same tablet deleted with it stays
+        if (inkOrigin != null && tasksKeptAgainstDelete[inkOrigin.syncTaskId] == remoteDeviceId) return false
         if (existingStroke != null) {
             db.strokeDao().deleteAll(listOf(existingStroke.id))
             modifiedPageIds += existingStroke.pageId
@@ -2455,9 +2529,11 @@ class DeviceSyncApplier(
             // Deletes run after upserts so HLC comparisons determine final state cleanly. Among them the
             // page goes first, then what was on it, then its day: a page kept against its delete
             // (ink the other tablet never saw) keeps its ink and its day.
+            // A task goes before its ink, for the same reason (see keepTaskAgainstDelete).
             DeviceSyncOpType.PAGE_DELETE -> 4
-            DeviceSyncOpType.DAY_PAGE_DELETE -> 6
-            else -> 5
+            DeviceSyncOpType.TASK_DELETE -> 5
+            DeviceSyncOpType.DAY_PAGE_DELETE -> 7
+            else -> 6
         }
     }
 }

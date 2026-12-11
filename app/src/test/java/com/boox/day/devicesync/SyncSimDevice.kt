@@ -68,6 +68,8 @@ internal open class SyncSimDevice(
     @Volatile var stylusActive: Boolean = false
     @Volatile var activeMemoPageId: String? = null
     val forceUpdateCount = AtomicInteger(0)
+    /** How often a pull asked for reminders to be set again. */
+    val reminderReschedules = AtomicInteger(0)
 
     val ownsDatabase = database == null
     val db: AppDatabase = (database ?: Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
@@ -128,7 +130,8 @@ internal open class SyncSimDevice(
         isDayReflowed = isDayReflowed,
         emitForceUpdate = { forceUpdateCount.incrementAndGet() },
         notifyTaskDayChanged = {},
-        onAfterUiRefresh = {}
+        onAfterUiRefresh = {},
+        rescheduleReminders = { reminderReschedules.incrementAndGet() }
     )
 
     val engine = DeviceSyncEngine(

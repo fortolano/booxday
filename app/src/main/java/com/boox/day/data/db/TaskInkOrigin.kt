@@ -161,6 +161,10 @@ interface TaskInkOriginDao {
     @Query("UPDATE task_ink_origin SET hlc = ''")
     fun clearAllHlc()
 
+    /** One task's originals count as not sent: they are sent again (a task kept against its delete). */
+    @Query("UPDATE task_ink_origin SET hlc = '' WHERE syncTaskId = :syncTaskId")
+    fun clearHlcForTask(syncTaskId: String)
+
     @Query("DELETE FROM task_ink_origin WHERE strokeId IN (:strokeIds)")
     fun delete(strokeIds: List<String>)
 

@@ -326,4 +326,20 @@ class EventReminderChainTest {
         const val MINUTE = 60_000L
         const val HOUR = 3_600_000L
     }
+
+    // Audit BD-09 (Dec 2026): a job queued for a task's old reminder time must not show it once
+    // the task is due later (changed on another tablet); at or after its time it still shows
+    @Test
+    fun aTaskReminderJobKnowsWhenItIsTheOldTime() {
+        val zone = java.time.ZoneId.systemDefault()
+        val nineOClock = java.time.LocalDate.parse("2026-12-15").atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        fun task(minute: Int?) = com.boox.day.data.db.Task(
+            id = "t", dayDate = "2026-12-15", taskPageIndex = 0, rowIndex = 0, pageId = "p",
+            typedText = "Call Jo", dueDay = "2026-12-15", reminderMinuteOfDay = minute
+        )
+
+        assertTrue("moved to 15:30: the 9:00 job stays quiet", isBeforeItsReminder(task(15 * 60 + 30), 9, 0, nineOClock))
+        assertFalse("still due at the default 9:00", isBeforeItsReminder(task(null), 9, 0, nineOClock))
+        assertFalse("its own time has come", isBeforeItsReminder(task(8 * 60 + 45), 9, 0, nineOClock))
+    }
 }
