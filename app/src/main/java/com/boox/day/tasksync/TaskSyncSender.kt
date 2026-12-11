@@ -99,9 +99,19 @@ internal class TaskSyncSender(
     private fun tickedLists(): Set<String> =
         sync.getListsFor(service.provider, accountEmail, serverUrl).mapTo(HashSet()) { it.listId }
 
+    /**
+     * A link or a waiting delete that belongs to this service and account (Dec 2026). With
+     * Multi-Device Sync a task can arrive carrying the link another tablet made, for another
+     * service or account: its copy is that tablet's to change. Until now only the list id was
+     * compared, and two CalDAV servers can use the same list path.
+     */
+    private fun isOurs(provider: String?, email: String?, server: String?): Boolean =
+        provider == null || (provider == service.provider && email == accountEmail && (server ?: "") == serverUrl)
+
     private suspend fun sendDelete(entry: TaskSyncOutboxEntry): Boolean {
         val listId = entry.listId ?: return false
         val remoteId = entry.remoteId ?: return false
+        if (!isOurs(entry.provider, entry.accountEmail, entry.serverUrl)) return false  // another service's copy
         if (listId !in tickedLists()) return false  // an unticked list: Google keeps its copy
         // Kept in the service (a To Do repeating task, owner decision 89): its subtasks stay under it there
         if (service.keepsOnDelete(listId, remoteId)) return false
@@ -148,9 +158,12 @@ internal class TaskSyncSender(
             }
         }
         val current = link
+        if (current != null && !isOurs(current.provider, current.accountEmail, current.serverUrl)) return false  // another service's copy
         val ticked = tickedLists()
         if (current != null && current.listId !in ticked) return false  // an unticked list: stays here (decision 31)
+        // (a parent's copy in another service or account is not this subtask's parent here)
         val parentLink = task.parentTaskId?.let { sync.getLink(it) }
+            ?.takeIf { isOurs(it.provider, it.accountEmail, it.serverUrl) }
         // A new subtask goes to its parent's list: a service keeps a subtask in its parent's list
         val listId = current?.listId
             ?: toListId?.takeIf { it in ticked }
