@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -69,7 +70,10 @@ class LanguagePackRenderTest {
                 Triple("3-active", nine, other(true)), Triple("6-five-downloaded", five, other(false))
             )
             for ((name, cards, chosen) in cases) {
-                val height = render(device, name) { modifier ->
+                // As the window gives it: no taller than the panel, the cards scroll inside it
+                // (Dec 2026: measured without that limit, the Go 6's stacked cards failed the test
+                // although the window shows them scrolling, as it has since they were stacked)
+                val height = render(device, name, limitHeight = true) { modifier ->
                     LanguagePackPanel(
                         modifier = modifier, languageStates = cards, other = chosen, downloadedCount = 2,
                         onDismiss = {}, onChooseOther = {}, onDownload = {}, onDelete = {}, onSetActive = {}
@@ -104,8 +108,11 @@ class LanguagePackRenderTest {
         }
     }
 
-    /** Returns the panel's height in dp. */
-    private fun render(device: Device, name: String, content: @Composable (Modifier) -> Unit): Float {
+    /**
+     * Returns the panel's height in dp. [limitHeight]: the panel may be no taller than the window
+     * makes it (LanguagePackManagerPopup: the panel height, then as tall as its content).
+     */
+    private fun render(device: Device, name: String, limitHeight: Boolean = false, content: @Composable (Modifier) -> Unit): Float {
         var panel = Rect.Zero
         var screen = Rect.Zero
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
@@ -121,6 +128,7 @@ class LanguagePackRenderTest {
                     content(
                         Modifier
                             .width(device.panelWidth.dp)
+                            .then(if (limitHeight) Modifier.height(device.panelHeight.dp) else Modifier)
                             .wrapContentHeight(Alignment.Top)
                             .onGloballyPositioned { panel = it.boundsInRoot() }
                     )

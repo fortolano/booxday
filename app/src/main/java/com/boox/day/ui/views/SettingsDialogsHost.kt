@@ -286,6 +286,8 @@ internal fun SettingsDialogsHost(
             aiEnabled = aiEnabled,
             onAiEnabledChanged = { newValue ->
                 appRepository.kvProxy.setAppSettings(GlobalAppSettings.current.copy(aiEnabled = newValue))
+                // The model list isn't refreshed while AI Features is off: it catches up now
+                if (newValue) com.boox.day.api.OpenRouterModelCatalog.onAiTurnedOn()
                 SetupChecklistStore.mark(context) { it.copy(aiSettingsReviewed = true) }
             }
         )

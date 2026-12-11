@@ -1,6 +1,9 @@
 package com.boox.day.api
 
 import android.content.Context
+import com.boox.day.APP_SETTINGS_KEY
+import com.boox.day.data.datastore.AppSettings
+import com.boox.day.data.db.KvProxy
 import com.boox.day.diagnostics.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -293,14 +296,40 @@ object OpenRouterModelCatalog {
 
     /**
      * App start: reads the saved list, so the model chains can skip models OpenRouter no longer
-     * lists, and downloads a new one when it is older than a day and AI is in use (a key is saved).
+     * lists, and downloads a new one when it is older than a day and AI is in use (a key is saved
+     * and AI Features is on).
      */
     fun init(context: Context) {
         appContext = context.applicationContext
         scope.launch {
             loadCache()
             UserOpenRouterKey.ensureLoaded()
-            if (UserOpenRouterKey.hasKey && isStale()) refresh(force = false)
+            if (UserOpenRouterKey.hasKey && isStale() && aiFeaturesOn()) refresh(force = false)
+        }
+    }
+
+    /** AI Features was switched on again: the list is brought up to date now. */
+    fun onAiTurnedOn() {
+        scope.launch {
+            UserOpenRouterKey.ensureLoaded()
+            // Also when the list is fresh but the account's allowed models were left out while AI was off
+            if (UserOpenRouterKey.hasKey && (isStale() || snapshot?.allowedIds == null)) refresh(force = true)
+        }
+    }
+
+    /**
+     * The saved AI Features switch (Dec 2026). With it off BooxDay doesn't contact OpenRouter by
+     * itself: the list download at start also sent the saved key, to learn the account's allowed
+     * models. Read from storage: at app start the settings aren't in memory yet. A switch that
+     * can't be read counts as off.
+     */
+    private suspend fun aiFeaturesOn(): Boolean = withContext(Dispatchers.IO) {
+        val app = appContext ?: return@withContext false
+        try {
+            KvProxy(app).get(APP_SETTINGS_KEY, AppSettings.serializer())?.aiEnabled ?: true
+        } catch (e: Exception) {
+            Log.w(TAG, "AI Features switch not read: ${e.javaClass.simpleName}")
+            false
         }
     }
 
@@ -352,8 +381,9 @@ object OpenRouterModelCatalog {
                 val models = parseModels(get(MODELS_URL, null), zdrIds)
                 if (models.isEmpty()) throw IllegalStateException("empty list")
                 val key = UserOpenRouterKey.value
-                // Preserve valid empty allowlists (distinct from null = unknown/no-key/failed)
-                val allowed = if (key.isNullOrBlank()) null else runCatching {
+                // Preserve valid empty allowlists (distinct from null = unknown/no-key/failed).
+                // The switch is read again here: the lists above carry no key, this request does.
+                val allowed = if (key.isNullOrBlank() || !aiFeaturesOn()) null else runCatching {
                     parseIds(get(USER_MODELS_URL, key), "id").toList()
                 }.getOrElse {
                     Log.w(TAG, "Account's allowed models not loaded: ${it.javaClass.simpleName}")

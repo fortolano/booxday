@@ -77,7 +77,7 @@ class LocalBackupService(private val context: Context) {
      */
     suspend fun saveBackupToUri(uri: Uri): SaveResult = withContext(Dispatchers.IO) {
         try {
-            Log.i(TAG, "Creating backup for SAF URI: $uri")
+            Log.i(TAG, "Creating backup in the picked folder")
 
             // Create the backup file using ExportService, then copy it to the chosen location
             val exportService = ExportService(context)
@@ -119,7 +119,7 @@ class LocalBackupService(private val context: Context) {
      */
     suspend fun previewBackupFromUri(uri: Uri): PreviewResult = withContext(Dispatchers.IO) {
         try {
-            Log.i(TAG, "Previewing backup from URI: $uri")
+            Log.i(TAG, "Previewing a picked backup file")
             preview { openUri(uri) }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to preview backup from URI: ${e.message}", e)
@@ -139,7 +139,7 @@ class LocalBackupService(private val context: Context) {
         clearExisting: Boolean = true
     ): RestoreResult = withContext(Dispatchers.IO) {
         try {
-            Log.i(TAG, "Restoring backup from URI: $uri")
+            Log.i(TAG, "Restoring a picked backup file")
             restore(clearExisting) { openUri(uri) }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to restore backup from URI: ${e.message}", e)

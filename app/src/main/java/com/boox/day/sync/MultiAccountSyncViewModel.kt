@@ -408,16 +408,16 @@ class MultiAccountSyncViewModel(
 
                 if (result.isSuccess) {
                     val account = result.getOrThrow()
-                    Log.i(TAG, "Google sign-in successful: ${account.email}")
+                    Log.i(TAG, "Google sign-in successful")
 
                     // Refresh calendars for the new account
                     val calendarsResult = syncManager.refreshCalendarsForAccount(account.id)
                     if (calendarsResult.isFailure) {
-                        Log.e(TAG, "Failed to refresh calendars for ${account.email}: ${calendarsResult.exceptionOrNull()?.message}")
+                        Log.e(TAG, "Failed to refresh calendars after sign-in: ${calendarsResult.exceptionOrNull()?.javaClass?.simpleName}")
                     } else {
                         val calendars = calendarsResult.getOrThrow()
                         val enabledCount = calendars.count { it.isFetchEnabled }
-                        Log.i(TAG, "Refreshed ${calendars.size} calendars for ${account.email}, $enabledCount enabled for sync")
+                        Log.i(TAG, "Refreshed ${calendars.size} calendars, $enabledCount enabled for sync")
                     }
 
                     // Reload all accounts to update UI - MUST wait for completion
@@ -426,7 +426,7 @@ class MultiAccountSyncViewModel(
 
                     // AUTO-SYNC: Trigger initial sync for the newly added account
                     // This fetches events from the calendar and populates the Events grid
-                    Log.i(TAG, "Starting initial sync for newly added account: ${account.email}")
+                    Log.i(TAG, "Starting initial sync for the newly added account")
                     syncAccount(account.id)
                 } else {
                     val error = result.exceptionOrNull()
@@ -478,7 +478,7 @@ class MultiAccountSyncViewModel(
 
                 if (result.isSuccess) {
                     val account = result.getOrThrow()
-                    Log.i(TAG, "Outlook sign-in successful: ${account.email}")
+                    Log.i(TAG, "Outlook sign-in successful")
 
                     // Reload all accounts to update UI - MUST wait for completion
                     // so that syncAccount() can find the account in state and set isSyncing=true
@@ -486,7 +486,7 @@ class MultiAccountSyncViewModel(
 
                     // AUTO-SYNC: Trigger initial sync for the newly added account
                     // This fetches events from the calendar and populates the Events grid
-                    Log.i(TAG, "Starting initial sync for newly added account: ${account.email}")
+                    Log.i(TAG, "Starting initial sync for the newly added account")
                     syncAccount(account.id)
                 } else {
                     val error = result.exceptionOrNull()
