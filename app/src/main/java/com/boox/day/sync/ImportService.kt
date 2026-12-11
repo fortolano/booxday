@@ -390,6 +390,10 @@ class ImportService(
                             }
                         }
                     }
+                    // 3. The pictures go in place as the transaction's last step: one that can't
+                    //    throws, the rows roll back and the files are put back (finally: discard),
+                    //    so "not restored" always means nothing changed.
+                    extractedMedia?.publish(context)
                     writer.counts
                 } finally {
                     DeviceSyncSchema.setRemoteApplyActive(sql, false)
@@ -397,9 +401,7 @@ class ImportService(
             }
 
             rowsReplaced = true
-
-            // 3. Commit staged media strictly AFTER the Room transaction succeeded
-            extractedMedia?.commit(context)
+            extractedMedia?.finish()
             extractedMedia = null
 
             // Task handwriting is fitted to this tablet's rows from the originals in the file, at

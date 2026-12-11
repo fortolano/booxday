@@ -297,6 +297,87 @@ class BackupRestoreSafetyJvmTest {
         }
     }
 
+    /** A backup of a second tablet holding one memo picture; the picture's file is returned with it. */
+    private suspend fun backupWithOnePicture(inFolder: String? = null): Pair<File, File> {
+        val imagesDir = com.boox.day.data.ensureImagesFolder(context)
+        val picture = File(imagesDir, "${inFolder?.let { "$it/" } ?: ""}memo-owned-${System.nanoTime()}.png")
+        picture.parentFile?.mkdirs()
+        picture.writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 9, 8, 7))
+        filesToDelete += picture
+        val other = inMemoryDb()
+        try {
+            other.pageDao().create(page("backup-page"))
+            other.ImageDao().create(
+                Image(id = "img", x = 1, y = 2, width = 30, height = 40, uri = android.net.Uri.fromFile(picture).toString(), pageId = "backup-page")
+            )
+            val exported = ExportService(context) { other }.createBackup() as ExportService.ExportResult.Success
+            filesToDelete += exported.backupFile
+            return exported.backupFile to picture
+        } finally {
+            other.close()
+        }
+    }
+
+    // Audit BD-05 (Dec 2026): a backup that lists a picture it doesn't hold used to restore "successfully"
+    @Test
+    fun aBackupMissingAPictureItListsIsRefusedAndNothingChanges(): Unit = runBlocking {
+        val (backup, _) = backupWithOnePicture()
+        val withoutPicture = File(context.cacheDir, "no-picture-${System.nanoTime()}.zip").also { filesToDelete += it }
+        java.util.zip.ZipFile(backup).use { zip ->
+            java.util.zip.ZipOutputStream(withoutPicture.outputStream()).use { out ->
+                zip.entries().asSequence().filterNot { it.name.startsWith(BackupArchive.IMAGES_PREFIX) }.forEach { entry ->
+                    out.putNextEntry(java.util.zip.ZipEntry(entry.name))
+                    zip.getInputStream(entry).use { it.copyTo(out) }
+                    out.closeEntry()
+                }
+            }
+        }
+        val before = snapshot(device)
+
+        val result = ImportService(context) { device }.restoreBackup(withoutPicture)
+
+        assertTrue("must be refused: $result", result is ImportService.ImportResult.Error)
+        assertEquals("the planner on the tablet must stay as it was", before, snapshot(device))
+    }
+
+    // Audit BD-05 (Dec 2026): a picture that couldn't be put in place reported "failed" after the planner was replaced
+    @Test
+    fun aPictureThatCannotBePutInPlaceLeavesThePlannerAsItWas(): Unit = runBlocking {
+        val folderName = "blocked-${System.nanoTime()}"
+        val (backup, picture) = backupWithOnePicture(inFolder = folderName)
+        // The picture's folder can't be made: a file has its name
+        val folder = picture.parentFile!!
+        assertTrue(folder.deleteRecursively())
+        folder.writeText("in the way")
+        val before = snapshot(device)
+        try {
+            val result = ImportService(context) { device }.restoreBackup(backup)
+
+            assertTrue("must fail: $result", result is ImportService.ImportResult.Error)
+            assertEquals("the planner on the tablet must stay as it was", before, snapshot(device))
+            assertEquals("what was in the way is untouched", "in the way", folder.readText())
+        } finally {
+            folder.delete()
+        }
+    }
+
+    // Review (Dec 2026): a restore never moves or writes over a picture file already on the tablet
+    @Test
+    fun aPictureFileAlreadyThereUnderTheSameNameIsNotTouched(): Unit = runBlocking {
+        val (backup, picture) = backupWithOnePicture()
+        // Another picture has taken the name since the backup was made
+        picture.writeBytes(byteArrayOf(1, 2, 3))
+
+        val result = ImportService(context) { device }.restoreBackup(backup)
+
+        assertTrue("restore: $result", result is ImportService.ImportResult.Success)
+        assertTrue("the file that was there keeps its bytes", byteArrayOf(1, 2, 3).contentEquals(picture.readBytes()))
+        val restored = File(android.net.Uri.parse(device.ImageDao().getAllImages().single { it.id == "img" }.uri).path!!)
+        filesToDelete += restored
+        assertTrue("the restored picture is beside it under a new name", restored.isFile && restored != picture)
+        assertTrue(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 9, 8, 7).contentEquals(restored.readBytes()))
+    }
+
     private fun inMemoryDb(): AppDatabase =
         Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
 

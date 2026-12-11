@@ -248,33 +248,110 @@ object BackupArchive {
     fun readBackupJsonText(file: File): String =
         openJsonStream(file).bufferedReader(Charsets.UTF_8).use { it.readText() }
 
-    /** Staged media extracted from a ZIP archive, ready to commit after the DB transaction succeeds. */
+    /**
+     * Staged media extracted from a ZIP archive. The restore puts it in place with [publish] as the
+     * last step INSIDE its database transaction (Dec 2026): a picture that can't be put in place
+     * throws, the transaction rolls back, and [discard] removes what was put in place, so a failed
+     * restore changes nothing. (Published after the commit, a failure reported "not restored"
+     * although the planner had already been replaced.) [finish] clears up after the commit.
+     *
+     * A file already on the tablet is never moved or written over: the planner there may still
+     * need it if the restore fails or the app is closed half-way. A picture that is already there
+     * with the same bytes is left as it is; where another file has its name, the restored picture
+     * gets a new name ([targetUriFor] gives the name the restored rows point at).
+     */
     class ExtractedMedia(
         private val stagingDir: File,
         val fileNames: Set<String>
     ) {
-        fun targetUriFor(context: Context, fileName: String): String =
-            File(ensureImagesFolder(context), fileName).toUri().toString()
+        /** Pictures put in place by [publish]. */
+        private val published = mutableListOf<File>()
+        /** The name each staged picture gets in the images folder. */
+        private val targetNames = HashMap<String, String>()
+        /** Staged pictures the images folder already holds, byte for byte. */
+        private val alreadyThere = HashSet<String>()
 
-        fun commit(context: Context) {
+        fun targetUriFor(context: Context, fileName: String): String {
             val imagesDir = ensureImagesFolder(context)
-            try {
-                for (name in fileNames) {
-                    val src = File(stagingDir, name)
-                    if (!src.isFile) continue
-                    val dst = File(imagesDir, name)
-                    dst.parentFile?.mkdirs()
-                    if (!src.renameTo(dst)) {
-                        src.copyTo(dst, overwrite = true)
-                        src.delete()
-                    }
+            return File(imagesDir, targetName(imagesDir, fileName)).toUri().toString()
+        }
+
+        private fun targetName(imagesDir: File, name: String): String = targetNames.getOrPut(name) {
+            val dst = File(imagesDir, name)
+            when {
+                !dst.exists() -> name
+                dst.isFile && sameBytes(dst, File(stagingDir, name)) -> {
+                    alreadyThere += name
+                    name
                 }
-            } finally {
-                stagingDir.deleteRecursively()
+                else -> freshName(imagesDir, name)
             }
         }
 
+        private fun freshName(imagesDir: File, name: String): String {
+            val dot = name.lastIndexOf('.').takeIf { it > name.lastIndexOf('/') } ?: name.length
+            while (true) {
+                val candidate = name.substring(0, dot) + "-r" + UUID.randomUUID().toString().take(8) + name.substring(dot)
+                if (!File(imagesDir, candidate).exists()) return candidate
+            }
+        }
+
+        private fun sameBytes(a: File, b: File): Boolean {
+            if (!b.isFile || a.length() != b.length()) return false
+            a.inputStream().buffered().use { x ->
+                b.inputStream().buffered().use { y ->
+                    while (true) {
+                        val byte = x.read()
+                        if (byte != y.read()) return false
+                        if (byte < 0) return true
+                    }
+                }
+            }
+        }
+
+        /** Puts every staged picture in place, or throws having removed the ones it had put there. */
+        fun publish(context: Context) {
+            val imagesDir = ensureImagesFolder(context)
+            try {
+                for (name in fileNames.sorted()) {
+                    val src = File(stagingDir, name)
+                    if (!src.isFile) throw IOException("A picture of the backup is missing")
+                    val dst = File(imagesDir, targetName(imagesDir, name))
+                    if (name in alreadyThere) continue
+                    if (dst.exists()) throw IOException("A picture's place was taken during the restore")
+                    dst.parentFile?.mkdirs()
+                    published += dst
+                    if (!src.renameTo(dst)) src.copyTo(dst, overwrite = false)
+                }
+            } catch (e: Exception) {
+                removePublished()
+                throw e
+            }
+        }
+
+        private fun removePublished() {
+            published.forEach { runCatching { it.delete() } }
+            published.clear()
+        }
+
+        /** The restore is committed: the staging folder goes. */
+        fun finish() {
+            published.clear()
+            stagingDir.deleteRecursively()
+        }
+
+        /** [publish] and [finish] in one, for callers without a database transaction. */
+        fun commit(context: Context) {
+            try {
+                publish(context)
+            } finally {
+                finish()
+            }
+        }
+
+        /** The restore did not happen: the pictures it put in place are removed again. */
         fun discard() {
+            removePublished()
             stagingDir.deleteRecursively()
         }
     }
@@ -288,6 +365,7 @@ object BackupArchive {
         val imagesDir = ensureImagesFolder(context)
         val stagingDir = File(imagesDir, ".restore-stage-${UUID.randomUUID()}").apply { mkdirs() }
         val extracted = mutableSetOf<String>()
+        val extractedSizes = mutableMapOf<String, Long>()
         try {
             ZipFile(spooledFile).use { zip ->
                 val entries = zip.entries()
@@ -321,7 +399,16 @@ object BackupArchive {
                         }
                     }
                     extracted += fileName
+                    extractedSizes[fileName] = target.length()
                 }
+            }
+            // Every picture the archive lists must be in it, whole (Dec 2026): a file with a picture
+            // missing used to restore "successfully", leaving memo pictures that point at nothing.
+            readManifest(spooledFile)?.media?.forEach { listed ->
+                if (listed.kind != "image") return@forEach
+                val size = extractedSizes[listed.relativeFileName]
+                    ?: throw IOException("a picture the backup lists is missing from it")
+                if (size != listed.sizeBytes) throw IOException("a picture in the backup is incomplete")
             }
             return ExtractedMedia(stagingDir, extracted)
         } catch (e: Exception) {
