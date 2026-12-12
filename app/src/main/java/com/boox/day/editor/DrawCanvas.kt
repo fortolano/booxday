@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.toRect
 import com.boox.day.PERF_LOGS
+import com.boox.day.diagnostics.StartReport
 import com.boox.day.compat.OnyxCompat
 import com.boox.day.data.AppRepository
 import com.boox.day.data.PageDataManager
@@ -70,6 +71,7 @@ import com.boox.day.editor.state.PlacementMode
 import com.boox.day.editor.utils.ERASER_WIDTH
 import com.boox.day.editor.utils.Eraser
 import com.boox.day.editor.utils.Pen
+import com.boox.day.editor.utils.PenSetting
 import com.boox.day.editor.utils.calculateBoundingBox
 import com.boox.day.editor.utils.copyInput
 import com.boox.day.editor.utils.copyInputToSimplePointF
@@ -108,7 +110,6 @@ import com.boox.day.ui.SnackConf
 import com.boox.day.ui.SnackState
 import com.boox.day.ui.convertDpToPixel
 import com.boox.day.ui.showHint
-import com.boox.day.utils.logCallStack
 import com.onyx.android.sdk.api.device.epd.EpdController
 import com.onyx.android.sdk.pen.style.StrokeStyle
 import com.onyx.android.sdk.data.note.TouchPoint
@@ -264,6 +265,9 @@ class DrawCanvas(
      */
     fun updateState(newPage: PageView, newState: EditorState, newHistory: History) {
         cancelAndroidPen()
+        if (newPage.loadState != PageView.LoadState.Ready || newPage.navigationPending) {
+            pausePageInput(page)
+        }
         // 1PX MISMATCH FIX (RESOLVED): Sync PageView dimensions with actual SurfaceView.
         // When a tab becomes active, its PageView may have stale dimensions from when it was
         // created (before surfaceChanged fired). The active tab gets surfaceChanged, but the
@@ -314,11 +318,17 @@ class DrawCanvas(
         // once the active canvas has drawn (the black Memos flash at launch, 1.0.48 to 1.0.53: the
         // main screen waits for the settings since then, and the splash could leave first)
         private val startupCanvasDrawn = MutableStateFlow(false)
+        @Volatile private var reportedContent = false
+        @Volatile private var reportedInput = false
+        @Volatile private var reportedStroke = false
 
         fun prepareStartupSplash() {
             splashDismissedAtMs = 0L
             startupCanvasReady.value = false
             startupCanvasDrawn.value = false
+            reportedContent = false
+            reportedInput = false
+            reportedStroke = false
         }
 
         /** True once the active canvas has put a picture on its surface since the splash went up; false after [timeoutMs]. */
@@ -479,6 +489,14 @@ class DrawCanvas(
         // DO NOT reduce below 1.5 seconds - fast writing needs protection from flush interrupts.
         // See: CLAUDE.md "Critical Bug Fixes" and memory.md section 14
         private val stylusContact = StylusContactGuard()
+        internal val penContact = stylusContact.active
+        private val pendingPenLists = java.util.concurrent.atomic.AtomicInteger()
+
+        /** A timeout cancels the attempted switch. It must never end a live pen contact. */
+        suspend fun awaitPenUp(): Boolean = withTimeoutOrNull(3_000L) {
+            while (stylusContact.isActive || pendingPenLists.get() != 0 || drawingInProgress.isLocked) delay(8)
+            true
+        } == true
         @Volatile var lastStylusActivityMs: Long = 0L
         const val PALM_REJECTION_WINDOW_MS = 2000L  // 2 seconds - DO NOT REDUCE
 
@@ -556,7 +574,9 @@ class DrawCanvas(
             stylusContact.isActive || System.currentTimeMillis() - lastStylusActivityMs < ms
 
         fun isCanvasInputBlockedByOverlay(): Boolean {
-            return eventsOverlayExpanded.value ||
+            val page = active()?.page
+            return (page != null && (page.navigationPending || page.loadState != PageView.LoadState.Ready)) ||
+                eventsOverlayExpanded.value ||
                 toolbarModalVisible.value ||
                 mainScreenModalVisible.value ||
                 canvasHostModalVisible.value ||
@@ -715,6 +735,22 @@ class DrawCanvas(
         return this.state
     }
 
+    private fun submitPenList(block: suspend CoroutineScope.() -> Unit) {
+        pendingPenLists.incrementAndGet()
+        coroutineScope.launch(Dispatchers.Main.immediate, block = block)
+            .invokeOnCompletion { pendingPenLists.decrementAndGet() }
+    }
+
+    private inline fun receivePenList(block: () -> Unit) {
+        pendingPenLists.incrementAndGet()
+        try {
+            finishStylusContact()
+            if (page.loadState == PageView.LoadState.Ready) block()
+        } finally {
+            pendingPenLists.decrementAndGet()
+        }
+    }
+
     @Suppress("RedundantOverride")
     private val inputCallback: RawInputCallback = object : RawInputCallback() {
         // Documentation: https://github.com/onyx-intl/OnyxAndroidDemo/blob/d3a1ffd3af231fe4de60a2a0da692c17cb35ce31/doc/Onyx-Pen-SDK.md#L40-L62
@@ -724,20 +760,22 @@ class DrawCanvas(
         override fun onBeginRawDrawing(p0: Boolean, p1: TouchPoint?) {
             lastStrokeStartElapsedMs = SystemClock.elapsedRealtime()
             beginStylusContact()
-            log.i("RAW_IN[${canvasOwnerId()}]: onBeginRawDrawing p0=$p0")
+            if (PERF_LOGS) log.i("RAW_IN[${canvasOwnerId()}]: onBeginRawDrawing p0=$p0")
         }
 
         override fun onEndRawDrawing(p0: Boolean, p1: TouchPoint?) {
             finishStylusContact()
-            log.i("RAW_IN[${canvasOwnerId()}]: onEndRawDrawing p0=$p0")
+            if (PERF_LOGS) log.i("RAW_IN[${canvasOwnerId()}]: onEndRawDrawing p0=$p0")
         }
 
         override fun onRawDrawingTouchPointMoveReceived(p0: TouchPoint?) {
         }
 
     override fun onRawDrawingTouchPointListReceived(plist: TouchPointList) {
-        // The completed list arrives before onEnd: allow its immediate persistence blit.
-        finishStylusContact()
+        receivePenList { acceptDrawing(plist) }
+    }
+
+    private fun acceptDrawing(plist: TouchPointList) {
         // - pen : `onBeginRawDrawing()` -> `onRawDrawingTouchPointMoveReceived()` -> `onRawDrawingTouchPointListReceived()` -> `onEndRawDrawing()`
 
         if (PERF_LOGS) log.i("RAW_IN[${canvasOwnerId()}]: onRawDrawingTouchPointListReceived - isDrawing=${state.isDrawing}, inputBlocked=${isCanvasInputBlockedByOverlay()}, eventsOverlayExpanded=${eventsOverlayExpanded.value}")
@@ -831,7 +869,7 @@ class DrawCanvas(
                         max(startPoint.y, endPoint.y).toInt()
                     )
 
-                    coroutineScope.launch(Dispatchers.Main.immediate) {
+                    submitPenList {
                         var drew = false
                         withDrawingLock("raw-line") {
                             if (this@DrawCanvas.page !== targetPage || targetPage.currentPageId != targetPageId) {
@@ -867,12 +905,16 @@ class DrawCanvas(
                     val scaledPoints = copyInput(plist.points, pageScroll, pageZoom)
                     val strokeAllowed = buildTaskStrokeErasableFilter()
 
-                    coroutineScope.launch(Dispatchers.Main.immediate) {
+                    submitPenList {
                         var wrote = false
                         withDrawingLock("raw-draw") {
                             if (this@DrawCanvas.page !== targetPage || targetPage.currentPageId != targetPageId) {
                                 log.w("STROKE_SKIP: page changed before raw-draw ($targetPageId -> ${this@DrawCanvas.page.currentPageId})")
                                 return@withDrawingLock
+                            }
+                            if (StartReport.on && !reportedStroke) {
+                                reportedStroke = true
+                                StartReport.mark("Canvas: first completed drawing list accepted")
                             }
                             val erasedByScribbleDirtyRect = handleScribbleToErase(
                                 targetPage,
@@ -964,7 +1006,10 @@ class DrawCanvas(
         }
 
         override fun onRawErasingTouchPointListReceived(plist: TouchPointList?) {
-            finishStylusContact()
+            receivePenList { acceptErasing(plist) }
+        }
+
+        private fun acceptErasing(plist: TouchPointList?) {
             // GUARD: Block eraser input when drawing is disabled (text box selected, etc.)
             if (!state.isDrawing) {
                 log.d("Blocking eraser input - drawing disabled")
@@ -1162,6 +1207,61 @@ class DrawCanvas(
     // If overlay is expanded during setup, we skip opening raw drawing
     // We need to open it later when overlay collapses
     private var rawDrawingOpened = false
+        set(value) {
+            if (value && !field && StartReport.on) StartReport.mark("Canvas: pen layer opened")
+            if (value) {
+                lastActiveCanvasWasMemos = isMemosCanvas
+                deferredTabActivation = false
+            }
+            field = value
+        }
+    private var deferredTabActivation = false
+
+    private fun reportInputEnabled() {
+        if (StartReport.on && !reportedInput && reportedContent && rawDrawingOpened && surfaceReady &&
+            page.loadState == PageView.LoadState.Ready && state.isDrawing &&
+            isMemosCanvas == memoModeChanged.value && !isCanvasInputBlockedByOverlay() &&
+            touchHelper.isRawDrawingInputEnabled) {
+            reportedInput = true
+            StartReport.mark("Canvas: active pen input enabled on loaded content")
+        }
+    }
+
+    /** Only this binding owns this replay. A hidden tab must never refresh the visible canvas. */
+    internal fun presentLoadedPage(source: PageView) {
+        if (source !== page || isMemosCanvas != memoModeChanged.value ||
+            !surfaceReady || lastUpdatedPageId != source.currentPageId) return
+        if (!rawDrawingOpened) {
+            drawCanvasToView(null)
+            scheduleDeferredStartupRawDrawingOpen("loaded-page")
+            return
+        }
+        val generation = source.bindingGeneration
+        observerScope?.launch(Dispatchers.Main.immediate) {
+            if (source !== page || generation != source.bindingGeneration) return@launch
+            // PageView just rendered the authoritative pixels. Preserve the normal panel handoff.
+            reactivateRawDrawing(clearGhosts = true, renderedPage = source)
+        }
+    }
+
+    internal fun pausePageInput(source: PageView) {
+        if (source !== page || !::touchHelper.isInitialized) return
+        sharedTouchHelperGeneration++ // invalidate delayed re-enables from before this handoff
+        touchHelper.setRawDrawingEnabled(false)
+    }
+
+    /** A cancelled or ineligible navigation keeps the old, still loaded page. */
+    internal fun resumePageInput(source: PageView) {
+        if (source !== page || !surfaceReady || !state.isDrawing || viewportMoving ||
+            memoModeChanged.value != isMemosCanvas || isCanvasInputBlockedByOverlay()) return
+        if (!rawDrawingOpened) {
+            scheduleDeferredStartupRawDrawingOpen("cancelled-navigation")
+        } else if (::touchHelper.isInitialized) {
+            touchHelper.setRawDrawingEnabled(true)
+            updatePenAndStroke()
+            reportInputEnabled()
+        }
+    }
     private var enableDisableCounter = 0
     private fun nextOpId(): Int = ++enableDisableCounter
 
@@ -1180,13 +1280,16 @@ class DrawCanvas(
     @Volatile private var surfaceStale = false
     @Volatile private var surfaceStaleGeneration = 0
 
+    // The same SurfaceView changes tabs in place. Its contact owner must survive that rename.
+    private val contactOwner = "canvas#${System.identityHashCode(this)}"
+
     private fun beginStylusContact() {
-        stylusContact.begin(canvasOwnerId())
+        stylusContact.begin(contactOwner)
         lastStylusActivityMs = System.currentTimeMillis()
     }
 
     private fun finishStylusContact() {
-        if (stylusContact.end(canvasOwnerId())) {
+        if (stylusContact.end(contactOwner)) {
             lastStylusActivityMs = System.currentTimeMillis()
             // A pen-rest blit skipped while this contact lasted must still run.
             if (surfaceStale) schedulePenRestBlit()
@@ -1446,7 +1549,8 @@ class DrawCanvas(
         page.drawAreaScreenCoordinates(Rect(0, 0, page.viewWidth, page.viewHeight))
         val otherPopup = eventsOverlayExpanded.value || toolbarModalVisible.value ||
             mainScreenModalVisible.value || canvasHostModalVisible.value
-        val penBack = !otherPopup && state.isDrawing && memoModeChanged.value == isMemosCanvas && rawDrawingOpened
+        val penBack = !otherPopup && state.isDrawing && memoModeChanged.value == isMemosCanvas &&
+            rawDrawingOpened && page.loadState == PageView.LoadState.Ready && !page.navigationPending
         if (penBack) {
             touchHelper.setRawDrawingEnabled(true)
             touchHelper.isRawDrawingRenderEnabled = false
@@ -1491,6 +1595,7 @@ class DrawCanvas(
 
     private suspend fun tryActivateDeferredStartupRawDrawing(trigger: String) {
         if (!deferredStartupRawDrawingOpen || rawDrawingOpened) return
+        if (rawDrawingMutex.isLocked || !isAttachedToWindow || !surfaceReady || viewportMoving) return
         if (isStartupRawDrawingCaptureBlocked()) return
         if (!state.isDrawing || isCanvasInputBlockedByOverlay()) return
         val isMemosModeActive = memoModeChanged.value
@@ -1619,6 +1724,8 @@ class DrawCanvas(
         }
     }
 
+    private data class ToolStyle(val mode: Mode, val pen: Pen, val setting: PenSetting?, val eraser: Eraser)
+
     @OptIn(FlowPreview::class)
     fun registerObservers() {
         if (startupInitializationFailed) {
@@ -1652,6 +1759,7 @@ class DrawCanvas(
         // BE CAREFUL: partial update is not tested fairly -- might not work in some situations.
         observerScope!!.launch(Dispatchers.Main.immediate) {
             forceUpdate.collect { dirtyRectangle ->
+                if (page.loadState != PageView.LoadState.Ready) return@collect
                 // On loading, make sure that the loaded strokes are visible to it.
                 val zoneToRedraw = dirtyRectangle ?: Rect(0, 0, page.viewWidth, page.viewHeight)
                 // Skip drawing selected text annotation (it's rendered by TextBoxOverlay)
@@ -1748,6 +1856,7 @@ class DrawCanvas(
                                 if (state.isDrawing && memoModeChanged.value == isMemosCanvas &&
                                     !isCanvasInputBlockedByOverlay()) {
                                     touchHelper.setRawDrawingEnabled(true)
+                                    reportInputEnabled()
                                 } else {
                                     log.i("OVERLAY_FIX[$canvasName]: forceUpdate opened raw drawing but leaving disabled - blocking overlay is open")
                                 }
@@ -1859,23 +1968,14 @@ class DrawCanvas(
             }
         }
 
-        // observe pen and stroke size
+        // A single tap can set both the mode and pen. Observe one immutable style per snapshot.
         observerScope!!.launch {
-            snapshotFlow { state.pen }.drop(1).collect {
+            snapshotFlow {
+                ToolStyle(state.mode, state.pen, state.penSettings[state.pen.penName]?.copy(), state.eraser)
+            }.drop(1).collect {
                 updatePenAndStroke()
                 refreshUiSuspend()
-            }
-        }
-        observerScope!!.launch {
-            snapshotFlow { state.penSettings.toMap() }.drop(1).collect {
-                updatePenAndStroke()
-                refreshUiSuspend()
-            }
-        }
-        observerScope!!.launch {
-            snapshotFlow { state.eraser }.drop(1).collect {
-                updatePenAndStroke()
-                refreshUiSuspend()
+                tryActivateDeferredStartupRawDrawing("toolChanged")
             }
         }
 
@@ -1924,9 +2024,23 @@ class DrawCanvas(
                     // The page map's or a view move's own finish turns the pen back on, in its order
                     log.i("Blocking overlay dismissed - page map open or view moving, the pen stays as it is")
                 } else if (state.isDrawing) {
+                    // A load may be settling the panel when the cover goes away. Its owner opens
+                    // and enables the pen itself. If it was cancelled, resume the current page.
+                    if (rawDrawingMutex.isLocked) {
+                        rawDrawingMutex.withLock { }
+                        if (rawDrawingOpened && touchHelper.isRawDrawingInputEnabled && !deferredTabActivation) return@collect
+                    }
+                    if (isCanvasInputBlockedByOverlay() || viewportMoving || !state.isDrawing ||
+                        memoModeChanged.value != isMemosCanvas || page.loadState != PageView.LoadState.Ready) return@collect
                     if (!rawDrawingOpened) {
-                        log.i("Blocking overlay dismissed - raw drawing not opened yet, calling updateActiveSurface")
-                        updateActiveSurface()
+                        scheduleDeferredStartupRawDrawingOpen("overlay-dismissed")
+                    } else if (deferredTabActivation) {
+                        // The tab observer saw a blocking cover. Apply its limit rectangle before
+                        // accepting any input, with the same settling interval as a normal switch.
+                        delay(50)
+                        if (deferredTabActivation && state.isDrawing && !isCanvasInputBlockedByOverlay() &&
+                            !viewportMoving && memoModeChanged.value == isMemosCanvas &&
+                            page.loadState == PageView.LoadState.Ready) reactivateRawDrawing(clearGhosts = true)
                     } else {
                         val isMemosModeActive = memoModeChanged.value
                         val isThisCanvasActive = (isMemosModeActive == isMemosCanvas)
@@ -1934,6 +2048,7 @@ class DrawCanvas(
                             log.i("Blocking overlay dismissed - RE-ENABLING raw drawing (active canvas)")
                             touchHelper.setRawDrawingEnabled(true)
                             updatePenAndStroke()
+                            reportInputEnabled()
                         } else {
                             log.i("TAB_FIX: overlay blocker - Skipping enable - inactive canvas (isMemosModeActive=$isMemosModeActive, isMemosCanvas=$isMemosCanvas)")
                         }
@@ -1943,14 +2058,6 @@ class DrawCanvas(
         }
 
         // observe mode
-        observerScope!!.launch {
-            snapshotFlow { getActualState().mode }.drop(1).collect {
-                updatePenAndStroke()
-                refreshUiSuspend()
-                tryActivateDeferredStartupRawDrawing("modeChanged")
-            }
-        }
-
         // TAB-BASED FIX: Observe active TAB (not pageId) to enable/disable TouchHelper
         // This fixes the race condition where rapid day switching caused stylus input loss.
         // The old pageId-based check failed because:
@@ -1981,6 +2088,11 @@ class DrawCanvas(
                 log.i("Tab mode changed: activeTab=$activeTabName, thisCanvas=$tabName, isActive=$isThisCanvasActive, isActualChange=$isActualTabChange, isFirstEmission=$isFirstEmission")
 
                 if (isThisCanvasActive) {
+                    if (isActualTabChange || lastActiveCanvasWasMemos != isMemosCanvas) {
+                        deferredTabActivation = isCanvasInputBlockedByOverlay() || page.loadState != PageView.LoadState.Ready
+                    }
+                    // presentLoadedPage handles a binding that has not finished yet.
+                    if (page.loadState != PageView.LoadState.Ready) return@collect
                     // This canvas should be active - enable TouchHelper if in drawing mode
                     log.i("TAB_DEBUG: $tabName canvas becoming active. state.isDrawing=${state.isDrawing}, inputBlocked=${isCanvasInputBlockedByOverlay()}, eventsOverlayExpanded=${eventsOverlayExpanded.value}")
                     if (state.isDrawing && !isCanvasInputBlockedByOverlay()) {
@@ -1988,7 +2100,7 @@ class DrawCanvas(
                         // Both observers fire simultaneously, but we need the inactive one to
                         // complete setRawDrawingEnabled(false) before we re-enable this one
                         delay(50)
-                        log.i("PERF_TAP: Canvas READY for input at ${System.currentTimeMillis()} - page ${page.currentPageId}")
+                        if (memoModeChanged.value != isMemosCanvas || page.loadState != PageView.LoadState.Ready) return@collect
 
                         // ⚠️ NO-TOUCH ZONE: TAB SWITCH LIMIT RECT FIX (Dec 2025)
                         // Check if canvas TYPE changed (not just tab state). Tasks excludes 130dp control column.
@@ -2056,12 +2168,7 @@ class DrawCanvas(
                     // Onyx router redirects caused by rapid enable/disable churn.
                     if (PERF_LOGS) log.i("TOUCH_TRACE[$tabName]: INACTIVE - committing/caching without disabling raw drawing")
                     commitToHistory()
-                    PageDataManager.cacheBitmapValidated(
-                        page.currentPageId,
-                        page.windowedBitmap,
-                        page.viewWidth,
-                        page.viewHeight
-                    )
+                    page.cacheBitmapIfSynced()
                 }
             }
         }
@@ -2083,13 +2190,7 @@ class DrawCanvas(
             observerScope!!.launch {
                 saveCurrent.collect {
                     // Push current bitmap to persist layer so preview has something to load
-                    PageDataManager.cacheBitmapValidated(
-                        page.currentPageId,
-                        page.windowedBitmap,
-                        page.viewWidth,
-                        page.viewHeight
-                    )
-                    PageDataManager.saveTopic.tryEmit(page.currentPageId)
+                    if (page.cacheBitmapIfSynced()) PageDataManager.saveTopic.tryEmit(page.currentPageId)
                 }
             }
 
@@ -2239,15 +2340,6 @@ class DrawCanvas(
             log.w("Not in drawing mode -- refreshUi ")
             return
         }
-        if (Looper.getMainLooper().isCurrentThread) {
-            log.w(
-                "refreshUiSuspend() is called from the main thread."
-            )
-            logCallStack("refreshUiSuspend_main_thread")
-        } else
-            log.v(
-                "refreshUiSuspend() is called from the non-main thread."
-            )
         waitForDrawing()
         val drawSucceeded = drawCanvasToView(null)
         if (!drawSucceeded) {
@@ -2404,6 +2496,13 @@ class DrawCanvas(
             if (forcePost) EpdController.enablePost(this, 1)
             unlockAttempted = true
             surfaceHolder.unlockCanvasAndPost(canvas)
+            if (StartReport.on && !reportedContent && memoModeChanged.value == isMemosCanvas &&
+                page.loadState == PageView.LoadState.Ready && zoneToRedraw.width() >= surfaceWidth &&
+                zoneToRedraw.height() >= surfaceHeight) {
+                reportedContent = true
+                StartReport.mark("Canvas: first full loaded page posted")
+                reportInputEnabled()
+            }
             if (!startupCanvasDrawn.value && memoModeChanged.value == isMemosCanvas) {
                 startupCanvasDrawn.value = true
                 com.boox.day.diagnostics.StartReport.mark("Canvas: first picture on the active surface")
@@ -2525,8 +2624,11 @@ class DrawCanvas(
      *                    but its pixels persist on the EPD panel after tab switch. Without
      *                    clearing, partial stylus updates reveal these ghost lines.
      */
-    private suspend fun reactivateRawDrawing(clearGhosts: Boolean = false) {
+    private suspend fun reactivateRawDrawing(clearGhosts: Boolean = false, renderedPage: PageView? = null) {
         val canvasName = if (isMemosCanvas) "Memos" else "Tasks"
+        val source = page
+        val generation = source.bindingGeneration
+        val bitmap = source.windowedBitmap
         PageDataManager.setTransitioning(true)
         try {
             ensureTouchHelper()
@@ -2583,6 +2685,8 @@ class DrawCanvas(
             // We MUST do the full close → setLimitRect → open cycle to apply the new limit rect.
             try {
                 withRawDrawingOwner("reactivate-$canvasName") {
+                    if (page !== source || generation != source.bindingGeneration ||
+                        memoModeChanged.value != isMemosCanvas || !surfaceReady) return@withRawDrawingOwner
                     var opId = nextOpId()
 
                     // Step 1: Close existing session if open
@@ -2627,13 +2731,17 @@ class DrawCanvas(
                     if (clearGhosts) {
                         if (PERF_LOGS) log.i("TOUCH_TRACE[$canvasName]: SPARKLE_FIX - Regenerating bitmap before openRawDrawing")
                         val fullRect = Rect(0, 0, page.windowedBitmap.width, page.windowedBitmap.height)
-                        page.drawAreaScreenCoordinates(fullRect)  // Regenerate bitmap with current strokes
+                        if (renderedPage !== page || bitmap !== page.windowedBitmap) {
+                            page.drawAreaScreenCoordinates(fullRect)
+                        }
                         drawCanvasToView(null)  // Blit to SurfaceView
                         delay(100)  // Allow Compose to complete render pass and EPD to sync - DO NOT REDUCE
                         if (PERF_LOGS) log.i("TOUCH_TRACE[$canvasName]: SPARKLE_FIX - Bitmap regenerated, proceeding with openRawDrawing")
                     }
 
                     // Step 3: Set new limit/exclude rects (will be applied on next open)
+                    if (page !== source || generation != source.bindingGeneration ||
+                        memoModeChanged.value != isMemosCanvas || !surfaceReady) return@withRawDrawingOwner
                     opId = nextOpId()
                     if (PERF_LOGS) log.i("TOUCH_TRACE[$canvasName]: [$opId] Calling setLimitRect($limitRect) & setExcludeRect($excludeRect)")
                     touchHelper.setLimitRect(mutableListOf(limitRect)).setExcludeRect(listOf(excludeRect))
@@ -2666,10 +2774,11 @@ class DrawCanvas(
                     // OVERLAY_FIX: Don't enable if a dialog is blocking input.
                     // SDK lifecycle (steps 1-5) is complete — session is open, pen is set.
                     // Overlay dismiss handler will call setRawDrawingEnabled(true) later.
-                    if (!isCanvasInputBlockedByOverlay()) {
+                    if (state.isDrawing && !isCanvasInputBlockedByOverlay() && !viewportMoving) {
                         opId = nextOpId()
                         if (PERF_LOGS) log.i("TOUCH_TRACE[$canvasName]: [$opId] Calling setRawDrawingEnabled(true)")
                         touchHelper.setRawDrawingEnabled(true)
+                        reportInputEnabled()
                         if (PERF_LOGS) log.i("TOUCH_TRACE[$canvasName]: [$opId] setRawDrawingEnabled(true) completed")
                     } else {
                         log.i("OVERLAY_FIX[$canvasName]: reactivateRawDrawing opened session but leaving disabled - blocking overlay is open")
@@ -2682,6 +2791,11 @@ class DrawCanvas(
             }
         } finally {
             PageDataManager.setTransitioning(false)
+            if (!rawDrawingOpened && isAttachedToWindow && surfaceReady && !surfaceSetupInProgress &&
+                active() === this && isMemosCanvas == memoModeChanged.value &&
+                page.loadState == PageView.LoadState.Ready) {
+                scheduleDeferredStartupRawDrawingOpen("interrupted-handoff")
+            }
         }
     }
 
@@ -2787,6 +2901,7 @@ class DrawCanvas(
                 drawCanvasToView(null, allowDuringSetup = true)
                 if (rawDrawingOpened) {
                     notifyStartupCanvasReady()
+                    reportInputEnabled()
                 }
 
                 if (PERF_LOGS) log.i("PERF: setupSurface took ${System.currentTimeMillis() - startSetup}ms")

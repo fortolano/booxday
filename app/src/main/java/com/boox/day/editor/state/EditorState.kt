@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.boox.day.data.AppRepository
+import com.boox.day.data.db.DayPageInfo
 import com.boox.day.data.datastore.EditorSettingCacheManager
 import com.boox.day.editor.PageView
 import com.boox.day.editor.utils.Eraser
@@ -15,6 +16,11 @@ import com.boox.day.ui.SnackConf
 import com.boox.day.ui.SnackState
 import com.boox.day.diagnostics.Log
 import com.boox.day.utils.TaggedLog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class Mode {
     Draw, Erase, Select, Line
@@ -48,14 +54,32 @@ class EditorState(
         private set
 
     // Day page info for toolbar display (only used in calendar mode)
-    var dayPageInfo by mutableStateOf<com.boox.day.data.db.DayPageInfo?>(null)
+    var dayPageInfo by mutableStateOf<DayPageInfo?>(null)
         private set
+    private var pageInfoJob: Job? = null
 
     fun refreshDayPageInfo() {
-        val currentDate = dayDate
-        if (currentDate != null) {
-            dayPageInfo = appRepository.dayPageRepository.getPageInfoForDate(currentDate)
+        pageInfoJob?.cancel()
+        if (dayPageInfo?.date != dayDate) dayPageInfo = null
+        val date = dayDate ?: return
+        val id = currentPageId
+        pageInfoJob = pageView.coroutineScope.launch(Dispatchers.Main.immediate) {
+            try {
+                val info = withContext(Dispatchers.IO) {
+                    appRepository.dayPageRepository.getPageInfoForDate(date)
+                }
+                if (dayDate == date && currentPageId == id) dayPageInfo = info
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.e("Could not load the day page list", e)
+            }
         }
+    }
+
+    internal fun publishDayPageInfo(info: DayPageInfo) {
+        pageInfoJob?.cancel()
+        if (info.date == dayDate && info.openPageId == currentPageId) dayPageInfo = info
     }
 
     fun getNextPage(): String? {
@@ -77,16 +101,6 @@ class EditorState(
     }
 
     // Day page navigation (for calendar mode)
-    fun getNextDayPage(): String? {
-        val currentDate = dayDate ?: return null
-        return appRepository.dayPageRepository.getNextPageId(currentDate)
-    }
-
-    fun getPreviousDayPage(): String? {
-        val currentDate = dayDate ?: return null
-        return appRepository.dayPageRepository.getPreviousPageId(currentDate)
-    }
-
     fun createNewDayPage(): String? {
         val currentDate = dayDate ?: return null
         return appRepository.dayPageRepository.createNewPageForDate(currentDate)

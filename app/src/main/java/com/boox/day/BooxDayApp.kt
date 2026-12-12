@@ -29,6 +29,7 @@ import com.boox.day.startup.StartupStage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 
@@ -425,6 +426,9 @@ class BooxDayApp : Application() {
     private fun initSemanticIndexing() {
         applicationScope.launch(Dispatchers.IO) {
             try {
+                // History repair can wait for the first page. Worker-only starts have no canvas.
+                com.boox.day.editor.DrawCanvas.awaitStartupCanvasReady(timeoutMs = 10_000L)
+                while (com.boox.day.editor.DrawCanvas.isStylusActiveWithin(5_000L)) delay(1_000L)
                 val service = SemanticGeniusService(this@BooxDayApp)
                 service.checkAndReindexIfVersionChanged()
                 // Also index any unindexed events (handles seeding/import scenarios)

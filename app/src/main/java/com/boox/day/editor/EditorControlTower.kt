@@ -6,6 +6,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
 import com.boox.day.data.ClearedPages
+import com.boox.day.data.PagePersistenceWriter
+import com.boox.day.data.db.DayPageInfo
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.editor.state.EditorState
 import com.boox.day.editor.state.History
@@ -24,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -49,6 +52,8 @@ class EditorControlTower(
     // PERFORMANCE FIX: Track observer job for proper lifecycle management
     // When EditorControlTower is replaced (pageId changes), cancel old observers
     private var observerJob: Job? = null
+    private var pageNavigation: Job? = null
+    private var afterPenLift: Job? = null
 
     companion object {
         val changePage = MutableSharedFlow<String>(extraBufferCapacity = 1)
@@ -63,9 +68,9 @@ class EditorControlTower(
 
         scope.launch(observerJob!!) {
             changePage.collect { pageId ->
+                if (!DrawCanvas.awaitPenUp()) return@collect
                 logEditorControlTower.d("Change to page $pageId")
                 switchPage(pageId)
-                page.changePage(pageId)
                 refreshScreen()
             }
         }
@@ -76,6 +81,8 @@ class EditorControlTower(
      * Called from DisposableEffect.onDispose in MainScreen when pageId changes.
      */
     fun cancelObservers() {
+        afterPenLift?.cancel()
+        pageNavigation?.cancel()
         observerJob?.let { job ->
             if (job.isActive) {
                 logEditorControlTower.i("Cancelling EditorControlTower observers")
@@ -101,6 +108,7 @@ class EditorControlTower(
      * MIRRORS MainScreen LaunchedEffect logic exactly.
      */
     fun loadPage(pageId: String, date: String) {
+        afterPenLift?.cancel()
         page.changePage(pageId)           // Update PageView
         state.dayDate = date              // Update date STRING
 
@@ -112,10 +120,6 @@ class EditorControlTower(
         state.refreshDayPageInfo()        // Refresh day page info
         history.cleanHistory()            // Clear undo history
 
-        // Notify UI to redraw
-        scope.launch {
-            DrawCanvas.refreshUi.emit(Unit)
-        }
     }
 
     /**
@@ -191,46 +195,71 @@ class EditorControlTower(
     }
 
     // Day page navigation (for calendar mode)
-    fun goToNextDayPage() {
-        logEditorControlTower.i("Going to next day page")
-        val next = state.getNextDayPage()
-        if (next != null) {
-            switchDayPage(next)
-        } else if (state.isOnLastDayPage()) {
-            // On the last page: add a new one
-            if (state.dayDate == null) return
-            val meetingId = state.appRepository.pageRepository.getById(state.currentPageId)?.linkedEventId
-            val newPageId = state.createNewDayPage()
-            if (newPageId != null) {
-                // Meeting notes run on (Oct 2026): a page added after a meeting's page belongs to that meeting
-                meetingId?.let { eventId ->
-                    scope.launch(Dispatchers.IO) { state.appRepository.pageRepository.setLinkedEventId(newPageId, eventId) }
-                }
-                switchDayPage(newPageId)
-            }
-        }
-    }
+    fun goToNextDayPage() = navigateDay(step = 1)
 
-    fun goToPreviousDayPage() {
-        logEditorControlTower.i("Going to previous day page")
-        val previous = state.getPreviousDayPage()
-        if (previous != null) {
-            switchDayPage(previous)
-        }
-    }
+    fun goToPreviousDayPage() = navigateDay(step = -1)
 
     /**
      * Navigate directly to a specific page by ID.
      * Used by PageManagementDialog when user taps a page thumbnail.
      */
-    fun navigateToPage(pageId: String) {
-        val dayDate = state.dayDate ?: return
-        val pageInfo = state.dayPageInfo ?: return
-        if (pageId !in pageInfo.pageIds) {
-            logEditorControlTower.w("navigateToPage: pageId $pageId not in current day")
-            return
+    fun navigateToPage(pageId: String) = navigateDay(selectedId = pageId)
+
+    private fun navigateDay(step: Int = 0, selectedId: String? = null) {
+        if (pageNavigation?.isActive == true) return
+        afterPenLift?.cancel()
+        val date = state.dayDate ?: return
+        val fromId = state.currentPageId
+        val generation = page.bindingGeneration
+        val visible = DrawCanvas.active()?.page === page && !DrawCanvas.canvasHostModalVisible.value
+        fun currentRequest() = generation == page.bindingGeneration &&
+            (!visible || (DrawCanvas.active()?.page === page && !DrawCanvas.canvasHostModalVisible.value))
+        fun stillBound() = currentRequest() && state.dayDate == date &&
+            state.currentPageId == fromId && page.currentPageId == fromId
+
+        pageNavigation = scope.launch(Dispatchers.Main.immediate) {
+            if (!DrawCanvas.awaitPenUp()) {
+                if (DrawCanvas.penContact.value) {
+                    // No polling during a long stroke. A new tap or page replaces this request.
+                    afterPenLift = scope.launch {
+                        DrawCanvas.penContact.first { !it }
+                        afterPenLift = null
+                        if (stillBound()) navigateDay(step, selectedId)
+                    }
+                } else {
+                    com.boox.day.ui.showHint("The page is still busy. Please try again.", scope)
+                }
+                return@launch
+            }
+            if (!stillBound()) return@launch
+            val owner = coroutineContext[Job]
+            var result: DayPageInfo? = null
+            var failed = false
+            page.pausePageInput()
+            try {
+                PagePersistenceWriter.submit("navigate day page") {
+                    if (owner?.isActive == true && currentRequest()) {
+                        try {
+                            result = state.appRepository.dayPageRepository.navigate(date, fromId, step, selectedId) {
+                                owner.isActive && currentRequest()
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            failed = true
+                            throw e
+                        }
+                    }
+                }.join()
+                // No second pen wait after committing the new ID. Publish in this Main turn.
+                if (!stillBound()) return@launch
+                if (failed) com.boox.day.ui.showHint("Could not open the page. Please try again.", scope)
+                val info = result ?: return@launch
+                switchDayPage(info.openPageId ?: return@launch, info)
+            } finally {
+                page.resumePageInput(generation)
+            }
         }
-        switchDayPage(pageId)
     }
 
     /**
@@ -462,16 +491,12 @@ class EditorControlTower(
         }
     }
 
-    private fun switchDayPage(newPageId: String) {
-        val dayDate = state.dayDate ?: return
-        state.appRepository.dayPageRepository.setOpenPageId(dayDate, newPageId)
+    private fun switchDayPage(newPageId: String, info: DayPageInfo? = null) {
+        // Both navigation and deletion have already committed the open page and its cache entry.
         state.changePage(newPageId)
-        state.refreshDayPageInfo()
+        if (info == null) state.refreshDayPageInfo() else state.publishDayPageInfo(info)
         history.cleanHistory()
         page.changePage(newPageId)
-        scope.launch {
-            DrawCanvas.refreshUi.emit(Unit)
-        }
     }
 
     fun undo() {

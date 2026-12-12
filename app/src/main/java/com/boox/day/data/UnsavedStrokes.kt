@@ -13,110 +13,207 @@ import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Ink whose save failed (storage full, a database error), kept and tried again until it is saved
- * (Dec 2026). Before, a failed insert was only logged: the stroke stayed on screen, looked saved,
- * and was gone after a restart.
+ * A failed page write must survive a subsequent move, erase or undo. Keep the final
+ * changes by ID until the whole edit commits. In particular, an erase can replace
+ * one stored stroke with several fragments under different IDs.
  *
- * - [keep] takes the strokes of a failed insert, tells the user once, and starts the retries.
- * - [drop] forgets strokes the user removed since (erase, move, undo), so a retry can't bring them back.
- * - Retries run on [PagePersistenceWriter], in order with every other page write, with a growing
- *   wait. They last as long as the process: ink still unsaved when the app is closed is lost, which
- *   is what the message says.
+ * All writes and retries run on [PagePersistenceWriter]. Normal writing takes no
+ * snapshot and adds no disk work. Only failed pages accumulate edits, in memory,
+ * for the life of this process. Explicit deletion retires the affected work.
  */
 object UnsavedStrokes {
     private const val FIRST_WAIT_MS = 3_000L
     private const val MAX_WAIT_MS = 60_000L
 
     private val log = TaggedLog("UnsavedStrokes")
-    private val pending = LinkedHashMap<String, Stroke>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val pending = linkedMapOf<String, Changes>()
+    private val replacements = mutableMapOf<String, Int>()
     private var retryJob: Job? = null
+    // Clear may run while a stroke is still queued. Only cleared pages need a token.
+    private val cleared = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
-    /** Tells the user: false = some writing isn't saved yet, true = it is saved now. Set by the app. */
+    private class Changes {
+        val removed = linkedSetOf<String>()
+        val ink = linkedMapOf<String, Stroke>()
+
+        fun add(ids: List<String>, strokes: List<Stroke>) {
+            for (id in ids) {
+                ink.remove(id)
+                removed.add(id)
+            }
+            for (stroke in strokes) ink[stroke.id] = stroke
+        }
+    }
+
     @Volatile
     var tell: (saved: Boolean) -> Unit = {}
 
-    /** Writes one page's strokes; throws when the write fails. Replaced in tests. */
+    /** False means the page was removed. Tests substitute a failing store. */
     @Volatile
-    internal var save: (Context, String, List<Stroke>) -> Unit = { app, pageId, strokes ->
-        PagePersistenceGate.withWrite(pageId) {
-            val db = AppDatabase.getDatabase(app)
-            // A page deleted since takes its ink along
-            if (db.pageDao().getById(pageId) != null) db.strokeDao().create(strokes)
+    internal var save: (Context, String, List<String>, List<Stroke>) -> Boolean = { app, pageId, ids, ink ->
+        val db = AppDatabase.getDatabase(app)
+        if (db.pageDao().getById(pageId) == null) false else {
+            val dao = db.strokeDao()
+            when {
+                ids.isEmpty() -> dao.create(ink)
+                ink.isEmpty() -> dao.deleteByIdsOnPage(pageId, ids)
+                else -> dao.replaceOnPage(pageId, ids, ink)
+            }
+            true
         }
     }
 
-    fun pendingCount(): Int = synchronized(pending) { pending.size }
+    fun hasPending(pageId: String): Boolean = synchronized(pending) {
+        pageId in pending || pageId in replacements
+    }
 
-    /** [strokes] could not be saved: they are kept, the user is told, and saving is tried again. */
-    fun keep(context: Context, strokes: List<Stroke>) {
-        if (strokes.isEmpty()) return
-        val app = context.applicationContext
-        val start = synchronized(pending) {
-            strokes.forEach { pending[it.id] = it }
-            if (retryJob != null) false else {
-                retryJob = scope.launch { retryUntilSaved(app) }
-                true
+    // Moving ink keeps its IDs. A task move cannot detect this kind of queued
+    // change by comparing IDs in the cache and database. Reserve before display.
+    internal fun replaceVisible(context: Context, pageId: String, ids: List<String>, ink: List<Stroke>): Job {
+        synchronized(pending) { replacements[pageId] = (replacements[pageId] ?: 0) + 1 }
+        fun release() {
+            synchronized(pending) {
+                val left = replacements.getValue(pageId) - 1
+                if (left == 0) replacements.remove(pageId) else replacements[pageId] = left
             }
         }
-        if (start) tell(false)
+        val job = try {
+            PageDataManager.replaceStrokes(pageId, ids, ink)
+            submit(context, pageId, ids, ink)
+        } catch (e: Throwable) {
+            release()
+            throw e
+        }
+        job.invokeOnCompletion { release() }
+        return job
     }
 
-    /** The user removed these strokes: they are not saved later. */
-    fun drop(ids: Collection<String>) {
-        if (ids.isEmpty()) return
-        synchronized(pending) {
-            if (pending.isNotEmpty()) ids.forEach { pending.remove(it) }
+    internal fun pendingCount(): Int = synchronized(pending) {
+        pending.values.sumOf { it.ink.size + it.removed.count { id -> id !in it.ink } }
+    }
+
+    fun submit(context: Context, pageId: String, removed: List<String>, ink: List<Stroke>): Job {
+        val app = context.applicationContext
+        val generation = cleared[pageId]
+        return PagePersistenceWriter.submit("save page ink") {
+            write(app, pageId, removed, ink, generation)
         }
     }
 
-    /** The page was emptied: none of its ink is saved later. */
+    internal fun write(
+        context: Context, pageId: String, removed: List<String>, ink: List<Stroke>,
+        generation: Any? = cleared[pageId]
+    ) {
+        if (ink.isEmpty() && removed.isEmpty()) return
+        require(ink.all { it.pageId == pageId })
+        PagePersistenceGate.withWrite(pageId) {
+            if (generation === cleared[pageId]) writeLocked(context.applicationContext, pageId, removed, ink)
+        }
+    }
+
+    private fun writeLocked(app: Context, pageId: String, removed: List<String>, ink: List<Stroke>) {
+        synchronized(pending) {
+            // Do not commit a fragment or an inverse ahead of the edit that produced it.
+            pending[pageId]?.let { previous ->
+                // An unrelated new stroke can still save immediately after storage recovers.
+                fun overlaps(id: String) = id in previous.ink || id in previous.removed
+                if (removed.any(::overlaps) || ink.any { overlaps(it.id) }) {
+                    previous.add(removed, ink)
+                    return
+                }
+            }
+        }
+        try {
+            save(app, pageId, removed, ink)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.e("Ink save failed: ${e.javaClass.simpleName}")
+            val warn = synchronized(pending) {
+                val first = pending.isEmpty()
+                pending.getOrPut(pageId) { Changes() }.add(removed, ink)
+                if (retryJob == null) retryJob = scope.launch { retryUntilSaved(app) }
+                first
+            }
+            if (warn) tell(false)
+        }
+    }
+
+    /** Another transaction (for instance a task move) has already committed the removal. */
+    fun drop(pageId: String, ids: Collection<String>) {
+        synchronized(pending) {
+            val page = pending[pageId] ?: return
+            for (id in ids) {
+                page.ink.remove(id)
+                page.removed.remove(id)
+            }
+            if (page.ink.isEmpty() && page.removed.isEmpty()) pending.remove(pageId)
+        }
+    }
+
     fun dropPage(pageId: String) {
-        synchronized(pending) {
-            if (pending.isNotEmpty()) pending.values.removeAll { it.pageId == pageId }
-        }
+        cleared[pageId] = Any()
+        synchronized(pending) { pending.remove(pageId) }
+    }
+
+    /** Preserve an uncommitted edit when a sync or an explicit reload reads older storage. */
+    fun overlay(pageId: String, stored: List<Stroke>): List<Stroke> = synchronized(pending) {
+        val changes = pending[pageId] ?: return stored
+        stored.filterNot { it.id in changes.removed || it.id in changes.ink } + changes.ink.values
     }
 
     private suspend fun retryUntilSaved(app: Context) {
         var wait = FIRST_WAIT_MS
         while (true) {
             delay(wait)
-            PagePersistenceWriter.submit("retry unsaved strokes") { retryOnce(app) }.join()
-            val done = synchronized(pending) {
+            val pages = synchronized(pending) { pending.keys.toList() }
+            // Yield the writer to interactive saves between pages.
+            for (pageId in pages) {
+                PagePersistenceWriter.submit("retry unsaved ink") { retryPage(app, pageId) }.join()
+            }
+            synchronized(pending) {
                 if (pending.isEmpty()) {
                     retryJob = null
-                    true
-                } else false
+                    return
+                }
             }
-            if (done) break
             wait = minOf(MAX_WAIT_MS, wait * 2)
         }
-        tell(true)
     }
 
-    /** One try for every page with unsaved ink; what is saved (or whose page is gone) leaves the list. */
-    internal fun retryOnce(app: Context) {
-        val byPage = synchronized(pending) { pending.values.groupBy { it.pageId } }
-        for ((pageId, strokes) in byPage) {
-            // Only what is still waiting: a stroke removed since must not come back
-            val waiting = synchronized(pending) { strokes.filter { pending[it.id] === it } }
-            if (waiting.isEmpty()) continue
-            try {
-                save(app, pageId, waiting)
-                synchronized(pending) { waiting.forEach { if (pending[it.id] === it) pending.remove(it.id) } }
-                log.i("Saved ${waiting.size} strokes that had failed to save")
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                log.e("Still can't save ${waiting.size} strokes: ${e.javaClass.simpleName}")
+    private fun retryPage(app: Context, pageId: String) {
+        PagePersistenceGate.withWrite(pageId) { retryLocked(app, pageId) }
+    }
+
+    private fun retryLocked(app: Context, pageId: String) {
+        val (changes, ids, ink) = synchronized(pending) {
+            val page = pending[pageId] ?: return
+            Triple(page, page.removed.toList(), page.ink.values.toList())
+        }
+        try {
+            val committed = save(app, pageId, ids, ink)
+            val recovered = synchronized(pending) {
+                if (pending[pageId] !== changes) return
+                pending.remove(pageId)
+                committed && pending.isEmpty()
             }
+            if (recovered) tell(true)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            log.e("Ink retry failed: ${e.javaClass.simpleName}")
         }
     }
 
-    /** Tests only. */
+    internal fun retryOnce(app: Context) {
+        synchronized(pending) { pending.keys.toList() }.forEach { retryPage(app, it) }
+    }
+
     internal fun resetForTest() {
         synchronized(pending) {
             pending.clear()
+            cleared.clear()
             retryJob?.cancel()
             retryJob = null
         }

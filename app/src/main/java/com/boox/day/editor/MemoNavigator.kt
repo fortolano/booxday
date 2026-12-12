@@ -413,11 +413,7 @@ class MemoNavigator(
     ) {
         if (com.boox.day.data.PagePersistenceGate.isDeleting(pageId)) return
         val ids = note.map { it.id }
-        com.boox.day.data.PagePersistenceWriter.submit("move overlapping note on $pageId") {
-            com.boox.day.data.PagePersistenceGate.withWrite(pageId) {
-                if (db.pageDao().getById(pageId) != null) db.strokeDao().replaceOnPage(pageId, ids, moved)
-            }
-        }.join()
+        com.boox.day.data.UnsavedStrokes.submit(page.context, pageId, ids, moved).join()
         if (PageDataManager.isPageLoaded(pageId)) PageDataManager.replaceStrokes(pageId, ids, moved)
         PageDataManager.invalidatePreviewCache(pageId)
         com.boox.day.data.ensurePreviewsFullFolder(page.context).listFiles { file -> file.name.startsWith(pageId) }?.forEach { it.delete() }

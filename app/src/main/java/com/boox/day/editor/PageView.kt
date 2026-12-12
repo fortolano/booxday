@@ -11,6 +11,9 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntOffset
 import androidx.core.graphics.createBitmap
@@ -39,6 +42,7 @@ import com.boox.day.editor.drawing.TasksRuledLinesSpec
 import com.boox.day.editor.drawing.drawBg
 import com.boox.day.editor.drawing.drawOnCanvasFromPage
 import com.boox.day.editor.drawing.drawTasksRuledLines
+import com.boox.day.editor.drawing.primeVisibleImages
 import com.boox.day.editor.state.ZOOM_SNAP_THRESHOLD
 import com.boox.day.editor.utils.div
 import com.boox.day.editor.utils.loadPersistBitmap
@@ -49,7 +53,6 @@ import com.boox.day.editor.utils.toIntOffset
 import com.boox.day.ui.SnackState
 import com.boox.day.ui.SnackState.Companion.logAndShowError
 import com.boox.day.PERF_LOGS
-import com.onyx.android.sdk.extension.isNotNull
 import com.boox.day.utils.TaggedLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,13 +60,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.system.measureTimeMillis
 
 const val OVERLAP = 2
 
@@ -74,7 +77,7 @@ const val OVERLAP = 2
 class PageView(
     val context: Context,
     val coroutineScope: CoroutineScope,
-    var currentPageId: String,
+    currentPageId: String,
     var viewWidth: Int,
     var viewHeight: Int,
     val snackManager: SnackState,
@@ -88,6 +91,10 @@ class PageView(
 
     val log = TaggedLog("PageView")
 
+    // EditorSurface reuses the same PageView object. AndroidView.update must see an in-place flip.
+    var currentPageId by mutableStateOf(currentPageId)
+        private set
+
     // Reference to TextBoxState for checking selected text annotations during draw
     // Set by EditorState after PageView is created
     var textBoxState: com.boox.day.editor.state.TextBoxState? = null
@@ -95,6 +102,33 @@ class PageView(
     private val logCache = TaggedLog("PageViewCache")
 
     private var loadingJob: Job? = null
+    private var previewJob: Job? = null
+
+    enum class LoadState { Loading, Ready, Failed }
+
+    var loadState by mutableStateOf(LoadState.Loading)
+        private set
+
+    @Volatile
+    internal var navigationPending = false
+        private set
+
+    /** Pause the SDK synchronously, before replacing the binding or enqueuing an arrow tap. */
+    internal fun pausePageInput() {
+        if (navigationPending) return
+        navigationPending = true
+        DrawCanvas.active()?.pausePageInput(this)
+    }
+
+    internal fun resumePageInput(generation: Long) {
+        if (generation != bindingGeneration || !navigationPending) return
+        navigationPending = false
+        DrawCanvas.active()?.resumePageInput(this)
+    }
+
+    @Volatile
+    var bindingGeneration = 0L
+        private set
 
     @Volatile
     var windowedBitmap = createBitmap(viewWidth, viewHeight)
@@ -169,7 +203,8 @@ class PageView(
     var scroll: Offset
         get() = PageDataManager.getPageScroll(currentPageId) ?: run {
             val value = Offset(0f, pageFromDb?.scroll?.toFloat() ?: 0f)
-            PageDataManager.setPageScroll(currentPageId, value)
+            // A preview can ask before the database scroll is available.
+            if (pageFromDb != null) PageDataManager.setPageScroll(currentPageId, value)
             value
         }
         set(value) {
@@ -193,9 +228,9 @@ class PageView(
         }
 
 
-    var pageFromDb = appRepository.pageRepository.getById(currentPageId)
+    var pageFromDb by mutableStateOf<Page?>(null)
+        private set
 
-    private var dbStrokes = AppDatabase.getDatabase(context).strokeDao()
     private var dbImages = AppDatabase.getDatabase(context).ImageDao()
 
     val currentPageNumber: Int
@@ -263,10 +298,8 @@ class PageView(
         }
 
         loadRedrawPendingPageId = currentPageId
+        loadPage()
         coroutineScope.launch {
-//            DrawCanvas.refreshUiImmediately.emit(Unit)
-            loadPage()
-            log.d("Page loaded (Init with id: $currentPageId)")
             // PREVIEW SAVER LIFETIME FIX (Oct 2026): the persist collector is started only once per
             // process (collectorStarted), so it must not run on this composition-bound scope. When
             // MainScreen's scope was cancelled (activity recreation, e.g. a Boox DPI change), previews
@@ -295,15 +328,21 @@ class PageView(
      * @param newPageId The unique identifier of the page to switch to.
      */
         fun changePage(newPageId: String) {
+            pausePageInput()
             val oldId = currentPageId
-
+            // The old bitmap belongs to the old binding. Never cache an in-flight preview.
+            val saveOld = cacheBitmapIfSynced(oldId)
+            cleanJob()
+            loadState = LoadState.Loading
+            navigationPending = false
             currentPageId = newPageId
             loadRedrawPendingPageId = newPageId
-            coroutineScope.launch {
+            pageFromDb = null
+            lastPersistEmitTime = 0L
+            coroutineScope.launch(Dispatchers.Default) {
                 updateOnExit(oldId)
-                persistBitmapDebounced(oldId)
+                if (saveOld) PageDataManager.saveTopic.emit(oldId)
             }
-            pageFromDb = appRepository.pageRepository.getById(currentPageId)
             PageDataManager.setPage(newPageId)
             PageDataManager.setExpectedDimensions(newPageId, viewWidth, viewHeight)
             zoomLevel.value = PageDataManager.getPageZoom(currentPageId)
@@ -334,9 +373,7 @@ class PageView(
                 surfaceSynced = true
             }
 
-            coroutineScope.launch {
-                loadPage()
-            }
+            loadPage()
     }
 
     private fun recreateCanvas() {
@@ -364,61 +401,62 @@ class PageView(
         val pageIdToSave = currentPageId
 
         // Cache with validated dimensions
-        if (surfaceSynced) {
-            cacheBitmapIfSynced(pageIdToSave)
-        }
+        val savePage = cacheBitmapIfSynced(pageIdToSave)
 
         coroutineScope.launch(Dispatchers.Default) {
             updateOnExit(pageIdToSave)
-            PageDataManager.forcePersistBitmap(context, pageIdToSave)
+            if (savePage) PageDataManager.forcePersistBitmap(context, pageIdToSave)
         }
         cleanJob()
     }
 
-    private fun loadPage() {
-        logCache.i("Init from persist layer, pageId: $currentPageId")
-        windowedCanvas.scale(zoomLevel.value, zoomLevel.value)
-        val bookId = pageFromDb?.notebookId
-        val loadingPageId = currentPageId
+    fun retryLoad() {
+        if (loadState != LoadState.Failed) return
+        cleanJob()
+        loadState = LoadState.Loading
+        loadRedrawPendingPageId = currentPageId
+        loadPage(retry = true)
+    }
 
-        loadingJob = coroutineScope.launch(Dispatchers.IO) {
+    private fun loadPage(retry: Boolean = false) {
+        if (!retry) windowedCanvas.scale(zoomLevel.value, zoomLevel.value)
+        val id = currentPageId
+        val generation = bindingGeneration
+        loadingJob = coroutineScope.launch(Dispatchers.Main.immediate) {
             try {
-                val timeToLoad = measureTimeMillis {
-                    logCache.d("Start page, id $currentPageId")
-                    PageDataManager.requestPageLoadJoin(appRepository, currentPageId, bookId)
-                    logCache.d("Got page data (PageView.loadPage). id $currentPageId")
+                val metadata = withContext(Dispatchers.IO) {
+                    val page = checkNotNull(appRepository.pageRepository.getById(id))
+                    check(PageDataManager.requestPageLoadJoin(appRepository, id, page.notebookId))
+                    page
                 }
-                logCache.d("All strokes loaded in $timeToLoad ms")
-                // TODO: If we put it in loadPage(…) sometimes it will try to refresh
-                //  without seeing strokes, I have no idea why.
-                coroutineScope.launch(Dispatchers.Main.immediate) {
-                    clearLoadRedrawPending(loadingPageId)
-                    DrawCanvas.forceUpdate.emit(null)
+                if (generation != bindingGeneration || id != currentPageId) return@launch
+                pageFromDb = metadata
+                val images = PageDataManager.imageSnapshot(id)
+                if (images.isNotEmpty()) {
+                    primeVisibleImages(context, images, toPageCoordinates(Rect(0, 0, viewWidth, viewHeight)))
                 }
-                logCache.d("Loaded page from persistent layer $currentPageId")
-                if (!PageDataManager.validatePageDataLoaded(currentPageId))
-                    logCache.e("Page should be loaded, but it is not. $currentPageId")
+                if (generation != bindingGeneration || id != currentPageId) return@launch
+                previewJob?.cancel()
+                drawAreaScreenCoordinates(Rect(0, 0, viewWidth, viewHeight))
+                loadRedrawPendingPageId = null
+                loadState = LoadState.Ready
+                DrawCanvas.active()?.presentLoadedPage(this@PageView)
                 coroutineScope.launch(Dispatchers.Default) {
                     delay(10)
                     PageDataManager.reduceCache(20)
-                    if (bookId.isNotNull())
-                        cacheNeighbors(appRepository, currentPageId, bookId)
+                    if (generation == bindingGeneration) {
+                        metadata.notebookId?.let { cacheNeighbors(appRepository, id, it) }
+                    }
                 }
-            } catch (_: CancellationException) {
-                clearLoadRedrawPending(loadingPageId)
-                val dataStatus = PageDataManager.validatePageDataLoaded(currentPageId)
-                logCache.d("Page loading cancelled, data was loaded correctly: $dataStatus")
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                clearLoadRedrawPending(loadingPageId)
-                val dataStatus = PageDataManager.validatePageDataLoaded(currentPageId)
-                logCache.e("Page loading cancelled, data was loaded correctly: $dataStatus", e)
+                if (generation != bindingGeneration || id != currentPageId) return@launch
+                loadRedrawPendingPageId = null
+                loadState = LoadState.Failed
+                logCache.e("Could not load page $id", e)
             }
         }
-    }
-
-    // A load that ends without its redraw must not keep other full redraws waiting for it.
-    private fun clearLoadRedrawPending(pageId: String) {
-        if (loadRedrawPendingPageId == pageId) loadRedrawPendingPageId = null
     }
 
 
@@ -433,7 +471,6 @@ class PageView(
         // Users should use multi-page system for additional space
 
         saveStrokesToPersistLayer(strokesToAdd)
-        PageDataManager.indexStrokes(coroutineScope, currentPageId)
 
         // Update Page.updatedAt for OCR staleness detection
         persistPageUpdatedAt()
@@ -448,9 +485,8 @@ class PageView(
     }
 
     fun removeStrokes(strokeIds: List<String>) {
-        PageDataManager.removeStrokes(strokeIds, currentPageId)  // Phase 3: locked, no read-then-replace
+        PageDataManager.removeCachedStrokes(strokeIds, currentPageId)
         removeStrokesFromPersistLayer(strokeIds)
-        PageDataManager.indexStrokes(coroutineScope, currentPageId)
         PageDataManager.recomputeHeight(currentPageId)
 
         // Update Page.updatedAt for OCR staleness detection
@@ -470,16 +506,7 @@ class PageView(
         val pageId = currentPageId
         require(replacements.all { it.pageId == pageId })
         if (PagePersistenceGate.isDeleting(pageId)) return
-        PageDataManager.replaceStrokes(pageId, sourceIds, replacements)
-        PagePersistenceWriter.submit("replace erased strokes on $pageId") {
-            PagePersistenceGate.withWrite(pageId) {
-                if (appRepository.pageRepository.getById(pageId) != null) {
-                    dbStrokes.replaceOnPage(pageId, sourceIds, replacements)
-                }
-            }
-            UnsavedStrokes.drop(sourceIds)  // in the writer's order, as in removeStrokesFromPersistLayer
-        }
-        PageDataManager.indexStrokes(coroutineScope, pageId)
+        UnsavedStrokes.replaceVisible(context, pageId, sourceIds, replacements)
         PageDataManager.recomputeHeight(pageId)
         persistPageUpdatedAt()
         persistBitmapDebounced()
@@ -493,27 +520,7 @@ class PageView(
 
     private fun saveStrokesToPersistLayer(strokes: List<Stroke>) {
         val pageId = currentPageId
-        PagePersistenceWriter.submit("insert ${strokes.size} strokes on $pageId") {
-            try {
-                val inserted = PagePersistenceGate.withWrite(pageId) {
-                    if (appRepository.pageRepository.getById(pageId) == null) {
-                        log.d("saveStrokesToPersistLayer: Skipping ${strokes.size} strokes for missing page $pageId")
-                        return@withWrite false
-                    }
-
-                    dbStrokes.create(strokes)
-                    true
-                }
-
-                if (inserted == null) {
-                    log.d("saveStrokesToPersistLayer: Skipping ${strokes.size} strokes for deleting page $pageId")
-                }
-            } catch (e: Exception) {
-                log.e("saveStrokesToPersistLayer: Failed to insert ${strokes.size} strokes for $pageId: ${e.message}", e)
-                // Kept and tried again, and the user is told: the ink on screen is not saved yet
-                UnsavedStrokes.keep(context, strokes)
-            }
-        }
+        UnsavedStrokes.submit(context, pageId, emptyList(), strokes)
     }
 
     private fun saveImagesToPersistLayer(images: List<Image>) {
@@ -666,12 +673,7 @@ class PageView(
         // CROSS-DAY UNDO FIX (A1, Oct 2026): delete only from the page shown now. A stale ID list
         // (undo right after a day/page switch) must never remove another page's strokes.
         val pageId = currentPageId
-        PagePersistenceWriter.submit("delete ${strokeIds.size} strokes on $pageId") {
-            appRepository.strokeRepository.deleteByIdsOnPage(pageId, strokeIds)
-            // In the writer's order: a stroke whose queued insert failed after it was removed
-            // on screen (Undo right after writing) is not saved later
-            UnsavedStrokes.drop(strokeIds)
-        }
+        UnsavedStrokes.submit(context, pageId, strokeIds, emptyList())
     }
 
     private fun removeImagesFromPersistLayer(imageIds: List<String>) {
@@ -782,27 +784,23 @@ class PageView(
         val pageIdSnapshot = currentPageId
         val scrollSnapshot = scroll
         val zoomSnapshot = zoomLevel.value
-        coroutineScope.launch(Dispatchers.IO) {
-            val bitmapFromDisk = loadPersistBitmap(
-                context,
-                pageIdSnapshot,
-                scrollSnapshot,
-                zoomSnapshot,
-                true
-            )
+        val generation = bindingGeneration
+        val targetBitmap = windowedBitmap
+        previewJob?.cancel()
+        if (loadState == LoadState.Loading) previewJob = coroutineScope.launch(Dispatchers.Main.immediate) {
+            val bitmapFromDisk = withContext(Dispatchers.IO) {
+                loadPersistBitmap(context, pageIdSnapshot, scrollSnapshot, zoomSnapshot, true)
+            }
             if (bitmapFromDisk == null || bitmapFromDisk.isRecycled) return@launch
+            if (generation != bindingGeneration || currentPageId != pageIdSnapshot ||
+                loadState != LoadState.Loading || windowedBitmap !== targetBitmap ||
+                scroll != scrollSnapshot || zoomLevel.value != zoomSnapshot) return@launch
             PageDataManager.putPreviewBitmap(pageIdSnapshot, bitmapFromDisk)
-            coroutineScope.launch(Dispatchers.Main.immediate) {
-                if (currentPageId != pageIdSnapshot) return@launch
-                if (PageDataManager.drawPreviewToCanvas(
-                        pageIdSnapshot,
-                        windowedCanvas,
-                        windowedCanvas.width,
-                        windowedCanvas.height
-                    )
-                ) {
-                    DrawCanvas.forceUpdate.emit(null)
-                }
+            // A preview is temporary. Never ask for a full content replay or pen-layer reset.
+            if (PageDataManager.drawPreviewToCanvas(pageIdSnapshot, Canvas(targetBitmap), canvasWidth, canvasHeight)) {
+                DrawCanvas.active()?.takeIf {
+                    it.page === this@PageView && it.isMemosCanvas == DrawCanvas.memoModeChanged.value
+                }?.drawCanvasToView(null)
             }
         }
 
@@ -821,14 +819,10 @@ class PageView(
     }
 
     private fun cleanJob() {
-        //ensure that snack is canceled, even on dispose of the page.
-        CoroutineScope(Dispatchers.IO).launch {
-            PageDataManager.cancelLoadingPage(pageId = currentPageId)
-        }
+        // The shared data fetch can already have another waiter, including a return to this ID.
+        bindingGeneration++
+        previewJob?.cancel()
         loadingJob?.cancel()
-        if (loadingJob?.isActive == true) {
-            log.e("Strokes are still loading, trying to cancel and resume")
-        }
     }
 
 
@@ -1311,6 +1305,7 @@ class PageView(
      * Use this instead of direct cacheBitmap() calls.
      */
     fun cacheBitmapIfSynced(pageId: String = currentPageId): Boolean {
+        if (loadState != LoadState.Ready || pageId != currentPageId) return false
         if (!surfaceSynced) {
             log.d("CACHE_SKIP: Surface not synced for $pageId")
             return false
@@ -1370,6 +1365,7 @@ class PageView(
     // Especially, on major ones -- this persistent bitmap will be used to reinitialize page.
     // if its not correct, might cause ghosting
     private fun persistBitmapDebounced(pageId: String = this.currentPageId) {
+        if (loadState != LoadState.Ready || pageId != currentPageId) return
         val now = System.currentTimeMillis()
 
         // Cache with validated dimensions (not self-validating!)
@@ -1400,9 +1396,15 @@ class PageView(
     }
 
     private fun saveToPersistLayer() {
-        coroutineScope.launch(Dispatchers.IO) {
-            appRepository.pageRepository.updateScroll(currentPageId, scroll.y.toInt())
-            pageFromDb = appRepository.pageRepository.getById(currentPageId)
+        val id = currentPageId
+        val generation = bindingGeneration
+        val offset = scroll.y.toInt()
+        coroutineScope.launch(Dispatchers.Main.immediate) {
+            val saved = withContext(Dispatchers.IO) {
+                appRepository.pageRepository.updateScroll(id, offset)
+                appRepository.pageRepository.getById(id)
+            }
+            if (generation == bindingGeneration && currentPageId == id) pageFromDb = saved
         }
     }
 

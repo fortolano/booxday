@@ -70,7 +70,7 @@ fun EditorSurface(
                 // When PageView is reused and mutated by changePage(), view.page.currentPageId
                 // equals page.currentPageId (same object), making the old check always false.
                 // lastUpdatedPageId stores the pageId from the last updateState() call.
-                if (view.lastUpdatedPageId != page.currentPageId) {
+                if (view.page !== page || view.lastUpdatedPageId != page.currentPageId) {
                     view.updateState(page, state, history)
                 }
             }

@@ -12,6 +12,7 @@ import androidx.room.Update
 import com.boox.day.diagnostics.Log
 import com.boox.day.TAG
 import com.boox.day.data.PagePersistenceGate
+import com.boox.day.data.UnsavedStrokes
 import com.boox.day.data.model.PageBackgrounds
 import java.util.Collections
 import java.util.Date
@@ -41,6 +42,18 @@ data class DayPageInfo(
     val currentIndex: Int,
     val totalPages: Int
 )
+
+/** Relative to the page actually on screen. Only Next from the last page can append. */
+internal fun DayPage.navigationIndex(fromId: String, step: Int, selectedId: String?): Int? {
+    val from = pageIds.indexOf(fromId)
+    if (from < 0) return null
+    val target = when {
+        selectedId != null -> pageIds.indexOf(selectedId)
+        step == -1 || step == 1 -> from + step
+        else -> return null
+    }
+    return target.takeIf { it in 0..pageIds.size && it != from }
+}
 
 @Dao
 interface DayPageDao {
@@ -256,6 +269,33 @@ class DayPageRepository(context: Context) {
         pageIdCache[date] = pageId
     }
 
+    /** Resolve and commit an arrow or thumbnail tap against the same page list. Called on the page writer. */
+    internal fun navigate(
+        date: String, fromId: String, step: Int, selectedId: String?, stillRequested: () -> Boolean
+    ): DayPageInfo? {
+        val info = db.runInTransaction<DayPageInfo?> {
+            // The screen may have changed while Room waited for another writer.
+            if (!stillRequested()) return@runInTransaction null
+            val day = dayPageDao.getByDate(date) ?: return@runInTransaction null
+            val index = day.navigationIndex(fromId, step, selectedId) ?: return@runInTransaction null
+            val ids = if (index == day.pageIds.size) {
+                val previous = pageDao.getById(fromId) ?: return@runInTransaction null
+                // A continuation belongs to the same meeting from its very first committed version.
+                val next = Page(background = PageBackgrounds.forNewPage(appContext), linkedEventId = previous.linkedEventId)
+                pageDao.create(next)
+                (day.pageIds + next.id).also { dayPageDao.setPageIds(date, it) }
+            } else {
+                day.pageIds
+            }
+            dayPageDao.setOpenPageId(date, ids[index])
+            // Throw to roll back the entire change, including a newly appended page.
+            if (!stillRequested()) throw kotlin.coroutines.cancellation.CancellationException("Page navigation superseded")
+            DayPageInfo(date, ids, ids[index], index, ids.size)
+        }
+        info?.openPageId?.let { pageIdCache[date] = it }
+        return info
+    }
+
     /**
      * Get page at specific index
      */
@@ -317,6 +357,7 @@ class DayPageRepository(context: Context) {
                 nextOpen
             }
 
+            UnsavedStrokes.dropPage(pageId)
             // Update cache strictly after transaction commit (including clearing when last page was removed)
             if (newOpenPageId == null) {
                 pageIdCache.remove(date)
@@ -352,9 +393,15 @@ class DayPageRepository(context: Context) {
      * Clear all content from a page (strokes and images) without deleting the page
      */
     fun clearPageContent(pageId: String) {
-        strokeDao.deleteAllForPage(pageId)
-        imageDao.deleteAllForPage(pageId)
-        textAnnotationDao.deleteAllForPage(pageId)
+        // A delayed retry must not restore ink after Clear All, including off-screen pages.
+        PagePersistenceGate.withWrite(pageId) {
+            db.runInTransaction {
+                strokeDao.deleteAllForPage(pageId)
+                imageDao.deleteAllForPage(pageId)
+                textAnnotationDao.deleteAllForPage(pageId)
+            }
+            UnsavedStrokes.dropPage(pageId)
+        }
         Log.i(TAG, "DayPageRepository: Cleared content from page $pageId (strokes, images, text annotations)")
     }
 
@@ -441,6 +488,7 @@ class DayPageRepository(context: Context) {
             }
         }
         deleteAllLocked(0)
+        pageIds.forEach(UnsavedStrokes::dropPage)
         pageIdCache.remove(date)
     }
 

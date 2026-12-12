@@ -628,7 +628,7 @@ object PageDataManager {
     private var currentPage = ""  // Kept for backward compatibility
 
     private val accessLock = Any() // Lock for accessing Images, Strokes, Backgrounds & derived
-    private var entrySizeMB = LinkedHashMap<String, Int>()
+    private val entryBytes = LinkedHashMap<String, Long>()
 
     private val jobLock = Mutex()
     private val dataLoadingJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
@@ -679,12 +679,12 @@ object PageDataManager {
                     existing
                 }
 
-                existing?.isCompleted == true -> {
+                existing?.isCompleted == true && !existing.isCancelled && areListInitialized(pageId) -> {
                     log.d("Page($pageId) already in memory, stroke number ${strokes[pageId]?.size}")
                     existing
                 }
 
-                existing == null || existing.isCancelled -> {
+                existing == null || existing.isCancelled || existing.isCompleted -> {
                     // Cancel any previous job, without current, next and previous page
                     if (bookId.isNotNull())
                         cancelUnnecessaryLoading(appRepository, pageId, bookId)
@@ -707,9 +707,13 @@ object PageDataManager {
      */
     suspend fun requestPageLoadJoin(
         appRepository: AppRepository, pageId: String, bookId: String?
-    ) {
-        log.d("requestPageLoadJoin($pageId)")
-        getOrStartLoadingJob(appRepository, pageId, bookId).join()
+    ): Boolean {
+        val job = getOrStartLoadingJob(appRepository, pageId, bookId)
+        job.join()
+        // A failed loader catches its exception and detaches itself. Joining
+        // alone cannot distinguish that from a successful load.
+        return !job.isCancelled && jobLock.withLock { dataLoadingJobs[pageId] === job } &&
+            areListInitialized(pageId)
     }
 
     private fun cancelUnnecessaryLoading(
@@ -971,17 +975,16 @@ object PageDataManager {
             if (undecodable.isNotEmpty()) {
                 log.e("PAGE_LOAD: skipped ${undecodable.size} undecodable stroke(s) on page $pageId: ${undecodable.map { it.id }}")
             }
-            cacheStrokes(pageId, strokesToShow)
+            cacheStrokes(pageId, UnsavedStrokes.overlay(pageId, strokesToShow))
             cacheImages(pageId, fetched.images)
             cacheTextAnnotations(pageId, fetched.textAnnotations)
             cacheAttachments(pageId, fetched.attachments)
 
             recomputeHeight(pageId)
             indexImages(coroutineScope, pageId)
-            indexStrokes(coroutineScope, pageId)
             indexTextAnnotations(coroutineScope, pageId)
             indexAttachments(coroutineScope, pageId)
-            calculateMemoryUsage(pageId, 1)
+            recordContentSize(pageId)
         } catch (e: CancellationException) {
             log.w("Loading of page $pageId was cancelled.")
             if (!validatePageDataLoaded(pageId)) removePageInternal(pageId, expectedJob = coroutineScope.coroutineContext[Job])
@@ -1048,7 +1051,7 @@ object PageDataManager {
 
     private fun areListInitialized(pageId: String): Boolean {
         return synchronized(accessLock) {
-            strokes.containsKey(pageId) && images.containsKey(pageId) && entrySizeMB.containsKey(
+            strokes.containsKey(pageId) && images.containsKey(pageId) && entryBytes.containsKey(
                 pageId
             )
         }
@@ -1366,6 +1369,7 @@ object PageDataManager {
      */
     fun invalidatePageCache(pageId: String) {
         synchronized(accessLock) {
+            entryBytes.remove(pageId)
             strokes.remove(pageId)
             strokesById.remove(pageId)
             images.remove(pageId)
@@ -1407,10 +1411,7 @@ object PageDataManager {
     ): Boolean {
         val updated = synchronized(accessLock) {
             if (pageId !in strokes) return@synchronized false
-            strokes[pageId] = newStrokes.toMutableList()
-            strokesById[pageId] = hashMapOf<String, Stroke>().apply {
-                for (s in newStrokes) put(s.id, s)
-            }
+            setStrokes(pageId, UnsavedStrokes.overlay(pageId, newStrokes))
             images[pageId] = newImages.toMutableList()
             imagesById[pageId] = hashMapOf<String, Image>().apply {
                 for (i in newImages) put(i.id, i)
@@ -1473,6 +1474,7 @@ object PageDataManager {
     fun setStrokes(pageId: String, strokes: List<Stroke>) {
         synchronized(accessLock) {
             this.strokes[pageId] = strokes.toMutableList()
+            strokesById[pageId] = strokes.associateByTo(HashMap()) { it.id }
         }
     }
 
@@ -1486,10 +1488,9 @@ object PageDataManager {
         synchronized(accessLock) {
             val list = strokes.getOrPut(pageId) { mutableListOf() }
             val map = strokesById.getOrPut(pageId) { hashMapOf() }
-            val presentIds = list.mapTo(HashSet(list.size)) { it.id }
-            val newStrokes = strokesToAdd.filter { presentIds.add(it.id) }
-            list.addAll(newStrokes)
-            newStrokes.forEach { map[it.id] = it }
+            for (stroke in strokesToAdd) {
+                if (map.putIfAbsent(stroke.id, stroke) == null) list.add(stroke)
+            }
         }
     }
 
@@ -1497,13 +1498,13 @@ object PageDataManager {
     fun replaceStrokes(pageId: String, sourceIds: List<String>, replacements: List<Stroke>) {
         require(replacements.all { it.pageId == pageId })
         synchronized(accessLock) {
-            removeStrokes(sourceIds, pageId)
+            removeCachedStrokes(sourceIds, pageId)
             appendStrokes(pageId, replacements)
         }
     }
 
     fun removeStroke(pageId: String, strokeId: String) {
-        UnsavedStrokes.drop(listOf(strokeId))  // removed ink is not saved later
+        UnsavedStrokes.drop(pageId, listOf(strokeId))
         synchronized(accessLock) {
             strokes[pageId]?.removeAll { it.id == strokeId }
             strokesById[pageId]?.remove(strokeId)
@@ -1515,8 +1516,14 @@ object PageDataManager {
      * Used when migrating strokes between pages (e.g., task move).
      */
     fun removeStrokes(strokeIds: List<String>, pageId: String) {
+        UnsavedStrokes.drop(pageId, strokeIds)
+        removeCachedStrokes(strokeIds, pageId)
+    }
+
+    // An editor cache change is not a committed deletion. The ordered writer
+    // must first account for any previous failure under these same IDs.
+    internal fun removeCachedStrokes(strokeIds: List<String>, pageId: String) {
         if (strokeIds.isEmpty()) return
-        UnsavedStrokes.drop(strokeIds)  // removed ink is not saved later
         synchronized(accessLock) {
             val strokeIdSet = strokeIds.toSet()
             strokes[pageId]?.removeAll { it.id in strokeIdSet }
@@ -1540,12 +1547,7 @@ object PageDataManager {
         val loading = isLoadInProgress(pageId)
         synchronized(accessLock) {
             if (!strokes.containsKey(pageId) && !loading) return
-            val list = strokes.getOrPut(pageId) { mutableListOf() }
-            val map = strokesById.getOrPut(pageId) { hashMapOf() }
-            val presentIds = list.mapTo(HashSet(list.size)) { it.id }
-            val newStrokes = strokesToAdd.filter { presentIds.add(it.id) }
-            list.addAll(newStrokes)
-            newStrokes.forEach { map[it.id] = it }
+            appendStrokes(pageId, strokesToAdd)
         }
     }
 
@@ -1561,8 +1563,13 @@ object PageDataManager {
 
     fun getImages(pageId: String): List<Image> = images[pageId] ?: emptyList()
 
+    /** Image loading on IO must not iterate a mutable editor list. */
+    fun imageSnapshot(pageId: String): List<Image> = synchronized(accessLock) {
+        images[pageId]?.toList().orEmpty()
+    }
+
     fun setImages(pageId: String, images: List<Image>) {
-        this.images[pageId] = images.toMutableList()
+        synchronized(accessLock) { this.images[pageId] = images.toMutableList() }
     }
 
     fun getTextAnnotations(pageId: String): List<TextAnnotation> = textAnnotations[pageId] ?: emptyList()
@@ -1619,15 +1626,6 @@ object PageDataManager {
         return attachmentsById[pageId]?.get(attachmentId)
     }
 
-    // Phase 3 (Oct 2026): under the lock, and no crash when the page was evicted meanwhile
-    fun indexStrokes(scope: CoroutineScope, pageId: String) {
-        scope.launch {
-            synchronized(accessLock) {
-                val list = strokes[pageId] ?: return@synchronized
-                strokesById[pageId] = HashMap(list.associateBy { it.id })
-            }
-        }
-    }
 
     fun indexImages(scope: CoroutineScope, pageId: String) {
         scope.launch {
@@ -1684,17 +1682,10 @@ object PageDataManager {
 
     private fun cacheStrokes(pageId: String, strokes: List<Stroke>) {
         synchronized(accessLock) {
-            if (!this.strokes.containsKey(pageId)) {
-                this.strokes[pageId] = strokes.toMutableList()
-            } else {
-                log.d("Joining strokes drawn during page loading and existing strokes")
-                // T6: merge by stroke ID — strokes added while loading are also in the DB copy
-                val existing = this.strokes[pageId]
-                if (existing != null) {
-                    val presentIds = existing.mapTo(HashSet(existing.size)) { it.id }
-                    existing.addAll(strokes.filter { presentIds.add(it.id) })
-                }
-            }
+            // Keep any edits made while the load was running. Build the lookup in
+            // this same critical section, so the next append never has to rescan.
+            if (pageId in this.strokes) appendStrokes(pageId, strokes)
+            else setStrokes(pageId, strokes)
         }
     }
 
@@ -1955,18 +1946,16 @@ object PageDataManager {
     }
 
     fun updateOnExit(targetPageId: String) {
-        log.i("Page exit, is page loaded: ${validatePageDataLoaded(targetPageId)}")
         if (validatePageDataLoaded(targetPageId)) {
             recomputeHeight(targetPageId)
-            calculateMemoryUsage(targetPageId, 0)
+            recordContentSize(targetPageId)
             // TODO: if we exited the book, we should clear the cache.
         }
     }
 
     /** --- cleaning and memory management ---- **/
 
-    @Volatile
-    private var currentCacheSizeMB = 0
+    private const val MIB = 1024L * 1024L
 
     fun removePage(pageId: String): Boolean = removePageInternal(pageId, expectedJob = null)
 
@@ -1980,8 +1969,8 @@ object PageDataManager {
             log.d("Skipping removal of active page: pageId=$pageId, currentPage=$currentPage, isActive=$isActive")
             return false
         }
-        if (hasPendingPersist(pageId)) {
-            // Its bitmap is needed for the save waiting for the pen to rest
+        if (hasPendingPersist(pageId) || UnsavedStrokes.hasPending(pageId)) {
+            // An evicted page could reload older ink before the retry commits
             log.d("Skipping removal of page $pageId: image save pending")
             return false
         }
@@ -2013,8 +2002,7 @@ object PageDataManager {
                     dataLoadingJobs.remove(pageId, job)
                 }
             }
-            currentCacheSizeMB -= entrySizeMB[pageId] ?: 0
-            entrySizeMB.remove(pageId)
+            entryBytes.remove(pageId)
 
             // Unlink and possibly remove background
             val key = pageToBackgroundKey.remove(pageId)
@@ -2094,14 +2082,14 @@ object PageDataManager {
         val entries = jobLock.withLock {
             dataLoadingJobs.entries.map { it.key to it.value }.also { snapshot ->
                 for ((id, job) in snapshot) {
-                    if (id != currentPage && !protectedPages.contains(id) && !hasPendingPersist(id)) {
+                    if (id != currentPage && !protectedPages.contains(id) && !hasPendingPersist(id) && !UnsavedStrokes.hasPending(id)) {
                         dataLoadingJobs.remove(id, job)
                     }
                 }
             }
         }
         for ((id, job) in entries) {
-            if (id == currentPage || protectedPages.contains(id) || hasPendingPersist(id)) continue
+            if (id == currentPage || protectedPages.contains(id) || hasPendingPersist(id) || UnsavedStrokes.hasPending(id)) continue
             if (job.isActive) job.cancel()
             log.d("Clearing page $id, requested by clearAllPages")
             removePageInternal(id, expectedJob = job)
@@ -2116,7 +2104,7 @@ object PageDataManager {
     }
 
     fun getUsedMemory(): Int {
-        return currentCacheSizeMB
+        return (estimatedCacheBytes() / MIB).toInt()
     }
 
     fun reduceCache(maxPages: Int) {
@@ -2133,7 +2121,7 @@ object PageDataManager {
 
                 // Check against ALL protected pages, not just currentPage
                 val isActive = protectedPages.contains(pageId)
-                if (isActive || pageId == currentPage || hasPendingPersist(pageId)) {
+                if (isActive || pageId == currentPage || hasPendingPersist(pageId) || UnsavedStrokes.hasPending(pageId)) {
                     continue // Skip active pages and pages whose image save is pending
                 }
                 candidates.add(pageId)
@@ -2148,7 +2136,6 @@ object PageDataManager {
             log.d("Clearing page (oldest) $pageId, requested by reduceCache")
             if (!removePage(pageId)) {
                 log.w("Skipped removing page $pageId (became active during cache cleanup)")
-                break
             }
         }
 
@@ -2158,56 +2145,27 @@ object PageDataManager {
         }
     }
 
-    // sign: if 1, add, if -1, remove, if 0 don't modify
-    private fun calculateMemoryUsage(pageId: String, sign: Int = 1): Int {
-        return synchronized(accessLock) {
-            var totalBytes = 0L
+    // Replacing a page estimate must not add it a second time or leave the old
+    // amount charged. Keep bytes until reporting, even for small pages.
+    private fun recordContentSize(pageId: String) = synchronized(accessLock) {
+        val lines = strokes[pageId] ?: return@synchronized
+        entryBytes[pageId] = lines.sumOf { 136L + it.points.size * 32L } +
+            images[pageId].orEmpty().size * 100L + 160L
+    }
 
-            // 1. Calculate strokes memory
-            strokes[pageId]?.let { strokeList ->
-                totalBytes += strokeList.sumOf { stroke ->
-                    // Stroke object base size (~120 bytes)
-                    var strokeMemory = 120L
-                    // Points memory (32 bytes per StrokePoint)
-                    strokeMemory += stroke.points.size * 32L
-                    // Bounding box (4 floats = 16 bytes)
-                    strokeMemory += 16L
-                    strokeMemory
-                }
+    // Only sampled for diagnostics and memory pressure. A background can be
+    // shared and an editor can hold more than one bitmap size for a page.
+    private fun estimatedCacheBytes(): Long = synchronized(accessLock) {
+        val seen = java.util.IdentityHashMap<Bitmap, Boolean>()
+        var bytes = entryBytes.values.sum()
+        fun count(bitmap: Bitmap?) {
+            if (bitmap != null && !bitmap.isRecycled && seen.put(bitmap, true) == null) {
+                bytes += bitmap.allocationByteCount
             }
-
-            // 2. Calculate images memory (average 100 bytes per image)
-            totalBytes += images.size.times(100L)
-
-
-            // 3. Calculate background memory
-            backgroundCache[pageToBackgroundKey[pageId]]?.let { background ->
-                background.bitmap?.let { bitmap ->
-                    totalBytes += bitmap.allocationByteCount.toLong()
-                }
-                // Background metadata (approx 50 bytes)
-                totalBytes += 50L
-            }
-
-            // 4. Calculate cached bitmap memory
-            val bitmap = synchronized(bitmapCacheLock) {
-                bitmapCache.entries.firstOrNull { it.key.pageId == pageId }?.value?.bitmap
-            }
-            bitmap?.let {
-                if (!it.isRecycled) {
-                    totalBytes += it.allocationByteCount.toLong()
-                }
-            }
-
-            // 5. Add map entry overhead (approx 40 bytes per entry)
-            totalBytes += 40L * 4 // 4 maps (strokes, images, backgrounds, bitmaps)
-
-            // Convert to MB and update cache
-            val memoryUsedMB = (totalBytes / (1024 * 1024)).toInt()
-            entrySizeMB[pageId] = memoryUsedMB
-            currentCacheSizeMB += memoryUsedMB * sign
-            memoryUsedMB
         }
+        backgroundCache.values.forEach { count(it.bitmap) }
+        synchronized(bitmapCacheLock) { bitmapCache.values.forEach { count(it.bitmap) } }
+        bytes
     }
 
     private fun clearAllCache() {
@@ -2229,21 +2187,16 @@ object PageDataManager {
     }
 
     private fun freeMemory(cacheSizeLimit: Int): Boolean {
-        log.d("freeMemory($cacheSizeLimit)")
-        synchronized(accessLock) {
-            // A page whose image save is pending keeps its bitmap until saved (a few seconds)
-            val pagesToRemove = strokes.keys.filter { it != currentPage && !hasPendingPersist(it) }
-            for (pageId in pagesToRemove) {
-                if (currentCacheSizeMB <= cacheSizeLimit) break
-                log.d("Clearing page (all except current) $pageId, requested by freeMemory")
-                if(!removePage(pageId)) {
-                    log.w("Skipped removing page $pageId (became active during memory cleanup)")
-                    break
-                }
-            }
-            currentCacheSizeMB = maxOf(0, currentCacheSizeMB)
-            return currentCacheSizeMB <= cacheSizeLimit
+        val limit = cacheSizeLimit * MIB
+        val candidates = synchronized(accessLock) {
+            strokes.keys.filter { it != currentPage && it !in protectedPages && !hasPendingPersist(it) }
         }
+        for (pageId in candidates) {
+            if (estimatedCacheBytes() <= limit) return true
+            // Recheck protection at removal. A busy page need not prevent a later eviction.
+            removePage(pageId)
+        }
+        return estimatedCacheBytes() <= limit
     }
 
     /**
@@ -2264,7 +2217,7 @@ object PageDataManager {
         context.registerComponentCallbacks(object : ComponentCallbacks2 {
             @Suppress("DEPRECATION")
             override fun onTrimMemory(level: Int) {
-                log.d("onTrimMemory: $level, currentCacheSizeMB: $currentCacheSizeMB")
+                log.d("onTrimMemory: $level")
                 when (level) {
                     // for API <34
                     ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> {
@@ -2286,7 +2239,7 @@ object PageDataManager {
                 }
                 // Notify registered callbacks for repository cache clearing
                 memoryPressureCallbacks.forEach { it.onMemoryPressure(level) }
-                log.d("after trim currentCacheSizeMB: $currentCacheSizeMB")
+                log.d("after trim currentCacheSizeMB: ${getUsedMemory()}")
             }
 
             override fun onConfigurationChanged(newConfig: Configuration) {

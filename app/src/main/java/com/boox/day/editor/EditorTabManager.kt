@@ -122,7 +122,7 @@ class EditorTabManager(
 
         // If Memos is the current tab, set it as active to enable its TouchHelper
         if (currentTab.value == EditorTab.Memos) {
-            DrawCanvas.activeCanvasPageId.value = state.pageId
+            DrawCanvas.activeCanvasPageId.value = state.currentPageId
         }
     }
 
@@ -138,7 +138,7 @@ class EditorTabManager(
 
         // If Tasks is the current tab, set it as active to enable its TouchHelper
         if (currentTab.value == EditorTab.Tasks) {
-            DrawCanvas.activeCanvasPageId.value = state.pageId
+            DrawCanvas.activeCanvasPageId.value = state.currentPageId
         }
     }
 
@@ -250,7 +250,7 @@ class EditorTabManager(
 
         // TOUCHHELPER FIX: Set active canvas so only Memos TouchHelper receives pen input
         // This prevents strokes from going to the wrong (Tasks) page
-        DrawCanvas.activeCanvasPageId.value = _memosEditorState.value?.pageId
+        DrawCanvas.activeCanvasPageId.value = _memosEditorState.value?.currentPageId
 
         // NOTE: Removed forceUpdate.tryEmit(null) - it was causing stroke clearing bug
         // The e-ink refresh is handled by reactivateRawDrawing() via drawCanvasToView()
@@ -272,7 +272,7 @@ class EditorTabManager(
         if (currentTab.value == EditorTab.Tasks) return  // Already on Tasks    
 
         val tasksDate = _tasksEditorState.value?.dayDate
-        val tasksPageId = _tasksEditorState.value?.pageId
+        val tasksPageId = _tasksEditorState.value?.currentPageId
 
         // STALENESS CHECK: If active tab is becoming visible but has old data (due to lazy load), force update
         if (targetPageId != null && tasksPageId != targetPageId) {
@@ -296,7 +296,7 @@ class EditorTabManager(
 
         // TOUCHHELPER FIX: Set active canvas so only Tasks TouchHelper receives pen input
         // This prevents strokes from going to the wrong (Memos) page
-        DrawCanvas.activeCanvasPageId.value = _tasksEditorState.value?.pageId
+        DrawCanvas.activeCanvasPageId.value = _tasksEditorState.value?.currentPageId
 
         // NOTE: Removed forceUpdate.tryEmit(null) - it was causing stroke clearing bug
         // The e-ink refresh is handled by reactivateRawDrawing() via drawCanvasToView()

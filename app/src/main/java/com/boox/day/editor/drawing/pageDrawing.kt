@@ -33,17 +33,21 @@ import com.boox.day.editor.utils.imageBounds
 import com.boox.day.editor.utils.plus
 import com.boox.day.editor.utils.strokeBounds
 import com.boox.day.io.uriToBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import com.boox.day.ui.showHint
 import com.boox.day.utils.TaggedLog
 
 private val pageDrawingLog = TaggedLog("PageDrawingLog")
 
 // LRU cache for image bitmaps - uses 1/8th of available memory
-private val imageBitmapCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(
+private data class ImageKey(val uri: String, val revision: Long)
+private val imageBitmapCache = object : LruCache<ImageKey, Bitmap>(
     ((Runtime.getRuntime().maxMemory() / 1024) / 8).toInt()
 ) {
-    override fun sizeOf(key: String, bitmap: Bitmap): Int {
-        return bitmap.byteCount / 1024
+    override fun sizeOf(key: ImageKey, bitmap: Bitmap): Int {
+        return (bitmap.byteCount / 1024).coerceAtLeast(1)
     }
 }
 
@@ -59,9 +63,34 @@ fun clearImageCache() {
  * Removes a specific image from the cache (e.g., when image is deleted).
  */
 fun removeImageFromCache(uri: String) {
-    imageBitmapCache.remove(uri)
+    imageBitmapCache.snapshot().keys.filter { it.uri == uri }.forEach { imageBitmapCache.remove(it) }
 }
 
+private val imageLoader = Dispatchers.IO.limitedParallelism(1)
+
+/** Warm the normal bounded cache outside the page bitmap lock. Keep export and screen quality identical. */
+internal suspend fun primeVisibleImages(context: Context, images: List<Image>, pageArea: Rect) {
+    withContext(imageLoader) {
+        for (image in images) {
+            ensureActive()
+            if (imageBounds(image).toRect().intersect(pageArea)) imageBitmap(context, image)
+        }
+    }
+}
+
+private fun imageBitmap(context: Context, image: Image): Bitmap? {
+    val uri = image.uri?.takeIf { it.isNotEmpty() } ?: return null
+    val key = ImageKey(uri, image.updatedAt.time)
+    imageBitmapCache.get(key)?.takeUnless { it.isRecycled }?.let { return it }
+    val decoded = uriToBitmap(context, uri.toUri()) ?: return null
+    val bitmap = if (decoded.config == Bitmap.Config.ARGB_8888 && decoded.isMutable) {
+        decoded
+    } else {
+        decoded.copy(Bitmap.Config.ARGB_8888, true).also { decoded.recycle() } ?: return null
+    }
+    imageBitmapCache.put(key, bitmap)
+    return bitmap
+}
 
 /**
  * Draws an image onto the provided Canvas at a specified location and size, using its URI.
@@ -81,37 +110,7 @@ fun removeImageFromCache(uri: String) {
  * @param offset The `IntOffset` used to adjust the drawing position relative to the Canvas.
  */
 fun drawImage(context: Context, canvas: Canvas, image: Image, offset: Offset): Boolean {
-    if (image.uri.isNullOrEmpty())
-        return false
-
-    val uri = image.uri
-
-    // Check cache first
-    var softwareBitmap = imageBitmapCache.get(uri)?.takeIf { !it.isRecycled }
-
-    if (softwareBitmap == null) {
-        // Single-pass bounded decode; avoid redundant copy when BitmapFactory already produced ARGB_8888
-        val decoded = uriToBitmap(context, uri.toUri())
-        if (decoded != null) {
-            softwareBitmap = if (decoded.config == Bitmap.Config.ARGB_8888 && decoded.isMutable) {
-                decoded
-            } else {
-                val copy = decoded.copy(Bitmap.Config.ARGB_8888, true)
-                decoded.recycle()
-                copy
-            }
-            if (softwareBitmap != null) {
-                imageBitmapCache.put(uri, softwareBitmap)
-                pageDrawingLog.d("Image cached: $uri")
-            } else {
-                pageDrawingLog.e("Could not allocate ARGB bitmap for: $uri")
-                return false
-            }
-        } else {
-            pageDrawingLog.e("Could not get image from: $uri")
-            return false
-        }
-    }
+    val softwareBitmap = imageBitmap(context, image) ?: return false
 
     DrawCanvas.addImageByUri.value = null
 
