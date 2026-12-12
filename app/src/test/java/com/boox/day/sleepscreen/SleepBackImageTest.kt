@@ -55,6 +55,19 @@ class SleepBackImageTest {
     }
 
     @Test
+    fun anImageReplacedUnderTheSameNameIsLeftAlone() {
+        val dir = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "sleep").toFile()
+        val file = java.io.File(dir, "booxday-today-1793904683043-v2.png")
+        val receipt = SleepScreenPublisher.writeImage(file) { it.write(byteArrayOf(1, 2, 3)) }
+        assertTrue(SleepScreenPublisher.matchesReceipt(file, receipt))
+        assertFalse(SleepScreenPublisher.isOurImage(file.name))
+        file.writeBytes(byteArrayOf(4, 5, 6))
+        assertFalse(SleepScreenPublisher.matchesReceipt(file, receipt))
+        assertTrue(runCatching { SleepScreenPublisher.writeImage(file) { it.write(7) } }.isFailure)
+        assertArrayEquals(byteArrayOf(4, 5, 6), file.readBytes())
+    }
+
+    @Test
     fun cleanUpTakesOnlyBooxDaysOwnFiles() {
         assertTrue(SleepScreenPublisher.isOurImage("booxday-today-1793904683043.png"))
         assertTrue(SleepScreenPublisher.isOurImage("booxday-back-1793904683043.jpg"))

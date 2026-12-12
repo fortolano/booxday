@@ -14,6 +14,11 @@ import com.boox.day.data.datastore.AppSettings
 import com.onyx.android.sdk.api.device.screensaver.ScreenResourceManager
 import com.onyx.android.sdk.api.device.screensaver.ScreenUtils
 import java.io.File
+import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import java.time.LocalDate
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -55,6 +60,8 @@ object SleepScreenPublisher {
     private const val OLD_FIXED_NAME = "booxday-today.png"
     private val TODAY_FILE_PATTERN = Regex("^booxday-today-\\d{13}\\.png$")
     private val BACK_FILE_PATTERN = Regex("^booxday-back-\\d{13}\\.jpg$")
+
+    private val RECORDED_TODAY_PATTERN = Regex("^booxday-today-\\d{13}-v2\\.png$")
 
     private val mutex = Mutex()
 
@@ -123,14 +130,20 @@ object SleepScreenPublisher {
                 return@withLock true
             }
             val previous = prefs(app).getString(KEY_FILE, null) ?: OLD_FIXED_NAME
-            val file = write(bitmap, "$NAME_PREFIX-$nowMs.png")
-            bitmap.recycle()
+            val file = File(folder().apply { mkdirs() }, "$NAME_PREFIX-$nowMs-v2.png")
+            val receipt = try {
+                writeImage(file) { out ->
+                    if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) throw java.io.IOException("PNG encoding failed")
+                }
+            } finally {
+                bitmap.recycle()
+            }
 
             val accepted = ScreenResourceManager.setScreensaver(app, file.absolutePath, false)
             Log.i(TAG, "Sleep screen ${if (accepted) "set" else "refused"}: $today, ${sizeClass.name.lowercase()} ${width}x$height, ${file.name}")
             if (accepted) lastWrite.succeeded(app) else lastWrite.failed(app, "BOOX didn't take the image")
             if (accepted) {
-                val owned = ownedFiles(app) + file.name
+                val owned = ownedFiles(app) + receipt
                 prefs(app).edit()
                     .putString(KEY_FINGERPRINT, fingerprint)
                     .putString(KEY_DATE, today.toString())
@@ -180,7 +193,8 @@ object SleepScreenPublisher {
 
     /** The image BOOX was last given, for the card's picture. */
     fun currentImage(): File? = runCatching {
-        folder().listFiles { f -> TODAY_FILE_PATTERN.matches(f.name) }?.maxByOrNull { it.name }
+        folder().listFiles { f -> TODAY_FILE_PATTERN.matches(f.name) || RECORDED_TODAY_PATTERN.matches(f.name) }
+            ?.maxByOrNull { it.name }
     }.getOrNull()
 
     /** The image as it would look now, for the Settings preview. Null when it can't be drawn. */
@@ -235,8 +249,8 @@ object SleepScreenPublisher {
         val app = context.applicationContext
         if (expectedGeneration != null && SleepAgenda.currentGeneration() != expectedGeneration) return@withLock false
         try {
-            val target = File(folder().apply { mkdirs() }, "$BACK_PREFIX-${System.currentTimeMillis()}.jpg")
-            SleepBackImage.file(app).copyTo(target)
+            val target = File(folder().apply { mkdirs() }, "$BACK_PREFIX-${System.currentTimeMillis()}-v2.jpg")
+            val receipt = writeImage(target) { out -> SleepBackImage.file(app).inputStream().use { it.copyTo(out) } }
             if (expectedGeneration != null && SleepAgenda.currentGeneration() != expectedGeneration) {
                 target.delete()
                 return@withLock false
@@ -244,7 +258,7 @@ object SleepScreenPublisher {
             val accepted = ScreenResourceManager.setScreensaver(app, target.absolutePath, false)
             Log.i(TAG, "Own image ${if (accepted) "handed back" else "refused"}")
             if (accepted) {
-                val owned = ownedFiles(app) + target.name
+                val owned = ownedFiles(app) + receipt
                 prefs(app).edit().putStringSet(KEY_OWNED_FILES, owned).apply()
                 deleteImages(app, keep = setOf(target.name))
             } else {
@@ -265,10 +279,20 @@ object SleepScreenPublisher {
     private fun deleteImages(context: Context, keep: Set<String>, extraOwned: Set<String> = emptySet()) {
         val owned = ownedFiles(context) + extraOwned
         val stillPresent = mutableSetOf<String>()
+        val receipts = owned.filter { '|' in it }.associateBy { it.substringBefore('|') }
         listOf(folder(), oldFolder()).forEach { dir ->
             runCatching {
-                dir.listFiles { f -> isOurImage(f.name, owned) && f.isFile && f.name !in keep }
-                    ?.forEach {
+                dir.listFiles { f -> f.name !in keep && (isOurImage(f.name, owned) || f.name in receipts) && f.isFile }
+                    ?.forEach image@{
+                        val receipt = receipts[it.name]
+                        if (receipt != null) {
+                            if (dir != folder()) return@image
+                            val matches = runCatching { matchesReceipt(it, receipt) }.getOrElse { _ ->
+                                stillPresent += it.name // retry an unreadable file on the next cleanup
+                                return@image
+                            }
+                            if (!matches) return@image
+                        }
                         if (!it.delete()) {
                             stillPresent += it.name
                             Log.w(TAG, "Could not delete ${it.absolutePath}")
@@ -277,11 +301,12 @@ object SleepScreenPublisher {
             }.onFailure { Log.w(TAG, "Old sleep images not cleaned up in $dir: ${it.message}") }
         }
         runCatching { oldFolder().delete() }  // only when nothing is left in it
-        if (extraOwned.isEmpty()) {
-            val remainingOwned = owned.filterTo(mutableSetOf()) { it in keep || it in stillPresent }
-            if (remainingOwned != owned) {
-                prefs(context).edit().putStringSet(KEY_OWNED_FILES, remainingOwned).apply()
-            }
+        val remainingOwned = owned.filterTo(mutableSetOf()) {
+            val name = it.substringBefore('|')
+            name in keep || name in stillPresent
+        }
+        if (remainingOwned != owned || extraOwned.isNotEmpty()) {
+            prefs(context).edit().putStringSet(KEY_OWNED_FILES, remainingOwned).apply()
         }
     }
 
@@ -332,18 +357,36 @@ object SleepScreenPublisher {
      * No temp file is needed: every image has a new name, and BOOX hears of it only once it is whole.
      * Keep every name written to Pictures/ an image name (.png, .jpg).
      */
-    private fun write(bitmap: Bitmap, name: String): File {
-        val dir = folder().apply { mkdirs() }
-        val target = File(dir, name)
+    internal fun writeImage(target: File, write: (OutputStream) -> Unit): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        // Fail without truncating or deleting a file already present under this name.
+        val stream = Files.newOutputStream(target.toPath(), StandardOpenOption.CREATE_NEW)
         try {
-            val ok = target.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            if (!ok) throw java.io.IOException("Failed to encode PNG for $name")
+            DigestOutputStream(stream, digest).use(write)
+            return "${target.name}|${target.length()}|${digest.digest().toHex()}"
         } catch (t: Throwable) {
             runCatching { target.delete() }
             throw t
         }
-        return target
     }
+
+    // New names deliberately do not match the legacy patterns. A replacement under
+    // the same name belongs to the user, even when its size and timestamp match.
+    internal fun matchesReceipt(file: File, receipt: String): Boolean {
+        if (!receipt.startsWith("${file.name}|${file.length()}|")) return false
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().toHex() == receipt.substringAfterLast('|')
+    }
+
+    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
     private fun settings(context: Context): AppSettings = SleepAgenda.settings(context)
 
