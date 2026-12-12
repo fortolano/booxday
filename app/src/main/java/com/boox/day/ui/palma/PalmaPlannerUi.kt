@@ -280,6 +280,7 @@ internal fun PalmaPlannerSection(
             events = dayPanel.sortedEvents,
             dueTasksData = dayPanel.dueTasksData,
             isSyncing = isSyncing,
+            isToday = selectedDate == today,
             onClick = onOpenMonthAgenda
         )
     }
@@ -810,6 +811,7 @@ internal fun PalmaSlimAgendaSummaryBar(
     isSyncing: Boolean = false,
     nowMillis: Long = System.currentTimeMillis(),
     onClick: () -> Unit,
+    isToday: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val featuredEvent = remember(events, nowMillis) {
@@ -909,7 +911,11 @@ internal fun PalmaSlimAgendaSummaryBar(
                     )
                 } else {
                     Text(
-                        text = if (isSyncing) "Syncing calendar..." else "No events today",
+                        text = when {
+                            isSyncing -> "Syncing calendar..."
+                            isToday -> "No events today"
+                            else -> "No events"
+                        },
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.darkGray,
