@@ -1,6 +1,9 @@
 package com.boox.day.sync
 
 import android.content.Context
+import androidx.room.withTransaction
+import com.boox.day.data.db.AppDatabase
+import com.boox.day.data.db.CalendarEvent
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.LocalEvent
@@ -39,13 +42,6 @@ class LocalEventService(
 ) {
     companion object {
         private const val TAG = "LocalEventService"
-
-        /** A PENDING_UPDATE whose updatedAt is this close to lastSyncedAt came from a sync write. */
-        private const val STALE_PENDING_UPDATE_WINDOW_MS = 2_000L
-
-        private const val PREFS = "local_event_service"
-        /** The one pass that clears PENDING_UPDATE flags old builds set by mistake has run. */
-        private const val KEY_OLD_FLAGS_CLEARED = "old_pending_update_flags_cleared"
     }
 
     // ========== Mode Detection ==========
@@ -208,14 +204,14 @@ class LocalEventService(
             }
 
             is EventOperationResult.PermissionDenied -> {
-                Log.e(TAG, "CREATE: Permission denied for calendar $defaultCalendarId")
+                Log.e(TAG, "CREATE: Permission denied for calendar")
                 LocalEventResult.Error("Permission denied for this calendar")
             }
 
             is EventOperationResult.Error -> {
                 // Other error - create locally as pending for retry
                 val created = localEventRepository.createEvent(localEvent)
-                Log.e(TAG, "CREATE: Google error (${result.message}), created as PENDING_CREATE: ${created.id}")
+                Log.e(TAG, "CREATE: Google error, created as PENDING_CREATE: ${created.id}")
                 LocalEventResult.Success(created)
             }
         }
@@ -363,7 +359,7 @@ class LocalEventService(
                 // Error - mark as pending for retry
                 val pendingEvent = event.copy(syncStatus = SyncStatus.PENDING_UPDATE)
                 val updated = localEventRepository.updateEvent(pendingEvent)
-                Log.e(TAG, "UPDATE: Google error (${result.message}), marked as PENDING_UPDATE: ${updated.id}")
+                Log.e(TAG, "UPDATE: Google error, marked as PENDING_UPDATE: ${updated.id}")
                 LocalEventResult.Success(updated)
             }
         }
@@ -431,7 +427,7 @@ class LocalEventService(
             is EventOperationResult.Error -> {
                 // Error - mark as pending for retry
                 localEventRepository.deleteEvent(event)
-                Log.e(TAG, "DELETE: Google error (${result.message}), marked as PENDING_DELETE: ${event.id}")
+                Log.e(TAG, "DELETE: Google error, marked as PENDING_DELETE: ${event.id}")
                 LocalEventResult.Success(Unit)
             }
         }
@@ -459,15 +455,8 @@ class LocalEventService(
         val pendingEvents = localEventRepository.getPendingSyncEvents()
         Log.d(TAG, "SYNC_PENDING: Found ${pendingEvents.size} pending events")
 
-        // Flags left by builds before Oct 2026 are cleared in ONE pass per install (Dec 2026).
-        // Applied on every push, the rule below also took a real edit saved within two seconds of
-        // its event's last sync for such a flag, and marked it sent without sending it.
-        // And only for rows last written before this build was installed: an edit made since is real.
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val clearOldFlags = !prefs.getBoolean(KEY_OLD_FLAGS_CLEARED, false)
-        val installedAt = runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        }.getOrDefault(0L)
+        val legacyCutoff = LegacyPendingUpdates.cutoff(context)
+        val waitingForConfirmation = pendingEvents.any { LegacyPendingUpdates.needsConfirmation(it, legacyCutoff) }
 
         var created = 0
         var updated = 0
@@ -479,6 +468,10 @@ class LocalEventService(
 
             when (event.syncStatus) {
                 SyncStatus.PENDING_CREATE -> {
+                    if (!supportsQueuedCreate(target, event.id)) {
+                        errors.add("This event is still waiting because it has no safe retry ID.")
+                        continue
+                    }
                     val result = when (target) {
                         is PendingPushTarget.Provider -> pushCreateToProvider(event, target.providerId, target.accountId)
                         PendingPushTarget.LegacyGoogle -> pushCreateToGoogle(event)
@@ -489,16 +482,10 @@ class LocalEventService(
                 }
 
                 SyncStatus.PENDING_UPDATE -> {
-                    // Plan Phase 2 (Oct 2026): before the status-mapping fix, writes that recorded
-                    // a provider confirmation were re-flagged PENDING_UPDATE (updatedAt set
-                    // milliseconds after lastSyncedAt). Those hold nothing new — mark them synced
-                    // instead of uploading them over newer remote edits.
-                    val syncedAt = event.lastSyncedAt
-                    if (clearOldFlags && event.updatedAt < installedAt &&
-                        syncedAt != null && event.updatedAt - syncedAt in 0..STALE_PENDING_UPDATE_WINDOW_MS
-                    ) {
-                        localEventRepository.updateSyncStatus(event.id, SyncStatus.SYNCED)
-                        Log.i(TAG, "SYNC_PENDING: ${event.id} was flagged by its own sync confirmation; marked SYNCED")
+                    if (LegacyPendingUpdates.needsConfirmation(event, legacyCutoff)) {
+                        // Do not overwrite a later remote edit or silently drop a real local edit.
+                        // A matching pull resolves this. Saving the event again is a new edit.
+                        errors.add("An older edit is still waiting. Sync calendars or reopen and save the event.")
                         continue
                     }
                     val result = when (target) {
@@ -524,7 +511,7 @@ class LocalEventService(
             }
         }
 
-        if (clearOldFlags) prefs.edit().putBoolean(KEY_OLD_FLAGS_CLEARED, true).apply()
+        if (legacyCutoff > 0 && !waitingForConfirmation) LegacyPendingUpdates.finish(context)
         Log.i(TAG, "SYNC_PENDING: Complete - created=$created, updated=$updated, deleted=$deleted, errors=${errors.size}")
         SyncPendingResult(created, updated, deleted, errors)
     }
@@ -1007,6 +994,132 @@ data class SyncPendingResult(
             hasErrors -> "Synced $totalSynced, ${errors.size} errors"
             else -> "Synced: $created created, $updated updated, $deleted deleted"
         }
+    }
+}
+
+/** Queued work must not fall back to a fresh provider-generated id on every attempt. */
+internal fun supportsQueuedCreate(target: PendingPushTarget, id: String): Boolean = when (target) {
+    PendingPushTarget.LegacyGoogle -> googleEventIdFor(id) != null
+    is PendingPushTarget.Provider -> when (target.providerId) {
+        ProviderId.GOOGLE -> googleEventIdFor(id) != null
+        ProviderId.OUTLOOK -> id.isNotBlank()
+        ProviderId.CALDAV -> true // CalDAV already handles its own retry key
+    }
+    is PendingPushTarget.Nowhere -> true // keep the more specific routing error
+}
+
+/**
+ * Before the confirmation fix, a provider write could re-queue itself as an edit.
+ * Timing only identifies candidates for review. It cannot prove what was sent.
+ * Freeze the first upgrade boundary, so another app update cannot capture later edits.
+ */
+internal object LegacyPendingUpdates {
+    private const val PREFS = "local_event_service"
+    private const val CLEARED = "old_pending_update_flags_cleared"
+    private const val CUTOFF = "old_pending_update_cutoff"
+
+    // LocalEventRepository already kept confirmations SYNCED in the first public source
+    // (15 Oct 2026). A newer real edit must not wait for a pull just because it predates
+    // installation of a later build, even if its event falls outside the sync window.
+    private val fixedBy = Instant.parse("2026-10-15T18:44:53Z").toEpochMilli()
+
+    fun cutoff(context: Context): Long {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(CLEARED, false)) return 0L
+        val saved = prefs.getLong(CUTOFF, 0L)
+        if (saved > 0) return minOf(saved, fixedBy)
+        val installed = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        }.getOrNull()?.takeIf { it > 0 } ?: fixedBy
+        val boundary = minOf(installed, fixedBy)
+        prefs.edit().putLong(CUTOFF, boundary).apply()
+        return boundary
+    }
+
+    fun finish(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putBoolean(CLEARED, true).remove(CUTOFF).apply()
+    }
+
+    fun needsConfirmation(event: LocalEvent, cutoff: Long): Boolean {
+        val syncedAt = event.lastSyncedAt ?: return false
+        // CalDAV arrived after this bug was fixed. Its provider can also serve stored ICS.
+        return event.providerId != ProviderId.CALDAV.key && cutoff > 0 &&
+            event.syncStatus == SyncStatus.PENDING_UPDATE &&
+            event.updatedAt < minOf(cutoff, fixedBy) && event.updatedAt - syncedAt in 0..2_000L
+    }
+
+    // Only pass real provider responses, before any cached fallback or offline overlay.
+    suspend fun confirmFetched(
+        context: Context,
+        fetched: Collection<CalendarEvent>,
+        legacyGoogleEmail: String? = null
+    ) {
+        if (fetched.isEmpty()) return
+        val cutoff = cutoff(context)
+        if (cutoff <= 0) return
+        val db = AppDatabase.getDatabase(context)
+        val dao = db.localEventDao()
+        val candidates = dao.getPendingSyncEvents().filter { needsConfirmation(it, cutoff) }
+        if (candidates.isEmpty()) return
+        val received = fetched.groupBy { it.id }
+        val matching = candidates.filter { edit ->
+            val target = pendingPushTarget(edit)
+            val id = when (target) {
+                PendingPushTarget.LegacyGoogle -> edit.googleEventId
+                is PendingPushTarget.Provider -> edit.providerEventId ?: edit.googleEventId
+                is PendingPushTarget.Nowhere -> null
+            }
+            !id.isNullOrBlank() && received[id]?.any { matches(edit, target, it, legacyGoogleEmail) } == true
+        }
+        if (matching.isEmpty()) return
+        val repo = LocalEventRepository(context)
+        db.withTransaction {
+            for (edit in matching) {
+                // A user may have edited or deleted it during the fetch.
+                if (dao.getById(edit.id) == edit) repo.updateSyncStatus(edit.id, SyncStatus.SYNCED)
+            }
+        }
+    }
+
+    private fun matches(
+        edit: LocalEvent,
+        target: PendingPushTarget,
+        event: CalendarEvent,
+        legacyGoogleEmail: String?
+    ): Boolean {
+        if (event.calendarId.isBlank()) return false
+        when (target) {
+            PendingPushTarget.LegacyGoogle -> {
+                // Older single-account rows have provider LOCAL and only the Google IDs.
+                // An alias such as "primary" cannot identify an account across sign-ins.
+                if (event.providerId != ProviderId.GOOGLE.key || event.accountId.isNotEmpty() ||
+                    !edit.accountId.isNullOrBlank() || edit.googleCalendarId != event.calendarId ||
+                    event.calendarId == "primary" ||
+                    (!edit.accountEmail.isNullOrBlank() && !edit.accountEmail.equals(legacyGoogleEmail, ignoreCase = true))
+                ) return false
+            }
+            is PendingPushTarget.Provider -> {
+                if (target.providerId.key != event.providerId || target.accountId != event.accountId ||
+                    (edit.providerCalendarId ?: edit.googleCalendarId) != event.calendarId
+                ) return false
+                // Graph only returns bodyPreview here. Never treat a preview as proof that
+                // a description sent in an Outlook update is the complete remote body.
+                if (target.providerId == ProviderId.OUTLOOK && edit.description != null) return false
+            }
+            is PendingPushTarget.Nowhere -> return false
+        }
+
+        // UpdateEventData carries dates (including the last all-day date), times, title,
+        // location, description and invitees. It doesn't change recurrence or calendar colour.
+        if (edit.title != event.title || edit.dayId != event.dayId || edit.isAllDay != event.isAllDay ||
+            edit.endDayId.ifEmpty { edit.dayId } != event.endDayId.ifEmpty { event.dayId } ||
+            edit.location.orEmpty() != event.location.orEmpty() ||
+            edit.description.orEmpty() != event.description.orEmpty()
+        ) return false
+        if (!edit.isAllDay && (edit.startTime != event.startTime || edit.endTime != event.endTime)) return false
+        val remoteGuests = event.attendees.orEmpty().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        return edit.getAttendeesList().sorted() == remoteGuests.sorted()
     }
 }
 

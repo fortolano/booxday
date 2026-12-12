@@ -150,14 +150,13 @@ class CalendarSyncManager(
             try {
                 eventRepository.deleteEventsForCalendar(accountId, calendarId)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to remove cached events for deleted calendar $calendarId", e)
+                Log.e(TAG, "Failed to remove cached events for deleted calendar (${e.javaClass.simpleName})")
             }
         }
 
-        val syncScope = if (updateLegacySelection) "legacy Google sync" else "Google account $accountId"
         Log.w(
             TAG,
-            "Auto-removed ${normalizedIds.size} deleted calendar(s) from $syncScope: ${normalizedIds.joinToString()}"
+            "Auto-removed ${normalizedIds.size} deleted calendar(s)"
         )
     }
 
@@ -194,7 +193,10 @@ class CalendarSyncManager(
         accountEmail: String = "",
         providerId: String = "GOOGLE",
         credential: GoogleAccountCredential? = null,
-        selectedCalendarsOverride: Set<String>? = null
+        selectedCalendarsOverride: Set<String>? = null,
+        // The multi-account caller overlays pending changes before publishing the batch. Only
+        // the old single-account caller writes directly to the cache here.
+        onFetched: ((List<CalendarEvent>, Set<String>) -> Unit)? = null
     ): SyncResult = withContext(Dispatchers.IO) {
         try {
             val service = getCalendarService(credential)
@@ -255,7 +257,7 @@ class CalendarSyncManager(
                     val errorType = e.toSyncErrorType()
                     val errorMessage = e.message ?: e.javaClass.simpleName
                     if (errorType != SyncErrorType.NETWORK && errorType != SyncErrorType.NOT_FOUND) {
-                        Log.e(TAG, "Error fetching calendar $calendarId: $errorMessage", e)
+                        Log.e(TAG, "Error fetching calendar: $errorType (${e.javaClass.simpleName})")
                     }
                     fetchFailures.add(
                         CalendarFetchFailure(
@@ -278,6 +280,8 @@ class CalendarSyncManager(
             ).filter { it.providerId == providerId && it.accountId == accountId }
             val successfulCalendarIds = calendarList.toSet() - fetchFailures.map { it.calendarId }.toSet()
 
+            val staged = if (onFetched != null) linkedMapOf<String, CalendarEvent>() else null
+            val confirmations = if (LegacyPendingUpdates.cutoff(context) > 0) mutableListOf<CalendarEvent>() else null
             // Convert and store events
             var newEventsCount = 0
             var updatedEventsCount = 0
@@ -294,6 +298,17 @@ class CalendarSyncManager(
                 try {
                     val calendarEvent = event.toCalendarEvent(calendarInfo, accountId, accountEmail, providerId)
                     if (calendarEvent != null) {
+                        // The legacy caller also receives fresh Google responses. Never take a
+                        // placeholder title or an incomplete guest list as proof of a match.
+                        if (confirmations != null && !remoteId.isNullOrBlank() && event.summary != null &&
+                            event.status != "cancelled" && event.attendeesOmitted != true &&
+                            event.attendees.orEmpty().none { it.email.isNullOrBlank() }
+                        ) confirmations.add(calendarEvent)
+                        if (staged != null) {
+                            // Event.toCalendarEvent uses the unmodified remote ID.
+                            staged[calendarEvent.id] = calendarEvent
+                            return@forEach
+                        }
                         val existingEvent = eventRepository.getEventById(calendarEvent.id)
                         eventRepository.cacheEvent(calendarEvent)
                         // Re-link only days whose events really changed (old and new days of a moved event)
@@ -310,24 +325,35 @@ class CalendarSyncManager(
                             newEventsCount++
                         }
                     } else {
-                        Log.w(TAG, "Skipping Google event with unsupported timing: id=$remoteId")
+                        Log.w(TAG, "Skipping Google event with unsupported timing")
                     }
                 } catch (e: Exception) {
-                    Log.e(TAG, "Error converting event: $remoteId", e)
+                    Log.e(TAG, "Error converting a Google event: ${e.javaClass.simpleName}")
                 }
             }
 
-            val missingEvents = selectMissingEvents(existingEvents, successfulCalendarIds, fetchedEventIds)
-            if (missingEvents.isNotEmpty()) {
-                eventRepository.removeEvents(
-                    eventIds = missingEvents.map { it.id },
-                    reason = "legacy Google sync removed missing events"
+            if (!confirmations.isNullOrEmpty()) {
+                LegacyPendingUpdates.confirmFetched(
+                    context, confirmations,
+                    legacyGoogleEmail = if (accountId.isEmpty()) authManager.getUserEmail() else null
                 )
             }
-
-            refreshSmartLinksForEvents(changedEvents, "legacy Google sync refreshed events")
-
-            Log.d(TAG, "Sync complete: $newEventsCount new, $updatedEventsCount updated, ${missingEvents.size} removed")
+            if (onFetched != null && staged != null) {
+                // A remote row we couldn't convert is still present. Its cached copy and any
+                // manual note link must survive, even on a fully successful calendar listing.
+                onFetched(staged.values.toList(), fetchedEventIds - staged.keys)
+                updatedEventsCount = existingEvents.count { it.id in staged }
+                newEventsCount = staged.size - updatedEventsCount
+            } else {
+                val missingEvents = selectMissingEvents(existingEvents, successfulCalendarIds, fetchedEventIds)
+                if (missingEvents.isNotEmpty()) {
+                    eventRepository.removeEvents(
+                        eventIds = missingEvents.map { it.id },
+                        reason = "legacy Google sync removed missing events"
+                    )
+                }
+                refreshSmartLinksForEvents(changedEvents, "legacy Google sync refreshed events")
+            }
 
             val result = buildCalendarFetchSyncResult(
                 successfulCalendarCount = calendarList.size - fetchFailures.size,
@@ -358,7 +384,7 @@ class CalendarSyncManager(
                     exception = e,
                     errorType = errorType
                 ).also {
-                    Log.e(TAG, "Sync failed", e)
+                    Log.e(TAG, "Sync failed (${e.javaClass.simpleName})")
                 }
             }
         }
@@ -440,7 +466,7 @@ class CalendarSyncManager(
         } catch (e: Exception) {
             when (e.toSyncErrorType()) {
                 SyncErrorType.NETWORK -> Log.w(TAG, "Calendar list fetch skipped: no internet connection")
-                else -> Log.e(TAG, "Error fetching calendars", e)
+                else -> Log.e(TAG, "Error fetching calendars (${e.javaClass.simpleName})")
             }
             Result.failure(e)
         }
@@ -562,7 +588,7 @@ class CalendarSyncManager(
             EventOperationResult.Success(calendarEvent)
 
         } catch (e: com.google.api.client.googleapis.json.GoogleJsonResponseException) {
-            Log.e(TAG, "Google API error creating event", e)
+            Log.e(TAG, "Google API error creating event (${e.javaClass.simpleName})")
             if (e.statusCode == 403) {
                 EventOperationResult.PermissionDenied
             } else {
@@ -572,7 +598,7 @@ class CalendarSyncManager(
             Log.w(TAG, "Create event skipped: no internet connection")
             EventOperationResult.NoNetwork
         } catch (e: Exception) {
-            Log.e(TAG, "Error creating event", e)
+            Log.e(TAG, "Error creating event (${e.javaClass.simpleName})")
             EventOperationResult.Error(e.message ?: "Unknown error", e)
         }
     }
@@ -659,7 +685,7 @@ class CalendarSyncManager(
             EventOperationResult.Success(calendarEvent)
 
         } catch (e: com.google.api.client.googleapis.json.GoogleJsonResponseException) {
-            Log.e(TAG, "Google API error updating event", e)
+            Log.e(TAG, "Google API error updating event (${e.javaClass.simpleName})")
             if (e.statusCode == 403) {
                 EventOperationResult.PermissionDenied
             } else {
@@ -669,7 +695,7 @@ class CalendarSyncManager(
             Log.w(TAG, "Update event skipped: no internet connection")
             EventOperationResult.NoNetwork
         } catch (e: Exception) {
-            Log.e(TAG, "Error updating event", e)
+            Log.e(TAG, "Error updating event (${e.javaClass.simpleName})")
             EventOperationResult.Error(e.message ?: "Unknown error", e)
         }
     }
@@ -700,7 +726,7 @@ class CalendarSyncManager(
             EventOperationResult.Success(Unit)
 
         } catch (e: com.google.api.client.googleapis.json.GoogleJsonResponseException) {
-            Log.e(TAG, "Google API error deleting event", e)
+            Log.e(TAG, "Google API error deleting event (${e.javaClass.simpleName})")
             if (e.statusCode == 403) {
                 EventOperationResult.PermissionDenied
             } else if (e.statusCode == 404 || e.statusCode == 410) {
@@ -714,7 +740,7 @@ class CalendarSyncManager(
             Log.w(TAG, "Delete event skipped: no internet connection")
             EventOperationResult.NoNetwork
         } catch (e: Exception) {
-            Log.e(TAG, "Error deleting event", e)
+            Log.e(TAG, "Error deleting event (${e.javaClass.simpleName})")
             EventOperationResult.Error(e.message ?: "Unknown error", e)
         }
     }

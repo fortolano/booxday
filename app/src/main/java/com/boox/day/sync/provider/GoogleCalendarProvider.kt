@@ -34,7 +34,6 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Google Calendar provider implementation.
@@ -132,7 +131,7 @@ class GoogleCalendarProvider(
             // Return all active accounts from DB
             dbAccounts.map { it.toDomainModel() }
         } catch (e: Exception) {
-            Log.e(TAG, "Error getting signed-in accounts", e)
+            Log.e(TAG, "Error getting signed-in accounts (${e.javaClass.simpleName})")
             emptyList()
         }
     }
@@ -190,7 +189,7 @@ class GoogleCalendarProvider(
                 createConnectedAccountEntity(googleAccount, accountType).also { accountDao.upsert(it) }
             }
 
-            Log.i(TAG, "Google sign-in successful: ${accountEntity.email}")
+            Log.i(TAG, "Google sign-in successful")
             Result.success(accountEntity.toDomainModel())
 
         } catch (e: ApiException) {
@@ -200,12 +199,12 @@ class GoogleCalendarProvider(
                     Result.failure(CalendarProviderException.CancelledException("User cancelled sign-in"))
                 }
                 else -> {
-                    Log.e(TAG, "Google sign-in failed with status code: ${e.statusCode}", e)
+                    Log.e(TAG, "Google sign-in failed with status code: ${e.statusCode} (${e.javaClass.simpleName})")
                     Result.failure(CalendarProviderException.AuthenticationException(SignInErrorText.google(e.statusCode), e))
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Unexpected error during Google sign-in", e)
+            Log.e(TAG, "Unexpected error during Google sign-in (${e.javaClass.simpleName})")
             Result.failure(CalendarProviderException.ProviderException(SignInErrorText.google(null), cause = e))
         }
     }
@@ -234,7 +233,7 @@ class GoogleCalendarProvider(
         try {
             val accountEntity = accountDao.getById(accountId)
             if (accountEntity == null) {
-                Log.w(TAG, "Account not found for removal: $accountId")
+                Log.w(TAG, "Account not found for removal")
                 return@withContext Result.failure(
                     CalendarProviderException.NotFoundException("Account not found: $accountId")
                 )
@@ -265,7 +264,7 @@ class GoogleCalendarProvider(
                         kotlinx.coroutines.delay(100)
                         waitMs += 100
                     }
-                    Log.i(TAG, "Last Google account removed, revoked access: ${accountEntity.email}")
+                    Log.i(TAG, "Last Google account removed, revoked access")
                 } else {
                     Log.i(
                         TAG,
@@ -274,13 +273,13 @@ class GoogleCalendarProvider(
                     )
                 }
             } else {
-                Log.i(TAG, "Google account removed (${remainingGoogleAccounts.size} remaining): ${accountEntity.email}")
+                Log.i(TAG, "Google account removed (${remainingGoogleAccounts.size} remaining)")
             }
 
             Result.success(Unit)
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error removing account: $accountId", e)
+            Log.e(TAG, "Error removing account (${e.javaClass.simpleName})")
             Result.failure(CalendarProviderException.ProviderException("Failed to remove account: ${e.message}", cause = e))
         }
     }
@@ -323,7 +322,7 @@ class GoogleCalendarProvider(
 
         } catch (e: Exception) {
             val wrapped = wrapException(e)
-            logProviderFailure("Error fetching calendars for account $accountId", wrapped, e)
+            logProviderFailure("Error fetching calendars", wrapped, e)
             Result.failure(wrapped)
         }
     }
@@ -353,6 +352,8 @@ class GoogleCalendarProvider(
                 )
 
             // Pass this account's selected calendars directly so parallel Google syncs never race on global prefs
+            var fetched = emptyList<CalendarEvent>()
+            var unconverted = emptySet<String>()
             val syncResult = syncManager.syncEvents(
                 startDate = startDate,
                 endDate = endDate,
@@ -360,7 +361,11 @@ class GoogleCalendarProvider(
                 accountEmail = account.email,
                 providerId = "GOOGLE",
                 credential = credential,
-                selectedCalendarsOverride = calendarIds
+                selectedCalendarsOverride = calendarIds,
+                onFetched = { events, presentIds ->
+                    fetched = events
+                    unconverted = presentIds
+                }
             )
 
             val deletedCalendarIds = syncResult.deletedCalendarIds()
@@ -368,18 +373,19 @@ class GoogleCalendarProvider(
                 selectionDao.deleteByCalendarIds(accountId, deletedCalendarIds)
                 Log.w(
                     TAG,
-                    "Auto-removed ${deletedCalendarIds.size} deleted Google calendar(s) for account $accountId: ${deletedCalendarIds.joinToString()}"
+                    "Auto-removed ${deletedCalendarIds.size} deleted Google calendar(s)"
                 )
             }
 
             val activeCalendarIds = calendarIds - deletedCalendarIds.toSet()
+            suspend fun providerEvents() = loadProviderEventsForRange(
+                accountId, activeCalendarIds, startDate, endDate, fetched, unconverted
+            )
 
             when (syncResult) {
                 is SyncResult.Success -> {
-                    val providerEvents = loadProviderEventsForRange(accountId, activeCalendarIds, startDate, endDate)
-
-                    // Update last sync time for account
-                    accountDao.updateLastSync(accountId, System.currentTimeMillis())
+                    // MultiAccountSyncManager records success after the reconciled cache write.
+                    val providerEvents = providerEvents()
 
                     Log.d(TAG, "Fetched ${providerEvents.size} events for account $accountId")
                     Result.success(providerEvents)
@@ -392,8 +398,8 @@ class GoogleCalendarProvider(
                 is SyncResult.Error -> Result.failure(fetchFailure(syncResult))
 
                 is SyncResult.PartialSuccess -> {
-                    val providerEvents = loadProviderEventsForRange(accountId, activeCalendarIds, startDate, endDate)
-                    Log.w(TAG, "Partial Google sync for account $accountId: ${syncResult.errors.joinToString()}")
+                    val providerEvents = providerEvents()
+                    Log.w(TAG, "Partial Google sync: ${syncResult.failureCount} failed")
                     Result.failure(CalendarProviderException.PartialSyncException(syncResult, providerEvents))
                 }
 
@@ -408,7 +414,7 @@ class GoogleCalendarProvider(
 
         } catch (e: Exception) {
             val wrapped = wrapException(e)
-            logProviderFailure("Error fetching events for account $accountId", wrapped, e)
+            logProviderFailure("Error fetching events", wrapped, e)
             Result.failure(wrapped)
         }
     }
@@ -463,7 +469,7 @@ class GoogleCalendarProvider(
 
         } catch (e: Exception) {
             val wrapped = wrapException(e)
-            logProviderFailure("Error creating event in calendar $calendarId", wrapped, e)
+            logProviderFailure("Error creating event", wrapped, e)
             Result.failure(wrapped)
         }
     }
@@ -507,7 +513,7 @@ class GoogleCalendarProvider(
 
         } catch (e: Exception) {
             val wrapped = wrapException(e)
-            logProviderFailure("Error updating event $eventId in calendar $calendarId", wrapped, e)
+            logProviderFailure("Error updating event", wrapped, e)
             Result.failure(wrapped)
         }
     }
@@ -547,7 +553,7 @@ class GoogleCalendarProvider(
 
         } catch (e: Exception) {
             val wrapped = wrapException(e)
-            logProviderFailure("Error deleting event $eventId from calendar $calendarId", wrapped, e)
+            logProviderFailure("Error deleting event", wrapped, e)
             Result.failure(wrapped)
         }
     }
@@ -583,7 +589,7 @@ class GoogleCalendarProvider(
             Result.success(Unit)
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error refreshing token for account $accountId", e)
+            Log.e(TAG, "Error refreshing token (${e.javaClass.simpleName})")
             Result.failure(wrapException(e))
         }
     }
@@ -648,7 +654,7 @@ class GoogleCalendarProvider(
 
         if (retryResult.isFailure) {
             val retryError = retryResult.exceptionOrNull()
-            Log.w(TAG, "Operation failed after token refresh: ${retryError?.message}")
+            Log.w(TAG, "Operation failed after token refresh: ${retryError?.javaClass?.simpleName}")
             // If it still fails with auth error, the account needs re-authentication
             return Result.failure(
                 CalendarProviderException.AuthenticationException(
@@ -674,7 +680,7 @@ class GoogleCalendarProvider(
             // Actual token validity is verified on API call via GoogleAccountCredential.
             true // Account validity is checked when credentials are used
         } catch (e: Exception) {
-            Log.e(TAG, "Error checking account validity: $accountId", e)
+            Log.e(TAG, "Error checking account validity (${e.javaClass.simpleName})")
             false
         }
     }
@@ -757,11 +763,17 @@ class GoogleCalendarProvider(
         accountId: String,
         calendarIds: Set<String>,
         startDate: LocalDate,
-        endDate: LocalDate
+        endDate: LocalDate,
+        fetched: List<CalendarEvent>,
+        unconverted: Set<String>
     ): List<ProviderEvent> {
-        val startStr = startDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
-        val endStr = endDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
-        return eventRepository.getEventsInRange(startStr, endStr)
+        // Never fill a partial response with stale cached rows. The sole exception is an id
+        // Google explicitly returned but this version couldn't convert (e.g. missing timing).
+        val rows = if (unconverted.isEmpty()) fetched else {
+            fetched + eventRepository.getEventsInRange(startDate.toString(), endDate.toString())
+                .filter { it.id in unconverted }
+        }
+        return rows
             .filter { it.providerId == "GOOGLE" && it.accountId == accountId && it.calendarId in calendarIds }
             .map { it.toProviderEvent() }
     }
@@ -785,9 +797,9 @@ class GoogleCalendarProvider(
         cause: Exception
     ) {
         if (wrapped is CalendarProviderException.NetworkException) {
-            Log.w(TAG, "$message: ${wrapped.message}")
+            Log.w(TAG, "$message: ${wrapped.javaClass.simpleName}")
         } else {
-            Log.e(TAG, message, cause)
+            Log.e(TAG, "$message: ${cause.javaClass.simpleName}")
         }
     }
 

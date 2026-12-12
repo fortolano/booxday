@@ -128,8 +128,6 @@ class MultiAccountSyncManager(
 
     private fun buildSyncErrorContext(
         event: String,
-        accountId: String?,
-        accountEmail: String?,
         providerId: String?,
         startDate: LocalDate?,
         endDate: LocalDate?,
@@ -138,13 +136,10 @@ class MultiAccountSyncManager(
         return "$event|" +
             "appVersion=${BuildConfig.VERSION_NAME}|" +
             "versionCode=${BuildConfig.VERSION_CODE}|" +
-            "accountId=${accountId ?: "unknown"}|" +
-            "accountEmail=${accountEmail ?: "unknown"}|" +
             "provider=${providerId ?: "unknown"}|" +
             "startDate=${startDate ?: "n/a"}|" +
             "endDate=${endDate ?: "n/a"}|" +
-            "exceptionClass=${error.javaClass.name}|" +
-            "exceptionMessage=${error.message}"
+            "exceptionClass=${error.javaClass.name}"
     }
 
     private fun logNetworkAwareFailure(
@@ -155,7 +150,7 @@ class MultiAccountSyncManager(
         if (error is CalendarProviderException.NetworkException) {
             Log.w(TAG, networkMessage)
         } else {
-            Log.e(TAG, errorMessage, error)
+            Log.e(TAG, "$errorMessage (${error.javaClass.simpleName})")
         }
     }
 
@@ -301,7 +296,7 @@ class MultiAccountSyncManager(
 
             if (result.isSuccess) {
                 val account = result.getOrThrow()
-                Log.i(TAG, "Account added successfully: ${account.email}")
+                Log.i(TAG, "Account added successfully")
 
                 // Auto-fetch calendars for the new account
                 refreshCalendarsForAccount(account.id)
@@ -310,7 +305,7 @@ class MultiAccountSyncManager(
 
             result
         } catch (e: Exception) {
-            Log.e(TAG, "Error adding account", e)
+            Log.e(TAG, "Error adding account (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }
@@ -369,7 +364,7 @@ class MultiAccountSyncManager(
         try {
             val account = knownAccount(accountId)
             if (account == null) {
-                Log.w(TAG, "Account not found for removal: $accountId")
+                Log.w(TAG, "Account not found for removal")
                 return@withContext Result.failure(
                     CalendarProviderException.NotFoundException("Account not found: $accountId")
                 )
@@ -380,7 +375,7 @@ class MultiAccountSyncManager(
             // Sign out from provider — propagate provider failure before deleting local state
             val providerResult = provider.removeAccount(accountId)
             if (providerResult.isFailure) {
-                Log.w(TAG, "Provider removeAccount failed for $accountId: ${providerResult.exceptionOrNull()?.javaClass?.simpleName}")
+                Log.w(TAG, "Provider removeAccount failed: ${providerResult.exceptionOrNull()?.javaClass?.simpleName}")
                 return@withContext providerResult
             }
 
@@ -398,7 +393,7 @@ class MultiAccountSyncManager(
             Result.success(Unit)
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error removing account: $accountId", e)
+            Log.e(TAG, "Error removing account (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }
@@ -488,14 +483,14 @@ class MultiAccountSyncManager(
                 .filter { it !in providerCalendarIds }
 
             if (deletedCalendarIds.isNotEmpty()) {
-                Log.w(TAG, "Detected ${deletedCalendarIds.size} externally deleted calendar(s) for account $accountId")
+                Log.w(TAG, "Detected ${deletedCalendarIds.size} externally deleted calendar(s)")
 
                 // Check if the default calendar was deleted
                 val deletedDefault = existingSelections.find {
                     it.isDefaultForAccount && it.calendarId in deletedCalendarIds
                 }
                 if (deletedDefault != null) {
-                    Log.w(TAG, "Default calendar '${deletedDefault.calendarName}' was deleted externally")
+                    Log.w(TAG, "Default calendar was deleted externally")
                 }
 
                 // Remove deleted calendars from local DB
@@ -541,7 +536,7 @@ class MultiAccountSyncManager(
 
             // Log if we had to use fallback
             if (!hasPrimaryCalendar && providerCalendars.isNotEmpty()) {
-                Log.w(TAG, "No primary calendar found for account $accountId - the first calendar is the default")
+                Log.w(TAG, "No primary calendar found - the first calendar is the default")
             }
 
             // Save updated selections
@@ -555,8 +550,8 @@ class MultiAccountSyncManager(
 
         } catch (e: Exception) {
             logNetworkAwareFailure(
-                networkMessage = "Refresh calendars skipped for account $accountId: ${e.message ?: "No network connection"}",
-                errorMessage = "Error refreshing calendars for account $accountId",
+                networkMessage = "Refresh calendars skipped: no network connection",
+                errorMessage = "Error refreshing calendars",
                 error = e
             )
             Result.failure(e)
@@ -651,8 +646,6 @@ class MultiAccountSyncManager(
                 } catch (e: Exception) {
                     val syncErrorContext = buildSyncErrorContext(
                         event = "SYNC_ACCOUNT_TASK_ERROR",
-                        accountId = account.id,
-                        accountEmail = account.email,
                         providerId = account.providerId.key,
                         startDate = startDate,
                         endDate = endDate,
@@ -692,7 +685,6 @@ class MultiAccountSyncManager(
         onProgress: ((MultiAccountSyncViewModel.SyncProgress) -> Unit)? = null
     ): SyncResult = withContext(Dispatchers.IO) {
         val startTime = System.currentTimeMillis()
-        var accountEmail: String? = null
         var providerId: String? = null
 
         try {
@@ -700,7 +692,6 @@ class MultiAccountSyncManager(
             if (account == null) {
                 return@withContext SyncResult.Error("Account not found: $accountId")
             }
-            accountEmail = account.email
             providerId = account.providerId
 
             val provider = providerOf(account)
@@ -718,7 +709,7 @@ class MultiAccountSyncManager(
 
             // Validate account
             if (!provider.isAccountValid(accountId)) {
-                Log.w(TAG, "Account not valid: ${account.email}")
+                Log.w(TAG, "Account needs re-authentication")
                 return@withContext SyncResult.NotSignedIn("Account needs re-authentication")
             }
 
@@ -790,6 +781,11 @@ class MultiAccountSyncManager(
                     calendarName = selection?.calendarName ?: event.calendarId
                 )
             }
+            // Outlook returns fresh Graph rows. Google checks its raw response before
+            // adding cached fallbacks, and CalDAV can serve stored ICS files.
+            if (account.providerId == ProviderId.OUTLOOK.key) {
+                LegacyPendingUpdates.confirmFetched(context, fetchedEvents)
+            }
             val calendarEvents = offlineChanges.withWaitingChanges(accountId, fetchedEvents, existingEvents)
             val existingIds = existingEvents.map { it.id }.toSet()
             val fetchedEventIds = calendarEvents.map { it.id }.toSet()
@@ -800,9 +796,16 @@ class MultiAccountSyncManager(
             } else {
                 emptyList()
             }
-            // Events whose Smart Link fields changed: their old and new days get re-linked. For Google the
-            // provider (CalendarSyncManager) has already saved and re-linked them, so this finds none (Oct 2026)
-            val existingById = existingEvents.associateBy { it.id }
+            // A Google event can move into this range from an earlier day. Look those up
+            // in batches so the original days are still re-linked after the single write.
+            val existingById = existingEvents.associateBy { it.id }.toMutableMap()
+            if (account.providerId == ProviderId.GOOGLE.key) {
+                val dao = com.boox.day.data.db.AppDatabase.getDatabase(context).calendarEventDao()
+                for (ids in (fetchedEventIds - existingIds).chunked(500)) {
+                    dao.getByIds(ids).filter { it.accountId == accountId && it.providerId == account.providerId }
+                        .associateByTo(existingById) { it.id }
+                }
+            }
             val smartLinkChangedEvents = calendarEvents.filter { smartLinkFieldsChanged(existingById[it.id], it) }
             val changedExistingEvents = smartLinkChangedEvents.mapNotNull { existingById[it.id] }
 
@@ -921,7 +924,7 @@ class MultiAccountSyncManager(
             if (partialSyncResult != null) {
                 Log.w(
                     TAG,
-                    "Sync partially complete for ${account.email}: ${partialSyncResult!!.successCount} synced, " +
+                    "Sync partially complete: ${partialSyncResult!!.successCount} synced, " +
                         "${partialSyncResult!!.failureCount} calendars failed (${duration}ms)"
                 )
                 partialSyncResult!!
@@ -930,7 +933,7 @@ class MultiAccountSyncManager(
                 accountDao.updateLastSync(accountId, System.currentTimeMillis())
                 Log.i(
                     TAG,
-                    "Sync complete for ${account.email}: $newCount new, $updatedCount updated, ${missingEvents.size} removed (${duration}ms)"
+                    "Sync complete: $newCount new, $updatedCount updated, ${missingEvents.size} removed (${duration}ms)"
                 )
                 SyncResult.Success(
                     eventCount = calendarEvents.size,
@@ -942,8 +945,6 @@ class MultiAccountSyncManager(
         } catch (e: Exception) {
             val syncErrorContext = buildSyncErrorContext(
                 event = "SYNC_ACCOUNT_ERROR",
-                accountId = accountId,
-                accountEmail = accountEmail,
                 providerId = providerId,
                 startDate = startDate,
                 endDate = endDate,
@@ -1028,7 +1029,7 @@ class MultiAccountSyncManager(
 
         } catch (e: Exception) {
             logNetworkAwareFailure(
-                networkMessage = "Create event skipped: ${e.message ?: "No network connection"}",
+                networkMessage = "Create event skipped: no network connection",
                 errorMessage = "Error creating event",
                 error = e
             )
@@ -1081,7 +1082,7 @@ class MultiAccountSyncManager(
 
         } catch (e: Exception) {
             logNetworkAwareFailure(
-                networkMessage = "Update event skipped: ${e.message ?: "No network connection"}",
+                networkMessage = "Update event skipped: no network connection",
                 errorMessage = "Error updating event",
                 error = e
             )
@@ -1118,7 +1119,7 @@ class MultiAccountSyncManager(
 
         } catch (e: Exception) {
             logNetworkAwareFailure(
-                networkMessage = "Delete event skipped: ${e.message ?: "No network connection"}",
+                networkMessage = "Delete event skipped: no network connection",
                 errorMessage = "Error deleting event",
                 error = e
             )

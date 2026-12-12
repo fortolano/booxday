@@ -84,11 +84,65 @@ class OfflineEventChangesTest {
         val kept = changes.withWaitingChanges("acc", fetched = listOf(dentist, yoga), cached = events.getEventsInRange("2026-11-01", "2026-11-30"))
         assertEquals(listOf("Dentist (moved)"), kept.map { it.title })
 
-        // Audit BD-11 (Dec 2026): Google's fetch has already written the server's version into the
-        // tablet's events by the time the waiting changes are laid over it. The edit still shows.
+        // Even with a stale cache from an older Google fetch, the waiting edit still shows.
         events.cacheEvents(listOf(dentist))
         val afterGoogleFetch = changes.withWaitingChanges("acc", fetched = listOf(dentist, yoga), cached = events.getEventsInRange("2026-11-01", "2026-11-30"))
         assertEquals(listOf("Dentist (moved)" to "Clinic B"), afterGoogleFetch.map { it.title to it.location })
+    }
+
+    @Test
+    fun onlyTheRightAccountAndAConfirmedPayloadCanClearAnAmbiguousEdit(): Unit = runBlocking<Unit>(Dispatchers.IO) {
+        val prefs = context.getSharedPreferences("local_event_service", Context.MODE_PRIVATE)
+        prefs.edit().putLong("old_pending_update_cutoff", 10_000L)
+            .putBoolean("old_pending_update_flags_cleared", false).apply()
+        val remote = cloud("google-edit", "Before").copy(providerId = "GOOGLE")
+        val waiting = copyOf(remote, SyncStatus.PENDING_UPDATE).copy(
+            providerId = "GOOGLE", lastSyncedAt = 100L, updatedAt = 1_600L, title = "After",
+            attendees = "a@example.test, b@example.test"
+        )
+        db.localEventDao().insert(waiting)
+        try {
+            val cutoff = LegacyPendingUpdates.cutoff(context)
+            assertEquals(true, LegacyPendingUpdates.needsConfirmation(waiting, cutoff))
+            for (delay in listOf(0L, 1_999L, 2_000L, 2_001L)) {
+                val newEdit = waiting.copy(lastSyncedAt = cutoff, updatedAt = cutoff + delay)
+                assertEquals(false, LegacyPendingUpdates.needsConfirmation(newEdit, cutoff))
+            }
+            // A modern user edit sent from a previous build doesn't depend on the visible
+            // sync range, and a re-save of a genuine old edit leaves the ambiguity window.
+            val publicEdit = waiting.copy(lastSyncedAt = START, updatedAt = START + 1_500L)
+            assertEquals(false, LegacyPendingUpdates.needsConfirmation(publicEdit, Long.MAX_VALUE))
+            assertEquals(false, LegacyPendingUpdates.needsConfirmation(waiting.copy(updatedAt = START), cutoff))
+            assertEquals(false, LegacyPendingUpdates.needsConfirmation(waiting.copy(providerId = "CALDAV"), cutoff))
+
+            val same = remote.copy(title = "After", location = "", description = "",
+                attendees = "b@example.test,a@example.test")
+            for (different in listOf(same.copy(title = "Before"), same.copy(accountId = "wrong"),
+                same.copy(calendarId = "wrong"), same.copy(startTime = START + 60_000L),
+                same.copy(location = "Elsewhere"), same.copy(description = "More"),
+                same.copy(attendees = null), same.copy(endDayId = "2026-11-05"))) {
+                LegacyPendingUpdates.confirmFetched(context, listOf(different))
+                assertEquals(waiting, db.localEventDao().getById(waiting.id))
+            }
+            LegacyPendingUpdates.confirmFetched(context, listOf(same))
+            assertEquals(SyncStatus.SYNCED, db.localEventDao().getById(waiting.id)?.syncStatus)
+
+            val legacy = waiting.copy(providerId = "LOCAL", accountId = null, providerEventId = null,
+                googleEventId = remote.id, googleCalendarId = remote.calendarId, accountEmail = "me@example.test")
+            db.localEventDao().insert(legacy)
+            val singleAccount = listOf(same.copy(accountId = ""))
+            LegacyPendingUpdates.confirmFetched(context, singleAccount, "other@example.test")
+            assertEquals(legacy, db.localEventDao().getById(legacy.id))
+            LegacyPendingUpdates.confirmFetched(context, singleAccount, "me@example.test")
+            assertEquals(SyncStatus.SYNCED, db.localEventDao().getById(legacy.id)?.syncStatus)
+
+            val outlook = waiting.copy(providerId = "OUTLOOK", description = "Preview")
+            db.localEventDao().insert(outlook)
+            LegacyPendingUpdates.confirmFetched(context, listOf(same.copy(providerId = "OUTLOOK", description = "Preview")))
+            assertEquals(outlook, db.localEventDao().getById(outlook.id))
+        } finally {
+            prefs.edit().remove("old_pending_update_cutoff").remove("old_pending_update_flags_cleared").apply()
+        }
     }
 
     @Test

@@ -67,6 +67,7 @@ class GoogleAccountSyncIsolationTest {
             listOf(
                 event("g-a-1", "GOOGLE", "acct-a", "primary"),
                 event("g-b-1", "GOOGLE", "acct-b", "primary"),
+                event("old", "GOOGLE", "acct-a", "primary"),
                 event("c-a-1", "CALDAV", "acct-a", "primary"),
             )
         )
@@ -76,10 +77,16 @@ class GoogleAccountSyncIsolationTest {
         val provider = GoogleCalendarProvider(context, authManager, syncManager, db.connectedAccountDao(), eventRepo)
         val day = LocalDate.of(2026, 11, 10)
 
-        val acctAEvents = provider.loadProviderEventsForRange("acct-a", setOf("primary"), day, day)
-        val acctBEvents = provider.loadProviderEventsForRange("acct-b", setOf("primary"), day, day)
+        val fetched = listOf(
+            event("new", "GOOGLE", "acct-a", "primary"),
+            event("disabled", "GOOGLE", "acct-a", "other")
+        )
+        val malformed = setOf("g-a-1", "g-b-1", "c-a-1")
+        val acctAEvents = provider.loadProviderEventsForRange("acct-a", setOf("primary"), day, day, fetched, malformed)
+        val acctBEvents = provider.loadProviderEventsForRange("acct-b", setOf("primary"), day, day, fetched, malformed)
 
-        assertEquals(listOf("g-a-1"), acctAEvents.map { it.id })
+        assertEquals(listOf("new", "g-a-1"), acctAEvents.map { it.id })
+        assertEquals(null, eventRepo.getEventById("new")) // nothing published before merging offline edits
         assertEquals(listOf("g-b-1"), acctBEvents.map { it.id })
     }
 

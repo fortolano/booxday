@@ -60,7 +60,7 @@ internal class OfflineEventChanges(
      *
      * The edit comes from the waiting copy itself (Dec 2026), on top of the tablet's event
      * ([cached]) or, when that is gone or stale, of what was fetched. Taken from [cached] alone it
-     * was lost for Google, whose fetch has already written the server's version into the cache.
+     * was lost for Google when an older fetch wrote the server's version into the cache.
      */
     suspend fun withWaitingChanges(accountId: String, fetched: List<CalendarEvent>, cached: List<CalendarEvent>): List<CalendarEvent> {
         val waiting = localEventDao.getWaitingChangesForAccount(accountId)
