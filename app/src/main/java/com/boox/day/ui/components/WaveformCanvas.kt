@@ -23,17 +23,7 @@ import com.boox.day.speech.VoiceInputState
 import kotlin.math.sin
 
 /**
- * Canvas-based waveform visualization for voice input.
- *
- * Design principles:
- * 1. Simple black lines on white - e-ink friendly
- * 2. Smooth interpolation - not jumpy
- * 3. Different animations for different states:
- *    - IDLE: Flat line
- *    - LISTENING: Subtle breathing animation
- *    - SPEAKING: Dynamic bars responding to RMS level
- *    - PROCESSING: Smooth wave animation (thinking)
- *    - ERROR: Static centered line
+ * Speech changes the bars. The adjacent status text explains the static states.
  */
 @Composable
 fun WaveformCanvas(
@@ -43,46 +33,17 @@ fun WaveformCanvas(
     barCount: Int = 24,
     barColor: Color = Color.Black
 ) {
-    // Store recent RMS values for smooth visualization
-    val bars = remember { mutableStateListOf<Float>().apply { repeat(barCount) { add(0f) } } }
-
-    // Animated progress for breathing/processing effects
-    val infiniteTransition = rememberInfiniteTransition(label = "waveform")
-    val animatedProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "progress"
-    )
-
-    // Update bars when RMS changes (for speaking state)
-    LaunchedEffect(rmsLevel, state) {
-        when (state) {
-            is VoiceInputState.Speaking,
-            is VoiceInputState.SilenceDetected -> {
-                // Shift bars left, add new RMS value on right
-                if (bars.isNotEmpty()) {
-                    bars.removeAt(0)
-                    bars.add(rmsLevel)
-                }
-            }
-            is VoiceInputState.Listening -> {
-                // Gentle decay when waiting for speech
-                if (bars.isNotEmpty()) {
-                    bars.removeAt(0)
-                    bars.add(rmsLevel * 0.3f) // Lower amplitude for listening
-                }
-            }
-            else -> {
-                // For other states, gradually decay to zero
-                if (bars.isNotEmpty() && bars.any { it > 0.01f }) {
-                    bars.removeAt(0)
-                    bars.add(0f)
-                }
-            }
+    // Sample actual input only. A continuously animated canvas causes needless
+    // panel updates while the recorder is waiting or a request is in progress.
+    val bars = remember(barCount) { mutableStateListOf<Float>().apply { repeat(barCount) { add(0f) } } }
+    val active = state is VoiceInputState.Speaking || state is VoiceInputState.SilenceDetected
+    val level = if (active) (rmsLevel.coerceIn(0f, 1f) * 16).toInt() / 16f else 0f
+    LaunchedEffect(active, level) {
+        if (active && bars.isNotEmpty()) {
+            bars.removeAt(0)
+            bars.add(level)
+        } else if (!active) {
+            for (i in bars.indices) bars[i] = 0f
         }
     }
 
@@ -111,11 +72,8 @@ fun WaveformCanvas(
             }
 
             is VoiceInputState.Listening -> {
-                // Subtle breathing animation
                 bars.forEachIndexed { index, _ ->
-                    val phase = (index.toFloat() / barCount) * 2 * Math.PI.toFloat()
-                    val breathingAmplitude = (sin(animatedProgress * 2 * Math.PI.toFloat() + phase) + 1) / 2
-                    val barHeight = 4f + breathingAmplitude * 12f // Small breathing effect
+                    val barHeight = 8f
 
                     val x = index * barWidth + barWidth / 2
 
@@ -133,14 +91,10 @@ fun WaveformCanvas(
             is VoiceInputState.SilenceDetected -> {
                 // Dynamic bars responding to voice
                 bars.forEachIndexed { index, level ->
-                    // Add some variance for visual interest
-                    val variance = sin(index * 0.5f + animatedProgress * 6f) * 0.1f
-                    val adjustedLevel = (level + variance).coerceIn(0f, 1f)
-
                     // Minimum bar height for visibility
                     val minHeight = 4f
                     val maxHeight = canvasHeight * 0.8f
-                    val barHeight = minHeight + adjustedLevel * (maxHeight - minHeight)
+                    val barHeight = minHeight + level * (maxHeight - minHeight)
 
                     val x = index * barWidth + barWidth / 2
 
@@ -156,13 +110,8 @@ fun WaveformCanvas(
 
             is VoiceInputState.Processing,
             is VoiceInputState.AutoComplete -> {
-                // Smooth wave animation (AI is thinking)
                 bars.forEachIndexed { index, _ ->
-                    val phase = (index.toFloat() / barCount) * 2 * Math.PI.toFloat()
-                    val waveProgress = animatedProgress * 4 * Math.PI.toFloat()
-                    val waveAmplitude = (sin(waveProgress + phase) + 1) / 2
-
-                    val barHeight = 8f + waveAmplitude * 30f
+                    val barHeight = if (index % 3 == 1) 24f else 8f
 
                     val x = index * barWidth + barWidth / 2
 
