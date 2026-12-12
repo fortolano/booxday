@@ -99,22 +99,21 @@ object PostRestoreSyncGate {
         geometryProvider: () -> LocalDeviceGeometry = { LocalDeviceGeometry.fromDevice(context) },
         clock: () -> Long = System::currentTimeMillis
     ): CompactionResult {
-        db.runInTransaction {
-            val syncDao = db.deviceSyncDao()
-            syncDao.clearOutbox()
-            syncDao.clearAllMeta()
-            syncDao.clearAllTombstones()
-        }
-        // Here the backup is meant to win: its content is stamped as edited now.
-        identityStore.preSyncBaselinePending = false
         val manifest = transport.readManifest()?.content ?: SyncManifest(
             syncSpaceId = identityStore.syncSpaceId ?: java.util.UUID.randomUUID().toString(),
             createdAt = clock(),
             createdByDeviceId = identityStore.ensureIdentity().deviceId
         )
-        val descriptors = transport.listDeviceDescriptors().mapNotNull {
-            runCatching { SyncBatchCodec.decodeDeviceDescriptor(it.jsonBytes) }.getOrNull()
+        if (!SyncBatchCodec.supportsManifest(manifest)) {
+            return CompactionResult.Aborted("Update BooxDay to read this sync folder")
         }
+        val descriptors = transport.listDeviceDescriptors().map {
+            SyncBatchCodec.readCompatibleDescriptor(it)
+                ?: return CompactionResult.Aborted("Could not read another device's sync information")
+        }
+        val syncDao = db.deviceSyncDao()
+        val lastQueued = syncDao.lastOutboxId()
+        val restoreHlc = hlc.tick().format()
         val compaction = CompactionManager(
             context = context,
             db = db,
@@ -123,16 +122,32 @@ object PostRestoreSyncGate {
             geometryProvider = geometryProvider,
             clock = clock
         )
-        val result = compaction.compactIfNeeded(
-            transport = transport,
-            manifest = manifest,
-            allDescriptors = descriptors,
-            force = true,
-            bumpRestoreEpoch = true
-        )
+        // The watcher may see edits during the upload. Those are new even on a fresh install.
+        val priorBaseline = identityStore.preSyncBaselinePending
+        identityStore.preSyncBaselinePending = false
+        val result = try {
+            compaction.compactIfNeeded(
+                transport = transport,
+                manifest = manifest,
+                allDescriptors = descriptors,
+                force = true,
+                restoreHlc = restoreHlc
+            )
+        } catch (e: Exception) {
+            identityStore.preSyncBaselinePending = priorBaseline
+            throw e
+        }
         if (result is CompactionResult.Compacted) {
+            db.runInTransaction {
+                syncDao.clearOutboxThrough(lastQueued)
+                syncDao.clearMetaBeforeRestore(restoreHlc)
+                syncDao.clearStampedDeletesBeforeRestore(restoreHlc)
+            }
+            identityStore.lastHlc = hlc.current().format()
             identityStore.postRestorePending = false
             identityStore.pausedReason = SyncPausedReason.NONE
+        } else {
+            identityStore.preSyncBaselinePending = priorBaseline
         }
         return result
     }

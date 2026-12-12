@@ -241,13 +241,13 @@ class WebDavSyncTransport(
         }
     }
 
-    override suspend fun uploadOpFile(deviceId: String, fileName: String, localFile: File): String =
+    override suspend fun uploadOpFile(deviceId: String, fileName: String, localFile: File): OpUpload =
         withContext(Dispatchers.IO) {
             mkcolIfMissing(urlFor("BooxDay/Sync/ops/$deviceId/"))
             val relPath = "BooxDay/Sync/ops/$deviceId/$fileName"
             val code = putFileWithStatus(urlFor(relPath), localFile, "application/gzip", ifNoneMatch = "*")
             if (code in 200..299 || code == 412 || code == 409) {
-                relPath
+                OpUpload(relPath, alreadyExists = code == 412 || code == 409)
             } else {
                 throw SyncTransportException.ServerError(code, "WebDAV op upload failed ($code)")
             }

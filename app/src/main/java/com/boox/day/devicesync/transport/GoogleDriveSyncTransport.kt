@@ -564,14 +564,14 @@ class GoogleDriveSyncTransport(
         }
     }
 
-    override suspend fun uploadOpFile(deviceId: String, fileName: String, localFile: File): String =
+    override suspend fun uploadOpFile(deviceId: String, fileName: String, localFile: File): OpUpload =
         withContext(Dispatchers.IO) {
             val drive = requireDrive()
             val devOpsFolder = resolveDeviceOpsFolder(drive, deviceId, createIfMissing = true)
                 ?: throw SyncTransportException.ServerError(500, "Failed to resolve device ops folder")
             // Idempotent retry: if exact filename already uploaded, reuse its ID
             val existing = listAllInParentByName(drive, devOpsFolder, fileName).firstOrNull()
-            if (existing != null) return@withContext existing.id
+            if (existing != null) return@withContext OpUpload(existing.id, alreadyExists = true)
 
             val created = withDriveRetry {
                 val meta = DriveFile().apply {
@@ -584,7 +584,7 @@ class GoogleDriveSyncTransport(
                     .setFields("id")
                     .execute()
             }
-            created.id
+            OpUpload(created.id, alreadyExists = false)
         }
 
     override suspend fun deleteFile(remoteIdOrPath: String) = withContext(Dispatchers.IO) {

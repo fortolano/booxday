@@ -1,5 +1,6 @@
 package com.boox.day.devicesync
 
+import com.boox.day.devicesync.transport.OpUpload
 import com.boox.day.devicesync.transport.RemoteDeviceFile
 import com.boox.day.devicesync.transport.RemoteFile
 import com.boox.day.devicesync.transport.RemoteOpFile
@@ -167,7 +168,7 @@ class FakeSyncTransport(
         destFile.writeBytes(outBytes)
     }
 
-    override suspend fun uploadOpFile(deviceId: String, fileName: String, localFile: File): String {
+    override suspend fun uploadOpFile(deviceId: String, fileName: String, localFile: File): OpUpload {
         checkAuth()
         if (failNextUploads.get() > 0 && failNextUploads.decrementAndGet() >= 0) {
             throw SyncTransportException.Offline("Injected upload drop for $fileName")
@@ -176,12 +177,13 @@ class FakeSyncTransport(
         uploadOpCallCount.incrementAndGet()
         synchronized(lock) {
             val map = opFiles.getOrPut(deviceId) { LinkedHashMap() }
+            if (fileName in map) return OpUpload("ops/$deviceId/$fileName", alreadyExists = true)
             map[fileName] = data
         }
         if (loseReplyOfNextUploads.get() > 0 && loseReplyOfNextUploads.decrementAndGet() >= 0) {
             throw SyncTransportException.Offline("Injected lost reply for $fileName")
         }
-        return "ops/$deviceId/$fileName"
+        return OpUpload("ops/$deviceId/$fileName", alreadyExists = false)
     }
 
     fun opFileSeqsForDevice(deviceId: String): List<Long> = synchronized(lock) {

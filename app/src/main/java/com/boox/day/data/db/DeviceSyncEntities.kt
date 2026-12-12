@@ -219,6 +219,14 @@ interface DeviceSyncDao {
     @Query("DELETE FROM sync_outbox_op")
     fun clearOutbox()
 
+    // The watcher can queue new work during a backup upload. Capture only a number, never
+    // a second copy of all the queued handwriting.
+    @Query("SELECT COALESCE(MAX(id), 0) FROM sync_outbox_op")
+    fun lastOutboxId(): Long
+
+    @Query("DELETE FROM sync_outbox_op WHERE id <= :lastId")
+    fun clearOutboxThrough(lastId: Long)
+
     @Query("SELECT COUNT(*) FROM sync_outbox_op WHERE entityType = :entityType AND entityId = :entityId")
     fun countOutboxForEntity(entityType: String, entityId: String): Int
 
@@ -265,6 +273,9 @@ interface DeviceSyncDao {
 
     @Query("DELETE FROM sync_entity_meta")
     fun clearAllMeta()
+
+    @Query("DELETE FROM sync_entity_meta WHERE lastHlc < :restoreHlc")
+    fun clearMetaBeforeRestore(restoreHlc: String)
 
     @Query("SELECT COUNT(*) FROM sync_entity_meta")
     fun countMeta(): Int
@@ -333,6 +344,10 @@ interface DeviceSyncDao {
 
     @Query("DELETE FROM sync_tombstone")
     fun clearAllTombstones()
+
+    // Unstamped deletes may have happened while the upload was in flight.
+    @Query("DELETE FROM sync_tombstone WHERE deletedHlc != '' AND deletedHlc < :restoreHlc")
+    fun clearStampedDeletesBeforeRestore(restoreHlc: String)
 
     // ── Peer Cursors ────────────────────────────────────────────────────────────────────────
 

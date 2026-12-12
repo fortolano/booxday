@@ -48,6 +48,7 @@ data class DeviceSyncUiStatus(
     val pausedReason: SyncPausedReason = SyncPausedReason.NONE,
     val pendingMassDeleteCount: Int = 0,
     val pendingOutboxCount: Int = 0,
+    val updatesPending: Boolean = false,
     val peers: List<SyncPeerCursor> = emptyList()
 )
 
@@ -644,14 +645,9 @@ object DeviceSyncRuntime {
             return@async SyncRunResult.Paused(SyncPausedReason.POST_RESTORE)
         }
         syncMutex.withLock {
-            db.runInTransaction {
-                db.deviceSyncDao().clearAllPeerCursors()
-            }
-            store.clearGaps()
+            DeviceSyncEngine.preparePeerReplay(db, store)
             store.pausedReason = SyncPausedReason.NONE
             store.pendingMassDeleteCount = 0
-            store.lastRemotePeekFingerprint = null
-            store.duplicateSeqRecoveredV1 = false
             clearCachedTransport()
         }
         syncNow(app)
@@ -713,13 +709,18 @@ object DeviceSyncRuntime {
                     ?: return@async SyncRunResult.Failed("Cloud account isn't connected")
                 val identity = store.ensureIdentity()
                 val hlc = getOrCreateHlc(identity, store)
-                PostRestoreSyncGate.updateOtherDevicesFromThisBackup(
-                    context = app,
-                    db = db,
-                    identityStore = store,
-                    transport = transport,
-                    hlc = hlc
-                )
+                val published = try {
+                    PostRestoreSyncGate.updateOtherDevicesFromThisBackup(
+                        context = app, db = db, identityStore = store, transport = transport, hlc = hlc
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    return@async SyncRunResult.Failed("Could not verify the backup. Sync is still paused.", e)
+                }
+                if (published !is CompactionResult.Compacted) {
+                    return@async SyncRunResult.Failed("Could not publish the backup. Sync is still paused.")
+                }
                 store.lastRemotePeekFingerprint = null
                 refreshStatusSnapshot(app)
                 syncNow(app)
@@ -904,7 +905,8 @@ object DeviceSyncRuntime {
             pausedReason = store.pausedReason,
             pendingMassDeleteCount = store.pendingMassDeleteCount,
             pendingOutboxCount = outbox,
-            peers = peers
+            updatesPending = store.updatesPending,
+            peers = peers.filter { it.lastSeenAt > 0L }
         )
         // Only what the Settings badge shows: this runs after every cycle, and each bump redraws the main screen.
         val reason = attentionReason(app)
@@ -917,6 +919,7 @@ object DeviceSyncRuntime {
 
     /** Formats a plain-English summary of what changed in a completed sync run (zero raw op/stroke counts). */
     fun formatSyncSummary(result: SyncRunResult.Success, providerName: String): String {
+        if (result.updatesPending) return "Some updates are waiting. BooxDay will retry."
         val didPull = result.pulledOps > 0 || result.appliedSnapshotEpoch != null
         val didPush = result.pushedOps > 0
         val peerSource = when (result.pulledFromPeerNames.size) {

@@ -144,7 +144,9 @@ class MultiDeviceSyncSimulationTest {
             onAfterUiRefresh = {}
         )
 
-        val engine = DeviceSyncEngine(
+        val engine = newEngine()
+
+        fun newEngine() = DeviceSyncEngine(
             context = context,
             db = db,
             identityStore = identityStore,
@@ -550,7 +552,7 @@ class MultiDeviceSyncSimulationTest {
         assertTrue(devB.identityStore.stagedFiles("dev-a").isNotEmpty())
 
         cloud.unlistedOpSeqs.clear()
-        assertTrue(devB.sync() is SyncRunResult.Success)
+        assertTrue(devB.newEngine().syncNow() is SyncRunResult.Success)
         assertEquals("B", devB.db.taskDao().getBySyncTaskId("task-room")!!.priority)
         assertEquals(read + 4, devB.db.deviceSyncDao().getPeerCursor("dev-a")!!.lastAppliedSeq)
         assertTrue(devB.identityStore.stagedFiles("dev-a").isEmpty())
@@ -1017,6 +1019,173 @@ class MultiDeviceSyncSimulationTest {
 
         assertTrue(miniC.sync() is SyncRunResult.Success)
         assertTrue("The edit made after sync was turned on again must arrive", hasStroke(miniC, "s2"))
+    }
+
+    @Test
+    fun reSyncRepairsALegacySkippedFileWithoutLosingOfflineWriting() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val writer = SimDevice("legacy", "Palma 3", geomPalma3, cloud)
+        val reader = SimDevice("upgraded", "Mini C", geomNoteMiniC, cloud)
+        writer.db.pageDao().create(Page(id = "p"))
+        writer.db.strokeDao().create(makeStroke("first", "p", 10f, 10f, 90f, 90f))
+        assertTrue(writer.sync() is SyncRunResult.Success)
+        assertTrue(reader.sync() is SyncRunResult.Success)
+        writer.wallClock.addAndGet(5_000L)
+        writer.db.strokeDao().create(makeStroke("skipped", "p", 10f, 120f, 90f, 180f))
+        assertTrue(writer.sync() is SyncRunResult.Success)
+        // Old builds could advance past an unread file. Reproduce that persisted state.
+        val dao = reader.db.deviceSyncDao()
+        dao.upsertPeerCursor(dao.getPeerCursor("legacy")!!.copy(lastAppliedSeq = 2L))
+        reader.wallClock.addAndGet(10_000L)
+        reader.db.strokeDao().create(makeStroke("offline", "p", 10f, 260f, 90f, 360f))
+        reader.scanner.scan()
+        val pending = dao.getAllOutboxOps()
+        assertTrue(pending.isNotEmpty())
+        DeviceSyncEngine.preparePeerReplay(reader.db, reader.identityStore)
+        assertEquals(pending, dao.getAllOutboxOps())
+        assertTrue(reader.newEngine().syncNow() is SyncRunResult.Success)
+        assertTrue(writer.sync() is SyncRunResult.Success)
+        for (device in listOf(writer, reader)) {
+            assertEquals(listOf("first", "offline", "skipped"), device.db.strokeDao().getAllStrokes().map { it.id }.sorted())
+        }
+    }
+
+    @Test
+    fun lostReplyRequiresMatchingContentsBeforeClearingEdits() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val writer = SimDevice("lost", "Palma 3", geomPalma3, cloud)
+        val reader = SimDevice("reader", "Mini C", geomNoteMiniC, cloud)
+        writer.db.pageDao().create(Page(id = "p"))
+        writer.db.strokeDao().create(makeStroke("original", "p", 10f, 10f, 90f, 90f))
+        cloud.loseReplyOfNextUploads.set(1)
+        assertTrue(writer.sync() is SyncRunResult.Failed)
+        val pending = writer.db.deviceSyncDao().getAllOutboxOps()
+        assertTrue(pending.isNotEmpty())
+        val remote = cloud.listOpFiles("lost", 0L).single()
+        val file = java.io.File.createTempFile("retry", ".gz", context.cacheDir)
+        try {
+            cloud.downloadFile(remote.remoteIdOrPath, file)
+            val original = file.readBytes()
+            val batch = SyncBatchCodec.decodeBatchFromFile(file)
+            cloud.corruptNextDownload = true
+            assertTrue("Damaged bytes", writer.sync() is SyncRunResult.Failed)
+            assertEquals(pending, writer.db.deviceSyncDao().getAllOutboxOps())
+            assertEquals(0L, writer.identityStore.lastUploadedSeq)
+
+            // Even a readable file with the same name and a valid checksum can be the wrong edit.
+            val wrong = batch.ops.map { it.copy(entityId = "unrelated") }
+            SyncBatchCodec.encodeBatchToFile(batch.copy(ops = wrong, opsSha256 = SyncBatchCodec.computeOpsSha256(wrong)), file)
+            cloud.deleteFile(remote.remoteIdOrPath)
+            cloud.uploadOpFile("lost", remote.fileName, file)
+            // A stale listing hides the file, so only the provider's write conflict reveals it.
+            cloud.unlistedOpSeqs["lost"] = setOf(1L)
+            assertTrue(writer.sync() is SyncRunResult.Failed)
+            assertEquals(pending, writer.db.deviceSyncDao().getAllOutboxOps())
+            cloud.unlistedOpSeqs.clear()
+            file.writeBytes(original)
+            cloud.deleteFile(remote.remoteIdOrPath)
+            cloud.uploadOpFile("lost", remote.fileName, file)
+        } finally {
+            file.delete()
+        }
+        assertTrue(writer.sync() is SyncRunResult.Success)
+        assertEquals(0, writer.db.deviceSyncDao().countOutboxOps())
+        assertEquals(listOf(1L), cloud.opFileSeqsForDevice("lost"))
+        assertTrue(reader.sync() is SyncRunResult.Success)
+        assertTrue(hasStroke(reader, "original"))
+    }
+
+    @Test
+    fun unknownChangeRollsBackTheWholeBatchAndDoesNotAcknowledgeIt() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val writer = SimDevice("newer", "Palma 3", geomPalma3, cloud)
+        val reader = SimDevice("reader", "Mini C", geomNoteMiniC, cloud)
+        writer.db.pageDao().create(Page(id = "p"))
+        writer.db.strokeDao().create(makeStroke("known", "p", 10f, 10f, 90f, 90f))
+        assertTrue(writer.sync() is SyncRunResult.Success)
+        val remote = cloud.listOpFiles("newer", 0L).single()
+        val file = java.io.File.createTempFile("mixed", ".gz", context.cacheDir)
+        try {
+            cloud.downloadFile(remote.remoteIdOrPath, file)
+            val batch = SyncBatchCodec.decodeBatchFromFile(file)
+            val ops = batch.ops + batch.ops.last().copy(opId = "future", type = "FUTURE_CHANGE")
+            SyncBatchCodec.encodeBatchToFile(batch.copy(ops = ops, opsSha256 = SyncBatchCodec.computeOpsSha256(ops)), file)
+            cloud.deleteFile(remote.remoteIdOrPath)
+            cloud.uploadOpFile("newer", remote.fileName, file)
+            assertTrue(reader.sync() is SyncRunResult.Failed)
+            assertFalse(hasStroke(reader, "known"))
+            assertNull(reader.db.deviceSyncDao().getPeerCursor("newer"))
+            SyncBatchCodec.encodeBatchToFile(batch, file)
+            cloud.deleteFile(remote.remoteIdOrPath)
+            cloud.uploadOpFile("newer", remote.fileName, file)
+        } finally {
+            file.delete()
+        }
+        assertTrue(reader.sync() is SyncRunResult.Success)
+        assertTrue(hasStroke(reader, "known"))
+    }
+
+    @Test
+    fun unsupportedSpaceDoesNotReplaceLocalSyncStateOrReceiveUploads() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val device = SimDevice("owner", "Palma 3", geomPalma3, cloud)
+        assertTrue(device.sync() is SyncRunResult.Success)
+        val original = cloud.readManifest()!!.content
+        device.db.pageDao().create(Page(id = "mine", background = "hexed"))
+        for (unsupported in listOf(original.copy(protocolVersion = SyncProtocol.VERSION + 1), original.copy(encryption = "future"))) {
+            cloud.updateManifest(unsupported.copy(syncSpaceId = "other"), null)
+            assertTrue(device.sync() is SyncRunResult.Failed)
+            assertEquals(original.syncSpaceId, device.identityStore.syncSpaceId)
+            assertEquals(0, cloud.totalOpFileCount())
+            assertTrue(device.db.deviceSyncDao().countOutboxOps() > 0)
+        }
+        cloud.updateManifest(original, null)
+        assertTrue(device.sync() is SyncRunResult.Success)
+        assertEquals(1, cloud.totalOpFileCount())
+    }
+
+    @Test
+    fun ownBrokenListingIsRebuiltFromHistoryButANewerProtocolIsNeverOverwritten() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val writer = SimDevice("own", "Mini C", geomNoteMiniC, cloud)
+        writer.db.pageDao().create(Page(id = "p", background = "hexed"))
+        assertTrue(writer.sync() is SyncRunResult.Success)
+        val descriptor = SyncBatchCodec.decodeDeviceDescriptor(cloud.listDeviceDescriptors().single().jsonBytes)
+        val incompatible = descriptor.copy(protocolVersion = SyncProtocol.VERSION + 1)
+        cloud.writeDeviceDescriptor("own", SyncBatchCodec.encodeDeviceDescriptor(incompatible))
+        assertTrue(writer.sync() is SyncRunResult.Failed)
+        assertEquals(incompatible, SyncBatchCodec.decodeDeviceDescriptor(cloud.listDeviceDescriptors().single().jsonBytes))
+
+        cloud.writeDeviceDescriptor("own", "{".toByteArray())
+        writer.identityStore.lastUploadedSeq = 0L
+        assertTrue(writer.sync() is SyncRunResult.Success)
+        assertEquals(1L, SyncBatchCodec.decodeDeviceDescriptor(cloud.listDeviceDescriptors().single().jsonBytes).lastSeq)
+        writer.db.pageDao().create(Page(id = "q", background = "hexed"))
+        assertTrue(writer.sync() is SyncRunResult.Success)
+        assertEquals(listOf(1L, 2L), cloud.opFileSeqsForDevice("own"))
+    }
+
+    @Test
+    fun unreadablePeerIsNotMarkedSeenAndDoesNotBlockOtherPeers() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val writer = SimDevice("other", "Go", geomGo103, cloud)
+        val reader = SimDevice("reader", "Mini C", geomNoteMiniC, cloud)
+        writer.db.pageDao().create(Page(id = "p"))
+        writer.db.strokeDao().create(makeStroke("known", "p", 10f, 10f, 90f, 90f))
+        assertTrue(writer.sync() is SyncRunResult.Success)
+        val descriptor = SyncBatchCodec.decodeDeviceDescriptor(cloud.listDeviceDescriptors().single().jsonBytes)
+        val future = descriptor.copy(deviceId = "future", protocolVersion = SyncProtocol.VERSION + 1, lastSeq = 0L)
+        for (bytes in listOf("{".toByteArray(), SyncBatchCodec.encodeDeviceDescriptor(future))) {
+            cloud.writeDeviceDescriptor("future", bytes)
+            assertTrue(reader.sync() is SyncRunResult.Failed)
+            assertTrue(hasStroke(reader, "known"))
+            assertNull(reader.identityStore.lastRemotePeekFingerprint)
+            assertNull(reader.db.deviceSyncDao().getPeerCursor("future"))
+        }
+        cloud.writeDeviceDescriptor("future", SyncBatchCodec.encodeDeviceDescriptor(
+            future.copy(appVersion = "1.1.7", protocolVersion = SyncProtocol.VERSION)
+        ))
+        assertTrue(reader.sync() is SyncRunResult.Success)
     }
 
     /** An upload that arrived while its reply was lost must be recognised on retry, not sent again under the same number with more ops in it. */

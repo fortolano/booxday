@@ -1,6 +1,7 @@
 package com.boox.day.devicesync
 
 import com.boox.day.data.db.SyncOutboxOp
+import com.boox.day.devicesync.transport.RemoteDeviceFile
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.BufferedInputStream
@@ -15,7 +16,8 @@ import java.util.UUID
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
-class SyncIntegrityException(message: String) : Exception(message)
+open class SyncIntegrityException(message: String) : Exception(message)
+internal class BatchChecksumException(seq: Long) : SyncIntegrityException("Batch SHA-256 mismatch for seq=$seq")
 
 /**
  * Streaming GZIP + canonical SHA-256 wire codec for operation batches and compacted snapshots (§4.5, §11.3).
@@ -179,7 +181,7 @@ object SyncBatchCodec {
         }
         val expected = computeOpsSha256(envelope.ops)
         if (!expected.equals(envelope.opsSha256, ignoreCase = true)) {
-            throw SyncIntegrityException("Batch SHA-256 mismatch for seq=${envelope.seq}")
+            throw BatchChecksumException(envelope.seq)
         }
     }
 
@@ -214,11 +216,35 @@ object SyncBatchCodec {
     fun decodeManifest(bytes: ByteArray): SyncManifest =
         json.decodeFromString(SyncManifest.serializer(), bytes.toString(Charsets.UTF_8))
 
+    // The app version may differ. Only the sync format determines compatibility.
+    fun supportsManifest(manifest: SyncManifest): Boolean =
+        manifest.protocolVersion == SyncProtocol.VERSION && manifest.encryption == SyncProtocol.ENCRYPTION_NONE
+
     fun encodeDeviceDescriptor(descriptor: DeviceDescriptor): ByteArray =
         json.encodeToString(descriptor).toByteArray(Charsets.UTF_8)
 
     fun decodeDeviceDescriptor(bytes: ByteArray): DeviceDescriptor =
         json.decodeFromString(DeviceDescriptor.serializer(), bytes.toString(Charsets.UTF_8))
+
+    // Never replace a readable document just because this build does not understand its fields.
+    fun isMalformedJson(bytes: ByteArray): Boolean = try {
+        json.parseToJsonElement(bytes.toString(Charsets.UTF_8))
+        false
+    } catch (_: IllegalArgumentException) {
+        true
+    }
+
+    fun readCompatibleDescriptor(remote: RemoteDeviceFile): DeviceDescriptor? {
+        val descriptor = try {
+            decodeDeviceDescriptor(remote.jsonBytes)
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
+        return descriptor.takeIf {
+            it.deviceId.isNotBlank() && it.deviceId == remote.deviceId &&
+                it.protocolVersion == SyncProtocol.VERSION && it.lastSeq >= 0L
+        }
+    }
 
     private fun sha256Hex(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }

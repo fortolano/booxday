@@ -36,6 +36,9 @@ data class RemoteDeviceFile(
     val jsonBytes: ByteArray
 )
 
+/** A name conflict needs a read-back before the sender can retire the queued edits. */
+data class OpUpload(val remoteIdOrPath: String, val alreadyExists: Boolean)
+
 data class RemoteOpFile(
     val deviceId: String,
     val seq: Long,
@@ -78,7 +81,7 @@ interface SyncTransport {
     suspend fun writeDeviceDescriptor(deviceId: String, jsonBytes: ByteArray)
     suspend fun listOpFiles(deviceId: String, afterSeq: Long): List<RemoteOpFile>
     suspend fun downloadFile(remoteIdOrPath: String, destFile: File)
-    suspend fun uploadOpFile(deviceId: String, fileName: String, localFile: File): String
+    suspend fun uploadOpFile(deviceId: String, fileName: String, localFile: File): OpUpload
     suspend fun deleteFile(remoteIdOrPath: String)
     suspend fun blobExists(sha256: String): Boolean
     suspend fun uploadBlob(sha256: String, localFile: File)

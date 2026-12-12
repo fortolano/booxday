@@ -187,20 +187,59 @@ class PostRestoreSyncPauseTest {
         // Choice 3: Update Other Devices From This Backup -> publishes restoreEpoch snapshot picked up by B!
         dbA.pageDao().create(Page(id = "restored-authoritative-page", background = "hexed"))
         PostRestoreSyncGate.markRestoreCompleted(context, storeA)
+        val before = cloud.readManifest()!!.content
+        val known = dbA.deviceSyncDao().maxMetaHlc()
+        assertNotNull(known)
+        cloud.updateManifest(before.copy(protocolVersion = SyncProtocol.VERSION + 1), null)
+        val incompatible = PostRestoreSyncGate.updateOtherDevicesFromThisBackup(context, dbA, storeA, cloud, hlcA)
+        assertTrue(incompatible is CompactionResult.Aborted)
+        assertEquals(known, dbA.deviceSyncDao().maxMetaHlc())
+        assertEquals(SyncPausedReason.POST_RESTORE, storeA.pausedReason)
+        cloud.updateManifest(before, null)
+        storeA.preSyncBaselinePending = true
+        cloud.corruptNextDownload = true
+        val damaged = PostRestoreSyncGate.updateOtherDevicesFromThisBackup(context, dbA, storeA, cloud, hlcA)
+        assertTrue(damaged is CompactionResult.Aborted)
+        assertEquals(before, cloud.readManifest()!!.content)
+        assertEquals(SyncPausedReason.POST_RESTORE, storeA.pausedReason)
+        assertEquals("Keep the old merge state until the transfer is verified", known, dbA.deviceSyncDao().maxMetaHlc())
+        assertEquals(true, storeA.preSyncBaselinePending)
+        // The app restarts after a restore. A clock without a previous tick must still stamp the
+        // owner's explicit publication as a current change.
+        val publishedAt = System.currentTimeMillis() + 5_000L
+        val freshClock = HybridLogicalClock("dev-a", wallClock = { publishedAt })
+        val editingDuringUpload = object : com.boox.day.devicesync.transport.SyncTransport by cloud {
+            override suspend fun uploadSnapshot(fileName: String, localFile: java.io.File): String {
+                val path = cloud.uploadSnapshot(fileName, localFile)
+                dbA.pageDao().create(Page(id = "during-upload", background = "hexed"))
+                DeviceSyncScanner(
+                    context, dbA, "dev-a", freshClock, isDayReflowed = { false },
+                    preSyncBaselinePending = { storeA.preSyncBaselinePending }
+                ).scan()
+                return path
+            }
+        }
         val promoted = PostRestoreSyncGate.updateOtherDevicesFromThisBackup(
             context = context,
             db = dbA,
             identityStore = storeA,
-            transport = cloud,
-            hlc = hlcA
+            transport = editingDuringUpload,
+            hlc = freshClock
         )
         assertTrue("Expected Compacted restore snapshot, got $promoted", promoted is CompactionResult.Compacted)
         assertEquals(SyncPausedReason.NONE, storeA.pausedReason)
         assertEquals(1L, cloud.readManifest()!!.content.restoreEpoch)
+        val during = dbA.deviceSyncDao().getAllOutboxOps().single { it.entityId == "during-upload" }
+        assertEquals(publishedAt, HlcTimestamp.parse(during.hlc)!!.wallMs)
+        assertEquals(false, storeA.preSyncBaselinePending)
 
         // Peer Device B pulls the restore snapshot cleanly!
         val pullB = engineB.syncNow() as SyncRunResult.Success
         assertEquals(1L, pullB.appliedSnapshotEpoch)
         assertNotNull(dbB.pageDao().getById("restored-authoritative-page"))
+        val restored = dbB.deviceSyncDao().getMeta(
+            com.boox.day.data.db.DeviceSyncEntityType.PAGE, "restored-authoritative-page"
+        )!!
+        assertEquals(publishedAt, HlcTimestamp.parse(restored.lastHlc)!!.wallMs)
     }
 }

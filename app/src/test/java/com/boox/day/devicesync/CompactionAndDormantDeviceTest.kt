@@ -105,6 +105,117 @@ class CompactionAndDormantDeviceTest {
         pageId = pageId
     )
 
+    private suspend fun Node.compactNow() = compaction.compactIfNeeded(
+        cloud, cloud.readManifest()!!.content,
+        cloud.listDeviceDescriptors().map { SyncBatchCodec.decodeDeviceDescriptor(it.jsonBytes) },
+        force = true
+    )
+
+    @Test
+    fun damagedSnapshotCannotReplaceTheLastGoodCopyOrPruneChanges() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val wall = AtomicLong(1_765_000_000_000L)
+        val writer = Node("sender", cloud, wall)
+        writer.db.pageDao().create(Page(id = "p"))
+        writer.db.strokeDao().create(stroke("first", "p"))
+        assertTrue(writer.engine.syncNow() is SyncRunResult.Success)
+        assertTrue(writer.compactNow() is CompactionResult.Compacted)
+        val before = cloud.readManifest()!!
+        wall.addAndGet(5_000L)
+        writer.db.strokeDao().create(stroke("second", "p"))
+        assertTrue(writer.engine.syncNow() is SyncRunResult.Success)
+        cloud.corruptNextDownload = true
+        assertTrue(writer.compactNow() is CompactionResult.Aborted)
+        assertEquals(before, cloud.readManifest())
+        assertEquals(listOf(2L), cloud.opFileSeqsForDevice("sender"))
+        val reader = Node("joining", cloud, wall)
+        assertTrue(reader.engine.syncNow() is SyncRunResult.Success)
+        assertEquals(setOf("first", "second"), reader.db.strokeDao().getAllStrokes().map { it.id }.toSet())
+    }
+
+    @Test
+    fun snapshotRecoversWritingWhenTheWritersDeviceListingIsMissing() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val wall = AtomicLong(1_765_000_000_000L)
+        val writer = Node("sender", cloud, wall)
+        writer.db.pageDao().create(Page(id = "p"))
+        writer.db.strokeDao().create(stroke("original", "p"))
+        assertTrue(writer.engine.syncNow() is SyncRunResult.Success)
+        assertTrue(writer.compactNow() is CompactionResult.Compacted)
+        cloud.deleteFile("devices/sender.json")
+        val reader = Node("joining", cloud, wall)
+        assertTrue(reader.engine.syncNow() is SyncRunResult.Success)
+        assertNotNull(reader.db.strokeDao().getById("original"))
+        assertEquals(1L, reader.db.deviceSyncDao().getPeerCursor("sender")!!.lastAppliedSeq)
+        assertEquals(0L, reader.db.deviceSyncDao().getPeerCursor("sender")!!.lastSeenAt)
+        assertEquals(null, (reader.engine.syncNow() as SyncRunResult.Success).appliedSnapshotEpoch)
+    }
+
+    @Test
+    fun snapshotFromADifferentRestoreIsNotAcknowledged() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val wall = AtomicLong(1_765_000_000_000L)
+        val writer = Node("sender", cloud, wall)
+        writer.db.pageDao().create(Page(id = "p", background = "hexed"))
+        assertTrue(writer.engine.syncNow() is SyncRunResult.Success)
+        assertTrue(writer.compactNow() is CompactionResult.Compacted)
+        val original = cloud.readManifest()!!.content
+        cloud.updateManifest(original.copy(restoreEpoch = original.restoreEpoch + 1), null)
+        val reader = Node("joining", cloud, wall)
+        assertTrue(reader.engine.syncNow() is SyncRunResult.Failed)
+        assertTrue(reader.db.deviceSyncDao().getAllPeerCursors().isEmpty())
+        cloud.updateManifest(original, null)
+        assertTrue(reader.engine.syncNow() is SyncRunResult.Success)
+        assertEquals(1L, reader.db.deviceSyncDao().getPeerCursor("sender")!!.lastAppliedSeq)
+    }
+
+    @Test
+    fun repeatedTruncatedUploadIsReissuedWithVerifiedCoverageAndLaterInk() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val wall = AtomicLong(1_765_000_000_000L)
+        val writer = Node("damaged", cloud, wall)
+        val reader = Node("joining", cloud, wall)
+        writer.db.pageDao().create(Page(id = "p"))
+        writer.db.strokeDao().create(stroke("first", "p"))
+        cloud.loseReplyOfNextUploads.set(1)
+        assertTrue(writer.engine.syncNow() is SyncRunResult.Failed)
+        val original = cloud.listOpFiles("damaged", 0L).single()
+        val file = java.io.File.createTempFile("partial", ".gz", context.cacheDir)
+        try {
+            cloud.downloadFile(original.remoteIdOrPath, file)
+            file.writeBytes(file.readBytes().copyOf(12))
+            cloud.deleteFile(original.remoteIdOrPath)
+            cloud.uploadOpFile("damaged", original.fileName, file)
+        } finally {
+            file.delete()
+        }
+        assertTrue(writer.engine.syncNow() is SyncRunResult.Failed)
+        assertTrue(writer.db.deviceSyncDao().countOutboxOps() > 0)
+        wall.addAndGet(5_000L)
+        writer.db.strokeDao().create(stroke("later", "p"))
+        assertTrue(writer.engine.syncNow() is SyncRunResult.Success)
+        assertEquals(listOf(1L, 2L), cloud.opFileSeqsForDevice("damaged"))
+        assertEquals(2L, cloud.readManifest()!!.content.vectorClock["damaged"])
+        assertEquals(0, writer.db.deviceSyncDao().countOutboxOps())
+        assertTrue(reader.engine.syncNow() is SyncRunResult.Success)
+        assertEquals(listOf("first", "later"), reader.db.strokeDao().getAllStrokes().map { it.id }.sorted())
+    }
+
+    @Test
+    fun failedCoverageReadBackIsPendingUntilTheNextSuccessfulPublication() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val writer = Node("high", cloud, AtomicLong(1_765_000_000_000L))
+        writer.store.lastUploadedSeq = 20L
+        writer.db.pageDao().create(Page(id = "p", background = "hexed"))
+        cloud.corruptNextDownload = true
+        assertTrue((writer.engine.syncNow() as SyncRunResult.Success).updatesPending)
+        assertTrue(writer.store.needsCoverageSnapshot)
+        assertEquals(0L, writer.store.lastSyncAt)
+        assertEquals(0L, cloud.readManifest()!!.content.latestSnapshotEpoch)
+        assertTrue(!(writer.engine.syncNow() as SyncRunResult.Success).updatesPending)
+        assertEquals(21L, cloud.readManifest()!!.content.vectorClock["high"])
+    }
+
     @Test
     fun newSpaceWithHighUploadCounterPublishesCoverageWithoutPruning() = runBlocking {
         val cloud = FakeSyncTransport()

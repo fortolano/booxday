@@ -435,7 +435,7 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                             isErrorFeedback = true
                         }
                         is SyncRunResult.Failed -> {
-                            feedbackMessage = "Connected, but the first check couldn't reach your cloud. BooxDay will retry automatically."
+                            feedbackMessage = "Connected, but the first sync is incomplete. BooxDay will retry."
                             isErrorFeedback = true
                             screen = SyncDialogScreen.ConnectedDashboard
                         }
@@ -460,7 +460,7 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                             isErrorFeedback = true
                         }
                         is SyncRunResult.Failed -> {
-                            feedbackMessage = "Couldn't reach your cloud right now. Check Wi-Fi and try again."
+                            feedbackMessage = "Sync couldn't finish. BooxDay will retry."
                             isErrorFeedback = true
                         }
                     }
@@ -495,10 +495,11 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
                     val res = DeviceSyncRuntime.forceFullResync(context)
                     busyMessage = null
                     if (res is SyncRunResult.Success) {
-                        feedbackMessage = "Re-sync complete. Everything is up to date."
+                        feedbackMessage = if (res.updatesPending) "Some updates are still waiting. BooxDay will retry."
+                            else "Re-sync complete. Everything is up to date."
                         isErrorFeedback = false
                     } else {
-                        feedbackMessage = "Re-sync couldn't finish. Check your connection and try again."
+                        feedbackMessage = "Re-sync couldn't finish. Some updates may still be missing."
                         isErrorFeedback = true
                     }
                 }
@@ -522,7 +523,9 @@ fun MultiDeviceSyncDialog(onDismiss: () -> Unit) {
             onResolvePostRestore = { choice ->
                 scope.launch {
                     busyMessage = "Applying your choice"
-                    DeviceSyncRuntime.resolvePostRestore(context, choice)
+                    val result = DeviceSyncRuntime.resolvePostRestore(context, choice)
+                    isErrorFeedback = result is SyncRunResult.Failed
+                    feedbackMessage = if (result is SyncRunResult.Failed) "Could not finish syncing the backup. Please try again." else null
                     busyMessage = null
                 }
             },
@@ -802,6 +805,7 @@ private fun SyncStatusBadge(status: DeviceSyncUiStatus, isBusy: Boolean) {
         status.pausedReason != SyncPausedReason.NONE -> Triple("Action needed", false, true)
         status.pendingOutboxCount > 0 -> Triple("Pending", false, false)
         !status.lastError.isNullOrBlank() -> Triple("Retry needed", false, true)
+        status.updatesPending -> Triple("Pending", false, false)
         else -> Triple("Up to date", false, false)
     }
     val bg = if (solid) EInkTheme.Colors.primary else EInkTheme.ModernDialog.background
@@ -1016,6 +1020,9 @@ private fun ConnectedStatusHeroCard(
         } else {
             val headline = when {
                 status.pausedReason != SyncPausedReason.NONE -> "Sync is paused"
+                !status.lastError.isNullOrBlank() -> "Sync couldn't finish"
+                status.updatesPending -> "Some updates are waiting. BooxDay will retry."
+                status.pendingOutboxCount > 0 -> "Edits waiting to send"
                 !status.lastSyncSummary.isNullOrBlank() -> status.lastSyncSummary
                 status.lastSyncAt > 0L -> "Everything is up to date"
                 else -> "Ready to sync"
@@ -1060,7 +1067,7 @@ private fun ConnectedStatusHeroCard(
             !isBusy
         ) {
             Text(
-                text = "Couldn't reach your cloud on the last check. BooxDay will retry automatically.",
+                text = "Some updates may still be missing. BooxDay will retry automatically.",
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.primary
             )

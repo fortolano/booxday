@@ -71,9 +71,10 @@ class CompactionManager(
         manifest: SyncManifest,
         allDescriptors: List<DeviceDescriptor>,
         force: Boolean = false,
-        bumpRestoreEpoch: Boolean = false
+        restoreHlc: String? = null
     ): CompactionResult {
         val now = clock()
+        val bumpRestoreEpoch = restoreHlc != null
         val coverOnly = identityStore.needsCoverageSnapshot && !bumpRestoreEpoch
         if (!force && !coverOnly && identityStore.lastCompactionAt > 0L &&
             (now - identityStore.lastCompactionAt) < minIntervalBetweenCompactionsMs
@@ -110,6 +111,9 @@ class CompactionManager(
         val currentRemoteManifest = transport.readManifest()
         val baseManifest = currentRemoteManifest?.content ?: manifest
         if (baseManifest.syncSpaceId != manifest.syncSpaceId) return CompactionResult.Aborted("Sync space changed")
+        if (!SyncBatchCodec.supportsManifest(baseManifest)) {
+            return CompactionResult.Aborted("Update BooxDay to read this sync folder")
+        }
         if (!bumpRestoreEpoch) {
             // A snapshot replaces the previous one for every tablet that joins later, so it may only be
             // made from a database that holds at least what the previous one held: the restored backup
@@ -135,11 +139,10 @@ class CompactionManager(
             vectorClock[cursor.peerDeviceId] = cursor.lastAppliedSeq
         }
 
-        // Prune local tombstones older than retention window before snapshotting
+        // Exclude expired tombstones from this snapshot, but keep them locally until publication.
         val retentionCutoff = if (coverOnly) 0L else now - tombstoneRetentionMs
-        if (!coverOnly) syncDao.pruneTombstonesOlderThan(retentionCutoff)
 
-        val (snapshotOps, snapshotTombstones) = buildCanonicalSnapshotContents(retentionCutoff, now)
+        val (snapshotOps, snapshotTombstones) = buildCanonicalSnapshotContents(retentionCutoff, now, restoreHlc)
         // Full screen may have been opened while the cloud was being read: what was just read
         // could hold that day's full screen pages and rows. Nothing has been uploaded yet.
         if (reflowedDays().isNotEmpty()) {
@@ -170,10 +173,20 @@ class CompactionManager(
 
         val tmpDir = File(context.cacheDir, "device_sync_tmp").apply { mkdirs() }
         val tmpFile = File(tmpDir, "compact_${UUID.randomUUID()}.json.gz")
+        val readBack = File(tmpDir, "verify_${UUID.randomUUID()}.json.gz")
         try {
             SyncBatchCodec.encodeSnapshotToFile(snapshot, tmpFile)
-            transport.uploadSnapshot(snapshotFileName, tmpFile)
+            val remote = transport.uploadSnapshot(snapshotFileName, tmpFile)
+            // The next step can make this the only surviving copy. Verify the entire file,
+            // including the restore epoch and tombstones outside the operations checksum.
+            transport.downloadFile(remote, readBack)
+            if (readBack.length() != tmpFile.length() ||
+                DeviceSyncScanner.sha256File(readBack) != DeviceSyncScanner.sha256File(tmpFile)
+            ) {
+                return CompactionResult.Aborted("Could not verify the uploaded sync snapshot")
+            }
         } finally {
+            readBack.delete()
             tmpFile.delete()
         }
 
@@ -198,6 +211,7 @@ class CompactionManager(
             return CompactionResult.Compacted(nextEpoch, snapshotOps.size, snapshotTombstones.size, 0)
         }
 
+        syncDao.pruneTombstonesOlderThan(retentionCutoff)
         // Safely prune ONLY own op files acked by every active peer (seen within activePeerWindowMs)
         val ownSeqInSnapshot = vectorClock[deviceId] ?: 0L
         val activeOtherPeers = allDescriptors.filter { desc ->
@@ -247,12 +261,15 @@ class CompactionManager(
 
     private fun buildCanonicalSnapshotContents(
         tombstoneCutoffMs: Long,
-        now: Long
+        now: Long,
+        restoreHlc: String?
     ): Pair<List<SyncWireOp>, List<SyncTombstoneWire>> {
         val syncDao = db.deviceSyncDao()
         val geometry = geometryProvider()
-        val metaMap = syncDao.getAllMeta().associateBy { it.entityType to it.entityId }
-        val fallbackHlc = hlc.current().format().takeIf { it.isNotBlank() } ?: hlc.tick().format()
+        // An explicitly published restore starts fresh, without clearing local sync records
+        // while the upload can still fail. Ordinary snapshots keep each edit's original stamp.
+        val metaMap = if (restoreHlc != null) emptyMap() else syncDao.getAllMeta().associateBy { it.entityType to it.entityId }
+        val fallbackHlc = restoreHlc ?: hlc.current().format()
         val ops = mutableListOf<SyncWireOp>()
 
         fun hlcOf(type: String, id: String): String =
@@ -627,7 +644,7 @@ class CompactionManager(
         }
 
         // Recent tombstones (90-day retention)
-        val tombstones = syncDao.getRecentTombstones(tombstoneCutoffMs).map {
+        val tombstones = if (restoreHlc != null) emptyList() else syncDao.getRecentTombstones(tombstoneCutoffMs).map {
             SyncTombstoneWire(it.entityType, it.entityId, it.deletedHlc, it.deletedAt)
         }
 

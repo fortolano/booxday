@@ -268,12 +268,12 @@ internal class OneDriveSyncTransport(
         }
     }
 
-    override suspend fun uploadOpFile(deviceId: String, fileName: String, localFile: File): String =
+    override suspend fun uploadOpFile(deviceId: String, fileName: String, localFile: File): OpUpload =
         withContext(Dispatchers.IO) {
             val graph = requireGraph()
             val relPath = "$SYNC_DIR/$OPS_DIR/$deviceId/$fileName"
-            uploadFileAuto(graph, relPath, localFile, "application/gzip", immutable = true)
-            relPath
+            val created = uploadFileAuto(graph, relPath, localFile, "application/gzip", immutable = true)
+            OpUpload(relPath, alreadyExists = !created)
         }
 
     override suspend fun deleteFile(remoteIdOrPath: String) = withContext(Dispatchers.IO) {
@@ -294,6 +294,7 @@ internal class OneDriveSyncTransport(
         val graph = requireGraph()
         val relPath = "$SYNC_DIR/$BLOBS_DIR/$sha256.bin"
         uploadFileAuto(graph, relPath, localFile, "application/octet-stream", immutable = true)
+        Unit
     }
 
     override suspend fun downloadBlob(sha256: String, destFile: File) = withContext(Dispatchers.IO) {
@@ -326,13 +327,14 @@ internal class OneDriveSyncTransport(
 
     // ── Internals ───────────────────────────────────────────────────────────────────────────
 
+    /** Returns false when an immutable name was already taken. */
     private suspend fun uploadFileAuto(
         graph: MicrosoftGraph,
         relPath: String,
         localFile: File,
         contentType: String,
         immutable: Boolean
-    ) {
+    ): Boolean {
         val size = localFile.length()
         if (size < simplePutLimitBytes) {
             val bytes = localFile.readBytes()
@@ -347,10 +349,10 @@ internal class OneDriveSyncTransport(
                     )
                 }
             } catch (e: GraphException.Http) {
-                if (immutable && (e.status == 409 || e.status == 412)) return
+                if (immutable && (e.status == 409 || e.status == 412)) return false
                 throw mapGraphException(e)
             }
-            return
+            return true
         }
 
         // Large file (>= 4 MiB): resumable upload session (5 MiB chunks, multiple of 320 KiB)
@@ -366,7 +368,7 @@ internal class OneDriveSyncTransport(
                 )
             }
         } catch (e: GraphException.Http) {
-            if (immutable && (e.status == 409 || e.status == 412)) return
+            if (immutable && (e.status == 409 || e.status == 412)) return false
             throw mapGraphException(e)
         }
         val uploadUrl = session?.text("uploadUrl")
@@ -391,6 +393,7 @@ internal class OneDriveSyncTransport(
                 offset += len
             }
         }
+        return true
     }
 
     private suspend fun ensureFolder(graph: MicrosoftGraph, parentEndpoint: String, folderName: String) {

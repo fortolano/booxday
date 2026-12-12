@@ -217,7 +217,10 @@ class WebDavSyncTransportTest {
         // 4. Upload op files, retry 503 transparently, list with PROPFIND Depth: 1
         val opFile = tmp.newFile("00000001_b1.json.gz").apply { writeBytes("op-data".toByteArray()) }
         failNextWith503 = true
-        val uploadedPath = transport.uploadOpFile("dev-a", "00000001_b1.json.gz", opFile)
+        val uploaded = transport.uploadOpFile("dev-a", "00000001_b1.json.gz", opFile)
+        val uploadedPath = uploaded.remoteIdOrPath
+        assertFalse(uploaded.alreadyExists)
+        assertEquals(uploaded.copy(alreadyExists = true), transport.uploadOpFile("dev-a", "00000001_b1.json.gz", opFile))
         val ops = transport.listOpFiles("dev-a", afterSeq = 0L)
         assertEquals(1, ops.size)
         assertEquals(1L, ops[0].seq)

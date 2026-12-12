@@ -343,6 +343,24 @@ class TaskInkHardCasesTest {
     // ── A snapshot while a day is on full screen pages ──────────────────────────────────────────
 
     @Test
+    fun deferredInkIsPendingUntilTheTaskDayCloses() = runBlocking {
+        var fullScreen = setOf(DAY)
+        val receiver = device("waiting", "Mini C", SimScreens.go103, reflowedDays = { fullScreen })
+        val writer = device("writer", "Palma 3", SimScreens.palma3)
+        writer.writeTask(DAY, 0, "t-1", listOf(40f to 50f, 300f to 60f), text = "Call Ana")
+        assertTrue(writer.sync() is SyncRunResult.Success)
+        val result = receiver.sync() as SyncRunResult.Success
+        assertTrue(result.updatesPending)
+        assertTrue(receiver.identityStore.updatesPending)
+        assertTrue(DeviceSyncRuntime.formatSyncSummary(result, "cloud").contains("waiting"))
+        assertEquals(0L, receiver.identityStore.lastSyncAt)
+        fullScreen = emptySet()
+        assertFalse((receiver.sync() as SyncRunResult.Success).updatesPending)
+        assertFalse(receiver.identityStore.updatesPending)
+        assertEquals(1, receiver.taskInk("t-1").size)
+    }
+
+    @Test
     fun snapshotIsNotMadeWhileADayIsOnFullScreenPages() = runBlocking {
         var fullScreen = setOf(DAY)
         val go103 = device("dev-go103", "Go 10.3", SimScreens.go103, reflowedDays = { fullScreen })

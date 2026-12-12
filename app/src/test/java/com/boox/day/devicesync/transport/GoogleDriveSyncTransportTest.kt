@@ -326,7 +326,10 @@ class GoogleDriveSyncTransportTest {
         assertArrayEquals(descBytes, listedDevs[0].jsonBytes)
 
         val tmpOp = File(context.cacheDir, "test-op.json.gz").apply { writeBytes("fake-gzip-op".toByteArray()) }
-        val opId = transport.uploadOpFile("dev-a", "00000001_batch1.json.gz", tmpOp)
+        val uploaded = transport.uploadOpFile("dev-a", "00000001_batch1.json.gz", tmpOp)
+        val opId = uploaded.remoteIdOrPath
+        assertFalse(uploaded.alreadyExists)
+        assertEquals(uploaded.copy(alreadyExists = true), transport.uploadOpFile("dev-a", "00000001_batch1.json.gz", tmpOp))
         val ops = transport.listOpFiles("dev-a", afterSeq = 0L)
         assertEquals(1, ops.size)
         assertEquals(opId, ops[0].remoteIdOrPath)

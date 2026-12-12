@@ -185,11 +185,16 @@ class DeviceIdentityStore internal constructor(
         get() = prefs.getLong(KEY_LAST_UPLOADED_SEQ, 0L)
         set(value) { prefs.edit().putLong(KEY_LAST_UPLOADED_SEQ, value).commit() }
 
-    // A writer entering a new space with a global upload counter must publish a baseline
-    // for that space. A failed upload leaves this request pending for the next sync.
+    // An unused sequence prefix or a damaged upload reissued at a new number requires
+    // a verified baseline. A failed upload leaves this request pending for the next sync.
     var needsCoverageSnapshot: Boolean
         get() = syncSpaceId?.let { it == prefs.getString(KEY_COVERAGE_SPACE, null) } == true
         set(value) { prefs.edit().putString(KEY_COVERAGE_SPACE, if (value) syncSpaceId else null).commit() }
+
+    // Only the digest of a fully downloaded, unreadable batch is needed across retries.
+    var damagedUpload: String?
+        get() = prefs.getString(KEY_DAMAGED_UPLOAD, null)
+        set(value) { prefs.edit().putString(KEY_DAMAGED_UPLOAD, value).apply() }
 
     /** The sync space the local cursors, entity hashes and outbox belong to (kept when sync is turned off). */
     var lastJoinedSpaceId: String?
@@ -334,10 +339,17 @@ class DeviceIdentityStore internal constructor(
         if (keys.isNotEmpty()) prefs.edit().apply { keys.forEach { remove(it) } }.apply()
     }
 
+    val updatesPending: Boolean get() = prefs.getBoolean(KEY_UPDATES_PENDING, false)
+
+    fun recordDeferredUpdates() {
+        prefs.edit().putBoolean(KEY_UPDATES_PENDING, true).remove(KEY_LAST_SYNC_ERROR).apply()
+    }
+
     fun recordSyncSuccess(nowMs: Long = System.currentTimeMillis()) {
         prefs.edit()
             .putLong(KEY_LAST_SYNC_AT, nowMs)
             .remove(KEY_LAST_SYNC_ERROR)
+            .remove(KEY_UPDATES_PENDING)
             .putInt(KEY_CONSECUTIVE_FAILURES, 0)
             .apply()
     }
@@ -408,9 +420,11 @@ class DeviceIdentityStore internal constructor(
         private const val KEY_SYNC_ROOT_ID = "sync_root_id"
         private const val KEY_LAST_UPLOADED_SEQ = "last_uploaded_seq"
         private const val KEY_COVERAGE_SPACE = "coverage_space"
+        private const val KEY_DAMAGED_UPLOAD = "damaged_upload"
         private const val KEY_LAST_HLC = "last_hlc"
         private const val KEY_LAST_SYNC_AT = "last_sync_at"
         private const val KEY_LAST_SYNC_ERROR = "last_sync_error"
+        private const val KEY_UPDATES_PENDING = "updates_pending"
         private const val KEY_CONSECUTIVE_FAILURES = "consecutive_failures"
         private const val KEY_PAUSED_REASON = "paused_reason"
         private const val KEY_SYNC_INTERVAL_HOURS = "sync_interval_hours"

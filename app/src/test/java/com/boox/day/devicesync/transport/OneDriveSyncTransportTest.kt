@@ -179,7 +179,9 @@ class OneDriveSyncTransportTest {
 
         // 3. Small op file uses simple PUT (< 8 bytes limit in test)
         val smallOp = tmp.newFile("00000001_a.json.gz").apply { writeBytes("12345".toByteArray()) }
-        t.uploadOpFile("dev-1", "00000001_a.json.gz", smallOp)
+        val uploaded = t.uploadOpFile("dev-1", "00000001_a.json.gz", smallOp)
+        assertFalse(uploaded.alreadyExists)
+        assertEquals(uploaded.copy(alreadyExists = true), t.uploadOpFile("dev-1", "00000001_a.json.gz", smallOp))
         val dlOp = File(tmp.root, "dl-op.json.gz")
         t.downloadFile("Sync/ops/dev-1/00000001_a.json.gz", dlOp)
         assertArrayEquals("12345".toByteArray(), dlOp.readBytes())
