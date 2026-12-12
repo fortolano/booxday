@@ -66,6 +66,8 @@ import com.boox.day.ui.components.ScrollMoreIndicator
 import com.boox.day.ui.theme.EInkTheme
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -102,77 +104,39 @@ fun SearchDialog(
     val searchCandidates = remember { SearchCandidates(db) }
 
     var query by remember { mutableStateOf("") }
-    var allResults by remember { mutableStateOf<List<UnifiedOcrSearchResult>>(emptyList()) }
-    var isSearching by remember { mutableStateOf(false) }
+    var allResults by remember(query) { mutableStateOf<List<UnifiedOcrSearchResult>>(emptyList()) }
+    var isSearching by remember(query) { mutableStateOf(query.length >= 2) }
     // null = All, otherwise filter by source type
     // "EVENTS" is a special sentinel — we search both CALENDAR_EVENT and LOCAL_EVENT
     var selectedFilter by remember { mutableStateOf<String?>(null) }
 
-    // Combined search: FTS4 index + direct table queries.
-    // Always search ALL sources so filter chip badges show correct counts.
-    // Filtering is applied client-side after fetching.
-    LaunchedEffect(query) {
-        if (query.length < 2) {
-            isSearching = false
-            allResults = emptyList()
-            return@LaunchedEffect
-        }
-        isSearching = true
-        try {
-            delay(300) // debounce
-            allResults = withContext(Dispatchers.IO) {
-                val collected = mutableListOf<UnifiedOcrSearchResult>()
-                val seenKeys = mutableSetOf<String>()
-
-                // Helper to add a result with dedup
-                fun addResult(result: UnifiedOcrSearchResult, key: String) {
-                    if (key !in seenKeys) {
-                        seenKeys.add(key)
-                        collected.add(result)
-                    }
+    // A result belongs to a specific query. Disposed requests cannot publish
+    // their result or clear the next request's progress state.
+    val requested = query
+    var retry by remember(requested) { mutableStateOf(0) }
+    var incomplete by remember(requested, retry) { mutableStateOf(false) }
+    LaunchedEffect(requested, retry) {
+        if (requested.length < 2) return@LaunchedEffect
+        delay(90)
+        val (hits, partial) = withContext(Dispatchers.IO) {
+            val typed = async { searchSource { searchCandidates.search(requested) } }
+            val memo = searchSource { ocrRepository.searchByTypeOrThrow(requested, OcrSource.MEMO, 30) }
+            val notes = searchSource { ocrRepository.searchByTypeOrThrow(requested, OcrSource.BOOX_NOTE, 30) }
+            val direct = typed.await()
+            val results = linkedMapOf<String, UnifiedOcrSearchResult>()
+            direct.orEmpty().forEach { (key, hit) -> results[key] = hit }
+            for (group in listOf(memo, notes)) {
+                for (hit in group.orEmpty()) {
+                    results.putIfAbsent("${hit.sourceType}_${hit.pageId}", hit.copy(score = 1.0))
                 }
-
-                // ═══════════════════════════════════════════════════════════════
-                // TIER 1 (score 2.0) and TIER 3 (score 0.5) for events and tasks,
-                // matched in memory (search/SearchCandidates), accents and case ignored:
-                // tier 1 = every typed word starts a word ("mar" finds "Meeting with Mary",
-                // not "primary"); tier 3 = every word is somewhere inside ("primary").
-                // ═══════════════════════════════════════════════════════════════
-                val eventAndTaskHits = try {
-                    searchCandidates.search(query)
-                } catch (_: Exception) { emptyList() }
-                eventAndTaskHits.filter { it.second.score >= 1.0 }.forEach { (key, r) -> addResult(r, key) }
-
-                // ═══════════════════════════════════════════════════════════════
-                // TIER 2: FTS4 for MEMO and BOOX_NOTE only (score = 1.0)
-                // Tasks and events are fully covered by direct queries above.
-                // FTS task/event results have generic titles and are ALWAYS excluded.
-                // ═══════════════════════════════════════════════════════════════
-                // Query each type separately so each gets its own result limit
-                try {
-                    ocrRepository.searchByType(query, OcrSource.MEMO, limit = 30).forEach { r ->
-                        addResult(r.copy(score = 1.0), "${r.sourceType}_${r.pageId}")
-                    }
-                } catch (_: Exception) {}
-                try {
-                    ocrRepository.searchByType(query, OcrSource.BOOX_NOTE, limit = 30).forEach { r ->
-                        addResult(r.copy(score = 1.0), "${r.sourceType}_${r.pageId}")
-                    }
-                } catch (_: Exception) {}
-
-                // TIER 3: partial matches, shown last with the "Partial match" label
-                eventAndTaskHits.filter { it.second.score < 1.0 }.forEach { (key, r) -> addResult(r, key) }
-
-                // Sort: Tier 1 (2.0) → Tier 2 (1.0) → Tier 3 (0.5), then by date
-                // Everything found is kept (at most 40 events and tasks, 30 memos, 30 notes); the
-                // list shown is cut to 50 AFTER the filter (Dec 2026). Cut here, a BOOX note found
-                // behind 50 better hits was missing under its own Notes filter.
-                collected.sortedWith(compareByDescending<UnifiedOcrSearchResult> { it.score }
-                    .thenByDescending { it.sourceDate ?: "" })
             }
-        } finally {
-            isSearching = false
+            // Each source keeps its own allowance. Cap the display only after filtering.
+            results.values.sortedWith(compareByDescending<UnifiedOcrSearchResult> { it.score }
+                .thenByDescending { it.sourceDate ?: "" }) to (direct == null || memo == null || notes == null)
         }
+        allResults = hits
+        incomplete = partial
+        isSearching = false
     }
 
     // Client-side filter: allResults always has everything, filteredResults is what we display
@@ -271,7 +235,17 @@ fun SearchDialog(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Results
+                if (incomplete) {
+                    Text(
+                        text = "Some sources couldn’t be searched. Tap to retry.",
+                        color = Color.Black,
+                        fontSize = EInkTheme.Typography.bodySmall,
+                        modifier = Modifier.fillMaxWidth().noRippleClickable {
+                            isSearching = true
+                            retry++
+                        }.padding(vertical = 12.dp)
+                    )
+                }
                 if (query.length < 2) {
                     // Empty state — no query yet
                     Box(
@@ -299,7 +273,7 @@ fun SearchDialog(
                             )
                         }
                     }
-                } else if (filteredResults.isEmpty() && !isSearching) {
+                } else if (filteredResults.isEmpty() && !isSearching && !incomplete) {
                     // No results
                     Box(
                         modifier = Modifier.fillMaxWidth().weight(1f),
@@ -324,7 +298,7 @@ fun SearchDialog(
                             modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(filteredResults, key = { "${it.sourceId}_${it.pageId}" }) { result ->
+                            items(filteredResults, key = { "${it.sourceType}_${it.sourceId}_${it.pageId}" }) { result ->
                                 SearchResultCard(
                                     result = result,
                                     onClick = {
@@ -787,4 +761,12 @@ private fun formatSearchDate(dateStr: String): String {
     } catch (_: Exception) {
         dateStr
     }
+}
+
+private suspend fun <T> searchSource(read: suspend () -> List<T>): List<T>? = try {
+    read()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    null
 }

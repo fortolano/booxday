@@ -2,6 +2,8 @@ package com.boox.day.search
 
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.UnifiedOcrSearchResult
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -46,12 +48,27 @@ class SearchCandidates(private val db: AppDatabase) {
         if (words.isEmpty()) return emptyList()
         val (eventEntries, taskEntries) = load()
         val out = mutableListOf<Pair<String, UnifiedOcrSearchResult>>()
+        if (perTierLimit <= 0) return emptyList()
+        val job = currentCoroutineContext()
         for (entries in listOf(eventEntries, taskEntries)) {
-            val exact = entries.filter { SearchText.matchesWordStarts(it.folded, words) }
-            val exactKeys = exact.mapTo(HashSet()) { it.key }
-            val partial = entries.filter { it.key !in exactKeys && SearchText.matchesSubstrings(it.folded, words) }
-            exact.sortedByDescending { it.date }.take(perTierLimit).forEach { out += it.key to it.result(EXACT) }
-            partial.sortedByDescending { it.date }.take(perTierLimit).forEach { out += it.key to it.result(PARTIAL) }
+            val exact = mutableListOf<Entry>()
+            val partial = mutableListOf<Entry>()
+            // One row per primary key, with different prefixes for cloud and local.
+            // Insert after equal dates to retain the previous stable sort order.
+            for ((index, entry) in entries.withIndex()) {
+                if (index % 128 == 0) job.ensureActive()
+                val tier = when {
+                    SearchText.matchesWordStarts(entry.folded, words) -> exact
+                    SearchText.matchesSubstrings(entry.folded, words) -> partial
+                    else -> continue
+                }
+                if (tier.size == perTierLimit && tier.last().date >= entry.date) continue
+                val before = tier.indexOfFirst { it.date < entry.date }
+                if (before < 0) tier.add(entry) else tier.add(before, entry)
+                if (tier.size > perTierLimit) tier.removeAt(perTierLimit)
+            }
+            exact.forEach { out += it.key to it.result(EXACT) }
+            partial.forEach { out += it.key to it.result(PARTIAL) }
         }
         return out
     }

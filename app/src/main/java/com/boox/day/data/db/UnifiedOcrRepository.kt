@@ -605,15 +605,21 @@ class UnifiedOcrRepository(context: Context) {
         query: String,
         sourceType: OcrSource,
         limit: Int = 50
+    ): List<UnifiedOcrSearchResult> = try {
+        searchByTypeOrThrow(query, sourceType, limit)
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (e: Exception) {
+        Log.e(TAG, "Search by type failed: ${e.javaClass.simpleName}")
+        emptyList()
+    }
+
+    /** Combined search can show other sources and offer a retry if this one fails. */
+    internal suspend fun searchByTypeOrThrow(
+        query: String, sourceType: OcrSource, limit: Int
     ): List<UnifiedOcrSearchResult> = withContext(Dispatchers.IO) {
-        try {
-            val ftsQuery = SearchText.ftsPrefixQuery(query)
-            if (ftsQuery.isEmpty()) return@withContext emptyList()
-            dao.searchTextByType(ftsQuery, sourceType.name, limit)
-        } catch (e: Exception) {
-            Log.e(TAG, "Search by type failed: ${e.message}")
-            emptyList()
-        }
+        val ftsQuery = SearchText.ftsPrefixQuery(query)
+        if (ftsQuery.isEmpty()) emptyList() else dao.searchTextByType(ftsQuery, sourceType.name, limit)
     }
 
     /**
