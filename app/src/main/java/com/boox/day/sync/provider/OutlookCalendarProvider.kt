@@ -126,7 +126,7 @@ class OutlookCalendarProvider(
             validAccounts.map { it.toDomainModel() }
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error getting signed-in accounts", e)
+            Log.e(TAG, "Error getting signed-in accounts (${e.javaClass.simpleName})")
             emptyList()
         }
     }
@@ -226,13 +226,13 @@ class OutlookCalendarProvider(
                 newEntity
             }
 
-            Log.i(TAG, "Outlook sign-in successful: ${accountEntity.email}")
+            Log.i(TAG, "Outlook sign-in successful")
             Result.success(accountEntity.toDomainModel())
 
         } catch (e: SignInCancelledException) {
             Result.failure(CalendarProviderException.CancelledException("Sign-in cancelled"))
         } catch (e: Exception) {
-            Log.e(TAG, "Error during Outlook sign-in", e)
+            Log.e(TAG, "Error during Outlook sign-in (${e.javaClass.simpleName})")
             Result.failure(wrapException(e))
         }
     }
@@ -248,7 +248,7 @@ class OutlookCalendarProvider(
         try {
             val accountEntity = accountDao.getById(accountId)
             if (accountEntity == null) {
-                Log.w(TAG, "Account not found for removal: $accountId")
+                Log.w(TAG, "Account not found for removal")
                 return@withContext Result.failure(
                     CalendarProviderException.NotFoundException("Account not found: $accountId")
                 )
@@ -277,11 +277,11 @@ class OutlookCalendarProvider(
             // Deactivate in database
             accountDao.deactivate(accountId)
 
-            Log.i(TAG, "Outlook account removed: ${accountEntity.email}")
+            Log.i(TAG, "Outlook account removed")
             Result.success(Unit)
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error removing account: $accountId", e)
+            Log.e(TAG, "Error removing account (${e.javaClass.simpleName})")
             Result.failure(wrapException(e))
         }
     }
@@ -314,7 +314,7 @@ class OutlookCalendarProvider(
 
         } catch (e: Exception) {
             val wrapped = wrapException(e)
-            logProviderFailure("Error fetching calendars for account $accountId", wrapped, e)
+            logProviderFailure("Error fetching calendars", wrapped, e)
             Result.failure(wrapped)
         }
     }
@@ -350,7 +350,7 @@ class OutlookCalendarProvider(
 
         } catch (e: Exception) {
             val wrapped = wrapException(e)
-            logProviderFailure("Error fetching events for account $accountId", wrapped, e)
+            logProviderFailure("Error fetching events", wrapped, e)
             Result.failure(wrapped)
         }
     }
@@ -387,7 +387,7 @@ class OutlookCalendarProvider(
 
         } catch (e: Exception) {
             val wrapped = wrapException(e)
-            logProviderFailure("Error creating event in calendar $calendarId", wrapped, e)
+            logProviderFailure("Error creating event", wrapped, e)
             Result.failure(wrapped)
         }
     }
@@ -421,7 +421,7 @@ class OutlookCalendarProvider(
 
         } catch (e: Exception) {
             val wrapped = wrapException(e)
-            logProviderFailure("Error updating event $eventId", wrapped, e)
+            logProviderFailure("Error updating event", wrapped, e)
             Result.failure(wrapped)
         }
     }
@@ -454,7 +454,7 @@ class OutlookCalendarProvider(
 
         } catch (e: Exception) {
             val wrapped = wrapException(e)
-            logProviderFailure("Error deleting event $eventId", wrapped, e)
+            logProviderFailure("Error deleting event", wrapped, e)
             Result.failure(wrapped)
         }
     }
@@ -480,7 +480,7 @@ class OutlookCalendarProvider(
                 )
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Error refreshing token for account $accountId", e)
+            Log.e(TAG, "Error refreshing token (${e.javaClass.simpleName})")
             Result.failure(wrapException(e))
         }
     }
@@ -547,7 +547,7 @@ class OutlookCalendarProvider(
 
         if (retryResult.isFailure) {
             val retryError = retryResult.exceptionOrNull()
-            Log.w(TAG, "Operation failed after token refresh: ${retryError?.message}")
+            Log.w(TAG, "Operation failed after token refresh: ${retryError?.javaClass?.simpleName}")
             // If it still fails with auth error, the account needs re-authentication
             return Result.failure(
                 CalendarProviderException.AuthenticationException(
@@ -570,7 +570,7 @@ class OutlookCalendarProvider(
             val msalId = getMsalAccountId(accountId)
             msalId != null && isAuthReady()
         } catch (e: Exception) {
-            Log.e(TAG, "Error checking account validity: $accountId", e)
+            Log.e(TAG, "Error checking account validity (${e.javaClass.simpleName})")
             false
         }
     }
@@ -711,9 +711,9 @@ class OutlookCalendarProvider(
         cause: Exception
     ) {
         if (wrapped is CalendarProviderException.NetworkException) {
-            Log.w(TAG, "$message: ${wrapped.message}")
+            Log.w(TAG, "$message: ${wrapped.javaClass.simpleName}")
         } else {
-            Log.e(TAG, message, cause)
+            Log.e(TAG, "$message: ${cause.javaClass.simpleName}")
         }
     }
 

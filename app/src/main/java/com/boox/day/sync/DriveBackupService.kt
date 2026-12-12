@@ -67,7 +67,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             }
             findOrCreateBackupFolder(drive, authManager.getBackupFolderId(), authManager::setBackupFolderId)
         } catch (e: Exception) {
-            Log.e(TAG, "Error ensuring backup folder: ${e.message}", e)
+            Log.e(TAG, "Error ensuring backup folder: ${e.javaClass.simpleName}")
             FolderResult.Error(e.message ?: "Unknown error")
         }
     }
@@ -113,7 +113,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 is FolderResult.Error -> return@withContext UploadResult.Error(folder.message)
             }
 
-            Log.i(TAG, "Uploading backup: ${localFile.name} to folder: $folderId")
+            Log.i(TAG, "Uploading backup")
 
             val uploadMimeType = if (localFile.name.endsWith(".zip", ignoreCase = true)) {
                 "application/zip"
@@ -137,7 +137,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 .execute()
 
             if (uploadedFile?.id != null) {
-                Log.i(TAG, "Backup uploaded successfully: ${uploadedFile.id} (${uploadedFile.getSize()} bytes)")
+                Log.i(TAG, "Backup uploaded successfully (${uploadedFile.getSize()} bytes)")
                 authManager.setLastBackupTime(System.currentTimeMillis())
                 UploadResult.Success(uploadedFile.id, uploadedFile.name)
             } else {
@@ -151,7 +151,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             Log.e(TAG, "Upload HTTP ${e.statusCode} (retryable=$retryable)")
             UploadResult.Error(e.details?.message ?: "Drive error (HTTP ${e.statusCode})", retryable = retryable)
         } catch (e: Exception) {
-            Log.e(TAG, "Upload failed: ${e.javaClass.simpleName}", e)
+            Log.e(TAG, "Upload failed: ${e.javaClass.simpleName}")
             UploadResult.Error(e.message ?: "Unknown upload error", retryable = true)
         }
     }
@@ -189,7 +189,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             }
             listBackupsFromDrive(drive, authManager.getBackupFolderId(), authManager::setBackupFolderId)
         } catch (e: Exception) {
-            Log.e(TAG, "List backups failed: ${e.message}", e)
+            Log.e(TAG, "List backups failed: ${e.javaClass.simpleName}")
             ListResult.Error(e.message ?: "Unknown error listing backups")
         }
     }
@@ -228,14 +228,14 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                     if (drive == null) {
                         return@withContext FileDownloadResult.Error("Not signed in to Google")
                     }
-                    Log.i(TAG, "Streaming backup download to file: $fileId")
+                    Log.i(TAG, "Streaming backup download to file")
                     java.io.FileOutputStream(tempFile).buffered().use { out ->
                         drive.files().get(fileId).executeMediaAndDownloadTo(out)
                     }
                     Log.i(TAG, "Downloaded backup file: ${tempFile.length()} bytes")
                     FileDownloadResult.Success(tempFile)
                 } catch (e: Exception) {
-                    Log.e(TAG, "Streaming download failed: ${e.javaClass.simpleName}", e)
+                    Log.e(TAG, "Streaming download failed: ${e.javaClass.simpleName}")
                     FileDownloadResult.Error(e.message ?: "Unknown download error")
                 }
             }.also { handedOver = it is FileDownloadResult.Success }
@@ -257,7 +257,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 return@withContext DownloadResult.Error("Not signed in to Google")
             }
 
-            Log.i(TAG, "Downloading backup: $fileId")
+            Log.i(TAG, "Downloading backup")
 
             val outputStream = ByteArrayOutputStream()
             drive.files().get(fileId)
@@ -268,7 +268,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
 
             DownloadResult.Success(content)
         } catch (e: Exception) {
-            Log.e(TAG, "Download failed: ${e.message}", e)
+            Log.e(TAG, "Download failed: ${e.javaClass.simpleName}")
             DownloadResult.Error(e.message ?: "Unknown download error")
         }
     }
@@ -288,10 +288,10 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             }
 
             drive.files().delete(fileId).execute()
-            Log.i(TAG, "Deleted backup: $fileId")
+            Log.i(TAG, "Deleted backup")
             true
         } catch (e: Exception) {
-            Log.e(TAG, "Delete failed: ${e.message}", e)
+            Log.e(TAG, "Delete failed: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -344,7 +344,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             Log.i(TAG, "hasExistingBackups: $hasBackups")
             hasBackups
         } catch (e: Exception) {
-            Log.e(TAG, "hasExistingBackups check failed: ${e.message}", e)
+            Log.e(TAG, "hasExistingBackups check failed: ${e.javaClass.simpleName}")
             false
         }
     }
@@ -422,7 +422,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                     taskCount = metadata.tableCounts["Task"]
                     ocrPageCount = metadata.ocrPagesIndexed
                 } catch (e: Exception) {
-                    Log.w(TAG, "Failed to parse full backup metadata: ${e.message}")
+                    Log.w(TAG, "Failed to parse full backup metadata: ${e.javaClass.simpleName}")
                 }
             }
 
@@ -435,7 +435,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 ocrPageCount = ocrPageCount
             )
         } catch (e: Exception) {
-            Log.e(TAG, "getExistingBackupSummary failed: ${e.message}", e)
+            Log.e(TAG, "getExistingBackupSummary failed: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -476,14 +476,14 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                     deletedCount++
                     Log.d(TAG, "Deleted backup file: ${file.name}")
                 } catch (e: Exception) {
-                    Log.w(TAG, "Failed to delete ${file.name}: ${e.message}")
+                    Log.w(TAG, "Failed to delete backup: ${e.javaClass.simpleName}")
                 }
             }
 
             Log.i(TAG, "Deleted $deletedCount of ${files.size} backup files")
             Result.success(deletedCount)
         } catch (e: Exception) {
-            Log.e(TAG, "deleteAllBackups failed: ${e.message}", e)
+            Log.e(TAG, "deleteAllBackups failed: ${e.javaClass.simpleName}")
             Result.failure(e)
         }
     }
@@ -536,7 +536,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 is FolderResult.Error -> return@withContext FullUploadResult.Error(folder.message)
             }
 
-            Log.i(TAG, "Uploading full backup: ${databaseFile.name} + ${metadataFile.name}")
+            Log.i(TAG, "Uploading full backup")
 
             // Upload database file
             val dbMetadata = File().apply {
@@ -572,7 +572,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 return@withContext FullUploadResult.Error("Metadata upload returned no file ID")
             }
 
-            Log.i(TAG, "Full backup uploaded: db=${uploadedDb.id} (${uploadedDb.getSize()} bytes), meta=${uploadedMeta.id}")
+            Log.i(TAG, "Full backup uploaded (${uploadedDb.getSize()} bytes)")
             authManager.setLastBackupTime(System.currentTimeMillis())
 
             FullUploadResult.Success(
@@ -581,7 +581,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 fileName = databaseFile.name.removeSuffix("_db.sqlite3")
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Full backup upload failed: ${e.message}", e)
+            Log.e(TAG, "Full backup upload failed: ${e.javaClass.simpleName}")
             FullUploadResult.Error(e.message ?: "Unknown upload error")
         }
     }
@@ -635,7 +635,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                     val dbFile = dbFiles[baseName]
 
                     if (dbFile == null) {
-                        Log.w(TAG, "No matching database file for ${metaFile.name}")
+                        Log.w(TAG, "No matching database file")
                         return@mapNotNull null
                     }
 
@@ -649,7 +649,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                             ignoreUnknownKeys = true
                         }.decodeFromString<FullDatabaseBackupMetadata>(metadataJson)
                     } catch (e: Exception) {
-                        Log.w(TAG, "Failed to parse metadata for ${metaFile.name}: ${e.message}")
+                        Log.w(TAG, "Failed to parse metadata: ${e.javaClass.simpleName}")
                         null
                     }
 
@@ -662,7 +662,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                         metadata = metadata
                     )
                 } catch (e: Exception) {
-                    Log.w(TAG, "Skipping invalid full backup: ${metaFile.name}")
+                    Log.w(TAG, "Skipping invalid full backup")
                     null
                 }
             }
@@ -670,7 +670,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             Log.i(TAG, "Found ${fullBackups.size} full backup(s)")
             Result.success(fullBackups)
         } catch (e: Exception) {
-            Log.e(TAG, "List full backups failed: ${e.message}", e)
+            Log.e(TAG, "List full backups failed: ${e.javaClass.simpleName}")
             Result.failure(e)
         }
     }
@@ -692,7 +692,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 return@withContext Result.failure(Exception("Not signed in to Google"))
             }
 
-            Log.i(TAG, "Downloading full backup: ${backup.fileName}")
+            Log.i(TAG, "Downloading full backup")
 
             // Download database file
             val dbFile = java.io.File(downloadDir, "${backup.fileName}_db.sqlite3")
@@ -712,7 +712,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
 
             Result.success(Pair(dbFile, metaFile))
         } catch (e: Exception) {
-            Log.e(TAG, "Full backup download failed: ${e.message}", e)
+            Log.e(TAG, "Full backup download failed: ${e.javaClass.simpleName}")
             Result.failure(e)
         }
     }
@@ -823,7 +823,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             }
             val newFolderId = createUnifiedBackupFolder(drive)
                 ?: return FolderResult.Error("Failed to create backup folder")
-            Log.i(TAG, "Created new BooxDay/Backup folder: $newFolderId")
+            Log.i(TAG, "Created new BooxDay/Backup folder")
             saveFolderId(newFolderId)
             return FolderResult.Success(newFolderId, wasCreated = true)
         }
@@ -839,7 +839,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
         ): String? {
             findTaggedOrValidBackupFolder(drive, storedFolderId, saveFolderId)?.let { return it }
             val legacyId = findLegacyBackupFolder(drive) ?: return null
-            Log.i(TAG, "Found legacy backup folder: $legacyId")
+            Log.i(TAG, "Found legacy backup folder")
             saveFolderId(legacyId)
             return legacyId
         }
@@ -855,7 +855,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                     val isLegacyOnly = verified.name == LEGACY_BACKUP_FOLDER_NAME &&
                         verified.appProperties?.get(DriveFolderRoles.KEY_ROLE) != DriveFolderRoles.ROLE_BACKUP
                     if (!isLegacyOnly) {
-                        Log.i(TAG, "Using existing backup folder: $storedFolderId")
+                        Log.i(TAG, "Using existing backup folder")
                         return storedFolderId
                     }
                 } else {
@@ -865,7 +865,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             }
 
             val taggedBackupId = findTaggedFolder(drive, DriveFolderRoles.ROLE_BACKUP) ?: return null
-            Log.i(TAG, "Found unified BooxDay/Backup folder: $taggedBackupId")
+            Log.i(TAG, "Found unified BooxDay/Backup folder")
             saveFolderId(taggedBackupId)
             return taggedBackupId
         }
@@ -880,7 +880,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                     .execute()
             } catch (e: GoogleJsonResponseException) {
                 if (e.statusCode != 404) throw e
-                Log.w(TAG, "Folder verification failed: ${e.message}")
+                Log.w(TAG, "Folder verification failed: ${e.javaClass.simpleName}")
                 null
             }
         }
@@ -934,7 +934,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 }
                 drive.files().create(backupMeta).setFields("id").execute()?.id
             } catch (e: Exception) {
-                Log.e(TAG, "Error creating BooxDay/Backup folder: ${e.message}", e)
+                Log.e(TAG, "Error creating BooxDay/Backup folder: ${e.javaClass.simpleName}")
                 null
             }
         }

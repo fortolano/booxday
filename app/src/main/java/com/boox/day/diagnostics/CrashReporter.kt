@@ -7,8 +7,6 @@ import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import com.boox.day.compat.OnyxCompat
 import java.io.File
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -67,9 +65,10 @@ object CrashReporter {
         val file = reportFile(context)
         if (!file.isFile) return null
         return try {
-            CrashReport(text = file.readText(), crashedAtMs = file.lastModified())
+            // This can be a report saved before an upgrade, with old log and error text.
+            CrashReport(text = redactIdentifiers(file.readText()), crashedAtMs = file.lastModified())
         } catch (e: Exception) {
-            Log.w(TAG, "Can't read the saved crash report: ${e.message}")
+            Log.w(TAG, "Can't read the saved crash report: ${e.javaClass.simpleName}")
             null
         }
     }
@@ -81,8 +80,8 @@ object CrashReporter {
     /**
      * The report text. Plain words first, details after, like StartupFailureReport. Firmware and pen
      * backend sit near the top (Oct 2026), where the shortened GitHub issue keeps them: untested pens
-     * (EMR, unknown active pens) are what reports are most needed for. Email addresses are masked
-     * ([maskEmails]): "Report on GitHub" makes the report public.
+     * (EMR, unknown active pens) are what reports are most needed for. A support link can be
+     * public. Keep exception types, call sites and log tags without free-form user content.
      */
     internal fun buildReport(
         threadName: String,
@@ -90,13 +89,12 @@ object CrashReporter {
         logLines: List<String>,
         nowMs: Long,
         penBackend: String = OnyxCompat.penBackend
-    ): String = maskEmails(
+    ): String = redactIdentifiers(
         buildString {
             appendLine("BooxDay stopped unexpectedly.")
             appendLine()
             appendLine("Exception: ${error.javaClass.name}")
-            appendLine("Message: ${error.message ?: "<none>"}")
-            appendLine("Thread: $threadName")
+            appendLine("Thread: ${if (threadName == "main") "main" else "background"}")
             appendLine("App Version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}, ${BuildConfig.BUILD_TYPE})")
             appendLine("Android: ${Build.VERSION.RELEASE ?: "unknown"} (SDK ${Build.VERSION.SDK_INT})")
             appendLine("Device: ${Build.MANUFACTURER ?: "unknown"} ${Build.MODEL ?: "unknown"}")
@@ -109,16 +107,21 @@ object CrashReporter {
             if (logLines.isNotEmpty()) {
                 appendLine()
                 appendLine("Recent app log (${logLines.size} lines):")
-                logLines.forEach { appendLine(it) }
+                logLines.mapNotNull { LOG_HEADER.find(it)?.value }.forEach { appendLine(it) }
             }
         }
     )
 
-    // An email address: kept is its first letter and its domain, enough to tell accounts apart
-    private val EMAIL = Regex("""([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})""")
+    // logcat -v threadtime. A message, even from a third-party SDK, can contain a full URI,
+    // an encoded query or an email. Share only the timestamp, severity and component.
+    private val LOG_HEADER = Regex("""^\d\d-\d\d \d\d:\d\d:\d\d\.\d+\s+(?:\d+\s+\d+\s+)?[VDIWEAF]\s+[\w.-]+(?=\s*:)""")
 
-    /** "jane.doe@example.com" → "j…@example.com" (the log prints account emails, e.g. at sign-in). */
-    internal fun maskEmails(text: String): String = EMAIL.replace(text, "$1…@$2")
+    // Existing reports and startup warnings can still carry the old partial email mask.
+    private val EMAIL = Regex("""[^\s<>@]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+""")
+    private val ADDRESS = Regex("""(?i)(?:[a-z][a-z0-9+.-]*:/+|[a-z]:\\|/\S+/|[?&][\w.-]+=|\S*%[0-9a-f]{2})[^\r\n]*""")
+
+    internal fun redactIdentifiers(text: String): String =
+        EMAIL.replace(ADDRESS.replace(text, "[address]"), "[email]")
 
     private fun save(context: Context, text: String) {
         val dir = File(context.filesDir, DIR).apply { mkdirs() }
@@ -133,12 +136,16 @@ object CrashReporter {
 
     private fun reportFile(context: Context) = File(File(context.filesDir, DIR), FILE)
 
-    private fun stackTraceOf(error: Throwable): String = try {
-        val writer = StringWriter()
-        error.printStackTrace(PrintWriter(writer))
-        writer.toString()
-    } catch (_: Throwable) {
-        error.stackTrace.joinToString(separator = "\n")
+    private fun stackTraceOf(error: Throwable): String = buildString {
+        // printStackTrace also writes every cause's raw message. Bound pathological chains.
+        var current: Throwable? = error
+        repeat(16) {
+            val cause = current ?: return@buildString
+            if (it > 0) append("Caused by: ")
+            appendLine(cause.javaClass.name)
+            cause.stackTrace.forEach { frame -> appendLine("    at $frame") }
+            current = cause.cause
+        }
     }
 
     /**

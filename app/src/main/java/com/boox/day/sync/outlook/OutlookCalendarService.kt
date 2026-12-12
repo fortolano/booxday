@@ -81,7 +81,7 @@ class OutlookCalendarService(
             Result.success(UserProfile(displayName, email))
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error fetching user profile", e)
+            Log.e(TAG, "Error fetching user profile (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }
@@ -133,7 +133,7 @@ class OutlookCalendarService(
             Result.success(calendars)
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error fetching calendars: ${e.javaClass.simpleName}", e)
+            Log.e(TAG, "Error fetching calendars: ${e.javaClass.simpleName}")
             Result.failure(e)
         }
     }
@@ -198,7 +198,7 @@ class OutlookCalendarService(
             Result.success(allEvents)
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error fetching events", e)
+            Log.e(TAG, "Error fetching events (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }
@@ -206,11 +206,11 @@ class OutlookCalendarService(
     private fun logCalendarFetchFailure(calendarId: String, error: Exception) {
         when (error) {
             is java.net.UnknownHostException ->
-                Log.w(TAG, "Fetch events skipped for calendar $calendarId: no internet connection")
+                Log.w(TAG, "Fetch events skipped: no internet connection")
             is java.net.SocketTimeoutException ->
-                Log.w(TAG, "Fetch events timed out for calendar $calendarId")
+                Log.w(TAG, "Fetch events timed out")
             else ->
-                Log.e(TAG, "Error fetching events from calendar $calendarId", error)
+                Log.e(TAG, "Error fetching events from calendar (${error.javaClass.simpleName})")
         }
     }
 
@@ -307,7 +307,7 @@ class OutlookCalendarService(
             )
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error parsing event", e)
+            Log.e(TAG, "Error parsing event (${e.javaClass.simpleName})")
             return null
         }
     }
@@ -345,7 +345,7 @@ class OutlookCalendarService(
             }
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error creating event", e)
+            Log.e(TAG, "Error creating event (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }
@@ -381,7 +381,7 @@ class OutlookCalendarService(
             }
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error updating event $eventId", e)
+            Log.e(TAG, "Error updating event $eventId (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }
@@ -407,7 +407,7 @@ class OutlookCalendarService(
             Result.success(Unit)
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error deleting event $eventId", e)
+            Log.e(TAG, "Error deleting event $eventId (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }

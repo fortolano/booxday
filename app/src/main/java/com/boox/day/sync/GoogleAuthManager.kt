@@ -192,7 +192,7 @@ class GoogleAuthManager(private val context: Context) {
         return try {
             prefs.block()
         } catch (t: Throwable) {
-            Log.e(TAG, "Failed to read Google auth preferences: ${t.message}", t)
+            Log.e(TAG, "Failed to read Google auth preferences: ${t.javaClass.simpleName}")
             defaultValue
         }
     }
@@ -210,7 +210,7 @@ class GoogleAuthManager(private val context: Context) {
     fun setSelectedAccount(account: GoogleSignInAccount) {
         val accountName = account.email ?: return
         prefsOrNull()?.let { recordSelectedAccount(it, accountName) }
-        Log.i(TAG, "Account selected: $accountName")
+        Log.i(TAG, "Account selected")
     }
 
     /** Explicitly bind Google Drive Backup to [email] (pass null to clear). */

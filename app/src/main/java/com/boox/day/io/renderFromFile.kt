@@ -30,7 +30,7 @@ fun decodeImageBounds(context: Context, uri: Uri): Pair<Int, Int>? {
             BitmapFactory.decodeStream(stream, null, options)
         } ?: return null
         if (options.outWidth <= 0 || options.outHeight <= 0) {
-            Log.e(TAG, "decodeImageBounds: Failed to decode bounds for $uri")
+            Log.e(TAG, "decodeImageBounds: Failed to decode bounds")
             null
         } else {
             options.outWidth to options.outHeight
@@ -94,7 +94,7 @@ fun uriToBitmap(
         }
 
         if (bitmap == null) {
-            Log.e(TAG, "uriToBitmap: BitmapFactory returned null for $uri")
+            Log.e(TAG, "uriToBitmap: BitmapFactory returned null")
         }
         bitmap
     } catch (e: SecurityException) {

@@ -99,7 +99,7 @@ class OutlookAuthManager(private val context: Context) {
                         }
 
                         override fun onError(exception: MsalException) {
-                            Log.e(TAG, "MSAL initialization failed: ${exception.message}", exception)
+                            Log.e(TAG, "MSAL initialization failed: ${exception.javaClass.simpleName}")
                             continuation.resumeWithException(exception)
                         }
                     }
@@ -113,7 +113,7 @@ class OutlookAuthManager(private val context: Context) {
 
         } catch (e: Exception) {
             val errorMsg = "MSAL initialization failed: ${e.message}"
-            Log.e(TAG, errorMsg, e)
+            Log.e(TAG, "MSAL initialization failed: ${e.javaClass.simpleName}")
             initializationError = errorMsg
             isInitialized = false
             Result.failure(e)
@@ -166,12 +166,12 @@ class OutlookAuthManager(private val context: Context) {
                     .fromAuthority(authority)
                     .withCallback(object : AuthenticationCallback {
                         override fun onSuccess(authenticationResult: IAuthenticationResult) {
-                            Log.i(TAG, "Token acquired successfully for ${authenticationResult.account.username}")
+                            Log.i(TAG, "Token acquired successfully")
                             continuation.resume(authenticationResult)
                         }
 
                         override fun onError(exception: MsalException) {
-                            Log.e(TAG, "Token acquisition failed: ${exception.message}", exception)
+                            Log.e(TAG, "Token acquisition failed: ${exception.javaClass.simpleName}")
                             continuation.resumeWithException(exception)
                         }
 
@@ -195,16 +195,16 @@ class OutlookAuthManager(private val context: Context) {
                 accessToken = authResult.accessToken
             )
 
-            Log.i(TAG, "Sign-in successful: ${result.email}")
+            Log.i(TAG, "Sign-in successful")
             Result.success(result)
 
         } catch (e: SignInCancelledException) {
             Result.failure(e)
         } catch (e: MsalException) {
-            Log.e(TAG, "MSAL error during sign-in: ${e.errorCode} - ${e.message}", e)
+            Log.e(TAG, "MSAL error during sign-in: ${e.errorCode} (${e.javaClass.simpleName})")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Unexpected error during sign-in", e)
+            Log.e(TAG, "Unexpected error during sign-in (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }
@@ -247,13 +247,13 @@ class OutlookAuthManager(private val context: Context) {
             Result.success(authResult.accessToken)
 
         } catch (e: MsalUiRequiredException) {
-            Log.w(TAG, "Silent token acquisition failed - UI required: ${e.message}")
+            Log.w(TAG, "Silent token acquisition failed - UI required: ${e.javaClass.simpleName}")
             Result.failure(e)
         } catch (e: MsalException) {
-            Log.e(TAG, "Token acquisition error: ${e.errorCode} - ${e.message}", e)
+            Log.e(TAG, "Token acquisition error: ${e.errorCode} (${e.javaClass.simpleName})")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Unexpected error getting access token", e)
+            Log.e(TAG, "Unexpected error getting access token (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }
@@ -338,10 +338,10 @@ class OutlookAuthManager(private val context: Context) {
         } catch (e: SignInCancelledException) {
             Result.failure(e)
         } catch (e: MsalException) {
-            Log.e(TAG, "Consent for more permissions failed: ${e.errorCode}", e)
+            Log.e(TAG, "Consent for more permissions failed: ${e.errorCode} (${e.javaClass.simpleName})")
             Result.failure(e)
         } catch (e: Exception) {
-            Log.e(TAG, "Unexpected error asking for more permissions", e)
+            Log.e(TAG, "Unexpected error asking for more permissions (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }
@@ -388,13 +388,13 @@ class OutlookAuthManager(private val context: Context) {
             if (msalAccount != null) {
                 // MSAL removeAccount is synchronous
                 app.removeAccount(msalAccount)
-                Log.i(TAG, "Removed account: ${msalAccount.username}")
+                Log.i(TAG, "Removed account")
             } else {
-                Log.w(TAG, "Account not found for removal: $msalAccountId")
+                Log.w(TAG, "Account not found for removal")
             }
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Error removing account: $msalAccountId", e)
+            Log.e(TAG, "Error removing account (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }
@@ -416,14 +416,14 @@ class OutlookAuthManager(private val context: Context) {
                     app.removeAccount(account)
                     Log.d(TAG, "Removed account: ${account.username}")
                 } catch (e: Exception) {
-                    Log.e(TAG, "Error removing account ${account.username}", e)
+                    Log.e(TAG, "Error removing account (${e.javaClass.simpleName})")
                     // Continue removing other accounts
                 }
             }
             Log.i(TAG, "Signed out of all Outlook accounts")
             Result.success(Unit)
         } catch (e: Exception) {
-            Log.e(TAG, "Error during sign out all", e)
+            Log.e(TAG, "Error during sign out all (${e.javaClass.simpleName})")
             Result.failure(e)
         }
     }

@@ -101,14 +101,14 @@ object CalendarMigrationHelper {
             )
 
             if (accountId == null) {
-                Log.e(TAG, "Failed to create account record for $email")
+                Log.e(TAG, "Failed to create account record")
                 // Don't mark as complete - will retry next launch
                 return@withContext
             }
 
             // Update all events with empty accountId
             if (unmigratedCount > 0) {
-                Log.i(TAG, "Updating $unmigratedCount events with provider info: accountId=$accountId, email=$email")
+                Log.i(TAG, "Updating $unmigratedCount events with provider info")
                 eventDao.updateProviderInfo(
                     providerId = ProviderId.GOOGLE.key,
                     accountId = accountId,
@@ -127,7 +127,7 @@ object CalendarMigrationHelper {
             Log.i(TAG, "v18 migration completed successfully")
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error during v18 migration", e)
+            Log.e(TAG, "Error during v18 migration (${e.javaClass.simpleName})")
             // Don't mark as complete on error - will retry next launch
         }
     }
@@ -174,12 +174,12 @@ object CalendarMigrationHelper {
             )
 
             accountDao.upsert(newAccount)
-            Log.i(TAG, "Created account record for $email: ${newAccount.id}")
+            Log.i(TAG, "Created account record")
 
             newAccount.id
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error finding/creating account for $email", e)
+            Log.e(TAG, "Error finding/creating account (${e.javaClass.simpleName})")
             null
         }
     }
@@ -223,7 +223,7 @@ object CalendarMigrationHelper {
             val db = AppDatabase.getDatabase(context)
             db.calendarEventDao().countUnmigratedEvents()
         } catch (e: Exception) {
-            Log.e(TAG, "Error getting unmigrated event count", e)
+            Log.e(TAG, "Error getting unmigrated event count (${e.javaClass.simpleName})")
             -1
         }
     }

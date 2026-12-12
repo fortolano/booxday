@@ -121,7 +121,7 @@ class ExportService(
             }
 
             val metadata = writeStats.metadata
-            Log.i(TAG, "Backup created: ${backupFile.absolutePath} (${backupFile.length()} bytes, ${writeStats.ownedImages.size} images, ${writeStats.warnings.size} warning(s))")
+            Log.i(TAG, "Backup created (${backupFile.length()} bytes, ${writeStats.ownedImages.size} images, ${writeStats.warnings.size} warning(s))")
             Log.i(
                 TAG,
                 "  Events: ${metadata.totalEvents}, Tasks: ${metadata.totalTasks}, " +
@@ -130,7 +130,7 @@ class ExportService(
             )
             ExportResult.Success(backupFile, metadata, writeStats.warnings)
         } catch (e: Exception) {
-            Log.e(TAG, "Backup export failed: ${e.javaClass.simpleName}", e)
+            Log.e(TAG, "Backup export failed: ${e.javaClass.simpleName}")
             ExportResult.Error(e.message ?: "Unknown error during backup")
         } finally {
             if (jsonTempFile.exists()) jsonTempFile.delete()

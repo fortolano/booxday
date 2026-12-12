@@ -444,7 +444,7 @@ object StartReport {
             reader.start()
             reader.join(1_500)
             logcat?.destroy()
-            synchronized(lines) { collapseRepeats(lines).takeLast(120).map { CrashReporter.maskEmails(it.take(300)) } }
+            synchronized(lines) { collapseRepeats(lines).takeLast(120).map { CrashReporter.redactIdentifiers(it).take(300) } }
         } catch (_: Throwable) {
             emptyList()
         }

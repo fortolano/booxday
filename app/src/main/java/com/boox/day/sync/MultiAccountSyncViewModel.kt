@@ -320,7 +320,7 @@ class MultiAccountSyncViewModel(
                 Log.d(TAG, "Loaded ${googleWithCalendars.size} Google, ${outlookWithCalendars.size} Outlook, ${calDavWithCalendars.size} CalDAV accounts")
 
             } catch (e: Exception) {
-                Log.e(TAG, "Error loading accounts", e)
+                Log.e(TAG, "Error loading accounts (${e.javaClass.simpleName})")
                 _uiState.update {
                     it.copy(
                         isLoading = false,
@@ -553,7 +553,7 @@ class MultiAccountSyncViewModel(
                 val result = syncManager.removeAccount(accountId)
 
                 if (result.isSuccess) {
-                    Log.i(TAG, "Account removed: $accountId")
+                    Log.i(TAG, "Account removed")
                     loadAccounts()
                 } else {
                     val error = result.exceptionOrNull()
@@ -566,7 +566,7 @@ class MultiAccountSyncViewModel(
                 }
 
             } catch (e: Exception) {
-                Log.e(TAG, "Error removing account: $accountId", e)
+                Log.e(TAG, "Error removing account (${e.javaClass.simpleName})")
                 updateAccount(accountId) {
                     it.copy(
                         isSyncing = false,
@@ -606,11 +606,11 @@ class MultiAccountSyncViewModel(
                     Log.d(TAG, "Disconnected account: $accountId")
                 } else {
                     failCount++
-                    Log.e(TAG, "Failed to disconnect account $accountId: ${result.exceptionOrNull()?.message}")
+                    Log.e(TAG, "Failed to disconnect account: ${result.exceptionOrNull()?.javaClass?.simpleName}")
                 }
             } catch (e: Exception) {
                 failCount++
-                Log.e(TAG, "Error disconnecting account: $accountId", e)
+                Log.e(TAG, "Error disconnecting account (${e.javaClass.simpleName})")
             }
         }
 
@@ -653,7 +653,7 @@ class MultiAccountSyncViewModel(
                 }
 
             } catch (e: Exception) {
-                Log.e(TAG, "Error refreshing calendars for $accountId", e)
+                Log.e(TAG, "Error refreshing calendars (${e.javaClass.simpleName})")
                 updateAccount(accountId) {
                     it.copy(
                         isLoadingCalendars = false,
@@ -690,7 +690,7 @@ class MultiAccountSyncViewModel(
                 Log.d(TAG, "Toggled calendar $calendarId to $newEnabled")
 
             } catch (e: Exception) {
-                Log.e(TAG, "Error toggling calendar", e)
+                Log.e(TAG, "Error toggling calendar (${e.javaClass.simpleName})")
             }
         }
     }
@@ -718,7 +718,7 @@ class MultiAccountSyncViewModel(
                 Log.d(TAG, "Set default calendar: $calendarId for account $accountId")
 
             } catch (e: Exception) {
-                Log.e(TAG, "Error setting default calendar", e)
+                Log.e(TAG, "Error setting default calendar (${e.javaClass.simpleName})")
             }
         }
     }
@@ -783,7 +783,7 @@ class MultiAccountSyncViewModel(
                 Log.i(TAG, "Sync complete for ${results.size} accounts")
 
             } catch (e: Exception) {
-                Log.e(TAG, "Error syncing all accounts", e)
+                Log.e(TAG, "Error syncing all accounts (${e.javaClass.simpleName})")
                 _uiState.update { state ->
                     state.mapAccounts { it.copy(isSyncing = false, syncProgress = null) }.copy(
                         isSyncing = false,
@@ -847,10 +847,10 @@ class MultiAccountSyncViewModel(
                     )
                 }
 
-                Log.i(TAG, "Sync complete for $accountId: ${result.getDisplayMessage()}")
+                Log.i(TAG, "Sync complete: ${result.javaClass.simpleName}")
 
             } catch (e: Exception) {
-                Log.e(TAG, "Error syncing account: $accountId", e)
+                Log.e(TAG, "Error syncing account (${e.javaClass.simpleName})")
                 // Check if the exception indicates auth error
                 val isAuthError = e.message?.contains("auth", ignoreCase = true) == true ||
                         e.message?.contains("sign in", ignoreCase = true) == true

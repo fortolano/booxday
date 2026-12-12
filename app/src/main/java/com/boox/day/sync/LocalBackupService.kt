@@ -101,12 +101,12 @@ class LocalBackupService(private val context: Context) {
                     }
                 }
                 is ExportService.ExportResult.Error -> {
-                    Log.e(TAG, "Export failed: ${exportResult.message}")
+                    Log.e(TAG, "Export failed")
                     SaveResult.Error(exportResult.message)
                 }
             }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to save backup to URI: ${e.message}", e)
+            Log.e(TAG, "Failed to save backup to URI: ${e.javaClass.simpleName}")
             SaveResult.Error(e.message ?: "Unknown error while saving backup")
         }
     }
@@ -122,7 +122,7 @@ class LocalBackupService(private val context: Context) {
             Log.i(TAG, "Previewing a picked backup file")
             preview { openUri(uri) }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to preview backup from URI: ${e.message}", e)
+            Log.e(TAG, "Failed to preview backup from URI: ${e.javaClass.simpleName}")
             PreviewResult.Error(e.message ?: "Unknown error while reading backup")
         }
     }
@@ -142,7 +142,7 @@ class LocalBackupService(private val context: Context) {
             Log.i(TAG, "Restoring a picked backup file")
             restore(clearExisting) { openUri(uri) }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to restore backup from URI: ${e.message}", e)
+            Log.e(TAG, "Failed to restore backup from URI: ${e.javaClass.simpleName}")
             RestoreResult.Error(e.message ?: "Unknown error while restoring backup")
         }
     }
@@ -152,10 +152,10 @@ class LocalBackupService(private val context: Context) {
      */
     suspend fun previewBackupFromFile(file: File): PreviewResult = withContext(Dispatchers.IO) {
         try {
-            Log.i(TAG, "Previewing backup from file: ${file.absolutePath}")
+            Log.i(TAG, "Previewing backup from file")
             preview { file.inputStream() }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to preview backup from file: ${e.message}", e)
+            Log.e(TAG, "Failed to preview backup from file: ${e.javaClass.simpleName}")
             PreviewResult.Error(e.message ?: "Unknown error while reading backup")
         }
     }
@@ -168,10 +168,10 @@ class LocalBackupService(private val context: Context) {
         clearExisting: Boolean = true
     ): RestoreResult = withContext(Dispatchers.IO) {
         try {
-            Log.i(TAG, "Restoring backup from file: ${file.absolutePath}")
+            Log.i(TAG, "Restoring backup from file")
             restore(clearExisting) { file.inputStream() }
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to restore backup from file: ${e.message}", e)
+            Log.e(TAG, "Failed to restore backup from file: ${e.javaClass.simpleName}")
             RestoreResult.Error(e.message ?: "Unknown error while restoring backup")
         }
     }
@@ -186,7 +186,7 @@ class LocalBackupService(private val context: Context) {
                 PreviewResult.Success(preview)
             },
             onFailure = { error ->
-                Log.e(TAG, "Preview failed: ${error.message}")
+                Log.e(TAG, "Preview failed")
                 PreviewResult.Error(error.message ?: "Failed to parse backup file")
             }
         )
@@ -198,7 +198,7 @@ class LocalBackupService(private val context: Context) {
                 RestoreResult.Success(importResult)
             }
             is ImportService.ImportResult.Error -> {
-                Log.e(TAG, "Restore failed: ${importResult.message}")
+                Log.e(TAG, "Restore failed")
                 RestoreResult.Error(importResult.message)
             }
         }
@@ -215,7 +215,7 @@ class LocalBackupService(private val context: Context) {
                 inputStream.available().toLong()
             } ?: -1L
         } catch (e: Exception) {
-            Log.w(TAG, "Failed to get file size for URI: ${e.message}")
+            Log.w(TAG, "Failed to get file size for URI: ${e.javaClass.simpleName}")
             -1L
         }
     }

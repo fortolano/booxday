@@ -365,7 +365,7 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
                 _isSignedIn.value = true
                 _userEmail.value = account.email
 
-                Log.i(TAG, "Sign in successful: ${account.email}")
+                Log.i(TAG, "Sign in successful")
                 _lastSyncMessage.value = "Connected to ${account.email}"
 
                 // Load available calendars

@@ -46,7 +46,7 @@ fun renderPdfPageAndroid(
     clipOut: Rect? = null
 ): Bitmap? {
     if (!file.exists()) {
-        Log.e(TAG, "AndroidPdf: file not found: ${file.absolutePath}")
+        Log.e(TAG, "AndroidPdf: file not found")
         return null
     }
     if (targetWidthPx <= 0) {

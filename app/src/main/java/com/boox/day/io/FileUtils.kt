@@ -117,7 +117,7 @@ fun getPdfPageCount(uri: String): Int {
     }
     val file = File(uri)
     if (!file.exists()) {
-        fileUtilsLog.w("getPdfPageCount: File does not exist: $uri")
+        fileUtilsLog.w("getPdfPageCount: File does not exist")
         return 0
     }
 
@@ -130,11 +130,11 @@ fun getPdfPageCount(uri: String): Int {
                 renderer.pageCount
             }
         } else {
-            fileUtilsLog.e("File descriptor is null for URI: $uri")
+            fileUtilsLog.e("File descriptor is null for URI")
             0
         }
     } catch (e: Exception) {
-        fileUtilsLog.e("Failed to open PDF: ${e.message}, for file $uri")
+        fileUtilsLog.e("Failed to open PDF: ${e.javaClass.simpleName}")
         logCallStack("getPdfPageCount")
         0
     }
@@ -166,7 +166,7 @@ fun getFilePathFromUri(context: Context, uri: Uri): String? {
             DocumentsContract.isDocumentUri(context, uri) -> {
                 val docId = runCatching { DocumentsContract.getDocumentId(uri) }
                     .getOrElse {
-                        fileUtilsLog.e("getFilePathFromUri: getDocumentId failed for uri=$uri: ${it.message}", it)
+                        fileUtilsLog.e("getFilePathFromUri: getDocumentId failed: ${it.javaClass.simpleName}")
                         return null
                     }
 
@@ -175,7 +175,7 @@ fun getFilePathFromUri(context: Context, uri: Uri): String? {
                     uri.authority?.contains("media") == true -> {
                         val split = docId.split(":")
                         if (split.size < 2) {
-                            fileUtilsLog.w("getFilePathFromUri: Unexpected docId for media: '$docId', uri=$uri")
+                            fileUtilsLog.w("getFilePathFromUri: Unexpected media document ID")
                             return null
                         }
                         val type = split[0]
@@ -190,7 +190,7 @@ fun getFilePathFromUri(context: Context, uri: Uri): String? {
                         val selectionArgs = arrayOf(id)
                         getDataColumn(context, contentUri, selection, selectionArgs).also {
                             if (it == null) {
-                                fileUtilsLog.w("getFilePathFromUri: getDataColumn returned null for media id=$id, uri=$uri, contentUri=$contentUri, docId='$docId'")
+                                fileUtilsLog.w("getFilePathFromUri: getDataColumn returned null for media")
                             }
                         }
                     }
@@ -203,12 +203,12 @@ fun getFilePathFromUri(context: Context, uri: Uri): String? {
                                 docId.toLong()
                             )
                         }.getOrElse {
-                            fileUtilsLog.w("getFilePathFromUri: Bad downloads docId '$docId' for uri=$uri: ${it.message}")
+                            fileUtilsLog.w("getFilePathFromUri: Invalid downloads document ID: ${it.javaClass.simpleName}")
                             return null
                         }
                         getDataColumn(context, contentUri, null, null).also {
                             if (it == null) {
-                                fileUtilsLog.w("getFilePathFromUri: getDataColumn returned null for downloads contentUri=$contentUri (orig uri=$uri, docId='$docId')")
+                                fileUtilsLog.w("getFilePathFromUri: getDataColumn returned null for downloads")
                             }
                         }
                     }
@@ -240,7 +240,7 @@ fun getFilePathFromUri(context: Context, uri: Uri): String? {
                         }
 
                         if (basePath == null) {
-                            fileUtilsLog.w("getFilePathFromUri: externalstorage: unknown volume for docId='$docId', uri=$uri")
+                            fileUtilsLog.w("getFilePathFromUri: Unknown external storage volume")
                             null
                         } else {
                             val candidate = if (relative.isNotEmpty()) {
@@ -252,14 +252,14 @@ fun getFilePathFromUri(context: Context, uri: Uri): String? {
                             if (f.exists()) {
                                 candidate
                             } else {
-                                fileUtilsLog.w("getFilePathFromUri: externalstorage resolved path does not exist: $candidate (uri=$uri, docId='$docId')")
+                                fileUtilsLog.w("getFilePathFromUri: Resolved external storage path does not exist")
                                 null
                             }
                         }
                     }
 
                     else -> {
-                        fileUtilsLog.w("getFilePathFromUri: Unhandled document authority='${uri.authority}' for uri=$uri, docId='$docId'")
+                        fileUtilsLog.w("getFilePathFromUri: Unhandled document authority")
                         null
                     }
                 }
@@ -268,7 +268,7 @@ fun getFilePathFromUri(context: Context, uri: Uri): String? {
             "content".equals(uri.scheme, ignoreCase = true) -> {
                 getDataColumn(context, uri, null, null).also {
                     if (it == null) {
-                        fileUtilsLog.w("getFilePathFromUri: getDataColumn returned null for content uri=$uri (provider=${uri.authority})")
+                        fileUtilsLog.w("getFilePathFromUri: getDataColumn returned null for content URI")
                     }
                 }
             }
@@ -276,21 +276,21 @@ fun getFilePathFromUri(context: Context, uri: Uri): String? {
             "file".equals(uri.scheme, ignoreCase = true) -> {
                 uri.path.also {
                     if (it.isNullOrEmpty()) {
-                        fileUtilsLog.w("getFilePathFromUri: file scheme but empty path for uri=$uri")
+                        fileUtilsLog.w("getFilePathFromUri: File scheme with empty path")
                     }
                 }
             }
 
             else -> {
-                fileUtilsLog.w("getFilePathFromUri: Unsupported scheme='${uri.scheme}' authority='${uri.authority}' for uri=$uri")
+                fileUtilsLog.w("getFilePathFromUri: Unsupported URI scheme")
                 null
             }
         }
     } catch (se: SecurityException) {
-        fileUtilsLog.e("getFilePathFromUri: SecurityException for uri=$uri: ${se.message}", se)
+        fileUtilsLog.e("getFilePathFromUri: SecurityException")
         return null
     } catch (e: Exception) {
-        fileUtilsLog.e("getFilePathFromUri: Unexpected error for uri=$uri: ${e.message}", e)
+        fileUtilsLog.e("getFilePathFromUri: Unexpected error: ${e.javaClass.simpleName}")
         return null
     }
 }
