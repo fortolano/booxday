@@ -62,11 +62,39 @@ class TaskSyncSenderTest {
         db.taskSyncDao().queueUpsert("t-1", now)
         db.taskSyncDao().insertOutboxEntry(delete("r-gone").copy(listId = "list-unticked"))
 
-        sender.sendDue()
+        assertEquals(TaskSyncSender.Outcome.Sent(0), sender.sendDue())
 
         assertTrue("nothing sent", service.calls.isEmpty())
         assertTrue(db.taskSyncDao().getOutbox().isEmpty())
         assertEquals("Call mom today", db.taskDao().getById("t-1")!!.typedText)
+    }
+
+    @Test
+    fun anotherAccountsWorkIsNeitherSentNorAcknowledged() = runBlocking {
+        insert("t", 0, typed = "Unsent local change")
+        val sync = db.taskSyncDao()
+        link("t", "remote")
+        val mine = sync.getLink("t")!!
+        db.taskDao().dropSyncLink("t")
+        sync.insertLink(mine.copy(accountEmail = "other@example.test"))
+        sync.queueUpsert("t", now)
+        sync.insertOutboxEntry(delete("foreign").copy(serverUrl = "https://other.example.test/"))
+        insert("mine", 1, typed = "Keep sending")
+        sync.queueUpsert("mine", now)
+
+        assertEquals(TaskSyncSender.Outcome.WaitingForAccount(1), sender.sendDue())
+        assertEquals(listOf("create list-new Keep sending due $DAY"), service.calls)
+        assertEquals(2, sync.getOutbox().size)
+        assertTrue(sync.getOutbox().all { it.nextAttemptAt > now && it.lastError == "OtherAccount" })
+        assertNull(sync.nextOutboxAttemptAt())
+        assertEquals(TaskSyncSender.Outcome.WaitingForAccount(0), sender.sendDue())
+        assertEquals(1, service.calls.size)
+
+        db.taskDao().dropSyncLink("t")
+        sync.insertLink(mine)
+        sync.resumeAfterAccountChoice()
+        assertEquals(TaskSyncSender.Outcome.WaitingForAccount(1), sender.sendDue())
+        assertEquals("foreign", sync.getOutbox().single().remoteId)
     }
 
     @After

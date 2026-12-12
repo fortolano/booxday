@@ -53,6 +53,17 @@ class TaskSyncListMoverTest {
     }
 
     @Test
+    fun aListMoveCannotTargetAnIdenticalListOnAnotherAccount() = runBlocking {
+        val id = synced(0, "Keep local", "remote")
+        val foreign = sync.getLink(id)!!.copy(accountEmail = "another@example.test")
+        tasks.dropSyncLink(id)
+        sync.insertLink(foreign)
+        assertEquals(TaskSyncListMover.Outcome.NOT_SYNCED, mover.move(id, WORK))
+        assertEquals(0, service.moves)
+        assertEquals(foreign, sync.getLink(id))
+    }
+
+    @Test
     fun aMainTaskMovesWithItsSubtasksAndTheRowsStay() = runBlocking {
         val trip = synced(0, "Plan trip", "p")
         val hotel = synced(1, "Book hotel", "c", googleParent = "p")

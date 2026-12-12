@@ -212,6 +212,7 @@ object TaskSync {
             sync.dropLinksOfOtherAccounts(provider, email, server)
             sync.dropListsOfOtherAccounts(provider, email, server)
             sync.dropDeletesOfOtherAccounts(provider, email, server)
+            sync.resumeAfterAccountChoice()
             if (main != null) sync.insertList(TaskSyncList(provider, email, server, main.listId, main.title, isDefaultForNew = true))
         }
         keepTickedTasksOnTablet(db, provider, email, serverUrl = server, today = today)

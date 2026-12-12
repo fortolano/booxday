@@ -186,9 +186,15 @@ interface TaskSyncDao {
     @Query("SELECT * FROM task_sync_outbox WHERE nextAttemptAt <= :now ORDER BY id")
     fun getDueOutbox(now: Long): List<TaskSyncOutboxEntry>
 
-    /** When the soonest waiting change may be sent (tasksync/TaskSyncTriggers' retry); null when none waits. */
-    @Query("SELECT MIN(nextAttemptAt) FROM task_sync_outbox")
+    /** An account mismatch needs an account change, not an automatic network retry. */
+    @Query("SELECT MIN(nextAttemptAt) FROM task_sync_outbox WHERE lastError IS NOT 'OtherAccount'")
     fun nextOutboxAttemptAt(): Long?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM task_sync_outbox WHERE lastError = 'OtherAccount')")
+    fun waitingForAccount(): Boolean
+
+    @Query("UPDATE task_sync_outbox SET nextAttemptAt = 0, lastError = NULL WHERE lastError = 'OtherAccount'")
+    fun resumeAfterAccountChoice()
 
     @Query("DELETE FROM task_sync_outbox WHERE id = :id")
     fun deleteOutboxEntry(id: Long)

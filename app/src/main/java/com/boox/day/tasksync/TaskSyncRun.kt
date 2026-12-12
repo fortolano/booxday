@@ -28,7 +28,7 @@ internal object TaskSyncRun {
     /** The longest a Sync tap waits for that page's words. */
     private const val WORDS_WAIT_MS = 2_000L
 
-    enum class Result { DONE, OFF, NO_LIST, OFFLINE, BUSY, NEEDS_RECONNECT, PAUSED_FOR_DELETES, FAILED }
+    enum class Result { DONE, OFF, NO_LIST, OFFLINE, BUSY, NEEDS_RECONNECT, PAUSED_FOR_DELETES, WAITING_FOR_ACCOUNT, FAILED }
 
     private val flight = SingleFlight<String, Result>()
     /** A run and a list move never overlap (both change links). */
@@ -145,6 +145,9 @@ internal object TaskSyncRun {
             Log.i(TAG, "Merged ${pulled.merged}, ${pulled.waiting} waiting; send: ${sent.javaClass.simpleName}")
             when (sent) {
                 is TaskSyncSender.Outcome.Sent -> if (pulled.failedLists > 0) Result.FAILED else Result.DONE
+                is TaskSyncSender.Outcome.Deferred -> Result.FAILED
+                is TaskSyncSender.Outcome.WaitingForAccount ->
+                    if (pulled.failedLists > 0) Result.FAILED else Result.WAITING_FOR_ACCOUNT
                 is TaskSyncSender.Outcome.PausedForDeletes -> Result.PAUSED_FOR_DELETES
                 TaskSyncSender.Outcome.NeedsReconnect -> Result.NEEDS_RECONNECT
                 TaskSyncSender.Outcome.Offline -> Result.OFFLINE

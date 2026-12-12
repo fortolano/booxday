@@ -35,6 +35,10 @@ internal class TaskSyncListMover(
 
     suspend fun move(taskId: String, toListId: String): Outcome {
         val link = sync.getLink(taskId)?.takeUnless { it.keptOnTablet } ?: return Outcome.NOT_SYNCED
+        // A remote tablet may use an identical list ID under a different account.
+        if (link.provider != service.provider || link.accountEmail != accountEmail || link.serverUrl != serverUrl) {
+            return Outcome.NOT_SYNCED
+        }
         val task = tasks.getById(taskId) ?: return Outcome.NOT_SYNCED
         if (task.parentTaskId != null || link.remoteParentId != null) return Outcome.SUBTASK
         if (link.listId == toListId) return Outcome.ALREADY_THERE

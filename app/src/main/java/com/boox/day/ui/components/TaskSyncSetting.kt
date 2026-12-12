@@ -322,6 +322,7 @@ private fun statusLine(status: TaskSync.Status, use24Hour: Boolean, service: Str
     TaskSyncRun.Result.BUSY -> "$service is busy; sync tries again soon"
     TaskSyncRun.Result.NEEDS_RECONNECT, TaskSyncRun.Result.PAUSED_FOR_DELETES -> "Waiting for you"
     TaskSyncRun.Result.NO_LIST -> "No list ticked"
+    TaskSyncRun.Result.WAITING_FOR_ACCOUNT -> "Some task changes belong to a different account"
     TaskSyncRun.Result.FAILED -> "The last sync didn't finish; it tries again"
 }
 

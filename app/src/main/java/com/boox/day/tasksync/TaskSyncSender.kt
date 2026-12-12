@@ -33,6 +33,8 @@ internal class TaskSyncSender(
 ) {
     sealed class Outcome {
         data class Sent(val count: Int) : Outcome()
+        data class Deferred(val sent: Int) : Outcome()
+        data class WaitingForAccount(val sent: Int) : Outcome()
         data class PausedForDeletes(val waiting: Int) : Outcome()
         object NeedsReconnect : Outcome()
         object Offline : Outcome()
@@ -41,6 +43,8 @@ internal class TaskSyncSender(
 
     /** No list for new tasks yet ("New tasks go to" not chosen): the task waits. */
     private class NoListYet : Exception("No list for new tasks")
+
+    private enum class Delivery { SENT, CHANGED_AGAIN, LOCAL, OTHER_ACCOUNT }
 
     private val sync = db.taskSyncDao()
     private val tasks = db.taskDao()
@@ -60,12 +64,23 @@ internal class TaskSyncSender(
             // task to another row by a merge (the link and its waiting change go along)
             val entry = sync.getOutboxEntry(listed.id) ?: continue
             try {
-                val stillChanged = when (entry.op) {
+                val delivery = when (entry.op) {
                     TaskSyncOp.DELETE -> sendDelete(entry)
                     else -> sendUpsert(entry.taskId)
                 }
-                if (!stillChanged) sync.deleteOutboxEntry(entry.id)
-                sent++
+                when (delivery) {
+                    Delivery.OTHER_ACCOUNT -> {
+                        // Do not confirm or discard work owned by another account. A
+                        // deliberate account change has its own reconciliation in turnOn.
+                        sync.markOutboxFailed(entry.id, entry.attempts, clock() + MAX_WAIT_MS, "OtherAccount")
+                    }
+                    Delivery.LOCAL -> sync.deleteOutboxEntry(entry.id)
+                    Delivery.SENT -> {
+                        sync.deleteOutboxEntry(entry.id)
+                        sent++
+                    }
+                    Delivery.CHANGED_AGAIN -> sent++
+                }
             } catch (e: TaskSyncServiceException.SignInNeeded) {
                 return Outcome.NeedsReconnect
             } catch (e: TaskSyncServiceException.Offline) {
@@ -82,7 +97,11 @@ internal class TaskSyncSender(
                 Log.w(TAG, "Send failed (${e.javaClass.simpleName}), try $attempts, next in ${wait / 1000} s")
             }
         }
-        return Outcome.Sent(sent)
+        return when {
+            sync.nextOutboxAttemptAt() != null -> Outcome.Deferred(sent)
+            sync.waitingForAccount() -> Outcome.WaitingForAccount(sent)
+            else -> Outcome.Sent(sent)
+        }
     }
 
     /** The user said yes to the waiting deletes: they go on the next run. */
@@ -108,18 +127,22 @@ internal class TaskSyncSender(
     private fun isOurs(provider: String?, email: String?, server: String?): Boolean =
         provider == null || (provider == service.provider && email == accountEmail && (server ?: "") == serverUrl)
 
-    private suspend fun sendDelete(entry: TaskSyncOutboxEntry): Boolean {
-        val listId = entry.listId ?: return false
-        val remoteId = entry.remoteId ?: return false
-        if (!isOurs(entry.provider, entry.accountEmail, entry.serverUrl)) return false  // another service's copy
-        if (listId !in tickedLists()) return false  // an unticked list: Google keeps its copy
+    private suspend fun sendDelete(entry: TaskSyncOutboxEntry): Delivery {
+        val listId = entry.listId ?: return Delivery.LOCAL
+        val remoteId = entry.remoteId ?: return Delivery.LOCAL
+        if (!isOurs(entry.provider, entry.accountEmail, entry.serverUrl)) return Delivery.OTHER_ACCOUNT
+        if (listId !in tickedLists()) return Delivery.LOCAL  // an unticked list: Google keeps its copy
         // Kept in the service (a To Do repeating task, owner decision 89): its subtasks stay under it there
-        if (service.keepsOnDelete(listId, remoteId)) return false
+        if (service.keepsOnDelete(listId, remoteId)) return Delivery.LOCAL
         // A cleared parent's subtasks stay on the tablet (TaskRepository.clearTaskSlot), but Google
         // may delete them with their parent (its docs don't say): they move out first, also the
         // ones made subtasks on the phone (owner decision 24). If one can't be sent, the delete waits.
         for (child in sync.getChildLinks(service.provider, accountEmail, serverUrl, listId, remoteId)) {
-            if (!sendUpsert(child.taskId, leavingParent = remoteId)) tasks.dropQueuedSyncUpsert(child.taskId)
+            when (sendUpsert(child.taskId, leavingParent = remoteId)) {
+                Delivery.OTHER_ACCOUNT -> return Delivery.OTHER_ACCOUNT
+                Delivery.CHANGED_AGAIN -> Unit
+                else -> tasks.dropQueuedSyncUpsert(child.taskId)
+            }
         }
         try {
             service.delete(listId, remoteId)
@@ -129,11 +152,11 @@ internal class TaskSyncSender(
             sync.setPullCursor(service.provider, accountEmail, serverUrl, e.listId, null)
             Log.i(TAG, "An old copy a move left changed since; kept, it comes in as a task of its own")
         }
-        return false
+        return Delivery.SENT
     }
 
     /**
-     * Sends the task's current state; true when it changed again while being sent (sent again).
+     * Sends the task's current state; CHANGED_AGAIN when it changed again while being sent (sent again).
      * [leavingParent]: the service's parent is about to be deleted, so the copy moves out of it
      * even where the tablet's grouping didn't change.
      */
@@ -143,14 +166,14 @@ internal class TaskSyncSender(
      */
     suspend fun sendNewTo(taskId: String, listId: String): Boolean {
         if (sync.getLink(taskId) == null) sendUpsert(taskId, toListId = listId)
-        return sync.getLink(taskId) != null
+        return sync.getLink(taskId)?.let { isOurs(it.provider, it.accountEmail, it.serverUrl) } == true
     }
 
-    private suspend fun sendUpsert(taskId: String, leavingParent: String? = null, retried: Boolean = false, toListId: String? = null): Boolean {
-        val task = tasks.getById(taskId) ?: return false  // row gone: the trigger queued its delete
-        val title = TaskSyncRules.textToSend(task) ?: return false  // no words: the scanner decides
+    private suspend fun sendUpsert(taskId: String, leavingParent: String? = null, retried: Boolean = false, toListId: String? = null): Delivery {
+        val task = tasks.getById(taskId) ?: return Delivery.LOCAL  // row gone: the trigger queued its delete
+        val title = TaskSyncRules.textToSend(task) ?: return Delivery.LOCAL  // no words: the scanner decides
         var link: TaskSyncLink? = sync.getLink(task.id)
-        if (link?.keptOnTablet == true) return false  // deleted in the service while changed here: tablet only
+        if (link?.keptOnTablet == true) return Delivery.LOCAL  // deleted in the service while changed here: tablet only
         if (link == null) {
             sync.findOrphan(service.provider, accountEmail, serverUrl, title)?.let { orphan ->
                 tasks.moveSyncLink(orphan.taskId, task.id)
@@ -158,9 +181,9 @@ internal class TaskSyncSender(
             }
         }
         val current = link
-        if (current != null && !isOurs(current.provider, current.accountEmail, current.serverUrl)) return false  // another service's copy
+        if (current != null && !isOurs(current.provider, current.accountEmail, current.serverUrl)) return Delivery.OTHER_ACCOUNT
         val ticked = tickedLists()
-        if (current != null && current.listId !in ticked) return false  // an unticked list: stays here (decision 31)
+        if (current != null && current.listId !in ticked) return Delivery.LOCAL  // an unticked list: stays here (decision 31)
         // (a parent's copy in another service or account is not this subtask's parent here)
         val parentLink = task.parentTaskId?.let { sync.getLink(it) }
             ?.takeIf { isOurs(it.provider, it.accountEmail, it.serverUrl) }
@@ -214,16 +237,16 @@ internal class TaskSyncSender(
             return sendUpsert(row?.taskId ?: taskId, leavingParent, retried = true)
         } catch (e: TaskSyncServiceException.NotFound) {
             if (current == null || merger.gone(current) == TaskSyncMerger.Result.WAITS) throw e
-            return false
+            return Delivery.LOCAL
         } catch (e: TaskSyncServiceException.ListGone) {
             if (merger.listGone(e.listId) == TaskSyncMerger.Result.WAITS) throw e
-            return false
+            return Delivery.LOCAL
         }
         // Ticked, the copy is the next one of its repeat now (a To Do repeating task, owner decision
         // 100): the task stays ticked here, never sent again; the next one comes in as a new task
         if (remote.rolledOver && current != null) {
             merger.keepRolledOver(current)
-            return false
+            return Delivery.SENT
         }
 
         val sentHash = TaskSyncRules.contentHash(task, hashParentId, service.carriesExtras)
@@ -260,8 +283,10 @@ internal class TaskSyncSender(
         }
         if (createOpId != null) marks.clear(task.id)
         // Changed while it was being sent: keep the entry, the newer state goes next
-        val after = tasks.getById(task.id) ?: return false
-        return TaskSyncRules.contentHash(after, hashParentId, service.carriesExtras) != sentHash
+        val after = tasks.getById(task.id) ?: return Delivery.SENT
+        return if (TaskSyncRules.contentHash(after, hashParentId, service.carriesExtras) != sentHash) {
+            Delivery.CHANGED_AGAIN
+        } else Delivery.SENT
     }
 
     private fun queueDelete(taskId: String, listId: String, remoteId: String, now: Long) {
