@@ -51,27 +51,26 @@ object GlobalAppSettings {
         _isBooxNotesScanning.value = scanning
     }
 
-    // Pre-loaded page IDs from splash screen (session-level, not persisted)
-    // Router pre-creates today's pages during splash and stores IDs here
-    // MainScreen reads these directly to skip DB calls and mount canvas instantly
-    private val _preloadedDate = mutableStateOf<String?>(null)
-    private val _preloadedMemosPageId = mutableStateOf<String?>(null)
-    private val _preloadedTasksPageId = mutableStateOf<String?>(null)
+    // One splash, one handoff. Reopening today must resolve its current page,
+    // even when the startup page still exists but another page is now open.
+    private var startupMemo: Pair<String, String>? = null
+    val preloadedDate: String? get() = synchronized(this) { startupMemo?.first }
 
-    val preloadedDate: String? get() = _preloadedDate.value
-    val preloadedMemosPageId: String? get() = _preloadedMemosPageId.value
-    val preloadedTasksPageId: String? get() = _preloadedTasksPageId.value
-
-    fun setPreloadedPageIds(date: String, memosPageId: String, tasksPageId: String) {
-        _preloadedDate.value = date
-        _preloadedMemosPageId.value = memosPageId
-        _preloadedTasksPageId.value = tasksPageId
+    @Synchronized
+    fun setStartupMemo(date: String, pageId: String) {
+        startupMemo = date to pageId
     }
 
+    @Synchronized
+    fun takeStartupMemo(date: String): String? {
+        val memo = startupMemo
+        startupMemo = null
+        return memo?.takeIf { it.first == date && !com.boox.day.data.PagePersistenceGate.isDeleting(it.second) }?.second
+    }
+
+    @Synchronized
     fun clearPreloadedPageIds() {
-        _preloadedDate.value = null
-        _preloadedMemosPageId.value = null
-        _preloadedTasksPageId.value = null
+        startupMemo = null
     }
 
     // Session-level state - measured Tasks canvas height in pixels.

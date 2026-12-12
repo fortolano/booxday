@@ -119,6 +119,7 @@ import com.boox.day.ocr.TaskOcrService
 import com.boox.day.ocr.TaskTextIndexer
 import com.boox.day.data.db.BooxNoteRepository
 import com.boox.day.data.db.TaskRepository
+import com.boox.day.data.db.TaskEdit
 import com.boox.day.data.db.CalendarEvent
 import com.boox.day.data.db.CalendarEventRepository
 import com.boox.day.data.db.LocalCalendar
@@ -473,7 +474,7 @@ fun MainScreen(
 
     // Get current page ID for selected date
     var currentPageId by remember { mutableStateOf<String?>(null) }
-    var isMemosPageLoading by remember { mutableStateOf(false) }
+    var isMemosPageLoading by remember(effectiveCanvasDate) { mutableStateOf(true) }
 
     // OPTION C: EditorTabManager for single toolbar architecture
     // PERFORMANCE: Centralized state management eliminates dual-toolbar sync overhead
@@ -550,10 +551,11 @@ fun MainScreen(
     var currentTaskPageInfo by remember { mutableStateOf<TaskPageInfo?>(null) }
     var currentTaskPageId by remember { mutableStateOf<String?>(null) }
     var currentTasks by remember { mutableStateOf<List<Task>>(emptyList()) }
-    var isTasksPageLoading by remember { mutableStateOf(false) }
+    var isTasksPageLoading by remember(effectiveCanvasDate) { mutableStateOf(true) }
     var pendingTaskPageNavigationIndex by remember { mutableStateOf<Int?>(null) }
     var pendingTaskCanvasForceRefresh by remember { mutableStateOf(false) }
 
+    val visibleCanvasDate = rememberUpdatedState(effectiveCanvasDate)
     suspend fun loadTasksPage(date: String, pageIndex: Int) {
         appRepository.taskRepository.materializeRecurringTasksForDate(
             date = date,
@@ -562,6 +564,7 @@ fun MainScreen(
         val (tasks, pageInfo) = withContext(Dispatchers.IO) {
             appRepository.taskRepository.getOrCreateTasksForPage(date, pageIndex)
         }
+        if (date != visibleCanvasDate.value) return
         currentTasks = tasks
         currentTaskPageInfo = pageInfo
         currentTaskPageIndex = pageInfo.currentIndex
@@ -967,6 +970,28 @@ fun MainScreen(
 
     // Tasks page navigation (plan §13.4, Oct 2026): the quota check and the page lookup or
     // creation run off the main thread; the result is applied only if the day hasn't changed.
+    // Direct entry from a card, summary or plan has no task picker. Capture the
+    // input before requesting a breakdown and never reuse the last picker's list.
+    suspend fun captureBreakdownSource(): Boolean {
+        val choice = selectedTaskForBreakdown ?: return false
+        // Picker choices already have the pre-OCR snapshot. Never replace it or its
+        // conversion list if an earlier direct-entry coroutine resumes late.
+        if (choice.inkStrokeIds != null) return false
+        val edit = withContext(Dispatchers.IO) {
+            appRepository.taskRepository.readForEdit(choice.task, actualCanvasHeight)
+        }
+        if (selectedTaskForBreakdown !== choice || !showTaskBreakdownDialog) return false
+        if (edit == null) {
+            taskBreakdownProcessingState = TaskBreakdownProcessingState.Error(
+                "The task changed or is still saving. Please reopen it."
+            )
+            return false
+        }
+        tasksForBreakdown = emptyList()
+        selectedTaskForBreakdown = choice.copy(task = edit.task, inkStrokeIds = edit.ink)
+        return true
+    }
+
     // Break down one task from its task card (plan T3): same steps as the Daily Summary entry —
     // pre-select the task, open the break-down dialog and ask the AI (usage recorded on success)
     fun startTaskBreakdown(task: Task) {
@@ -987,6 +1012,7 @@ fun MainScreen(
         val date = selectedDate
         val pageIndex = currentTaskPageIndex
         scope.launch {
+            if (!captureBreakdownSource()) return@launch
             val tasksForContext = withContext(Dispatchers.IO) {
                 appRepository.taskRepository.getOrCreateTasksForPage(date, pageIndex).first
             }
@@ -1241,28 +1267,16 @@ fun MainScreen(
         }
     }
 
-    // Consolidated badge data loading when month changes (parallel pre-warming)
-    LaunchedEffect(currentYearMonth) {
-        if (PERF_LOGS) Log.i(TAG, "PERF: CacheWarmupCoordinator START for $currentYearMonth")
-        val startTime = System.currentTimeMillis()
-        val result = withContext(Dispatchers.IO) {
-            cacheWarmupCoordinator.warmupForMonth(currentYearMonth, sourceFilter)
-        }
-        datesWithNotes = result.datesWithNotes.distinct()
-        datesWithTasks = result.datesWithTasks
-        datesWithEvents = result.datesWithEvents
-        datesWithBooxNotes = result.datesWithBooxNotes
-        if (PERF_LOGS) Log.i(TAG, "PERF: CacheWarmupCoordinator COMPLETE for $currentYearMonth (${System.currentTimeMillis() - startTime}ms)")
-
-        // Pre-warm adjacent months in background for faster month navigation
-        launch(Dispatchers.IO) {
-            delay(500)  // Wait for UI to settle
-            try {
-                cacheWarmupCoordinator.warmupAdjacentMonths(currentYearMonth)
-            } catch (e: Exception) {
-                Log.w(TAG, "Adjacent month warmup failed: ${e.message}")
-            }
-        }
+    // One owner for event dots. A new month, source selection or sync result cancels
+    // the old read, so an earlier filter cannot replace a later set of marks.
+    CalendarMarks(
+        cacheWarmupCoordinator, currentYearMonth, sourceFilter,
+        syncInProgress || multiAccountUiState.isSyncing, isSignedIn || hasAnyExternalAccount
+    ) { marks ->
+        datesWithNotes = marks.datesWithNotes.toList()
+        datesWithTasks = marks.datesWithTasks
+        datesWithEvents = marks.datesWithEvents
+        datesWithBooxNotes = marks.datesWithBooxNotes
     }
 
     // Update Memos/Tasks badge once the pen rests (never mid-writing, preventing Compose frames over active ink)
@@ -1545,59 +1559,30 @@ fun MainScreen(
         }
     }
 
-    // Handle sign-in state changes for events badge
-    // (Month changes are handled by Phase 4 pre-warm above)
-    LaunchedEffect(isSignedIn, hasAnyExternalAccount) {
-        if (!isSignedIn && !hasAnyExternalAccount) {
-            datesWithEvents = emptySet()
-        }
-        // When signing in, Phase 4 will populate datesWithEvents on next month load
-        // or the sync completion effect below will trigger it
-    }
-
-    // Refresh events dates after sync completes, and when the source filter changes: the dots follow it (off main thread)
-    LaunchedEffect(syncInProgress, multiAccountUiState.isSyncing, sourceFilter) {
-        val anySyncComplete = !syncInProgress && !multiAccountUiState.isSyncing
-        val hasAccounts = isSignedIn || hasAnyExternalAccount
-        if (anySyncComplete && hasAccounts) {
-            val eventDates = withContext(Dispatchers.IO) {
-                eventsViewModel.getDatesWithEventsAroundMonth(currentYearMonth)
+    // The startup shortcut is only valid before a memo has been mounted. The memo
+    // selected by the user can change or be deleted before a later visit to Today.
+    val memoLookup = remember(effectiveCanvasDate) { CanvasPageLookup() }
+    val taskLookup = remember(effectiveCanvasDate) { CanvasPageLookup() }
+    LaunchedEffect(effectiveCanvasDate, memoLookup.attempt) {
+        memoLookup.run {
+            val date = effectiveCanvasDate
+            val repo = appRepository.dayPageRepository
+            val startup = if (currentPageId == null) GlobalAppSettings.takeStartupMemo(date) else null
+            if (startup != null) {
+                currentPageId = startup
+                isMemosPageLoading = false
             }
-            datesWithEvents = eventDates
-        }
-    }
-
-    // Load or create page when date changes (off main thread)
-    // PERF: Check for pre-loaded ID from splash screen first (instant for today)
-    LaunchedEffect(effectiveCanvasDate) {
-        val preloadedDate = GlobalAppSettings.preloadedDate
-        val preloadedMemosId = GlobalAppSettings.preloadedMemosPageId
-        val cachedPageId = appRepository.dayPageRepository.getCachedPageIdForDate(effectiveCanvasDate)
-
-        if (effectiveCanvasDate == preloadedDate && preloadedMemosId != null) {
-            // Use pre-loaded ID instantly - skip DB call
-            currentPageId = preloadedMemosId
-            isMemosPageLoading = false
-            Log.i(TAG, "PERF: Using pre-loaded memos page ID: $preloadedMemosId")
-        } else if (cachedPageId != null) {
-            // Use in-memory cache instantly - skip DB call
-            currentPageId = cachedPageId
-            isMemosPageLoading = false
-        } else {
-            // Fallback to DB call for other dates
-            isMemosPageLoading = true
-            val pageId = withContext(Dispatchers.IO) {
-                appRepository.dayPageRepository.getOrCreatePageForDate(effectiveCanvasDate)
+            val info = withContext(Dispatchers.IO) { repo.getPageInfoForDate(date) }
+            if (startup == null || (currentPageId == startup && info?.pageIds?.contains(startup) != true)) {
+                val pageId = info?.openPageId?.takeIf { it in info.pageIds } ?: info?.pageIds?.firstOrNull()
+                    ?: withContext(Dispatchers.IO) { repo.getOrCreatePageForDate(date) }
+                check(!com.boox.day.data.PagePersistenceGate.isDeleting(pageId))
+                currentPageId = pageId
+                isMemosPageLoading = false
             }
-            currentPageId = pageId
-            isMemosPageLoading = false
+            memosPageCount = info?.totalPages ?: 1
         }
-
-        // Multi-page indicator: Update memos page count for tab label
-        val pageCount = withContext(Dispatchers.IO) {
-            appRepository.dayPageRepository.getPageCount(effectiveCanvasDate).coerceAtLeast(1)
-        }
-        memosPageCount = pageCount
+        if (memoLookup.failed) isMemosPageLoading = true
     }
 
     // Collapse expanded events view when date changes (tablets only, unless pinned or opened from quick view).
@@ -1618,77 +1603,70 @@ fun MainScreen(
     // PERFORMANCE: Pre-warm Tasks data when date changes (not just when on Tasks tab)
     // This ensures Tasks canvas can be created immediately when user switches tabs
     // PERF: Set pre-loaded ID immediately for faster canvas mounting
-    LaunchedEffect(effectiveCanvasDate) {
-        Log.i(TAG, "PERF: Tasks pre-warm LaunchedEffect start at ${System.currentTimeMillis()}")
-        val initialTaskPageIndex = pendingTaskPageNavigationIndex ?: 0
-        currentTaskPageIndex = initialTaskPageIndex
+    LaunchedEffect(effectiveCanvasDate, taskLookup.attempt) {
+        taskLookup.run {
+            Log.i(TAG, "PERF: Tasks pre-warm LaunchedEffect start at ${System.currentTimeMillis()}")
+            val initialTaskPageIndex = pendingTaskPageNavigationIndex ?: 0
+            currentTaskPageIndex = initialTaskPageIndex
 
-        val materializationResult = appRepository.taskRepository.materializeRecurringTasksForDate(
-            date = effectiveCanvasDate,
-            canvasHeight = GlobalAppSettings.tasksCanvasHeight
-        )
-        if (materializationResult.changed) {
-            Log.i(
-                TAG,
-                "PERF: recurring materialization date=$effectiveCanvasDate created=${materializationResult.createdCount}"
+            val materializationResult = appRepository.taskRepository.materializeRecurringTasksForDate(
+                date = effectiveCanvasDate,
+                canvasHeight = GlobalAppSettings.tasksCanvasHeight
             )
-        }
-
-        // Check for pre-loaded ID - set immediately so canvas can mount faster
-        val preloadedDate = GlobalAppSettings.preloadedDate
-        val preloadedTasksId = GlobalAppSettings.preloadedTasksPageId
-
-        if (initialTaskPageIndex == 0 && effectiveCanvasDate == preloadedDate && preloadedTasksId != null) {
-            // Set pre-loaded ID immediately - canvas can mount now
-            currentTaskPageId = preloadedTasksId
-            Log.i(TAG, "PERF: Using pre-loaded tasks page ID: $preloadedTasksId")
-        }
-
-        // Fast path: use in-memory tasks cache if available
-        val cachedTasks = appRepository.taskRepository.getCachedTasksForPage(effectiveCanvasDate, initialTaskPageIndex)
-        if (cachedTasks != null) {
-            val (cachedTaskList, cachedPageInfo) = cachedTasks
-            currentTasks = cachedTaskList
-            currentTaskPageInfo = cachedPageInfo
-            currentTaskPageIndex = cachedPageInfo.currentIndex
-            cachedTaskList.firstOrNull()?.pageId?.let { cachedPageId ->
-                currentTaskPageId = cachedPageId
+            if (materializationResult.changed) {
+                Log.i(
+                    TAG,
+                    "PERF: recurring materialization date=$effectiveCanvasDate created=${materializationResult.createdCount}"
+                )
             }
+
+            // The splash creates today's tasks through the same shared page cache.
+            // Fast path: use in-memory tasks cache if available
+            val cachedTasks = appRepository.taskRepository.getCachedTasksForPage(effectiveCanvasDate, initialTaskPageIndex)
+            if (cachedTasks != null && cachedTasks.first.isNotEmpty()) {
+                val (cachedTaskList, cachedPageInfo) = cachedTasks
+                currentTasks = cachedTaskList
+                currentTaskPageInfo = cachedPageInfo
+                currentTaskPageIndex = cachedPageInfo.currentIndex
+                cachedTaskList.firstOrNull()?.pageId?.let { cachedPageId ->
+                    currentTaskPageId = cachedPageId
+                }
+                isTasksPageLoading = false
+            } else {
+                isTasksPageLoading = true
+                val earlyTaskPageId = withContext(Dispatchers.IO) {
+                    appRepository.taskRepository.getOrCreateTaskPageId(effectiveCanvasDate, initialTaskPageIndex)
+                }
+                if (earlyTaskPageId != null) {
+                    currentTaskPageId = earlyTaskPageId
+                }
+            }
+
+            // Still fetch tasks list (needed for rendering) - but canvas can already mount
+            val startDb = System.currentTimeMillis()
+            val (tasks, pageInfo) = withContext(Dispatchers.IO) {
+                appRepository.taskRepository.getOrCreateTasksForPage(effectiveCanvasDate, initialTaskPageIndex)
+            }
+            Log.i(TAG, "PERF: getOrCreateTasksForPage took ${System.currentTimeMillis() - startDb}ms")
+            currentTasks = tasks
+            currentTaskPageInfo = pageInfo
+            currentTaskPageIndex = pageInfo.currentIndex
+            currentTaskPageId = tasks.first().pageId
             isTasksPageLoading = false
-        } else {
-            isTasksPageLoading = true
-            val earlyTaskPageId = withContext(Dispatchers.IO) {
-                appRepository.taskRepository.getOrCreateTaskPageId(effectiveCanvasDate, initialTaskPageIndex)
-            }
-            if (earlyTaskPageId != null) {
-                currentTaskPageId = earlyTaskPageId
+            pendingTaskPageNavigationIndex = null
+            if (pendingTaskCanvasForceRefresh) {
+                // STROKE_CLEAR_FIX: Only emit forceUpdate when Tasks tab is active.
+                // forceUpdate.emit(null) triggers a full close/open raw drawing cycle on the
+                // ACTIVE canvas. If Memos is active, this wipes the Memos bitmap mid-load
+                // (strokes not yet loaded from DB), causing stroke loss.
+                // See EditorTabManager.kt:254,301 for prior instance of this exact bug.
+                if (currentEditorTab == EditorTab.Tasks) {
+                    DrawCanvas.forceUpdate.emit(null)
+                }
+                pendingTaskCanvasForceRefresh = false
             }
         }
-
-        // Still fetch tasks list (needed for rendering) - but canvas can already mount
-        val startDb = System.currentTimeMillis()
-        val (tasks, pageInfo) = withContext(Dispatchers.IO) {
-            appRepository.taskRepository.getOrCreateTasksForPage(effectiveCanvasDate, initialTaskPageIndex)
-        }
-        Log.i(TAG, "PERF: getOrCreateTasksForPage took ${System.currentTimeMillis() - startDb}ms")
-        currentTasks = tasks
-        currentTaskPageInfo = pageInfo
-        currentTaskPageIndex = pageInfo.currentIndex
-        currentTaskPageId = tasks.firstOrNull()?.pageId
-        isTasksPageLoading = false
-        pendingTaskPageNavigationIndex = null
-        if (pendingTaskCanvasForceRefresh) {
-            // STROKE_CLEAR_FIX: Only emit forceUpdate when Tasks tab is active.
-            // forceUpdate.emit(null) triggers a full close/open raw drawing cycle on the
-            // ACTIVE canvas. If Memos is active, this wipes the Memos bitmap mid-load
-            // (strokes not yet loaded from DB), causing stroke loss.
-            // See EditorTabManager.kt:254,301 for prior instance of this exact bug.
-            if (currentEditorTab == EditorTab.Tasks) {
-                DrawCanvas.forceUpdate.emit(null)
-            }
-            pendingTaskCanvasForceRefresh = false
-        }
-        Log.i(TAG, "PERF: Tasks pre-warm LaunchedEffect end at ${System.currentTimeMillis()}")
+        if (taskLookup.failed) isTasksPageLoading = true
     }
 
     // PERF: Preload preview bitmaps for neighboring days after current day loads
@@ -2110,8 +2088,8 @@ fun MainScreen(
                             datesWithNotes = datesWithNotesSet,
                             datesWithTasks = datesWithTasks,
                             tabManager = tabManager,
-                            memosPageId = currentPageId,
-                            tasksPageId = currentTaskPageId
+                            memosPageId = if (isMemosPageLoading) null else currentPageId,
+                            tasksPageId = if (isTasksPageLoading) null else currentTaskPageId
                         )
 
                         // Weekdays header with tab indicator
@@ -2393,8 +2371,8 @@ fun MainScreen(
                     navController = navController,
                     tabManager = tabManager,
                     selectedDate = selectedDate,  // BUG FIX: Pass date to invalidate toolbar cache on day switch
-                    memosPageId = currentPageId, // STALENESS FIX: Pass current memos page ID
-                    tasksPageId = currentTaskPageId, // STALENESS FIX: Pass current tasks page ID
+                    memosPageId = if (isMemosPageLoading) null else currentPageId,
+                    tasksPageId = if (isTasksPageLoading) null else currentTaskPageId,
                     // Multi-page indicator: Show count in tab label when > 1 page exists
                     memosPageCount = memosPageCount,
                     tasksPageCount = currentTaskPageInfo?.totalPages ?: 1,
@@ -2639,27 +2617,19 @@ fun MainScreen(
                                 selectedTaskForBreakdown = null
                                 tasksForBreakdown = emptyList()
                                 showTaskBreakdownDialog = true
-                                // Compute set of task IDs that already have children
-                                // These parent tasks should not be eligible for breakdown again
-                                val parentTaskIds = withContext(Dispatchers.IO) {
-                                    currentTasks
-                                        .filter { appRepository.taskRepository.hasChildren(it.id) }
-                                        .map { it.id }
-                                        .toSet()
+                                // Snapshot before recognition. Taking the IDs after OCR could
+                                // associate old words with ink that arrived while it ran.
+                                val rows = currentTasks
+                                val edits = withContext(Dispatchers.IO) {
+                                    val snapshot = com.boox.day.data.db.TaskEdits(AppDatabase.getDatabase(context), actualCanvasHeight)
+                                    rows.filterNot { appRepository.taskRepository.hasChildren(it.id) }
+                                        .mapNotNull { snapshot.read(it) }.associateBy { it.task.id }
                                 }
-
                                 val tasks = TaskAiService.getTasksForBreakdownWithOcr(
-                                    tasks = currentTasks,
-                                    density = context.resources.displayMetrics.density,
-                                    parentTaskIds = parentTaskIds
+                                    tasks = edits.values.map { it.task },
+                                    density = context.resources.displayMetrics.density
                                 )
-                                // The strokes each handwritten row holds as it was read: "Convert
-                                // handwritten" at Apply leaves a row alone whose ink changed since
-                                tasksForBreakdown = withContext(Dispatchers.IO) {
-                                    tasks.map {
-                                        if (it.isHandwritten) it.copy(inkStrokeIds = appRepository.taskRepository.rowStrokeIds(it.task, actualCanvasHeight)) else it
-                                    }
-                                }
+                                tasksForBreakdown = tasks.map { it.copy(inkStrokeIds = edits.getValue(it.task.id).ink) }
                                 taskBreakdownProcessingState = TaskBreakdownProcessingState.SelectTask
                             }
                         } }
@@ -2932,9 +2902,11 @@ fun MainScreen(
                         onTasksNeedRefresh = { requestedPageIndex ->
                             scope.launch {
                                 val targetPageIndex = requestedPageIndex ?: currentTaskPageIndex
+                                val day = selectedDate
                                 val (tasks, pageInfo) = withContext(Dispatchers.IO) {
-                                    appRepository.taskRepository.getOrCreateTasksForPage(selectedDate, targetPageIndex)
+                                    appRepository.taskRepository.getOrCreateTasksForPage(day, targetPageIndex)
                                 }
+                                if (day != visibleCanvasDate.value || (requestedPageIndex == null && currentTaskPageIndex != targetPageIndex)) return@launch
                                 currentTasks = tasks
                                 currentTaskPageInfo = pageInfo
                                 currentTaskPageIndex = pageInfo.currentIndex
@@ -3006,6 +2978,15 @@ fun MainScreen(
                             run()
                         }
                     )
+                }
+                if ((memoLookup.failed && (showMemos || currentPageId == null)) ||
+                    (taskLookup.failed && (showTasks || currentTaskPageId == null))) {
+                    Box(Modifier.fillMaxSize().background(Color.White).noRippleClickable {
+                        memoLookup.retry()
+                        taskLookup.retry()
+                    }, contentAlignment = Alignment.Center) {
+                        Text("Couldn’t load this page. Tap to retry.", color = Color.Black)
+                    }
                 }
                 }  // Close canvas Box
             }  // Close Column (SharedToolbar + Canvas)
@@ -3088,7 +3069,7 @@ fun MainScreen(
                                 palmaWeekSnapVersion++
                                 tabManager.switchToMemos(
                                     selectedDate,
-                                    if (selectedDate == effectiveCanvasDate) currentPageId else null
+                                    if (selectedDate == effectiveCanvasDate && !isMemosPageLoading) currentPageId else null
                                 )
                             },
                             onWriteTasks = {
@@ -3102,7 +3083,7 @@ fun MainScreen(
                                 palmaWeekSnapVersion++
                                 tabManager.switchToTasks(
                                     selectedDate,
-                                    if (selectedDate == effectiveCanvasDate) currentTaskPageId else null
+                                    if (selectedDate == effectiveCanvasDate && !isTasksPageLoading) currentTaskPageId else null
                                 )
                             },
                             onClose = {
@@ -4044,6 +4025,7 @@ fun MainScreen(
                     } else {
                         val errorMessage = when (result.errorReason) {
                             MoveTaskError.TARGET_PAGE_FULL -> "Target page is full"
+                            MoveTaskError.INK_NOT_READY -> "Ink is still saving. Try moving the task again."
                             MoveTaskError.SOURCE_PAGE_NOT_LOADED -> "Source page not loaded"
                             MoveTaskError.DATABASE_ERROR -> "Task move failed"
                             MoveTaskError.SAME_LOCATION -> "Task already on target day"
@@ -4079,7 +4061,10 @@ fun MainScreen(
                         // Generate breakdown for the selected task using Intelligence Engine V3
                         scope.launch {
                             // Get current tasks for context
-                            val (tasksForContext, _) = appRepository.taskRepository.getOrCreateTasksForPage(selectedDate, currentTaskPageIndex)
+                            if (!captureBreakdownSource()) return@launch
+                            val (tasksForContext, _) = withContext(Dispatchers.IO) {
+                                appRepository.taskRepository.getOrCreateTasksForPage(selectedDate, currentTaskPageIndex)
+                            }
 
                             // Get scored context with ComplexityScorer signals
                             val planningDate = LocalDate.parse(selectedDate)
@@ -4133,6 +4118,7 @@ fun MainScreen(
                     if (taskText.isNotBlank()) {
                         // Open breakdown dialog with the task text
                         selectedTaskForBreakdown = null // No specific task entity for recurring
+                        tasksForBreakdown = emptyList()
                         taskBreakdownProcessingState = TaskBreakdownProcessingState.ProcessingBreakdown
                         taskBreakdownResult = null
                         showTaskBreakdownDialog = true
@@ -4261,7 +4247,10 @@ fun MainScreen(
                                     showAgenticPlanDialog = false
 
                                     scope.launch {
-                                        val (tasksForContext, _) = appRepository.taskRepository.getOrCreateTasksForPage(selectedDate, currentTaskPageIndex)
+                                        if (!captureBreakdownSource()) return@launch
+                                        val (tasksForContext, _) = withContext(Dispatchers.IO) {
+                                            appRepository.taskRepository.getOrCreateTasksForPage(selectedDate, currentTaskPageIndex)
+                                        }
 
                                         val planningDate = LocalDate.parse(selectedDate)
                                         val referenceHour = resolveTaskAiReferenceHour(planningDate)
@@ -4537,103 +4526,39 @@ fun MainScreen(
                     val handwrittenToConvert = if (convertHandwritten) {
                         tasksForBreakdown.filter { it.isHandwritten }.map { Triple(it.task, it.displayText, it.inkStrokeIds) }
                     } else emptyList()
+                    val source = selectedTaskForBreakdown
+                    val startPage = currentTaskPageIndex
+                    val day = selectedDate
+                    val height = actualCanvasHeight
                     scope.launch {
-                        var placementPageIndex = currentTaskPageIndex
-                        var placementStartRow = -1
-                        var movedToNewPage = false
-                        var applySucceeded = false
-                        var applyError: String? = null
-
-                        withContext(Dispatchers.IO) {
-                            val originalTaskForBreakdown = selectedTaskForBreakdown
-                            val slotsNeeded = 1 + result.subtasks.size // parent + subtasks
-                            val excludeTaskIds = originalTaskForBreakdown?.let { setOf(it.task.id) } ?: emptySet()
-
-                            // Find contiguous block using centralized SlotAllocator
-                            // This checks ALL content types: typedText, convertedText, recognizedText,
-                            // isCompleted, priority, parentTaskId, and intentional strokes
-                            // excludeTaskIds treats the original task slot as empty (will be cleared)
-                            val allocation = SlotAllocator.allocateContiguous(
-                                date = selectedDate,
-                                count = slotsNeeded,
-                                canvasHeight = actualCanvasHeight,
-                                taskRepository = appRepository.taskRepository,
-                                excludeTaskIds = excludeTaskIds,
-                                startPageIndex = currentTaskPageIndex,
-                                maxPages = 10
-                            )
-
-                            if (allocation == null) {
-                                applyError = "Not enough space for breakdown"
-                                return@withContext
-                            }
-
-                            val parentSlot = allocation.slots.firstOrNull()
-                            if (parentSlot == null) {
-                                applyError = "Not enough space for breakdown"
-                                return@withContext
-                            }
-
-                            placementPageIndex = allocation.pageIndex
-                            placementStartRow = allocation.startRow
-                            movedToNewPage = allocation.pageIndex != currentTaskPageIndex
-
-                            val parentText = originalTaskForBreakdown?.displayText ?: result.originalTask
-                            val db = AppDatabase.getDatabase(context)
-
-                            try {
-                                db.runInTransaction {
-                                    val originalTask = originalTaskForBreakdown?.task
-                                    // T15 (Oct 2026): the AI's keepOriginal keeps a header row as it is
-                                    // (its own ink/text) when the parent lands on that same row
-                                    val keepOriginalInPlace = result.keepOriginal &&
-                                        originalTask != null && parentSlot.task.id == originalTask.id
-                                    if (originalTask != null && !keepOriginalInPlace) {
-                                        // Clear original task location completely (typed text AND strokes)
-                                        appRepository.taskRepository.setTypedText(originalTask.id, null)
-                                        appRepository.taskRepository.clearStrokesForRow(originalTask, actualCanvasHeight)
-                                        // T15: its priority, due date (+ reminder), estimate and repeat
-                                        // link go to the new parent; the old row is left empty
-                                        if (parentSlot.task.id != originalTask.id) {
-                                            appRepository.taskRepository.moveTaskSchedulingTo(originalTask, parentSlot.task.id)
-                                        }
-                                    }
-
-                                    // Place parent task at the first slot
-                                    if (!keepOriginalInPlace) {
-                                        appRepository.taskRepository.setTypedText(parentSlot.task.id, parentText)
-                                    }
-
-                                    // Place subtasks and link them via parentTaskId
-                                    for ((index, subtask) in result.subtasks.withIndex()) {
-                                        val subtaskSlot = allocation.slots.getOrNull(index + 1) ?: continue
-                                        appRepository.taskRepository.setTypedText(subtaskSlot.task.id, subtask.text)
-                                        appRepository.taskRepository.setParentTask(subtaskSlot.task.id, parentSlot.task.id)
-                                    }
-
-                                    // The other handwritten tasks become typed text now, with the
-                                    // breakdown, in the same transaction (the picked task's row was
-                                    // handled above unless it stays in place)
-                                    appRepository.taskRepository.convertHandwrittenRows(
-                                        handwrittenToConvert.filter { keepOriginalInPlace || it.first.id != originalTask?.id },
-                                        actualCanvasHeight
-                                    )
-                                }
-                                applySucceeded = true
-                            } catch (e: Exception) {
-                                applyError = "Breakdown failed"
-                            }
-                        }
-
-                        if (!applySucceeded) {
-                            SnackState.globalSnackFlow.tryEmit(
-                                SnackConf(
-                                    text = applyError ?: "Breakdown failed",
-                                    duration = SnackConf.DURATION_ERROR
+                        val repo = appRepository.taskRepository
+                        val placementPageIndex = try {
+                            withContext(Dispatchers.IO) {
+                                val allocation = SlotAllocator.allocateContiguous(
+                                    date = day, count = 1 + result.subtasks.size,
+                                    canvasHeight = height, taskRepository = repo,
+                                    excludeTaskIds = setOfNotNull(source?.task?.id),
+                                    startPageIndex = startPage, maxPages = 10
+                                ) ?: return@withContext null
+                                val original = source?.let { TaskEdit(it.task, checkNotNull(it.inkStrokeIds)) }
+                                val committed = repo.applyBreakdown(
+                                    day, original, allocation.slots.map { it.task }, source?.displayText ?: result.originalTask,
+                                    result.subtasks.map { it.text }, result.keepOriginal, handwrittenToConvert, height
                                 )
-                            )
+                                if (committed) allocation.pageIndex else -1
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            -1
+                        }
+                        if (placementPageIndex == null || placementPageIndex < 0) {
+                            val message = if (placementPageIndex == null) "Not enough space for breakdown"
+                                else "Couldn’t apply the breakdown. Reopen the task and try again."
+                            SnackState.globalSnackFlow.tryEmit(SnackConf(text = message, duration = SnackConf.DURATION_ERROR))
                             return@launch
                         }
+                        val movedToNewPage = placementPageIndex != startPage
 
                         // Show confirmation with page info
                         val subtaskCount = result.subtasks.size
@@ -4647,9 +4572,11 @@ fun MainScreen(
                             SnackConf(text = message, duration = SnackConf.DURATION_STANDARD)
                         )
 
-                        // ALWAYS navigate to the placement page so user can see the result
+                        val (tasks, pageInfo) = withContext(Dispatchers.IO) {
+                            repo.getOrCreateTasksForPage(day, placementPageIndex)
+                        }
+                        if (selectedDate != day) return@launch
                         currentTaskPageIndex = placementPageIndex
-                        val (tasks, pageInfo) = appRepository.taskRepository.getOrCreateTasksForPage(selectedDate, placementPageIndex)
                         currentTasks = tasks
                         currentTaskPageInfo = pageInfo
                         currentTaskPageId = tasks.firstOrNull()?.pageId
@@ -4978,6 +4905,32 @@ fun MainScreen(
     }
 }
 
+/** Page metadata can fail before a PageView exists. Keep the last canvas blocked until retry. */
+private class CanvasPageLookup {
+    var attempt by mutableIntStateOf(0)
+        private set
+    var failed by mutableStateOf(false)
+        private set
+
+    suspend fun run(load: suspend () -> Unit) {
+        try {
+            load()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("Canvas", "Page lookup failed: ${e.javaClass.simpleName}")
+            failed = true
+        }
+    }
+
+    fun retry() {
+        if (failed) {
+            failed = false
+            attempt++
+        }
+    }
+}
+
 /**
  * Shared canvas host that keeps a single SurfaceView/TouchHelper alive.
  * Swaps page/state/history between Memos and Tasks without recreating the SurfaceView.
@@ -5158,17 +5111,9 @@ private fun PersistentCanvasHost(
             if (currentPage != null && currentState != null && currentHistory != null && currentControl != null &&
                 abs(currentPage.viewWidth - width) <= 1 && abs(currentPage.viewHeight - height) <= 1) {
 
-                // Dimensions match (with 1px tolerance) - REUSE existing PageView
-                if (currentPage.currentPageId != memosPageId) {
-                    // LAZY LOAD FIX: Only update if tab is active to prevent surface flicker
-                    if (currentTab == EditorTab.Memos) {
-                        currentPage.changePage(memosPageId)
-                        currentState.dayDate = selectedDate
-                        currentState.changePage(memosPageId)
-                        currentState.refreshDayPageInfo()
-                        currentHistory.cleanHistory()
-                    }
-                }
+                // Keep the view. A separate effect below binds the active target
+                // without making a tab switch a resize or a new canvas.
+                return@LaunchedEffect
             } else {
                 // Initialize or Recreate (first run or resize)
                 com.boox.day.diagnostics.Log.i("PERF", "Creating NEW Memos objects (init/resize)")
@@ -5248,7 +5193,10 @@ private fun PersistentCanvasHost(
 
         // TASKS objects
         var taskBeingMoved by remember { mutableStateOf<Task?>(null) }
-        var taskBeingTyped by remember { mutableStateOf<Task?>(null) }
+        val edits = remember(tasksPageId, currentTab, selectedDate) {
+            TaskEditRequests(scope, appRepository.taskRepository)
+        }
+        DisposableEffect(edits) { onDispose { edits.cancelLookup() } }
         var childTaskBeingCopied by remember { mutableStateOf<Task?>(null) }
         var recurringSeriesDeleteTask by remember { mutableStateOf<Task?>(null) }
         var visibleRecurringTemplates by remember {
@@ -5258,7 +5206,7 @@ private fun PersistentCanvasHost(
         // Task card (31 Oct 2026, task dialogs review option B): the chevron of a row with content opens
         // one card with the task's text, priority, due date, reminder, repeat and subtasks, each setting
         // on its own screen inside the card; the row's calendar icon opens it at the Due screen
-        var taskCard by remember { mutableStateOf<com.boox.day.editor.ui.TaskCardData?>(null) }
+        var taskCard by remember(edits) { mutableStateOf<com.boox.day.editor.ui.TaskCardData?>(null) }
         var taskPendingDelete by remember { mutableStateOf<Task?>(null) }
 
         suspend fun loadTaskCard(task: Task, startScreen: com.boox.day.editor.ui.TaskCardScreen) =
@@ -5281,7 +5229,15 @@ private fun PersistentCanvasHost(
             }
 
         fun openTaskCard(task: Task, startScreen: com.boox.day.editor.ui.TaskCardScreen = com.boox.day.editor.ui.TaskCardScreen.Main) {
-            scope.launch { taskCard = loadTaskCard(task, startScreen) }
+            edits.read(task, tasksNormalHeight) { edit ->
+                if (!edit.occupied && startScreen == com.boox.day.editor.ui.TaskCardScreen.Main) {
+                    edits.typing = edit
+                } else {
+                    val card = loadTaskCard(edit.task, startScreen)
+                    edits.cardEdit = edit
+                    taskCard = card
+                }
+            }
         }
 
         /** Reloads the open card after a change saved elsewhere (repeat series); never reopens a closed one. */
@@ -5348,17 +5304,9 @@ private fun PersistentCanvasHost(
             if (currentPage != null && currentState != null && currentHistory != null && currentControl != null &&
                 abs(currentPage.viewWidth - width) <= 1 && abs(currentPage.viewHeight - height) <= 1) {
 
-                // Dimensions match (with 1px tolerance) - REUSE existing PageView
-                if (currentPage.currentPageId != tasksPageId) {
-                    // LAZY LOAD FIX: Only update if tab is active to prevent surface flicker
-                    if (currentTab == EditorTab.Tasks) {
-                        currentPage.changePage(tasksPageId)
-                        currentState.dayDate = selectedDate
-                        currentState.changePage(tasksPageId)
-                        currentState.refreshDayPageInfo()
-                        currentHistory.cleanHistory()
-                    }
-                }
+                // Keep the view. A separate effect below binds the active target
+                // without making a tab switch a resize or a new canvas.
+                return@LaunchedEffect
             } else {
                 // Initialize or Recreate
                 com.boox.day.diagnostics.Log.i("PERF", "Creating NEW Tasks objects (init/resize)")
@@ -5605,22 +5553,40 @@ private fun PersistentCanvasHost(
                 showDeletePageDialog = true
             }
         }
-        val isCanvasHostModalBlockingCanvas by remember {
-            derivedStateOf {
-                taskBeingMoved != null ||
-                    taskCard != null ||
-                    taskPendingDelete != null ||
-                    taskBeingTyped != null ||
-                    childTaskBeingCopied != null ||
-                    recurringSeriesDeleteTask != null ||
-                    showDeletePageDialog ||
-                    (currentTab == EditorTab.Memos && memosIsLoading) ||
-                    (currentTab == EditorTab.Tasks && tasksIsLoading)
+        val requestedPageId = if (isMemosCanvas) memosPageId else tasksPageId
+        val resolving = if (isMemosCanvas) memosIsLoading else tasksIsLoading ||
+            taskPageInfo?.dayDate != selectedDate || tasks.firstOrNull()?.pageId != tasksPageId
+        val hasTarget = !resolving && activeState.dayDate == selectedDate &&
+            activeState.currentPageId == requestedPageId && activePage.currentPageId == requestedPageId
+        val showCanvasLoadingCover = !hasTarget || activePage.loadState != PageView.LoadState.Ready
+        val popup = taskBeingMoved != null || taskCard != null || taskPendingDelete != null ||
+            edits.typing != null || childTaskBeingCopied != null || recurringSeriesDeleteTask != null ||
+            showDeletePageDialog
+
+        // The raw BOOX input path bypasses the Compose touch cover. Publish the
+        // same target decision to both, after the last accepted stroke completes.
+        var waitingForPen by remember(activePage, selectedDate, requestedPageId) { mutableStateOf(false) }
+        var penAttempt by remember { mutableIntStateOf(0) }
+        if (waitingForPen) {
+            // A long line is still on the original page. Stop polling and listen for a real lift.
+            val touching by DrawCanvas.penContact.collectAsState()
+            LaunchedEffect(touching) {
+                if (!touching) {
+                    waitingForPen = false
+                    penAttempt++
+                }
             }
         }
-
-        LaunchedEffect(isCanvasHostModalBlockingCanvas) {
-            DrawCanvas.canvasHostModalVisible.value = isCanvasHostModalBlockingCanvas
+        LaunchedEffect(activePage, selectedDate, requestedPageId, resolving, showCanvasLoadingCover, popup, penAttempt) {
+            val rebind = !resolving && (activePage.currentPageId != requestedPageId ||
+                activeState.currentPageId != requestedPageId || activeState.dayDate != selectedDate)
+            if ((rebind || showCanvasLoadingCover) && !DrawCanvas.awaitPenUp()) {
+                waitingForPen = true
+                return@LaunchedEffect
+            }
+            waitingForPen = false
+            DrawCanvas.canvasHostModalVisible.value = popup || showCanvasLoadingCover
+            if (rebind) activeControlTower.loadPage(requestedPageId, selectedDate)
         }
 
         DisposableEffect(Unit) {
@@ -5880,41 +5846,10 @@ private fun PersistentCanvasHost(
                             },
                             onChevronTap = { task ->
                                 lastInteractedTaskSlot.slot = (taskPageInfo?.currentIndex ?: 0) * rowCount + task.rowIndex
-                                // Contextual: type if empty, move if has content
-                                // IMPORTANT: Do fresh synchronous check here to avoid race condition
-                                // Uses taskRowHasContent() which detects INTENTIONAL strokes (not overflow)
-                                val hasContent = if (task.rowIndex in 0 until rowCount) {
-                                    val rowBounds = com.boox.day.editor.utils.calculateRowBounds(
-                                        task.rowIndex, tasksRowsHeight.toFloat(), rowCount
-                                    )
-                                    val strokes = com.boox.day.data.PageDataManager.getStrokesInRectangle(
-                                        rowBounds.toRect(), tasksPageId
-                                    )
-                                    com.boox.day.editor.utils.taskRowHasContent(task, strokes, rowBounds)
-                                } else {
-                                    // Fallback for invalid row index - check typed text and metadata only
-                                    task.typedText?.isNotBlank() == true ||
-                                    task.isCompleted ||
-                                    task.priority.isNotEmpty()
-                                }
-
-                                if (hasContent) {
-                                    openTaskCard(task)  // T3: one card for everything about the task
-                                } else {
-                                    taskBeingTyped = task
-                                }
+                                openTaskCard(task)
                             },
                             onChevronLongPress = { task ->
-                                // Long-press: directly open edit dialog (bypass move popup)
-                                // Pre-fill with typedText or recognizedText (for handwriting conversion)
-                                // Fetch fresh task from DB to get latest recognizedText
-                                // (OCR may have updated it after the in-memory list was loaded)
-                                scope.launch {
-                                    val freshTask = withContext(Dispatchers.IO) {
-                                        appRepository.taskRepository.getTaskById(task.id)
-                                    } ?: task
-                                    taskBeingTyped = freshTask
-                                }
+                                edits.read(task, tasksNormalHeight) { edits.typing = it }
                             },
                             onLongPressRow = { task ->
                                 // Clear the task slot
@@ -5957,7 +5892,7 @@ private fun PersistentCanvasHost(
                             modifier = Modifier.padding(start = TASKS_CONTROL_COLUMN_WIDTH)
                         )
                     }
-                    (taskBeingMoved ?: taskCard?.task ?: tasks.firstOrNull { it.id == highlightedTaskId })?.let { task ->
+                    (taskBeingMoved ?: taskCard?.task ?: edits.pending ?: tasks.firstOrNull { it.id == highlightedTaskId })?.let { task ->
                         TaskRowHighlight(
                             rowIndex = task.rowIndex,
                             rowCount = if (tasks.isEmpty()) 10 else tasks.size,
@@ -5966,42 +5901,36 @@ private fun PersistentCanvasHost(
                     }
                   }  // end Tasks rows area
                 }
-                // Hide stale content while the next date is loading.
-                val showCanvasLoadingCover =
-                    (currentTab == EditorTab.Memos && memosIsLoading) ||
-                    (currentTab == EditorTab.Tasks && tasksIsLoading)
                 if (showCanvasLoadingCover) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.White)
-                            .pointerInteropFilter { true }
-                    )
+                    // A preview for the right page may remain visible while it loads.
+                    // Never expose the previous date as the new writing surface.
+                    if (waitingForPen) {
+                        Box(Modifier.fillMaxSize().background(Color.White).noRippleClickable { penAttempt++ },
+                            contentAlignment = Alignment.Center) {
+                            Text("Lift the pen to continue. Tap to retry.", color = Color.Black)
+                        }
+                    } else if (hasTarget && activePage.loadState == PageView.LoadState.Failed) {
+                        Box(Modifier.fillMaxSize().background(Color.White).noRippleClickable { activePage.retryLoad() },
+                            contentAlignment = Alignment.Center) {
+                            Text("Couldn’t load this page. Tap to retry.", color = Color.Black)
+                        }
+                    } else {
+                        Box(Modifier.fillMaxSize()
+                            .background(if (hasTarget) Color.Transparent else Color.White)
+                            .pointerInteropFilter { true })
+                    }
                 }
             }
             // NOTE: Removed 45dp Tasks footer to prevent e-ink flicker on tab switch.
 
             // Show TypeTaskDialog when typing a new task
-            taskBeingTyped?.let { taskToType ->
+            edits.typing?.let { edit ->
+                val task = edit.task
                 com.boox.day.editor.ui.TypeTaskDialog(
-                    rowIndex = taskToType.rowIndex,
-                    initialText = taskToType.typedText ?: taskToType.recognizedText,
-                    onSave = { text ->
-                        // Update UI immediately (optimistic)
-                        onTaskTypedTextChanged(taskToType, text)
-                        // Persist to database and clear handwritten strokes
-                        scope.launch(Dispatchers.IO) {
-                            appRepository.taskRepository.setTypedText(taskToType.id, text)
-                            // Clear handwritten strokes when typed text replaces them
-                            val strokesCleared = appRepository.taskRepository.clearStrokesForRow(taskToType, tasksNormalHeight)
-                            // Trigger canvas refresh to show cleared strokes
-                            if (strokesCleared > 0) {
-                                TasksCanvasRefresh.request()  // coalesced with the task op's own refresh (plan §13.4)
-                            }
-                        }
-                        taskBeingTyped = null
-                    },
-                    onDismiss = { taskBeingTyped = null }
+                    rowIndex = task.rowIndex,
+                    initialText = task.typedText ?: task.convertedText ?: task.recognizedText,
+                    onSave = { words -> edits.save(edit, words, tasksNormalHeight, onTaskTypedTextChanged) },
+                    onDismiss = { edits.typing = null }
                 )
             }
 
@@ -6051,18 +5980,15 @@ private fun PersistentCanvasHost(
                     actions = com.boox.day.editor.ui.TaskCardActions(
                         onEditText = {
                             taskCard = null
-                            taskBeingTyped = cardTask
+                            edits.readCard(cardTask, tasksNormalHeight) { edits.typing = it }
                         },
                         onConvertToText = if (cardTitle == null && cardRecognized != null) {
                             {
                                 // Same as saving the type dialog with the recognized text
                                 val text = cardRecognized.take(EInkTheme.TasksTab.typedTextMaxLength)
                                 taskCard = null
-                                onTaskTypedTextChanged(cardTask, text)
-                                scope.launch(Dispatchers.IO) {
-                                    appRepository.taskRepository.setTypedText(cardTask.id, text)
-                                    appRepository.taskRepository.clearStrokesForRow(cardTask, tasksNormalHeight)
-                                    TasksCanvasRefresh.request()
+                                edits.readCard(cardTask, tasksNormalHeight) {
+                                    edits.save(it, text, tasksNormalHeight, onTaskTypedTextChanged)
                                 }
                             }
                         } else null,
@@ -6265,7 +6191,7 @@ private fun PersistentCanvasHost(
                         onEdit = if (hasEditableText) {
                             {
                                 taskBeingMoved = null
-                                taskBeingTyped = taskToMove
+                                edits.read(taskToMove, tasksNormalHeight) { edits.typing = it }
                             }
                         } else null,
                         onCopy = {
@@ -6332,6 +6258,7 @@ private fun PersistentCanvasHost(
                                     Log.e(TAG, "Task move failed: ${result.errorReason}")
                                     val errorMessage = when (result.errorReason) {
                                         MoveTaskError.TARGET_PAGE_FULL -> "Target page is full"
+                                        MoveTaskError.INK_NOT_READY -> "Ink is still saving. Try moving the task again."
                                         MoveTaskError.SOURCE_PAGE_NOT_LOADED -> "Source page not loaded"
                                         else -> "Move failed"
                                     }
@@ -8009,5 +7936,35 @@ private fun EventsPanelTabButton(
             maxLines = 1,
             softWrap = false
         )
+    }
+}
+
+/** Cancel older reads on filter or account changes. Warm only once per settled month. */
+@Composable
+private fun CalendarMarks(
+    coordinator: CacheWarmupCoordinator,
+    month: String,
+    filter: CalendarSourceFilter,
+    syncing: Boolean,
+    connected: Boolean,
+    publish: (com.boox.day.data.CacheWarmupResult) -> Unit
+) {
+    var published by remember(month) { mutableStateOf(false) }
+    LaunchedEffect(month, filter, syncing, connected) {
+        val marks = withContext(Dispatchers.IO) { coordinator.marksForMonth(month, filter) }
+        publish(marks)
+        published = true
+    }
+    LaunchedEffect(month, published) {
+        if (!published) return@LaunchedEffect
+        delay(500)
+        while (DrawCanvas.isStylusRecentlyActive()) delay(300)
+        try {
+            withContext(Dispatchers.IO) { coordinator.warmAfterNavigation(month) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Calendar cache warmup failed: ${e.message}")
+        }
     }
 }

@@ -16,6 +16,7 @@ import androidx.room.Update
 import com.aventrix.jnanoid.jnanoid.NanoIdUtils
 import com.boox.day.diagnostics.Log
 import com.boox.day.data.PageDataManager
+import com.boox.day.data.UnsavedStrokes
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.editor.DrawCanvas
 import com.boox.day.editor.TasksCanvasRefresh
@@ -211,12 +212,15 @@ data class CopyTasksResult(
  */
 @Dao
 interface TaskDao {
+    @Query("SELECT id FROM stroke WHERE pageId = :pageId")
+    fun strokeIdsForPage(pageId: String): List<String>
+
     /**
      * Get all task pages for a month (mapping dayDate to pageId).
      * Used for efficient batch loading of task indicators.
      */
-    @Query("SELECT DISTINCT dayDate, pageId FROM task WHERE dayDate LIKE :monthPrefix || '%'")
-    fun getTaskPagesForMonth(monthPrefix: String): List<TaskPageMapping>
+    @Query("SELECT DISTINCT dayDate, pageId FROM task WHERE dayDate >= :startDay AND dayDate < :endExclusive")
+    fun taskPagesBetween(startDay: String, endExclusive: String): List<TaskPageMapping>
 
     /**
      * Get all tasks for a specific task page group, ordered by row index.
@@ -255,8 +259,11 @@ interface TaskDao {
      * Used for showing task indicators on the calendar.
      * NOTE: Does not include handwriting-only tasks without extraction; use dateHasTaskContent() for comprehensive check.
      */
-    @Query("SELECT DISTINCT dayDate FROM task WHERE dayDate LIKE :monthPrefix || '%' AND (isCompleted = 1 OR priority != '' OR typedText IS NOT NULL OR convertedText IS NOT NULL OR recognizedText IS NOT NULL)")
-    fun getDatesWithTasksForMonth(monthPrefix: String): List<String>
+    @Query("SELECT DISTINCT dayDate FROM task WHERE dayDate >= :startDay AND dayDate < :endExclusive AND (isCompleted = 1 OR priority != '' OR typedText IS NOT NULL OR convertedText IS NOT NULL OR recognizedText IS NOT NULL)")
+    fun taskDaysBetween(startDay: String, endExclusive: String): List<String>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM task WHERE dayDate = :day AND (isCompleted = 1 OR priority != '' OR typedText IS NOT NULL OR convertedText IS NOT NULL OR recognizedText IS NOT NULL))")
+    fun hasTaskMetadata(day: String): Boolean
 
     /**
      * Get all dates that have any task pages for a given month prefix (e.g., "2025-12").
@@ -1130,8 +1137,14 @@ class TaskRepository(internal val context: Context) {
         TaskInkStore.carry(db, from.map { it.id }.zip(to.map { it.id }), toSyncTaskId = copyId)
     }
 
-    // Effects queued by the multi-step operation running in this thread's transaction.
-    private val pendingAfterCommit = ThreadLocal<MutableList<() -> Unit>?>()
+    internal class InkChanged : IllegalStateException("Task ink changed during the transaction")
+
+    private class TransactionEffects {
+        val actions = mutableListOf<() -> Unit>()
+        val inkPages = mutableSetOf<String>()
+    }
+
+    private val transaction = ThreadLocal<TransactionEffects?>()
 
     /**
      * Runs a multi-step task operation's database writes in ONE transaction, so a failure part-way
@@ -1140,15 +1153,24 @@ class TaskRepository(internal val context: Context) {
      * A call made while another operation's transaction is running joins it.
      */
     private fun <T> inTransaction(block: () -> T): T {
-        if (pendingAfterCommit.get() != null) return block()
-        val effects = mutableListOf<() -> Unit>()
-        pendingAfterCommit.set(effects)
+        if (transaction.get() != null) return block()
+        val effects = TransactionEffects()
+        transaction.set(effects)
         val result = try {
-            AppDatabase.getDatabase(context).runInTransaction<T> { block() }
+            AppDatabase.getDatabase(context).runInTransaction<T> {
+                val value = block()
+                // The writer cannot commit a queued replacement while this transaction
+                // holds Room. Check at the outer boundary, including a nested sync move.
+                if (effects.inkPages.any(UnsavedStrokes::hasPending)) throw InkChanged()
+                value
+            }
+        } catch (e: InkChanged) {
+            invalidateTaskCache()
+            throw e
         } finally {
-            pendingAfterCommit.remove()
+            transaction.remove()
         }
-        effects.forEach { it() }
+        effects.actions.forEach { it() }
         return result
     }
 
@@ -1161,7 +1183,7 @@ class TaskRepository(internal val context: Context) {
 
     /** Runs [effect] after the current [inTransaction] commits (immediately outside one). */
     private fun afterCommit(effect: () -> Unit) {
-        val effects = pendingAfterCommit.get()
+        val effects = transaction.get()?.actions
         if (effects != null) effects += effect else effect()
     }
 
@@ -1521,7 +1543,7 @@ class TaskRepository(internal val context: Context) {
      */
     fun preWarmCacheForMonth(yearMonth: String): Set<String> {
         val start = System.currentTimeMillis()
-        val datesWithTasks = taskDao.getDatesWithTasksForMonth(yearMonth)
+        val datesWithTasks = getDatesWithTasksForMonth(yearMonth)
         var cachedCount = 0
         datesWithTasks.forEach { date ->
             val cacheKey = "$date:0"  // Pre-warm first page (most common)
@@ -1596,7 +1618,10 @@ class TaskRepository(internal val context: Context) {
         
         // 1. Fast path: get dates with metadata tasks (completed, priority, typed text)
         // This query is already efficient (single SQL scan)
-        val resultDates = taskDao.getDatesWithTasksForMonth(yearMonth).toMutableSet()
+        val month = java.time.YearMonth.parse(yearMonth)
+        val startDay = month.atDay(1).toString()
+        val endExclusive = month.plusMonths(1).atDay(1).toString()
+        val resultDates = taskDao.taskDaysBetween(startDay, endExclusive).toMutableSet()
 
         // If no canvas height provided, return metadata-only results
         if (canvasHeight <= 0f) {
@@ -1608,7 +1633,7 @@ class TaskRepository(internal val context: Context) {
         // Query A: Get all (day, pageId) pairs for the month
         // Query B: Check which of those pageIds have strokes
         
-        val taskPages = taskDao.getTaskPagesForMonth(yearMonth)
+        val taskPages = taskDao.taskPagesBetween(startDay, endExclusive)
         if (taskPages.isEmpty()) {
             return resultDates.toList()
         }
@@ -1653,20 +1678,10 @@ class TaskRepository(internal val context: Context) {
      */
     fun dateHasTaskContent(date: String, canvasHeight: Float): Boolean {
         // First check: Does the date have tasks with metadata? (fast DB query)
-        val hasMetadataTasks = taskDao.getDatesWithTasksForMonth(date.substring(0, 7)).contains(date)
-        if (hasMetadataTasks) return true
+        if (taskDao.hasTaskMetadata(date)) return true
 
-        // Second check: Look for typed/converted text or recognized handwriting text
         val tasksForDate = taskDao.getTasksForDay(date)
-        val hasTextContent = tasksForDate.any {
-            it.typedText?.isNotBlank() == true ||
-                it.convertedText?.isNotBlank() == true ||
-                it.recognizedText?.isNotBlank() == true
-        }
-        if (hasTextContent) return true
-
-        // Third check: Look for intentional strokes on any task page
-        val pageIds = taskDao.getDistinctPageIdsForDate(date)
+        val pageIds = tasksForDate.map { it.pageId }.distinct()
         if (pageIds.isEmpty()) return false
 
         val rowCount = 10  // Standard task row count
@@ -2927,11 +2942,94 @@ class TaskRepository(internal val context: Context) {
         Log.i(TAG, "CLEAR_METADATA: Auto-cleared metadata for ${task.dayDate} row ${task.rowIndex}")
     }
 
-    /**
-     * Eraser path (plan T1, Oct 2026): the row's ink was erased, usually to rewrite it.
-     * Only the recognized text of the erased ink is dropped; priority, due date, reminder,
-     * recurrence link and subtasks are kept. Explicit clears still use [clearTaskSlot].
-     */
+    private fun editTransaction(edit: () -> Boolean): Boolean = try {
+        inTransaction(edit)
+    } catch (_: InkChanged) {
+        false
+    }
+
+    /** Snapshot on IO, before OCR or showing an editor. A busy page is not an empty row. */
+    internal fun readForEdit(task: Task, canvasHeight: Float): TaskEdit? =
+        TaskEdits(AppDatabase.getDatabase(context), canvasHeight).read(task)
+
+    internal fun saveTypedEdit(edit: TaskEdit, text: String, canvasHeight: Float): Boolean = editTransaction {
+        val now = readForEdit(edit.task, canvasHeight) ?: return@editTransaction false
+        if (!edit.stillMatches(now)) return@editTransaction false
+        writeEditedRow(now, text)
+        true
+    }
+
+    /** Remove exactly the ink we checked. Do not rescan the live canvas after validation. */
+    private fun writeEditedRow(edit: TaskEdit, text: String?) {
+        val task = edit.task
+        taskDao.setTypedText(task.id, text)
+        if (edit.ink.isNotEmpty()) {
+            transaction.get()?.inkPages?.add(task.pageId)
+            val ids = edit.ink.toList()
+            strokeDao.deleteByIdsOnPage(task.pageId, ids)
+            afterCommit { PageDataManager.removeStrokes(ids, task.pageId) }
+        }
+        afterCommit { taskDao.getById(task.id)?.let(::typedTextChanged) }
+    }
+
+    /** The allocator suggests slots. Re-read the parent and every destination in the
+     * same transaction that writes them. A stale dialog cannot clear a new occupant. */
+    internal fun applyBreakdown(
+        date: String,
+        original: TaskEdit?,
+        slots: List<Task>,
+        parentText: String,
+        children: List<String>,
+        keepOriginal: Boolean,
+        conversions: List<Triple<Task, String, Set<String>?>>,
+        canvasHeight: Float
+    ): Boolean = editTransaction {
+        if (TaskPagination.isReflowed(date) || slots.size != children.size + 1 ||
+            slots.distinctBy { it.id }.size != slots.size || parentText.isBlank()
+        ) return@editTransaction false
+        val edits = TaskEdits(AppDatabase.getDatabase(context), canvasHeight)
+        val source = original?.let {
+            val fresh = edits.read(it.task) ?: return@editTransaction false
+            if (fresh.task.dayDate != date || !it.stillMatches(fresh) ||
+                fresh.task.parentTaskId != null || taskDao.hasChildren(fresh.task.id)
+            ) return@editTransaction false
+            fresh
+        }
+        for (slot in slots) {
+            if (slot.dayDate != date) return@editTransaction false
+            if (slot.id == source?.task?.id) continue
+            val destination = edits.read(slot) ?: return@editTransaction false
+            if (destination.occupied || taskDao.hasChildren(slot.id) || taskSyncDao.getLink(slot.id) != null) {
+                return@editTransaction false
+            }
+        }
+        val parent = slots.first()
+        val keepInPlace = keepOriginal && source?.task?.id == parent.id
+        if (!keepInPlace) {
+            if (source != null && source.task.id != parent.id) {
+                writeEditedRow(source, null)
+                moveTaskSchedulingTo(source.task, parent.id)
+            }
+            val parentEdit = source?.takeIf { it.task.id == parent.id } ?: TaskEdit(parent, emptySet())
+            writeEditedRow(parentEdit, parentText)
+        }
+        children.forEachIndexed { index, text ->
+            val child = slots[index + 1]
+            writeEditedRow(TaskEdit(child, emptySet()), text)
+            taskDao.setParentTask(child.id, parent.id)
+        }
+        for ((row, words, ids) in conversions) {
+            if (row.dayDate != date || ids == null || words.isBlank()) continue
+            if (slots.any { it.id == row.id } && !(keepInPlace && row.id == parent.id)) continue
+            if (!keepInPlace && row.id == source?.task?.id) continue
+            val fresh = edits.read(row) ?: continue
+            if (fresh.ink == ids && fresh.task.typedText.isNullOrBlank() && fresh.task.convertedText.isNullOrBlank()) {
+                writeEditedRow(fresh, words)
+            }
+        }
+        true
+    }
+
     /**
      * Break Down (plan T15, Oct 2026): the original task's scheduling — priority, due date
      * (with its reminder), estimate, repeat link and deferral history — moves to the new parent
@@ -2950,7 +3048,7 @@ class TaskRepository(internal val context: Context) {
         // reminder): without it the new row fell back to the default time (Dec 2026)
         taskDao.setReminderMinuteOfDay(targetTaskId, fresh.reminderMinuteOfDay)
         writeDueDay(targetTaskId, fresh.dueDay)
-        if (fresh.dueDay != null) cancelTaskNotification(fresh.id)
+        if (fresh.dueDay != null) afterCommit { cancelTaskNotification(fresh.id) }
         // Task sync: the new parent row is the original task, so its synced copy goes with it
         taskDao.moveSyncLink(fresh.id, targetTaskId)
         if (fresh.syncTaskId != null && fresh.id != targetTaskId) {
@@ -2958,7 +3056,7 @@ class TaskRepository(internal val context: Context) {
             taskDao.setSyncTaskId(targetTaskId, fresh.syncTaskId)
         }
         taskDao.clearTaskMetadata(fresh.id)
-        invalidateTaskCache(fresh.dayDate)
+        afterCommit { invalidateTaskCache(fresh.dayDate) }
     }
 
     /**
@@ -3000,6 +3098,11 @@ class TaskRepository(internal val context: Context) {
         _taskChanged.tryEmit(task.dayDate)
     }
 
+    /**
+     * Eraser path (plan T1, Oct 2026): the row's ink was erased, usually to rewrite it.
+     * Only the recognized text of the erased ink is dropped; priority, due date, reminder,
+     * recurrence link and subtasks are kept. Explicit clears still use [clearTaskSlot].
+     */
     fun clearRecognizedTextAfterErase(task: Task) {
         taskDao.setRecognizedTextById(task.id, null)
         invalidateTaskCache(task.dayDate)
@@ -3139,6 +3242,8 @@ class TaskRepository(internal val context: Context) {
         // own, so for a moment both rows held the task (a reader such as task sync could copy it
         // twice) and a failure part-way left it half-moved. Caches and the canvas follow the commit.
         inTransaction { moveTaskWithStrokesInTransaction(task, targetDate, targetPageIndex, canvasHeight, context) }
+    } catch (_: InkChanged) {
+        MoveTaskResult(success = false, errorReason = MoveTaskError.INK_NOT_READY)
     } catch (e: Exception) {
         // Rolled back: pages the move created or loaded may still sit in the page cache
         invalidateTaskCache(task.dayDate)
@@ -3184,6 +3289,15 @@ class TaskRepository(internal val context: Context) {
         // Detect same-date move for undo support
         // Same-date moves can be undone; cross-date moves cannot (different History instances)
         val isSameDateMove = targetDate == sourceDate
+
+        // A queued insert must never run after a move that already removed its
+        // source. Snapshot each source once and never switch back to a newer
+        // canvas copy halfway through the move.
+        val db = AppDatabase.getDatabase(context)
+        val sourceInk = taskGroup.map { it.pageId }.distinct().associateWith { id ->
+            db.settledTaskInk(id)
+                ?: return MoveTaskResult(success = false, errorReason = MoveTaskError.INK_NOT_READY)
+        }
 
         // Get or create target page
         val (cachedTargetTasks, _) = getOrCreateTasksForPage(targetDate, targetPageIndex)
@@ -3280,17 +3394,14 @@ class TaskRepository(internal val context: Context) {
             val sourceRowBounds = calculateRowBounds(sourceRowIndex, canvasHeight, 10)
             val targetRowBounds = calculateRowBounds(targetRowIndex, canvasHeight, 10)
 
-            // Get strokes for this source row
-            val sourceRect = sourceRowBounds.toRect()
-            val allSourceStrokes = PageDataManager.getStrokesInRectangle(sourceRect, sourcePageId)
-                ?: strokeRepo.getAllForPage(sourcePageId)
-
+            val allSourceStrokes = sourceInk.getValue(sourcePageId)
             val strokesInRow = extractStrokesForRow(allSourceStrokes, sourceRowBounds, canvasHeight)
             val sourceStrokeIds = strokesInRow.map { it.id }
             allSourceStrokeIds.addAll(sourceStrokeIds)
 
             // Migrate strokes if any
             if (strokesInRow.isNotEmpty()) {
+                transaction.get()?.inkPages?.add(sourcePageId)
                 val migratedStrokes = createMigratedStrokes(
                     sourceStrokes = strokesInRow,
                     sourceRowBounds = sourceRowBounds,

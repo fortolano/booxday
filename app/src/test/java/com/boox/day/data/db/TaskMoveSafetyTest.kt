@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.boox.day.data.getDbDir
+import com.boox.day.data.PageDataManager
+import com.boox.day.data.datastore.GlobalAppSettings
+import com.boox.day.editor.utils.MoveTaskError
 import com.boox.day.editor.utils.Pen
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -227,6 +230,189 @@ class TaskMoveSafetyTest {
         assertEquals(1, (first + second).map { it.pageId }.toSet().size)
         assertEquals(first.size, tasks.getTasksForPage(SOURCE, 0).size)
     }
+
+    @Test
+    fun todayUsesTheNewOpenPageAfterStartupOrDeletion() {
+        val days = DayPageRepository(context)
+        val first = days.getOrCreatePageForDate(SOURCE)
+        GlobalAppSettings.setStartupMemo(SOURCE, first)
+        assertEquals(first, GlobalAppSettings.takeStartupMemo(SOURCE))
+        val second = days.createNewPageForDate(SOURCE)
+        assertEquals(null, GlobalAppSettings.takeStartupMemo(SOURCE))
+        assertEquals(second, days.getPageInfoForDate(SOURCE)?.openPageId)
+        GlobalAppSettings.setStartupMemo(SOURCE, first)
+        days.removePage(SOURCE, first)
+        assertEquals(null, GlobalAppSettings.takeStartupMemo(SOURCE))
+        assertEquals(second, days.getPageInfoForDate(SOURCE)?.openPageId)
+    }
+
+    @Test
+    fun aMoveCannotCopyAnInkInsertThatIsStillWaiting() {
+        val row = repo.getOrCreateTasksForPage(SOURCE, 0).first.first()
+        val ink = testInk(row)
+        val dao = AppDatabase.getDatabase(context).strokeDao()
+        // Same boundary as PageView.addStrokes: visible in memory before writer commit.
+        PageDataManager.appendStrokes(row.pageId, listOf(ink))
+        try {
+            val waiting = repo.moveTaskWithStrokes(row, TARGET, 0, CANVAS_HEIGHT, context)
+            assertEquals(MoveTaskError.INK_NOT_READY, waiting.errorReason)
+            assertTrue(tasks.getTasksForDay(TARGET).isEmpty())
+            dao.create(ink)
+            val moved = repo.moveTaskWithStrokes(row, TARGET, 0, CANVAS_HEIGHT, context)
+            assertTrue(moved.success)
+            assertEquals(1, dao.getAllForPage(tasks.getTasksForDay(TARGET).first().pageId).size)
+            assertTrue(dao.getAllForPage(row.pageId).isEmpty())
+        } finally {
+            PageDataManager.clearPageData(row.pageId)
+        }
+    }
+
+    @Test
+    fun movingATaskWaitsForSameIdInkToReachStorage() = kotlinx.coroutines.runBlocking {
+        val row = repo.getOrCreateTasksForPage(SOURCE, 0).first.first()
+        val ink = testInk(row)
+        val dao = AppDatabase.getDatabase(context).strokeDao()
+        dao.create(ink)
+        PageDataManager.setStrokes(row.pageId, listOf(ink))
+        val moved = ink.copy(left = 40f, points = listOf(StrokePoint(40f, 30f), StrokePoint(200f, 30f)))
+        val hold = kotlinx.coroutines.CompletableDeferred<Unit>()
+        com.boox.day.data.PagePersistenceWriter.submit("hold same-id move") { hold.await() }
+        try {
+            val save = com.boox.day.data.UnsavedStrokes.replaceVisible(context, row.pageId, listOf(ink.id), listOf(moved))
+            try {
+                assertEquals(MoveTaskError.INK_NOT_READY,
+                    repo.moveTaskWithStrokes(row, TARGET, 0, CANVAS_HEIGHT, context).errorReason)
+                assertTrue(tasks.getTasksForDay(TARGET).isEmpty())
+            } finally {
+                hold.complete(Unit)
+                save.join()
+            }
+            assertEquals(40f, dao.getAllForPage(row.pageId).single().left, 0.001f)
+            assertTrue(repo.moveTaskWithStrokes(row, TARGET, 0, CANVAS_HEIGHT, context).success)
+            assertTrue(dao.getAllForPage(row.pageId).isEmpty())
+            assertEquals(1, dao.getAllForPage(tasks.getTasksForDay(TARGET).first().pageId).size)
+        } finally {
+            hold.complete(Unit)
+            PageDataManager.clearPageData(row.pageId)
+        }
+    }
+
+    @Test
+    fun aLateReplacementRollsBackTheEntireSyncMove() = kotlinx.coroutines.runBlocking {
+        val row = repo.getOrCreateTasksForPage(SOURCE, 0).first.first()
+        val ink = testInk(row)
+        val dao = AppDatabase.getDatabase(context).strokeDao()
+        dao.create(ink)
+        PageDataManager.setStrokes(row.pageId, listOf(ink))
+        val moved = ink.copy(left = 50f, points = listOf(StrokePoint(50f, 30f), StrokePoint(200f, 30f)))
+        try {
+            val failure = runCatching {
+                repo.inSyncTransaction {
+                    check(repo.moveTaskWithStrokes(row, TARGET, 0, CANVAS_HEIGHT, context).success)
+                    com.boox.day.data.UnsavedStrokes.replaceVisible(context, row.pageId, listOf(ink.id), listOf(moved))
+                }
+            }.exceptionOrNull()
+            com.boox.day.data.PagePersistenceWriter.submit("wait for replacement") {}.join()
+            assertTrue(failure is TaskRepository.InkChanged)
+            assertTrue(tasks.getTasksForDay(TARGET).isEmpty())
+            assertEquals(50f, dao.getAllForPage(row.pageId).single().left, 0.001f)
+            assertEquals(50f, PageDataManager.getStrokes(row.pageId).single().left, 0.001f)
+        } finally {
+            PageDataManager.clearPageData(row.pageId)
+        }
+    }
+
+    @Test
+    fun coldInkIsOccupiedAndASaveCannotEraseLaterWriting() {
+        val row = repo.getOrCreateTasksForPage(SOURCE, 0).first.first()
+        val dao = AppDatabase.getDatabase(context).strokeDao()
+        val before = repo.readForEdit(row, CANVAS_HEIGHT)!!
+        val ink = testInk(row)
+        dao.create(ink)
+        val current = repo.readForEdit(row, CANVAS_HEIGHT)!!
+        assertTrue(current.occupied)
+        assertEquals(false, repo.saveTypedEdit(before, "Unrelated", CANVAS_HEIGHT))
+        assertEquals(setOf(ink.id), tasks.strokeIdsForPage(row.pageId).toSet())
+        assertEquals(null, tasks.getById(row.id)?.typedText)
+        assertTrue(repo.saveTypedEdit(current, "Transcribed", CANVAS_HEIGHT))
+        assertTrue(tasks.strokeIdsForPage(row.pageId).isEmpty())
+        assertEquals("Transcribed", tasks.getById(row.id)?.typedText)
+    }
+
+    @Test
+    fun breakdownRefusesAReplacedParentOrATakenSubtaskSlot() {
+        val rows = repo.getOrCreateTasksForPage(SOURCE, 0).first
+        val parent = rows.first()
+        val dao = AppDatabase.getDatabase(context).strokeDao()
+        val ink = testInk(parent)
+        dao.create(ink)
+        val original = repo.readForEdit(parent, CANVAS_HEIGHT)!!
+        val slots = rows.slice(2..3)
+        fun apply() = repo.applyBreakdown(SOURCE, original, slots, "Plan trip",
+            listOf("Book hotel"), false, emptyList(), CANVAS_HEIGHT)
+        repo.setTypedText(slots.last().id, "Added meanwhile")
+        assertEquals(false, apply())
+        assertEquals("Added meanwhile", tasks.getById(slots.last().id)?.typedText)
+        repo.setTypedText(slots.last().id, null)
+        tasks.setSyncTaskId(parent.id, "a-different-task")
+        assertEquals(false, apply())
+        assertEquals(listOf(ink.id), tasks.strokeIdsForPage(parent.pageId))
+        assertEquals(null, tasks.getById(slots.first().id)?.typedText)
+    }
+
+    @Test
+    fun breakdownPublishesInkRemovalOnlyAfterTheLastWriteCommits() {
+        val rows = repo.getOrCreateTasksForPage(SOURCE, 0).first
+        val parent = rows.first()
+        val db = AppDatabase.getDatabase(context)
+        tasks.setReminderMinuteOfDay(parent.id, 615)
+        tasks.setDueDay(parent.id, TARGET)
+        val ink = testInk(parent)
+        db.strokeDao().create(ink)
+        PageDataManager.setStrokes(parent.pageId, listOf(ink))
+        try {
+            val original = repo.readForEdit(parent, CANVAS_HEIGHT)!!
+            val slots = rows.slice(2..3)
+            fun apply() = repo.applyBreakdown(SOURCE, original, slots, "Plan trip",
+                listOf("Book hotel"), false, emptyList(), CANVAS_HEIGHT)
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("CREATE TRIGGER fail_last BEFORE UPDATE OF parentTaskId ON task " +
+                "WHEN NEW.parentTaskId IS NOT NULL BEGIN SELECT RAISE(ABORT, 'test failure'); END")
+            try {
+                assertTrue(runCatching { apply() }.isFailure)
+            } finally {
+                sql.execSQL("DROP TRIGGER fail_last")
+            }
+            assertEquals(listOf(ink.id), tasks.strokeIdsForPage(parent.pageId))
+            assertEquals(listOf(ink.id), PageDataManager.getStrokes(parent.pageId).map { it.id })
+            assertEquals(615, tasks.getById(parent.id)?.reminderMinuteOfDay)
+            assertEquals(null, tasks.getById(slots.first().id)?.typedText)
+            assertTrue(apply())
+            assertTrue(tasks.strokeIdsForPage(parent.pageId).isEmpty())
+            assertTrue(PageDataManager.getStrokes(parent.pageId).isEmpty())
+            assertEquals(615, tasks.getById(slots.first().id)?.reminderMinuteOfDay)
+            assertEquals(slots.first().id, tasks.getById(slots.last().id)?.parentTaskId)
+        } finally {
+            PageDataManager.clearPageData(parent.pageId)
+        }
+    }
+
+    @Test
+    fun taskMarksUseExactDaysAndExcludeTheNextMonth() {
+        for (day in listOf("2024-02-29", "2024-03-01", "2026-12-31", "2027-01-01")) {
+            val row = repo.getOrCreateTasksForPage(day, 0).first.first()
+            repo.setTypedText(row.id, "Appointment")
+            assertTrue(repo.dateHasTaskContent(day, CANVAS_HEIGHT))
+        }
+        assertEquals(listOf("2024-02-29"), repo.getDatesWithTasksForMonth("2024-02"))
+        assertEquals(listOf("2026-12-31"), repo.getDatesWithTasksForMonth("2026-12", CANVAS_HEIGHT))
+        assertEquals(false, repo.dateHasTaskContent("2026-12-30", CANVAS_HEIGHT))
+    }
+
+    private fun testInk(row: Task) = Stroke(
+        size = 4f, pen = Pen.BALLPEN, top = 20f, bottom = 40f, left = 20f, right = 200f,
+        points = listOf(StrokePoint(20f, 30f), StrokePoint(200f, 30f)), pageId = row.pageId
+    )
 
     private fun deleteDatabaseFiles() {
         val file = File(getDbDir(context), APP_DATABASE_FILE_NAME)

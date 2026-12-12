@@ -1,7 +1,5 @@
 package com.boox.day.data
 
-import com.boox.day.diagnostics.Log
-import com.boox.day.PERF_LOGS
 import com.boox.day.data.db.BooxNoteRepository
 import com.boox.day.data.db.CalendarEventRepository
 import com.boox.day.data.db.DayPageRepository
@@ -11,8 +9,8 @@ import com.boox.day.data.db.shownEventDaysInMonth
 import com.boox.day.ui.state.CalendarSourceFilter
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 
-private const val TAG = "CacheWarmupCoordinator"
 
 /**
  * Result of parallel cache warmup containing badge data for all content types.
@@ -37,113 +35,31 @@ class CacheWarmupCoordinator(
     private val taskRepository: TaskRepository,
     private val booxNoteRepository: BooxNoteRepository
 ) {
-    /**
-     * Warm up all caches for a month in parallel and return combined badge data.
-     * Also fetches adjacent month data for calendar grid overflow days (prev/next month
-     * days that appear in the current month's view).
-     *
-     * @param yearMonth Format: "yyyy-MM" (e.g., "2025-12")
-     * @param sourceFilter the events panel's source filter: event dots follow it, like the list
-     * @return CacheWarmupResult containing badge dates from current + adjacent months
-     */
-    suspend fun warmupForMonth(yearMonth: String, sourceFilter: CalendarSourceFilter = CalendarSourceFilter()): CacheWarmupResult = coroutineScope {
-        val start = System.currentTimeMillis()
-        if (PERF_LOGS) Log.i(TAG, "PERF: warmupForMonth START for $yearMonth (including overflow days)")
-
-        // Calculate adjacent months for calendar grid overflow days
-        val (prevMonth, nextMonth) = calculateAdjacentMonths(yearMonth)
-
-        // Launch all warmup operations in parallel (current + adjacent months)
-        // Current month - notes
-        val notesDeferred = async {
-            dayPageRepository.preWarmCacheForMonth(yearMonth)
-            dayPageRepository.getDatesWithNotesForMonthSync(yearMonth).toSet()
+    /** Only visible marks belong on this path, including both overflow months. */
+    suspend fun marksForMonth(yearMonth: String, sourceFilter: CalendarSourceFilter): CacheWarmupResult = coroutineScope {
+        val (previous, next) = calculateAdjacentMonths(yearMonth)
+        val months = listOf(previous, yearMonth, next)
+        val notes = async { months.flatMap { dayPageRepository.getDatesWithNotesForMonthSync(it) }.toSet() }
+        val tasks = async { months.flatMap { taskRepository.getDatesWithTasksForMonth(it) }.toSet() }
+        val events = async {
+            months.flatMap { shownEventDaysInMonth(calendarEventRepository, localEventRepository, it, sourceFilter) }.toSet()
         }
-        // Adjacent months - notes (for overflow days)
-        val notesPrevDeferred = async { dayPageRepository.getDatesWithNotesForMonthSync(prevMonth).toSet() }
-        val notesNextDeferred = async { dayPageRepository.getDatesWithNotesForMonthSync(nextMonth).toSet() }
-
-        // Current month - local events (device-only)
-        val localEventsDeferred = async { localEventRepository.preWarmCacheForMonth(yearMonth) }
-        // Adjacent months - local events
-        val localEventsPrevDeferred = async { localEventRepository.preWarmCacheForMonth(prevMonth) }
-        val localEventsNextDeferred = async { localEventRepository.preWarmCacheForMonth(nextMonth) }
-
-        // Current month - cloud events (Google/Outlook)
-        val cloudEventsDeferred = async { calendarEventRepository.preWarmCacheForMonth(yearMonth) }
-        // Adjacent months - cloud events
-        val cloudEventsPrevDeferred = async { calendarEventRepository.preWarmCacheForMonth(prevMonth) }
-        val cloudEventsNextDeferred = async { calendarEventRepository.preWarmCacheForMonth(nextMonth) }
-
-        // Current month - tasks
-        val tasksDeferred = async { taskRepository.preWarmCacheForMonth(yearMonth) }
-        // Adjacent months - tasks
-        val tasksPrevDeferred = async { taskRepository.preWarmCacheForMonth(prevMonth) }
-        val tasksNextDeferred = async { taskRepository.preWarmCacheForMonth(nextMonth) }
-
-        // Current month - Boox notes
-        val booxDeferred = async {
-            booxNoteRepository.preWarmLinksCacheForMonth(yearMonth)
-            booxNoteRepository.getDatesWithNotesForMonth(yearMonth)
-        }
-        // Adjacent months - Boox notes
-        val booxPrevDeferred = async { booxNoteRepository.getDatesWithNotesForMonth(prevMonth) }
-        val booxNextDeferred = async { booxNoteRepository.getDatesWithNotesForMonth(nextMonth) }
-
-        // Event dots: the days the source filter shows (Nov 2026; the caches above hold every event)
-        val eventDotsDeferred = listOf(prevMonth, yearMonth, nextMonth).map { month ->
-            async { shownEventDaysInMonth(calendarEventRepository, localEventRepository, month, sourceFilter) }
-        }
-
-        // Await all results and combine current + adjacent month data
-        listOf(localEventsDeferred, localEventsPrevDeferred, localEventsNextDeferred,
-            cloudEventsDeferred, cloudEventsPrevDeferred, cloudEventsNextDeferred).forEach { it.await() }
-
-        val result = CacheWarmupResult(
-            datesWithNotes = notesDeferred.await() + notesPrevDeferred.await() + notesNextDeferred.await(),
-            datesWithTasks = tasksDeferred.await() + tasksPrevDeferred.await() + tasksNextDeferred.await(),
-            datesWithEvents = eventDotsDeferred.flatMap { it.await() }.toSet(),
-            datesWithBooxNotes = booxDeferred.await() + booxPrevDeferred.await() + booxNextDeferred.await()
-        )
-
-        if (PERF_LOGS) {
-            Log.i(
-                TAG,
-                "PERF: warmupForMonth COMPLETE for $yearMonth (incl. overflow) - " +
-                    "notes=${result.datesWithNotes.size}, " +
-                    "tasks=${result.datesWithTasks.size}, " +
-                    "events=${result.datesWithEvents.size}, " +
-                    "booxNotes=${result.datesWithBooxNotes.size} " +
-                    "(${System.currentTimeMillis() - start}ms)"
-            )
-        }
-
-        result
+        val boox = async { months.flatMap { booxNoteRepository.getDatesWithNotesForMonth(it) }.toSet() }
+        CacheWarmupResult(notes.await(), tasks.await(), events.await(), boox.await())
     }
 
-    /**
-     * Warm a single month WITHOUT overflow days.
-     * Used by warmupAdjacentMonths to avoid re-querying months already covered.
-     */
-    private suspend fun warmupForMonthExclusive(yearMonth: String): CacheWarmupResult = coroutineScope {
-        val notesDeferred = async {
-            dayPageRepository.preWarmCacheForMonth(yearMonth)
-            dayPageRepository.getDatesWithNotesForMonthSync(yearMonth).toSet()
+    /** Speculative work. No per-day reads until marks are on screen, and none for other months. */
+    suspend fun warmAfterNavigation(yearMonth: String) {
+        val (previous, next) = calculateAdjacentMonths(yearMonth)
+        for (month in listOf(yearMonth, previous, next)) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            dayPageRepository.preWarmCacheForMonth(month)
+            booxNoteRepository.preWarmLinksCacheForMonth(month)
         }
-        val localEventsDeferred = async { localEventRepository.preWarmCacheForMonth(yearMonth) }
-        val cloudEventsDeferred = async { calendarEventRepository.preWarmCacheForMonth(yearMonth) }
-        val tasksDeferred = async { taskRepository.preWarmCacheForMonth(yearMonth) }
-        val booxDeferred = async {
-            booxNoteRepository.preWarmLinksCacheForMonth(yearMonth)
-            booxNoteRepository.getDatesWithNotesForMonth(yearMonth)
-        }
-
-        CacheWarmupResult(
-            datesWithNotes = notesDeferred.await(),
-            datesWithTasks = tasksDeferred.await(),
-            datesWithEvents = localEventsDeferred.await() + cloudEventsDeferred.await(),
-            datesWithBooxNotes = booxDeferred.await()
-        )
+        localEventRepository.preWarmCacheForMonth(yearMonth)
+        calendarEventRepository.preWarmCacheForMonth(yearMonth)
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        taskRepository.preWarmCacheForMonth(yearMonth)
     }
 
     /**
@@ -161,33 +77,5 @@ class CacheWarmupCoordinator(
                         else "$year-${(month + 1).toString().padStart(2, '0')}"
 
         return Pair(prevMonth, nextMonth)
-    }
-
-    /**
-     * Pre-warm caches for adjacent months (previous and next).
-     * Called in background after current month warmup to speed up month navigation.
-     *
-     * @param yearMonth Current month in format "yyyy-MM" (e.g., "2025-12")
-     */
-    suspend fun warmupAdjacentMonths(yearMonth: String) = coroutineScope {
-        val start = System.currentTimeMillis()
-        if (PERF_LOGS) Log.i(TAG, "PERF: warmupAdjacentMonths START for $yearMonth")
-
-        val (prevMonth, nextMonth) = calculateAdjacentMonths(yearMonth)
-
-        // Launch both warmups in parallel
-        val prevDeferred = async {
-            try { warmupForMonthExclusive(prevMonth) }
-            catch (e: Exception) { Log.w(TAG, "Failed to warm $prevMonth: ${e.message}"); null }
-        }
-        val nextDeferred = async {
-            try { warmupForMonthExclusive(nextMonth) }
-            catch (e: Exception) { Log.w(TAG, "Failed to warm $nextMonth: ${e.message}"); null }
-        }
-
-        prevDeferred.await()
-        nextDeferred.await()
-
-        if (PERF_LOGS) Log.i(TAG, "PERF: warmupAdjacentMonths COMPLETE (${System.currentTimeMillis() - start}ms)")
     }
 }

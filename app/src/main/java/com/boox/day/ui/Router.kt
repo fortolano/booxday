@@ -152,6 +152,7 @@ fun Router() {
                 logRouter.i("PERF: Startup without AI key - using local key prompt flow")
             }
         }
+        GlobalAppSettings.clearPreloadedPageIds()
         val pagesJob = launch(Dispatchers.IO) {
             try {
                 val today = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
@@ -166,8 +167,8 @@ fun Router() {
                 logRouter.i("PERF: Tasks page pre-created: $tasksPageId")
 
                 if (memosPageId != null && tasksPageId != null) {
-                    GlobalAppSettings.setPreloadedPageIds(today, memosPageId, tasksPageId)
-                    logRouter.i("PERF: Page IDs stored in GlobalAppSettings")
+                    GlobalAppSettings.setStartupMemo(today, memosPageId)
+                    logRouter.i("PERF: Startup memo ready")
                 }
             } catch (e: Exception) {
                 logRouter.e("PERF: Page pre-creation failed: ${e.message}")

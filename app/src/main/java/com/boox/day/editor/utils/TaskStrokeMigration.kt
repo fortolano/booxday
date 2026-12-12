@@ -387,6 +387,8 @@ data class MoveTaskResult(
 enum class MoveTaskError {
     /** All 10 rows on target page have content */
     TARGET_PAGE_FULL,
+    /** The displayed and stored copies differ, so leave the original in place. */
+    INK_NOT_READY,
     /** Failed to load source page data */
     SOURCE_PAGE_NOT_LOADED,
     /** Database operation failed */
