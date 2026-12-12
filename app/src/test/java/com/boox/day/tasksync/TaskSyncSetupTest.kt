@@ -1,6 +1,9 @@
 package com.boox.day.tasksync
 
 import android.app.Application
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.boox.day.APP_SETTINGS_KEY
@@ -24,7 +27,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
@@ -143,6 +148,37 @@ class TaskSyncSetupTest {
         TaskSync.turnOn(context, TaskSyncTarget.google(EMAIL), service, today = TODAY, testList = null)
 
         assertEquals(TaskSyncKept.TICKED_AT_TURN_ON, sync.getLink(id)?.keptReason)
+    }
+
+    @Test
+    fun theSettingsDotIsReadAfterTheScreenIsDrawn() = runBlocking {
+        // Its Task Sync part asks the database. Read while the screen was being drawn, a sync that
+        // was writing made the whole screen wait (Note Mini C, 11 Dec 2026: over 5 s).
+        TaskSync.turnOn(context, TaskSyncTarget.google(EMAIL), service, today = TODAY, testList = null)
+        TaskSync.recordRun(context, TaskSyncRun.Result.NEEDS_RECONNECT)
+        // Boox Notes off: the test runner can't answer Android's file access question
+        val settingsBefore = com.boox.day.data.datastore.GlobalAppSettings.current
+        com.boox.day.data.datastore.GlobalAppSettings.update(settingsBefore.copy(booxNotesEnabled = false))
+        var drawnFirst: com.boox.day.ui.attention.SettingsAttention? = null
+        var shown: com.boox.day.ui.attention.SettingsAttention? = null
+        val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+        activity.setContent {
+            val now = com.boox.day.ui.attention.rememberSettingsAttention(accountsToReconnect = 0)
+            if (drawnFirst == null) drawnFirst = now
+            shown = now
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertNull("drawn before the read", drawnFirst?.reasonFor(com.boox.day.ui.attention.SettingsPlace.TASK_SYNC))
+        val until = System.currentTimeMillis() + 5_000
+        while (shown?.reasonFor(com.boox.day.ui.attention.SettingsPlace.TASK_SYNC) == null && System.currentTimeMillis() < until) {
+            Thread.sleep(20)
+            // the read comes back on the main thread, and the next frame draws it
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(50))
+        }
+        assertEquals("Task Sync needs you to sign in again", shown?.reasonFor(com.boox.day.ui.attention.SettingsPlace.TASK_SYNC))
+        activity.finish()
+        com.boox.day.data.datastore.GlobalAppSettings.update(settingsBefore)
     }
 
     @Test

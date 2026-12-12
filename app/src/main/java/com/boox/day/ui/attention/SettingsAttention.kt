@@ -3,9 +3,11 @@ package com.boox.day.ui.attention
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -14,10 +16,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.boox.day.api.AiPickStatus
 import com.boox.day.booxnotes.BooxNotesAccess
+import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.notifications.NotificationChannelManager
 import com.boox.day.notifications.NotificationPermissionHelper
 import com.boox.day.security.UserOpenRouterKey
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The Settings menu entries that can need the user (Oct 2026, plan B3; Task Sync added P4-A; Multi-Device Sync added Dec 2026). */
 enum class SettingsPlace { PREFERENCES, TASK_SYNC, CALENDAR_ACCOUNTS, AI_SETTINGS, MULTI_DEVICE_SYNC, BOOX_NOTES }
@@ -122,13 +127,39 @@ fun rememberSettingsAttention(accountsToReconnect: Int): SettingsAttention {
     // Task Sync's and Multi-Device Sync's needs change with their runs, also while BooxDay stays in front
     val taskSyncStatus by com.boox.day.tasksync.TaskSync.statusChanges.collectAsState()
     val deviceSyncStatus by com.boox.day.devicesync.DeviceSyncRuntime.statusChanges.collectAsState()
-    return remember(settings, hasKey, failingPicks, accountsToReconnect, resumes, taskSyncStatus, deviceSyncStatus) {
-        SettingsAttention(SettingsAttentionRules.items(inputsFor(context, accountsToReconnect, hasKey, failingPicks)))
+    // Read off the main thread (Dec 2026): Task Sync's part asks the database, and with a sync writing
+    // that query waited and the whole screen with it (Note Mini C, 11 Dec 2026: over 5 s, then
+    // "BooxDay isn't responding"). Until a read ends, the list shown is the one before it.
+    var attention by remember { mutableStateOf(lastAttention) }
+    LaunchedEffect(settings, hasKey, failingPicks, accountsToReconnect, resumes, taskSyncStatus, deviceSyncStatus) {
+        val read = withContext(Dispatchers.IO) { readSettingsAttention(context.applicationContext, settings, accountsToReconnect, hasKey, failingPicks) }
+        lastAttention = read
+        attention = read
     }
+    return attention
 }
 
-private fun inputsFor(context: Context, accountsToReconnect: Int, hasKey: Boolean, failingPicks: Int): AttentionInputs {
-    val settings = GlobalAppSettings.current
+/** The last list read, so a screen built again starts from it instead of from "nothing needs you". */
+@Volatile
+private var lastAttention = SettingsAttention()
+
+/** Reads the facts and applies the rules. Asks the database: never call it on the main thread. */
+internal fun readSettingsAttention(
+    context: Context,
+    settings: AppSettings,
+    accountsToReconnect: Int,
+    hasKey: Boolean,
+    failingPicks: Int
+): SettingsAttention =
+    SettingsAttention(SettingsAttentionRules.items(inputsFor(context, settings, accountsToReconnect, hasKey, failingPicks)))
+
+private fun inputsFor(
+    context: Context,
+    settings: AppSettings,
+    accountsToReconnect: Int,
+    hasKey: Boolean,
+    failingPicks: Int
+): AttentionInputs {
     val tasksOn = settings.taskNotificationsEnabled
     val eventsOn = settings.eventNotificationsEnabled
     val remindersOn = tasksOn || eventsOn
