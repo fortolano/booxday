@@ -145,13 +145,16 @@ class MyDayWidgetActionReceiver : BroadcastReceiver() {
         if (intent.action != MyDayWidget.ACTION_COMPLETE_TASK) return
         val taskId = intent.getStringExtra(MyDayWidget.EXTRA_TASK_ID)
         if (taskId.isNullOrBlank()) return
-        // A ticked row's box unticks it (9 Dec 2026); taps from widgets drawn before that always tick
+        val revision = intent.getStringExtra(MyDayWidget.EXTRA_TASK_REVISION)
         val done = intent.getBooleanExtra(MyDayWidget.EXTRA_SET_DONE, true)
         val pending = goAsync()
         MyDayWidget.widgetScope.launch {
             try {
                 withTimeoutOrNull(MyDayWidgetProvider.UPDATE_TIMEOUT_MS) {
-                    MyDayWidget.setTaskDone(context, taskId, done)
+                    // A pre-upgrade widget knows only the slot. Refresh it before
+                    // allowing it to edit a possibly different task.
+                    if (revision == null) MyDayWidget.updateAllWidgets(context)
+                    else MyDayWidget.setTaskDone(context, taskId, done, revision)
                 }
             } finally {
                 pending.finish()
@@ -198,6 +201,7 @@ object MyDayWidget {
     const val ACTION_COMPLETE_TASK = "com.boox.day.action.WIDGET_COMPLETE_TASK"
     const val EXTRA_OPEN_TODAY = "open_today"
     const val EXTRA_TASK_ID = "widget_task_id"
+    const val EXTRA_TASK_REVISION = "widget_task_revision"
     /** What a box tap makes the task: true ticks it, false unticks it. */
     const val EXTRA_SET_DONE = "widget_task_done"
 
@@ -352,19 +356,27 @@ object MyDayWidget {
     internal suspend fun completeTask(context: Context, taskId: String): Boolean = setTaskDone(context, taskId, true)
 
     /** Ticks or unticks [taskId] from a widget box tap, tells MainScreen and Task Sync, and redraws at once. */
-    internal suspend fun setTaskDone(context: Context, taskId: String, done: Boolean): Boolean = withContext(Dispatchers.IO) {
+    internal suspend fun setTaskDone(
+        context: Context, taskId: String, done: Boolean, revision: String? = null
+    ): Boolean = withContext(Dispatchers.IO) {
         val app = context.applicationContext ?: return@withContext false
         val db = AppDatabase.getDatabase(app)
-        val existing = db.taskDao().getById(taskId) ?: return@withContext false
-        if (existing.isCompleted != done) {
-            TaskRepository(app).setCompleted(taskId, done)
-            TaskRepository.notifyDayChangedBySync(existing.dayDate)
-            if (TaskSync.isOn(app)) {
-                runCatching { TaskSyncTriggers.afterEdit(app) }
+        val repo = TaskRepository(app)
+        // IDs belong to reusable slots. Compare and update in the same transaction.
+        val existing = repo.inSyncTransaction {
+            val task = db.taskDao().getById(taskId) ?: return@inSyncTransaction null
+            if (revision != null && revision != "${task.updatedAt.time}/${task.syncTaskId.orEmpty()}") {
+                return@inSyncTransaction null
             }
+            if (task.isCompleted != done) repo.setCompleted(taskId, done)
+            task
+        }
+        if (existing != null && existing.isCompleted != done) {
+            TaskRepository.notifyDayChangedBySync(existing.dayDate)
+            if (TaskSync.isOn(app)) runCatching { TaskSyncTriggers.afterEdit(app) }
         }
         updateAllWidgets(app)
-        true
+        existing != null
     }
 
     /** Enqueues a deduplicated background refresh when at least one widget is placed. */
@@ -746,7 +758,7 @@ object MyDayWidget {
                 )
                 views.setOnClickPendingIntent(
                     checkIds[i],
-                    completeTaskPendingIntent(context, task.id, REQUEST_COMPLETE_TASK_BASE + i, done = !task.done)
+                    completeTaskPendingIntent(context, task.id, REQUEST_COMPLETE_TASK_BASE + i, !task.done, task.revision)
                 )
                 views.setOnClickPendingIntent(titleIds[i], openTaskPendingIntent(context, task.id, REQUEST_FOCUS_TASK_BASE + i))
             } else {
@@ -846,13 +858,17 @@ object MyDayWidget {
         )
     }
 
-    internal fun completeTaskPendingIntent(context: Context, taskId: String, requestCode: Int, done: Boolean = true): PendingIntent {
+    internal fun completeTaskPendingIntent(
+        context: Context, taskId: String, requestCode: Int, done: Boolean = true, revision: String? = null
+    ): PendingIntent {
         val intent = Intent(context, MyDayWidgetActionReceiver::class.java).apply {
             action = ACTION_COMPLETE_TASK
             // Its own identity per task and state (9 Dec 2026): request codes are per row, and with
             // FLAG_UPDATE_CURRENT a widget redrawn with another task in that row rewrote the extras of
             // the action another widget still showed, so a tap there could tick a different task
             data = android.net.Uri.parse("booxday-widget://task/${android.net.Uri.encode(taskId)}?done=$done")
+                .buildUpon().appendQueryParameter("revision", revision.orEmpty()).build()
+            putExtra(EXTRA_TASK_REVISION, revision)
             putExtra(EXTRA_TASK_ID, taskId)
             putExtra(EXTRA_SET_DONE, done)
         }

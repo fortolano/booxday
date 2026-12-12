@@ -203,7 +203,7 @@ class MyDayWidgetDataTest {
         assertEquals("Afternoon check-in", before.events.first().title)
 
         // Direct home-screen checkbox completion marks slot-0 done in Room
-        val completed = MyDayWidget.completeTask(context, "slot-0")
+        val completed = MyDayWidget.setTaskDone(context, "slot-0", true, before.tasks.first().revision!!)
         assertTrue(completed)
         assertTrue(db.taskDao().getById("slot-0")!!.isCompleted)
 
@@ -221,6 +221,12 @@ class MyDayWidgetDataTest {
         // 9 Dec 2026: the ticked task stays on the widget, struck through, and a second tap unticks it
         assertTrue(after.tasks.single { it.id == "slot-0" }.done)
         assertTrue(MyDayWidget.setTaskDone(context, "slot-0", false))
+        assertFalse(db.taskDao().getById("slot-0")!!.isCompleted)
+
+        // A stale widget still shows the first task in this same row.
+        val oldRevision = before.tasks.first().revision!!
+        db.taskDao().setTypedText("slot-0", "Different task", java.util.Date(ms(17, 0)))
+        assertFalse(MyDayWidget.setTaskDone(context, "slot-0", true, oldRevision))
         assertFalse(db.taskDao().getById("slot-0")!!.isCompleted)
     }
 

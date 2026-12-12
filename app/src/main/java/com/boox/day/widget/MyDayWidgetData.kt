@@ -89,6 +89,7 @@ data class WidgetTaskRow(
     val priority: String,
     val isHandwritten: Boolean,
     val done: Boolean = false,
+    val revision: String? = null,
 )
 
 /** Immutable snapshot rendered into BooxDay's Interactive Daily Planner home-screen widget. */
@@ -134,7 +135,7 @@ object MyDayWidgetData {
     ): MyDayWidgetSnapshot = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val settings = loadSettings(app)
-        val digest = DayDigestLoader(app).load(date = today, nextDays = 0, withMemoText = false)
+        val digest = DayDigestLoader(app).load(date = today, withWidgetRevision = true)
         buildSnapshot(
             date = today,
             events = digest.events,
@@ -223,6 +224,7 @@ object MyDayWidgetData {
             WidgetTaskRow(
                 id = task.id,
                 title = displayTitle,
+                revision = task.widgetRevision,
                 priority = task.priority.trim(),
                 isHandwritten = isHandwritten,
             )
@@ -235,6 +237,7 @@ object MyDayWidgetData {
                 priority = task.priority.trim(),
                 isHandwritten = raw.isEmpty(),
                 done = true,
+                revision = task.widgetRevision,
             )
         }
         val taskRows = openRows + doneRows

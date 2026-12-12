@@ -150,6 +150,7 @@ internal object TasksFeedQuery {
         val overdue: Boolean,
         val parentTaskId: String?,
         val updatedAt: Long?,
+        val syncTaskId: String? = null, // Internal identity only. Not part of the public cursor.
     )
 
     fun query(
@@ -178,7 +179,7 @@ internal object TasksFeedQuery {
             SELECT id, typedText, convertedText, recognizedText, dayDate, dueDay,
                    isCompleted, priority, parentTaskId, updatedAt,
                    $HAS_CONTENT AS hasContent, pageId, rowIndex,
-                   $INK_WAITS AS inkWaits
+                   $INK_WAITS AS inkWaits, syncTaskId
             FROM task
             WHERE $where AND ($HAS_CONTENT OR $INK_WAITS OR EXISTS (SELECT 1 FROM stroke WHERE stroke.pageId = task.pageId))
             ORDER BY $order
@@ -211,6 +212,7 @@ internal object TasksFeedQuery {
                     overdue = !completed && dueDay != null && dueDay < today,
                     parentTaskId = c.getString(8),
                     updatedAt = if (c.isNull(9)) null else c.getLong(9),
+                    syncTaskId = c.getString(14),
                 )
             }
         }

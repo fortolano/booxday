@@ -31,11 +31,12 @@ class DayDigestLoader(context: Context) {
         nextDays: Int = 0,
         withMemoText: Boolean = false,
         withFullTaskText: Boolean = false,
+        withWidgetRevision: Boolean = false,
     ): DayDigest = withContext(Dispatchers.IO) {
         DayDigest(
             date = date,
             events = events(date, withNotes = true),
-            tasks = tasks(date, withFullTaskText),
+            tasks = tasks(date, withFullTaskText, withWidgetRevision),
             streakDays = runCatching { TaskRepository(app).getCurrentStreak() }.getOrDefault(0),
             memoPages = memoPages(date, withMemoText),
             nextDays = (1..nextDays).map { n -> date.plusDays(n.toLong()).let { it to events(it, withNotes = false) } },
@@ -65,7 +66,7 @@ class DayDigestLoader(context: Context) {
             }
     }
 
-    private fun tasks(date: LocalDate, withFullText: Boolean): List<DigestTask> {
+    private fun tasks(date: LocalDate, withFullText: Boolean, withWidgetRevision: Boolean): List<DigestTask> {
         // Query Room directly through the shared TasksFeedQuery helper: bypasses the external
         // opt-in ContentProvider gate (Decision D1), has no external 200-task cap, and propagates
         // DB read errors instead of silently exporting/rendering an empty task list (M5(4)).
@@ -83,6 +84,8 @@ class DayDigestLoader(context: Context) {
                 priority = row.priority,
                 isSubtask = row.parentTaskId != null,
                 fullText = if (withFullText) row.fullText else null,
+                // A non-visible task change must not invalidate the sleep image.
+                widgetRevision = if (withWidgetRevision) row.updatedAt?.let { "$it/${row.syncTaskId.orEmpty()}" } else null,
             )
         }
     }

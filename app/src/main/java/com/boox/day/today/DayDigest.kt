@@ -45,6 +45,7 @@ data class DigestTask(
     val isSubtask: Boolean = false,
     /** The whole text, when the loader was asked for it (the Markdown note). */
     val fullText: String? = null,
+    val widgetRevision: String? = null,
 )
 
 data class DigestMemoPage(
