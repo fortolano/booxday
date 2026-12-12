@@ -40,6 +40,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
+import android.os.Build
 import android.os.Looper
 import android.os.SystemClock
 import android.view.SurfaceHolder
@@ -265,7 +266,17 @@ class DrawCanvas(
      */
     fun updateState(newPage: PageView, newState: EditorState, newHistory: History) {
         cancelAndroidPen()
-        if (newPage.loadState != PageView.LoadState.Ready || newPage.navigationPending) {
+        // Both tabs share this SurfaceView. Avoid posting a Palma page while the old tab's
+        // handwriting layer is still open. Loads and interrupted switches keep their own recovery.
+        val ready = newPage.loadState == PageView.LoadState.Ready && !newPage.navigationPending
+        palmaTabPending = Build.VERSION.SDK_INT >= 35 &&
+            usePalmaTabHandoff(Build.MODEL, lastActiveCanvasWasMemos, isMemosCanvas, androidPenBackend) &&
+            !OnyxCompat.hasHardwareDisplayController && ready && surfaceReady &&
+            !surfaceSetupInProgress && rawDrawingOpened &&
+            newState.isDrawing && memoModeChanged.value == isMemosCanvas &&
+            !isCanvasInputBlockedByOverlay() && !viewportMoving && !rawDrawingMutex.isLocked &&
+            !stylusContact.isActive && pendingPenLists.get() == 0
+        if (!ready || palmaTabPending) {
             pausePageInput(page)
         }
         // 1PX MISMATCH FIX (RESOLVED): Sync PageView dimensions with actual SurfaceView.
@@ -295,8 +306,8 @@ class DrawCanvas(
         // See: CLAUDE.md "Critical Bug Fixes" and memory.md section 14
         updatePenAndStroke()
 
-        // Redraw with new page content
-        drawCanvasToView(null)
+        // The Palma tab observer posts the regenerated page once, after closing the old layer.
+        if (!palmaTabPending) drawCanvasToView(null)
 
         // DAY CHANGE FIX: Track pageId for EditorSurface detection
         lastUpdatedPageId = newPage.currentPageId
@@ -621,7 +632,7 @@ class DrawCanvas(
             if (sharedTouchHelper !== helper || sharedTouchHelperGeneration != expectedGeneration) return false
             val canvas = sharedCanvas.get() ?: return false
             return canvas.isAttachedToWindow && canvas.hasWindowFocus() &&
-                canvas.rawDrawingOpened && canvas.state.isDrawing
+                canvas.rawDrawingOpened && !canvas.palmaTabPending && canvas.state.isDrawing
         }
 
         fun flushUIUpdates() {
@@ -1212,10 +1223,12 @@ class DrawCanvas(
             if (value) {
                 lastActiveCanvasWasMemos = isMemosCanvas
                 deferredTabActivation = false
+                palmaTabPending = false
             }
             field = value
         }
     private var deferredTabActivation = false
+    private var palmaTabPending = false
 
     private fun reportInputEnabled() {
         if (StartReport.on && !reportedInput && reportedContent && rawDrawingOpened && surfaceReady &&
@@ -1256,6 +1269,14 @@ class DrawCanvas(
             memoModeChanged.value != isMemosCanvas || isCanvasInputBlockedByOverlay()) return
         if (!rawDrawingOpened) {
             scheduleDeferredStartupRawDrawingOpen("cancelled-navigation")
+        } else if (palmaTabPending) {
+            // A cancelled page request can remove the last blocker without a dialog event.
+            // If the tab observer deferred, finish its redraw rather than resume the old layer.
+            if (deferredTabActivation && !rawDrawingMutex.isLocked) {
+                observerScope?.launch(Dispatchers.Main.immediate) {
+                    reactivateRawDrawing(clearGhosts = true)
+                }
+            }
         } else if (::touchHelper.isInitialized) {
             touchHelper.setRawDrawingEnabled(true)
             updatePenAndStroke()
@@ -2019,6 +2040,7 @@ class DrawCanvas(
                 log.i("Observer received overlayInputBlocked=$isInputBlocked, state.isDrawing=${state.isDrawing}, rawDrawingOpened=$rawDrawingOpened")
                 if (isInputBlocked) {
                     log.i("Blocking overlay open - disabling raw drawing")
+                    if (palmaTabPending) deferredTabActivation = true
                     touchHelper.setRawDrawingEnabled(false)
                 } else if (pageMapOpen.value || viewportMoving) {
                     // The page map's or a view move's own finish turns the pen back on, in its order
@@ -2041,7 +2063,8 @@ class DrawCanvas(
                         if (deferredTabActivation && state.isDrawing && !isCanvasInputBlockedByOverlay() &&
                             !viewportMoving && memoModeChanged.value == isMemosCanvas &&
                             page.loadState == PageView.LoadState.Ready) reactivateRawDrawing(clearGhosts = true)
-                    } else {
+                    } else if (!palmaTabPending) {
+                        // The first unblocked value after binding a tab is not a dialog dismissal.
                         val isMemosModeActive = memoModeChanged.value
                         val isThisCanvasActive = (isMemosModeActive == isMemosCanvas)
                         if (isThisCanvasActive) {
@@ -2099,7 +2122,8 @@ class DrawCanvas(
                         // RACE CONDITION FIX: Small delay to ensure inactive canvas disables first
                         // Both observers fire simultaneously, but we need the inactive one to
                         // complete setRawDrawingEnabled(false) before we re-enable this one
-                        delay(50)
+                        // On a ready Palma switch updateState already paused input synchronously.
+                        if (!palmaTabPending) delay(50)
                         if (memoModeChanged.value != isMemosCanvas || page.loadState != PageView.LoadState.Ready) return@collect
 
                         // ⚠️ NO-TOUCH ZONE: TAB SWITCH LIMIT RECT FIX (Dec 2025)
@@ -2539,7 +2563,11 @@ class DrawCanvas(
                 // TAB-BASED FIX: Only enable raw drawing if this canvas is the active one
                 val isMemosModeActive = memoModeChanged.value
                 val isThisCanvasActive = (isMemosModeActive == isMemosCanvas)
-                if (isThisCanvasActive) {
+                if (isThisCanvasActive && palmaTabPending) {
+                    // Drawing may have been off when the tab observer ran. Finish its handoff
+                    // instead of enabling a session still configured for the previous tab.
+                    if (!rawDrawingMutex.isLocked) reactivateRawDrawing(clearGhosts = true)
+                } else if (isThisCanvasActive) {
                     log.i("updateIsDrawing - ENABLING raw drawing (active canvas)")
                     touchHelper.setRawDrawingEnabled(true)
                     // Reassert stroke style after enabling
@@ -2734,7 +2762,11 @@ class DrawCanvas(
                         if (renderedPage !== page || bitmap !== page.windowedBitmap) {
                             page.drawAreaScreenCoordinates(fullRect)
                         }
-                        drawCanvasToView(null)  // Blit to SurfaceView
+                        if (palmaTabPending && Build.VERSION.SDK_INT >= 35) {
+                            if (!postPalmaTabFrame()) return@withRawDrawingOwner
+                        } else {
+                            drawCanvasToView(null)
+                        }
                         delay(100)  // Allow Compose to complete render pass and EPD to sync - DO NOT REDUCE
                         if (PERF_LOGS) log.i("TOUCH_TRACE[$canvasName]: SPARKLE_FIX - Bitmap regenerated, proceeding with openRawDrawing")
                     }
