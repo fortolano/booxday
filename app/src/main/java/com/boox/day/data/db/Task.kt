@@ -1959,24 +1959,31 @@ class TaskRepository(internal val context: Context) {
      * @param pageIndex The task page group index (0, 1, 2...)
      * @return List of created tasks
      */
-    fun createTaskPage(date: String, pageIndex: Int): List<Task> {
-        // Create ONE shared Page for all tasks in this task page group
-        // This is the single canvas where user handwrites their tasks
-        val sharedPage = Page()
-        pageDao.create(sharedPage)
+    fun createTaskPage(date: String, pageIndex: Int): List<Task> =
+        AppDatabase.getDatabase(context).runInTransaction<List<Task>> {
+            // Two loaders open a new day at once (the quick page lookup and the full load), and a sync
+            // can add rows too: whoever comes second takes the rows that are there. Inserting them
+            // again closed the app (UNIQUE dayDate, taskPageIndex, rowIndex; Note Mini C, 11 Dec 2026).
+            val already = taskDao.getTasksForPage(date, pageIndex)
+            if (already.isNotEmpty()) return@runInTransaction ensureTenTasks(date, pageIndex, already)
 
-        // 10 rows; more while full screen shows this day's Tasks (Oct 2026, tasks/TaskPagination)
-        val tasks = (0 until TaskPagination.rowsPerPage(date)).map { rowIndex ->
-            Task(
-                dayDate = date,
-                taskPageIndex = pageIndex,
-                rowIndex = rowIndex,
-                pageId = sharedPage.id  // All tasks reference the same page
-            )
+            // Create ONE shared Page for all tasks in this task page group
+            // This is the single canvas where user handwrites their tasks
+            val sharedPage = Page()
+            pageDao.create(sharedPage)
+
+            // 10 rows; more while full screen shows this day's Tasks (Oct 2026, tasks/TaskPagination)
+            val tasks = (0 until TaskPagination.rowsPerPage(date)).map { rowIndex ->
+                Task(
+                    dayDate = date,
+                    taskPageIndex = pageIndex,
+                    rowIndex = rowIndex,
+                    pageId = sharedPage.id  // All tasks reference the same page
+                )
+            }
+            taskDao.insertAll(tasks)
+            tasks
         }
-        taskDao.insertAll(tasks)
-        return tasks
-    }
 
     /** Whether [tasks] (one page) has a row at every index the day's pages use. */
     private fun hasEveryRow(date: String, tasks: List<Task>): Boolean {
@@ -1992,22 +1999,28 @@ class TaskRepository(internal val context: Context) {
     private fun ensureTenTasks(date: String, pageIndex: Int, existingTasks: List<Task>): List<Task> {
         if (existingTasks.isEmpty()) return existingTasks
 
+        val wanted = 0 until TaskPagination.rowsPerPage(date)
         val usedRows = existingTasks.map { it.rowIndex }.toSet()
-        // 10 rows; more while full screen shows this day's Tasks (Oct 2026, tasks/TaskPagination)
-        val missingRows = (0 until TaskPagination.rowsPerPage(date)).filter { it !in usedRows }
-        if (missingRows.isEmpty()) return existingTasks.sortedBy { it.rowIndex }
+        if (wanted.all { it in usedRows }) return existingTasks.sortedBy { it.rowIndex }
 
-        val sharedPageId = existingTasks.first().pageId
-        val newTasks = missingRows.map { rowIndex ->
-            Task(
-                dayDate = date,
-                taskPageIndex = pageIndex,
-                rowIndex = rowIndex,
-                pageId = sharedPageId
-            )
+        // Rows are missing. Read the page again inside the transaction: another caller may have
+        // filled them since [existingTasks] was read, and a second insert of a row closes the app.
+        return AppDatabase.getDatabase(context).runInTransaction<List<Task>> {
+            val now = taskDao.getTasksForPage(date, pageIndex)
+            if (now.isEmpty()) return@runInTransaction existingTasks.sortedBy { it.rowIndex }
+            val rowsNow = now.mapTo(HashSet()) { it.rowIndex }
+            val sharedPageId = now.first().pageId
+            val newTasks = wanted.filter { it !in rowsNow }.map { rowIndex ->
+                Task(
+                    dayDate = date,
+                    taskPageIndex = pageIndex,
+                    rowIndex = rowIndex,
+                    pageId = sharedPageId
+                )
+            }
+            if (newTasks.isNotEmpty()) taskDao.insertAll(newTasks)
+            (now + newTasks).sortedBy { it.rowIndex }
         }
-        taskDao.insertAll(newTasks)
-        return (existingTasks + newTasks).sortedBy { it.rowIndex }
     }
 
     /**

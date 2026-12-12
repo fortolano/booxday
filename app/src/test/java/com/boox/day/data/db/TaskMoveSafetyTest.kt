@@ -216,6 +216,18 @@ class TaskMoveSafetyTest {
         assertTrue(AppDatabase.getDatabase(context).strokeDao().getAllForPage(pageId).isEmpty())
     }
 
+    @Test
+    fun aDayOpenedByTwoLoadersAtOnceGetsItsRowsOnce() {
+        // What two loaders do on a new day: both saw no rows, so both create page 0.
+        // The second insert of the same rows closed the app (Note Mini C, 11 Dec 2026).
+        val first = repo.createTaskPage(SOURCE, 0)
+        val second = repo.createTaskPage(SOURCE, 0)
+
+        assertEquals(first.map { it.id }, second.map { it.id })
+        assertEquals(1, (first + second).map { it.pageId }.toSet().size)
+        assertEquals(first.size, tasks.getTasksForPage(SOURCE, 0).size)
+    }
+
     private fun deleteDatabaseFiles() {
         val file = File(getDbDir(context), APP_DATABASE_FILE_NAME)
         listOf("", "-wal", "-shm", "-journal").forEach { File(file.path + it).delete() }
