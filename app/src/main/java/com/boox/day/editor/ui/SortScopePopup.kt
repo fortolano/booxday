@@ -37,7 +37,10 @@ enum class SortScope {
 @Composable
 fun SortScopePopup(
     onScopeSelected: (SortScope) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    // Close gaps asks the same question (Dec 2026)
+    title: String = "Sort by Priority",
+    question: String = "What would you like to sort?"
 ) {
     var selectedScope by remember { mutableStateOf(SortScope.PAGE) }
 
@@ -62,7 +65,7 @@ fun SortScopePopup(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Sort by Priority",
+                        text = title,
                         fontSize = EInkTheme.PopupOverlay.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.PopupOverlay.titleColor
@@ -79,7 +82,7 @@ fun SortScopePopup(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacingLarge))
 
                 Text(
-                    text = "What would you like to sort?",
+                    text = question,
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary
                 )

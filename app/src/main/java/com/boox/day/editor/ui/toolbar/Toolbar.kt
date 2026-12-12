@@ -293,6 +293,8 @@ fun SharedToolbar(
     onTaskCopyTasks: (() -> Unit)? = null,
     onTaskDeleteTasks: (() -> Unit)? = null,
     onConvertHandwriting: (() -> Unit)? = null,
+    // Close gaps (Dec 2026), from the task actions menu
+    onTaskCloseGaps: (() -> Unit)? = null,
     // Start-the-day review (plan T4), from the task actions menu
     onStartDayReview: (() -> Unit)? = null,
     // Task page deletion (specialized logic for Task entities)
@@ -1325,6 +1327,7 @@ fun SharedToolbar(
                             onDeleteTasks = { onTaskDeleteTasks?.invoke() },
                             onConvertHandwriting = { onConvertHandwriting?.invoke() },
                             onAddTask = if (!isCompactToolbar && !isPalmaToolbar && BarTool.QuickAdd in barOverflow) onQuickAdd else null,
+                            onCloseGaps = onTaskCloseGaps,
                             onStartDayReview = onStartDayReview,
                             crossOutEnabled = GlobalAppSettings.current.taskCrossOutEnabled,
                             onCrossOutToggle = { enabled ->
@@ -1949,6 +1952,7 @@ fun SharedToolbar(
                                     onTaskCopyTasks = onTaskCopyTasks,
                                     onTaskDeleteTasks = onTaskDeleteTasks,
                                     onConvertHandwriting = onConvertHandwriting,
+                                    onTaskCloseGaps = onTaskCloseGaps,
                                     onStartDayReview = onStartDayReview,
                                     onQuickAdd = onQuickAdd,
                                     onPlanMyDay = onPlanMyDay,
@@ -2324,6 +2328,7 @@ private fun toolbarMenuTools(
     onTaskCopyTasks: (() -> Unit)?,
     onTaskDeleteTasks: (() -> Unit)?,
     onConvertHandwriting: (() -> Unit)?,
+    onTaskCloseGaps: (() -> Unit)?,
     onStartDayReview: (() -> Unit)?,
     onQuickAdd: () -> Unit,
     onPlanMyDay: (() -> Unit)?,
@@ -2425,6 +2430,7 @@ private fun toolbarMenuTools(
                         onCopyTasks = { onTaskCopyTasks?.invoke() },
                         onDeleteTasks = { onTaskDeleteTasks?.invoke() },
                         onConvertHandwriting = { onConvertHandwriting?.invoke() },
+                        onCloseGaps = onTaskCloseGaps,
                         onStartDayReview = onStartDayReview,
                         crossOutEnabled = GlobalAppSettings.current.taskCrossOutEnabled,
                         onCrossOutToggle = { enabled ->

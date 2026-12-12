@@ -3205,19 +3205,11 @@ class TaskRepository(internal val context: Context) {
         val strokeRepo = StrokeRepository(context)
         val targetPageStrokes = strokesOnTargetPage(targetPageId, strokeRepo)
 
-        // Calculate which rows have strokes
-        val strokeUsedRows = mutableSetOf<Int>()
-        if (targetPageStrokes.isNotEmpty()) {
-            for (rowIdx in 0 until 10) {
-                val rowBounds = calculateRowBounds(rowIdx, canvasHeight, 10)
-                val hasStrokes = targetPageStrokes.any { stroke ->
-                    stroke.bottom > rowBounds.topY && stroke.top < rowBounds.bottomY
-                }
-                if (hasStrokes) {
-                    strokeUsedRows.add(rowIdx)
-                }
-            }
-        }
+        // Rows that own ink. Each stroke counts for the one row it belongs to (the rule ink moves by):
+        // handwriting crosses the row lines, and counting every row a stroke touches made a moved
+        // task take its neighbours too, so tasks moved one after another landed on every other row
+        // (Dec 2026).
+        val strokeUsedRows = groupStrokesByRow(targetPageStrokes, canvasHeight).keys
 
         // Combine metadata and stroke-based row usage
         var usedRows = (metadataUsedRows + strokeUsedRows).toMutableSet()
@@ -5838,6 +5830,137 @@ class TaskRepository(internal val context: Context) {
             Log.e(TAG, "SORT_REORDER failed: ${e.message}", e)
             invalidateTaskCache(date)
             false
+        }
+    }
+
+    /**
+     * Close gaps (Dec 2026): moves the tasks of one task page ([pageIndex]) or of the whole day
+     * (null) up into the empty rows between them. The order stays; each task takes everything it
+     * has with it (ink, words, tick, priority, dates, sync link, a text box pasted on its row). A
+     * parent and the subtasks under it stay on one page, so a page can end with empty rows when the
+     * next group doesn't fit. For the whole day, pages left empty at the end are deleted.
+     *
+     * One transaction: all of it or nothing.
+     *
+     * @return how many tasks changed row
+     */
+    fun closeTaskGaps(date: String, pageIndex: Int?, canvasHeight: Float): Result<Int> {
+        // Full screen Tasks (Oct 2026): this works on pages of 10; the tools calling it leave full screen first
+        if (TaskPagination.isReflowed(date)) {
+            return Result.failure(IllegalStateException("Tasks are on full screen pages"))
+        }
+        return try {
+            val maxPageIndex = getMaxTaskPageIndex(date)
+            if (maxPageIndex < 0) return Result.success(0)
+            val pageIndices = if (pageIndex != null) listOf(pageIndex) else (0..maxPageIndex).toList()
+            val strokeRepository = StrokeRepository(context)
+            val textDao = AppDatabase.getDatabase(context).textAnnotationDao()
+            val topOffset = tasksTopOffset()
+            val rowHeight = (canvasHeight - topOffset) / 10
+
+            val moved = inTransaction {
+                val pages = pageIndices.map { taskDao.getTasksForPage(date, it).sortedBy { task -> task.rowIndex } }
+                    .filter { it.isNotEmpty() }
+                val parentIds = pages.flatten().mapNotNull { it.parentTaskId }.toSet()
+
+                // What each row holds besides its columns: ink (by the row a stroke belongs to, the
+                // rule ink moves by) and text boxes (by the row their middle is in, as full screen does)
+                val rowsWithInk = HashSet<String>()
+                val boxesOfRow = HashMap<String, MutableList<TextAnnotation>>()
+                for (page in pages) {
+                    val pageId = page.first().pageId
+                    val strokes = PageDataManager.getStrokesInRectangle(
+                        Rect(0, 0, Int.MAX_VALUE, Int.MAX_VALUE),
+                        pageId
+                    ) ?: strokeRepository.getAllForPage(pageId)
+                    val inkRows = groupStrokesByRow(strokes, canvasHeight).keys
+                    page.filter { it.rowIndex in inkRows }.forEach { rowsWithInk.add(it.id) }
+                    for (box in textDao.getForPageNow(pageId)) {
+                        val row = ((box.y + box.height / 2f - topOffset) / rowHeight).toInt().coerceIn(0, 9)
+                        page.find { it.rowIndex == row }?.let { boxesOfRow.getOrPut(it.id) { mutableListOf() }.add(box) }
+                    }
+                }
+                fun holdsSomething(task: Task) =
+                    !task.typedText.isNullOrBlank() || !task.convertedText.isNullOrBlank() ||
+                        !task.recognizedText.isNullOrBlank() || task.isCompleted || task.priority.isNotEmpty() ||
+                        task.parentTaskId != null || task.id in parentIds || task.dueDay != null ||
+                        task.reminderMinuteOfDay != null || task.templateId != null || task.estimatedMinutes != null ||
+                        task.id in rowsWithInk || task.id in boxesOfRow
+
+                // A parent with the subtasks right under it moves as one; anything else on its own.
+                // A group never runs on from the page before.
+                val groups = mutableListOf<MutableList<Task>>()
+                for (page in pages) {
+                    var onThisPage = false
+                    for (task in page.filter { holdsSomething(it) }) {
+                        if (onThisPage && task.parentTaskId == groups.last().first().id) {
+                            groups.last().add(task)
+                        } else {
+                            groups.add(mutableListOf(task))
+                            onThisPage = true
+                        }
+                    }
+                }
+
+                // Each group goes to the first rows still free, on the next page when it doesn't fit.
+                // That is never later than where it is now, so the pages there are always enough.
+                var pageAt = 0
+                var rowAt = 0
+                val items = mutableListOf<TaskReorderItem>()
+                for (group in groups) {
+                    if (rowAt + group.size > pages[pageAt].size) {
+                        pageAt++
+                        rowAt = 0
+                    }
+                    for (task in group) {
+                        val target = pages[pageAt][rowAt++]
+                        items.add(TaskReorderItem(task, target.taskPageIndex, target.rowIndex, target.id))
+                    }
+                }
+                val movedItems = items.filter { it.sourceTask.id != it.targetTaskId }
+                if (movedItems.isEmpty()) return@inTransaction 0
+
+                // Every row that holds something is in the batch, also those that stay: the reorder
+                // relinks subtasks only to parents that are in it
+                check(reorderTasksWithStrokes(date, items, canvasHeight)) { "Reorder failed" }
+
+                val rowOfId = pages.flatten().associateBy { it.id }
+                for (item in movedItems) {
+                    val target = rowOfId.getValue(item.targetTaskId)
+                    val dy = calculateRowBounds(target.rowIndex, canvasHeight, 10).topY -
+                        calculateRowBounds(item.sourceTask.rowIndex, canvasHeight, 10).topY
+                    for (box in boxesOfRow[item.sourceTask.id].orEmpty()) {
+                        val after = box.copy(pageId = target.pageId, y = box.y + dy)
+                        textDao.moveTo(box.id, after.pageId, after.y)
+                        afterCommit {
+                            if (PageDataManager.isPageLoaded(box.pageId)) PageDataManager.removeTextAnnotation(box.pageId, box.id)
+                            if (PageDataManager.isPageLoaded(after.pageId)) PageDataManager.addTextAnnotation(after.pageId, after)
+                        }
+                    }
+                }
+
+                if (pageIndex == null) {
+                    for (index in maxPageIndex downTo 1) {
+                        val pageId = taskDao.getTasksForPage(date, index).firstOrNull()?.pageId
+                        if (!isTaskPageEmpty(date, index)) break
+                        if (pageId != null && textDao.getForPageNow(pageId).isNotEmpty()) break
+                        deleteTaskPage(date, index)
+                    }
+                }
+                movedItems.size
+            }
+
+            // The reorder told its listeners before the commit; tell them again now that it is in
+            invalidateTaskCache(date)
+            _taskChanged.tryEmit(date)
+            TasksCanvasRefresh.request()
+            if (moved > 0) reindexTaskPagesForDate(date)
+            Log.i(TAG, "CLOSE_GAPS: $moved tasks moved up on $date (page ${pageIndex ?: "all"})")
+            Result.success(moved)
+        } catch (e: Exception) {
+            Log.e(TAG, "CLOSE_GAPS failed: ${e.message}", e)
+            invalidateTaskCache(date)
+            Result.failure(e)
         }
     }
 
