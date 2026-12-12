@@ -337,6 +337,7 @@ class DayPageRepository(context: Context) {
                 if (currentIndex < 0) return@runInTransaction null
 
                 // Delete strokes, images, and text annotations for this page
+                UnsavedStrokes.retire(db, pageId)
                 strokeDao.deleteAllForPage(pageId)
                 imageDao.deleteAllForPage(pageId)
                 textAnnotationDao.deleteAllForPage(pageId)
@@ -396,6 +397,7 @@ class DayPageRepository(context: Context) {
         // A delayed retry must not restore ink after Clear All, including off-screen pages.
         PagePersistenceGate.withWrite(pageId) {
             db.runInTransaction {
+                UnsavedStrokes.retire(db, pageId)
                 strokeDao.deleteAllForPage(pageId)
                 imageDao.deleteAllForPage(pageId)
                 textAnnotationDao.deleteAllForPage(pageId)
@@ -474,6 +476,7 @@ class DayPageRepository(context: Context) {
                 db.runInTransaction {
                     val freshIds = dayPageDao.getByDate(date)?.pageIds.orEmpty()
                     freshIds.forEach { pageId ->
+                        UnsavedStrokes.retire(db, pageId)
                         strokeDao.deleteAllForPage(pageId)
                         imageDao.deleteAllForPage(pageId)
                         textAnnotationDao.deleteAllForPage(pageId)

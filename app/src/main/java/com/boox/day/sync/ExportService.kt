@@ -1,6 +1,7 @@
 package com.boox.day.sync
 
 import com.boox.day.data.db.KvProxy
+import com.boox.day.data.InkRecovery
 import android.content.Context
 import androidx.room.withTransaction
 import com.boox.day.BuildConfig
@@ -235,7 +236,8 @@ class ExportService(
                 .filter { it.syncStatus != SyncStatus.PENDING_DELETE }
                 .map { it.toBackup() })
         writeSection(writer, "settings", BackupSetting.serializer(),
-            db.kvDao().getAll().map { KvProxy.withoutSecrets(it).toBackup() })
+            db.kvDao().getAll().filterNot { it.key.startsWith(InkRecovery.RECEIPT_PREFIX) }
+                .map { KvProxy.withoutSecrets(it).toBackup() })
         val ocrPages = writeSection(writer, "ocrPages", BackupOcrPage.serializer(),
             db.unifiedOcrDao().getAllPages().map { it.toBackup() })
         val ocrTexts = writeOcrTexts(db, writer)

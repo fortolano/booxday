@@ -191,6 +191,16 @@ class MainActivity : ComponentActivity() {
                     GlobalAppSettings.update(mergedSettings)
                     GlobalAppSettings.loaded = true
                     com.boox.day.diagnostics.StartReport.mark("Settings loaded")
+                    // A worker can open the database before the message bar has a listener.
+                    val writing = com.boox.day.data.UnsavedStrokes
+                    if (writing.recoveryIncomplete) {
+                        SnackState.globalSnackFlow.tryEmit(com.boox.day.ui.SnackConf(
+                            text = "Some writing couldn't be recovered. The recovery copy was kept on this device.",
+                            duration = com.boox.day.ui.SnackConf.DURATION_ERROR
+                        ))
+                    } else if (writing.hasOutstandingEdits()) {
+                        writing.tell(false)
+                    }
                     if (outcome.fromStorage) {
                         Log.i(TAG, "Full settings loaded async from Room")
                     }

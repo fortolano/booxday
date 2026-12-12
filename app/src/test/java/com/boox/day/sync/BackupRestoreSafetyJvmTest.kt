@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.boox.day.data.InkRecovery
+import com.boox.day.data.UnsavedStrokes
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.Attachment
 import com.boox.day.data.db.DayPage
@@ -57,6 +59,25 @@ class BackupRestoreSafetyJvmTest {
     fun tearDown() {
         device.close()
         filesToDelete.forEach { it.delete() }
+    }
+
+    @Test
+    fun pendingHandwritingPreventsRestoreOverTheSamePage() = runBlocking {
+        val before = snapshot(device)
+        val copy = InkRecovery(context)
+        val line = stroke("device-page", "unsaved")
+        copy.write(line.pageId, InkRecovery.Batch(emptyList(), listOf(line), mapOf(line.id to "sample")))
+        try {
+            UnsavedStrokes.restore(context, device)
+            val backup = v3Backup(pages = listOf(pageJson("device-page")), strokes = emptyList())
+            val result = ImportService(context) { device }.restoreBackup(backup)
+            assertTrue(result is ImportService.ImportResult.Error && result.message.contains("Writing"))
+            assertEquals(before, snapshot(device))
+            assertEquals(listOf(line), UnsavedStrokes.overlay(line.pageId, emptyList()))
+        } finally {
+            UnsavedStrokes.resetForTest()
+            copy.discard(null)
+        }
     }
 
     @Test
@@ -169,6 +190,8 @@ class BackupRestoreSafetyJvmTest {
                 createdAt = 1_759_000_009_000, updatedAt = 1_759_000_009_000)
         )
         device.kvDao().set(Kv(key = "test-setting", value = """{"a":1}"""))
+        val local = Kv(InkRecovery.RECEIPT_PREFIX + "source", "1")
+        device.kvDao().set(local)
         val bulkStrokes = (0 until 300).map { stroke("device-page", id = "bulk-%04d".format(it), dx = (it % 40).toFloat()) }
         device.strokeDao().create(bulkStrokes)
 
@@ -179,6 +202,8 @@ class BackupRestoreSafetyJvmTest {
 
         val target = inMemoryDb()
         try {
+            val other = Kv(InkRecovery.RECEIPT_PREFIX + "destination", "1")
+            target.kvDao().set(other)
             val restore = ImportService(context) { target }.restoreBackup({ file.inputStream() })
             assertTrue("restore failed: $restore", restore is ImportService.ImportResult.Success)
             assertEquals(device.pageDao().getAllPages().sortedBy { it.id }, target.pageDao().getAllPages().sortedBy { it.id })
@@ -195,7 +220,7 @@ class BackupRestoreSafetyJvmTest {
             assertEquals(device.ImageDao().getAllImages(), target.ImageDao().getAllImages())
             assertEquals(device.attachmentDao().getAllAttachments(), target.attachmentDao().getAllAttachments())
             assertEquals(device.localEventDao().getAllEvents(), target.localEventDao().getAllEvents())
-            assertEquals(device.kvDao().getAll(), target.kvDao().getAll())
+            assertEquals((device.kvDao().getAll() - local + other).toSet(), target.kvDao().getAll().toSet())
             val preview = ImportService(context) { target }.previewBackup { file.inputStream() }.getOrThrow()
             assertEquals(device.strokeDao().getAllStrokes().size, preview.strokeCount)
         } finally {

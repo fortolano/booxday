@@ -370,6 +370,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // instead of silently wiping the database.
 
                     val database = builder.build()
+                    com.boox.day.data.UnsavedStrokes.restore(context.applicationContext, database)
                     INSTANCE = database
                     return database
                 }

@@ -1148,6 +1148,18 @@ class MultiDeviceSyncSimulationTest {
         palma.db.strokeDao().deleteAll(listOf("s1"))
         palma.db.strokeDao().create(makeStroke("s1", "p1", 310f, 410f, 400f, 500f))
         assertTrue(palma.sync() is SyncRunResult.Success)
+        // The incoming move waits, with its cursor, until the pending local edit is resolved.
+        val pending = com.boox.day.data.UnsavedStrokes
+        val save = pending.save
+        try {
+            pending.save = { _, _, _, _ -> throw java.io.IOException() }
+            pending.write(context, "p1", listOf("s1"), emptyList())
+            miniC.sync()
+            assertEquals(10f, miniC.db.strokeDao().getById("s1").left, 0.5f)
+        } finally {
+            pending.resetForTest()
+            pending.save = save
+        }
         assertTrue(miniC.sync() is SyncRunResult.Success)
         assertTrue("The moved stroke must not be deleted on the peer", hasStroke(miniC, "s1"))
         assertEquals("The peer must show the stroke at its new place", 310f, miniC.db.strokeDao().getById("s1").left, 0.5f)

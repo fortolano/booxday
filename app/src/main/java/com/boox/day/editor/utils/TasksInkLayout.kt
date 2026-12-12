@@ -60,9 +60,9 @@ object TasksInkLayout {
         if (doneThisRun || canvasHeight <= topOffset + ROWS) return false
         // Full screen Tasks (Oct 2026): a day on pages of more rows; its ink is checked at the next start
         if (com.boox.day.tasks.TaskPagination.current != null) return false
-        doneThisRun = true
-
         val db = AppDatabase.getDatabase(context)
+        if (com.boox.day.data.UnsavedStrokes.hasFailedSaves()) return false
+        doneThisRun = true
         val rows = LocalDeviceGeometry.fromDevice(context).taskRows().copy(canvasHeight = canvasHeight, topOffset = topOffset)
         val settings = GlobalAppSettings.current
         val oldHeight = settings.tasksInkCanvasHeight

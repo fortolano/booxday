@@ -158,6 +158,24 @@ class TaskPaginationTest {
     }
 
     @Test
+    fun fullScreenWaitsForTheAffectedPagesHandwriting() {
+        val pages = seedDay(db)
+        val before = db.taskDao().getTasksForDay(DATE)
+        val pending = com.boox.day.data.UnsavedStrokes
+        val save = pending.save
+        try {
+            pending.save = { _, _, _, _ -> throw java.io.IOException() }
+            pending.write(ApplicationProvider.getApplicationContext(), pages[1], emptyList(), listOf(strokeInRow(pages[1], 0)))
+            assertNull(expand(pages))
+            assertEquals(before, db.taskDao().getTasksForDay(DATE))
+        } finally {
+            pending.resetForTest()
+            pending.save = save
+        }
+        assertNotNull(expand(pages))
+    }
+
+    @Test
     fun aDayWhoseRowsDontFitIsLeftAlone() {
         val pages = seedDay(db)
         db.taskDao().insertAll(listOf(Task(dayDate = DATE, taskPageIndex = 0, rowIndex = 12, pageId = pages[0])))

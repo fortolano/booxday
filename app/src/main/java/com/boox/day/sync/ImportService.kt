@@ -2,6 +2,8 @@ package com.boox.day.sync
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.boox.day.data.InkRecovery
+import com.boox.day.data.UnsavedStrokes
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.Attachment
 import com.boox.day.data.db.DayPage
@@ -335,6 +337,10 @@ class ImportService(
             //    Foreign keys are checked once all rows are in (v2 files list tasks before
             //    pages), and checked explicitly so a violation rolls back instead of failing COMMIT.
             val counts = db.withTransaction {
+                if (("pages" in check.present || "strokes" in check.present || "tasks" in check.present) &&
+                    UnsavedStrokes.hasOutstandingEdits()) {
+                    throw BackupRejected("Writing is still being saved. Try restoring again once your writing is saved.")
+                }
                 val sql = db.openHelper.writableDatabase
                 sql.execSQL("PRAGMA defer_foreign_keys = ON")
                 // Suppress Multi-Device Sync delete triggers during restore and drop stale local sync state (AC-11)
@@ -371,7 +377,11 @@ class ImportService(
                     db.taskInkOriginDao().clearAllHlc()
                     if (clearExisting) {
                         for (section in CLEAR_ORDER) {
-                            if (section in check.present) {
+                            if (section !in check.present) continue
+                            if (section == "settings") {
+                                // These receipts refer only to local files, never to the planner in a backup.
+                                sql.execSQL("DELETE FROM Kv WHERE `key` NOT GLOB ?", arrayOf(InkRecovery.RECEIPT_PREFIX + "*"))
+                            } else {
                                 sql.execSQL("DELETE FROM `${SECTION_TABLES.getValue(section)}`")
                             }
                         }
@@ -729,7 +739,9 @@ class ImportService(
                     db.localCalendarDao().insert(it.toEntity())
                 }
                 "localEvents" -> forEachElement(reader, key, BackupLocalEvent.serializer()) { db.localEventDao().insert(it.toEntity()) }
-                "settings" -> forEachElement(reader, key, BackupSetting.serializer()) { db.kvDao().set(Kv(key = it.key, value = it.value)) }
+                "settings" -> forEachElement(reader, key, BackupSetting.serializer()) {
+                    if (!it.key.startsWith(InkRecovery.RECEIPT_PREFIX)) db.kvDao().set(Kv(key = it.key, value = it.value))
+                }
                 "ocrPages" -> forEachElement(reader, key, BackupOcrPage.serializer()) { db.unifiedOcrDao().upsertOcrPage(it.toEntity()) }
                 "ocrTexts" -> forEachElement(reader, key, BackupOcrText.serializer()) { db.unifiedOcrDao().upsertOcrText(it.toEntity()) }
                 "summaryCache" -> forEachElement(reader, key, BackupSummary.serializer()) { db.summaryCacheDao().save(it.toEntity()) }

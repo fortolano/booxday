@@ -3,6 +3,7 @@ package com.boox.day.data.db
 import android.content.Context
 import androidx.compose.ui.geometry.Offset
 import androidx.room.*
+import com.boox.day.data.UnsavedStrokes
 import com.boox.day.editor.utils.Pen
 import kotlinx.serialization.SerialName
 import java.util.Date
@@ -185,7 +186,26 @@ interface StrokeDao {
 }
 
 class StrokeRepository(context: Context) {
-    var db = AppDatabase.getDatabase(context).strokeDao()
+    private val database = AppDatabase.getDatabase(context)
+    var db = database.strokeDao()
+
+    private fun removing(pageId: String?, ids: List<String>, action: () -> Unit) {
+        if (!UnsavedStrokes.hasFailedSaves()) return action()
+        database.runInTransaction {
+            UnsavedStrokes.retireRemoved(database, pageId, ids)
+            action()
+        }
+    }
+
+    /** Recognition must never remove either the original or its recovery copy
+     * before the replacement text is safely stored. */
+    internal suspend fun replaceWithText(ids: List<String>, annotation: TextAnnotation) {
+        database.withTransaction {
+            database.textAnnotationDao().insert(annotation)
+            deleteByIdsOnPage(annotation.pageId, ids)
+        }
+        com.boox.day.data.PageDataManager.removeStrokes(ids, annotation.pageId)
+    }
 
     fun create(stroke: Stroke): Long {
         return db.create(stroke)
@@ -200,12 +220,12 @@ class StrokeRepository(context: Context) {
     }
 
     fun deleteAll(ids: List<String>) {
-        return db.deleteAll(ids)
+        removing(null, ids) { db.deleteAll(ids) }
     }
 
     /** Deletes the given strokes only where they belong to [pageId] (see StrokeDao.deleteByIdsOnPage). */
     fun deleteByIdsOnPage(pageId: String, ids: List<String>) {
-        db.deleteByIdsOnPage(pageId, ids)
+        removing(pageId, ids) { db.deleteByIdsOnPage(pageId, ids) }
     }
 
     /**
@@ -213,7 +233,7 @@ class StrokeRepository(context: Context) {
      * Wraps the transactional DAO method for safe stroke migration.
      */
     fun migrateStrokes(sourceIds: List<String>, newStrokes: List<Stroke>) {
-        db.migrateStrokes(sourceIds, newStrokes)
+        removing(null, sourceIds) { db.migrateStrokes(sourceIds, newStrokes) }
     }
 
     fun getStrokeWithPointsById(strokeId: String): Stroke {

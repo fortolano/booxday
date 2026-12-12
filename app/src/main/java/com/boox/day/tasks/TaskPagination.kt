@@ -349,6 +349,9 @@ object TaskPagination {
             }
         }
 
+        // Reflow reads the stored geometry only. Never move a row out from under a pending edit.
+        if (pageOfIndex.values.any(com.boox.day.data.UnsavedStrokes::hasPending)) return null
+
         // Ink by slot (its dominant row); undecodable strokes can't be rewritten and stay where they are
         val fromHeight = topOffset + fromRows * rowHeight
         val inkOfSlot = HashMap<Int, MutableList<Stroke>>()

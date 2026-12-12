@@ -253,6 +253,15 @@ class DeviceSyncApplier(
             throw SyncApplyDeferredException("A Tasks day is open in full screen")
         }
 
+        // Keep the batch and cursor together until recovery has put the latest local ink
+        // back into Room. In particular, a local retry must not undo an incoming deletion.
+        if (com.boox.day.data.UnsavedStrokes.hasFailedSaves() && orderedOps.any {
+                it.type == DeviceSyncOpType.STROKE_ADD || it.type == DeviceSyncOpType.STROKE_DELETE ||
+                    it.type == DeviceSyncOpType.PAGE_DELETE || it.type == DeviceSyncOpType.DAY_PAGE_DELETE ||
+                    it.type == DeviceSyncOpType.TASK_UPSERT || it.type == DeviceSyncOpType.TASK_MOVE ||
+                    it.type == DeviceSyncOpType.TASK_DELETE
+            }) throw SyncApplyDeferredException("Waiting for local handwriting to save")
+
         DeviceSyncSchema.runWithRemoteApplyGuard(db) {
             val syncDao = db.deviceSyncDao()
             val geometry = geometryProvider()

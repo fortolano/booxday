@@ -164,7 +164,7 @@ class BooxDayApp : Application() {
             com.boox.day.ui.SnackState.globalSnackFlow.tryEmit(
                 com.boox.day.ui.SnackConf(
                     text = if (saved) "Your writing is saved now."
-                    else "Your last writing isn't saved yet. Free up storage. BooxDay keeps trying.",
+                    else "Writing isn't saved yet. Keep BooxDay open and free up storage. We'll keep trying.",
                     duration = com.boox.day.ui.SnackConf.DURATION_ERROR
                 )
             )

@@ -883,16 +883,6 @@ fun SharedToolbar(
                         val bounds = calculateStrokesBoundingBox(handwritingRequest.strokes)
                         val pageId = activeState.currentPageId
 
-                        // Remove from PageDataManager first (for immediate UI update)
-                        action.strokeIds.forEach { strokeId ->
-                            com.boox.day.data.PageDataManager.removeStroke(pageId, strokeId)
-                        }
-
-                        // Delete the original strokes from database
-                        scope.launch(Dispatchers.IO) {
-                            activeState.appRepository.strokeRepository.deleteAll(action.strokeIds)
-                        }
-
                         // Convert markdown to plain text + rich text spans
                         val (plainText, spans) = RichTextConverter.markdownToSpans(action.text)
                         val spansJson = if (spans.isNotEmpty()) {
@@ -915,26 +905,33 @@ fun SharedToolbar(
                             spans = spansJson
                         )
 
-                        // SELECT the text box immediately so toolbar appears
+                        // Keep the toolbar and pen response immediate. A delayed commit
+                        // must never select this box over a newer selection.
                         activeState.textBoxState.selectTextBox(annotation)
-
-                        // CRITICAL: Disable drawing IMMEDIATELY
                         activeState.isDrawing = false
-
-                        // Save to database for persistence
-                        scope.launch(Dispatchers.IO) {
-                            textAnnotationRepository.insert(annotation)
+                        val repository = activeState.appRepository.strokeRepository
+                        com.boox.day.data.PagePersistenceWriter.submit("replace handwriting with text") {
+                            try {
+                                require(handwritingRequest.strokes.all { it.pageId == pageId })
+                                repository.replaceWithText(action.strokeIds, annotation)
+                            } catch (e: Exception) {
+                                scope.launch {
+                                    if (activeState.currentPageId == pageId &&
+                                        activeState.textBoxState.selectedTextBox?.id == annotation.id) {
+                                        activeState.textBoxState.selectTextBox(null)
+                                        activeState.checkForSelectionsAndMenus()
+                                    }
+                                    android.widget.Toast.makeText(context, "Couldn't replace your writing. Try again.",
+                                        android.widget.Toast.LENGTH_LONG).show()
+                                    DrawCanvas.forceUpdate.emit(null)
+                                }
+                                throw e
+                            }
+                            scope.launch {
+                                if (activeState.currentPageId == pageId) DrawCanvas.forceUpdate.emit(null)
+                            }
+                            TextAnnotationIndexer.getInstanceOrNull()?.onAnnotationChanged(annotation)
                         }
-
-                        // Index for semantic search
-                        TextAnnotationIndexer.getInstanceOrNull()?.onAnnotationChanged(annotation)
-
-                        // Trigger canvas refresh
-                        scope.launch {
-                            DrawCanvas.forceUpdate.emit(null)
-                        }
-
-                        toolbarLog.i("Handwriting replaced (${action.text.length} chars)")
                     }
                     is RecognitionAction.PlaceOnCurrentPage -> {
                         // Only restore selection if this was from lasso (strokes hidden during selection)
