@@ -55,6 +55,13 @@ class PreciseEraserTest {
         assertNull(cross(200f).cut(line()))
         assertNull(PreciseEraser(emptyList(), 5f).cut(line()))
     }
+    @Test fun distantEndpointsDoNotHideAHitInTheMiddleOfTheTrail() {
+        val eraser = PreciseEraser(listOf(
+            SimplePointF(600f, 100f), SimplePointF(105f, 0f), SimplePointF(600f, -100f)
+        ), 5f)
+        assertEquals(99f, eraser.cut(line())!!.single().points.last().x, 0.001f)
+        assertNull(eraser.cut(stroke(listOf(StrokePoint(-500f, 50f)))))
+    }
     @Test fun stationaryEraserCutsLineAndDeletesOnlyTouchedDot() {
         val eraser = PreciseEraser(listOf(SimplePointF(50f, 0f)), 5f)
         assertEquals(2, eraser.cut(line())!!.size)

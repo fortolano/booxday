@@ -11,6 +11,10 @@ import kotlin.math.*
 internal class PreciseEraser(points: List<SimplePointF>, private val radius: Float) {
     private data class Sweep(val x: Double, val y: Double, val endX: Double, val endY: Double)
     private data class Interval(val start: Double, val end: Double)
+    private val minX = points.minOfOrNull { it.x.toDouble() } ?: 0.0
+    private val maxX = points.maxOfOrNull { it.x.toDouble() } ?: 0.0
+    private val minY = points.minOfOrNull { it.y.toDouble() } ?: 0.0
+    private val maxY = points.maxOfOrNull { it.y.toDouble() } ?: 0.0
     private val sweeps = if (points.size == 1) listOf(
         Sweep(points[0].x.toDouble(), points[0].y.toDouble(), points[0].x.toDouble(), points[0].y.toDouble())
     ) else points.zipWithNext { a, b -> Sweep(a.x.toDouble(), a.y.toDouble(), b.x.toDouble(), b.y.toDouble()) }
@@ -22,6 +26,9 @@ internal class PreciseEraser(points: List<SimplePointF>, private val radius: Flo
         if (sweeps.isEmpty() || stroke.points.isEmpty()) return null
         // Include the ink's round end cap so it does not protrude back into the erased strip.
         val r = radius.toDouble() + stroke.size / 2.0
+        // Reject distant ink once per stroke before allocating and filtering individual sweeps.
+        if (maxX + r < stroke.left || minX - r > stroke.right ||
+            maxY + r < stroke.top || minY - r > stroke.bottom) return null
         val nearby = sweeps.filter {
             max(it.x, it.endX) + r >= stroke.left && min(it.x, it.endX) - r <= stroke.right &&
                 max(it.y, it.endY) + r >= stroke.top && min(it.y, it.endY) - r <= stroke.bottom
