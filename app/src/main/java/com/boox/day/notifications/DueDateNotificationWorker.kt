@@ -93,13 +93,10 @@ class DueDateNotificationWorker(
             Log.d(TAG, "Fallback: Task $taskId has no due date")
             return
         }
-        // This job was queued for the reminder time the row had then. The row is read again
-        // (Dec 2026): when its reminder is now later (changed on another tablet, or another task
-        // sits in the row), this is the old time, and the job queued for the new time shows it.
-        if (isBeforeItsReminder(task, settings.defaultTaskReminderHour, settings.defaultTaskReminderMinute, System.currentTimeMillis())) {
-            Log.d(TAG, "Fallback: Task $taskId is due later now; this is its old reminder time")
-            return
-        }
+        if (!matchesReminder(task, settings,
+                inputData.getLong(TaskNotificationScheduler.EXTRA_TRIGGER, 0L),
+                inputData.getString(TaskNotificationScheduler.EXTRA_SYNC_TASK_ID)
+            )) return
 
         NotificationHelper(applicationContext).showTaskReminderNotification(task)
     }
@@ -180,9 +177,22 @@ class DueDateNotificationWorker(
 
 /** True when [task]'s reminder time, as the row says now, is still more than a minute away. */
 internal fun isBeforeItsReminder(task: Task, defaultHour: Int, defaultMinute: Int, nowMs: Long): Boolean {
-    val day = com.boox.day.data.db.TaskDueDates.toLocalDate(task.dueDay) ?: return false
+    val triggerMs = reminderAt(task, defaultHour, defaultMinute) ?: return false
+    return triggerMs - nowMs > 60_000L
+}
+
+internal fun reminderAt(task: Task, defaultHour: Int, defaultMinute: Int): Long? {
+    val day = com.boox.day.data.db.TaskDueDates.toLocalDate(task.dueDay) ?: return null
     val time = task.reminderMinuteOfDay?.let { java.time.LocalTime.of(it / 60, it % 60) }
         ?: java.time.LocalTime.of(defaultHour.coerceIn(0, 23), defaultMinute.coerceIn(0, 59))
-    val triggerMs = day.atTime(time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-    return triggerMs - nowMs > 60_000L
+    return day.atTime(time).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+}
+
+/** Older queued jobs lack the expected time and task identity. Retain their early-delivery guard. */
+internal fun matchesReminder(task: Task, settings: AppSettings, trigger: Long, syncTaskId: String?): Boolean {
+    if (task.isCompleted || task.dueDay == null || (syncTaskId != null && syncTaskId != task.syncTaskId)) return false
+    val hour = settings.defaultTaskReminderHour
+    val minute = settings.defaultTaskReminderMinute
+    if (trigger != 0L && trigger != reminderAt(task, hour, minute)) return false
+    return !isBeforeItsReminder(task, hour, minute, System.currentTimeMillis())
 }

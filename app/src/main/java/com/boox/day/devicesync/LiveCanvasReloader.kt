@@ -24,7 +24,8 @@ data class RemoteApplySummary(
     val modifiedMemoDays: Set<String> = emptySet(),
     val modifiedTaskDays: Set<String> = emptySet(),
     val modifiedEventDays: Set<String> = emptySet(),
-    val settingsChanged: Boolean = false
+    val settingsChanged: Boolean = false,
+    val reminders: ReminderChanges = ReminderChanges()
 ) {
     val hasChanges: Boolean
         get() = appliedOps > 0 ||
@@ -32,7 +33,7 @@ data class RemoteApplySummary(
             modifiedMemoDays.isNotEmpty() ||
             modifiedTaskDays.isNotEmpty() ||
             modifiedEventDays.isNotEmpty() ||
-            settingsChanged
+            settingsChanged || reminders.hasChanges
 }
 
 /**
@@ -65,13 +66,9 @@ class LiveCanvasReloader(
         // Scores worked out from the old rows (a priority changed on another tablet)
         runCatching { com.boox.day.ai.intelligence.IntelligenceCache.invalidateAll() }
     },
-    /**
-     * Reminders are set again from the rows as they are now (Dec 2026). A due day or time changed
-     * or added on another tablet kept its old reminder, or got none, until the app was started again.
-     */
-    private val rescheduleReminders: () -> Unit = {
-        com.boox.day.notifications.NotificationRescheduleWorker.enqueue(
-            context, com.boox.day.notifications.NotificationRescheduleWorker.REASON_SYNC
+    private val rescheduleReminders: (ReminderChanges) -> Unit = { changes ->
+        com.boox.day.notifications.NotificationRescheduleWorker.enqueueSync(
+            context, changes.taskIds, changes.eventIds, changes.taskSettingsChanged, changes.eventSettingsChanged
         )
     }
 ) {
@@ -111,8 +108,8 @@ class LiveCanvasReloader(
         }
 
         // Not held back with the redraw: reminders belong to the rows, not to the screen
-        if (summary.modifiedTaskDays.isNotEmpty() || summary.modifiedEventDays.isNotEmpty() || summary.settingsChanged) {
-            runCatching { rescheduleReminders() }
+        if (summary.reminders.hasChanges) {
+            runCatching { rescheduleReminders(summary.reminders) }
         }
 
         // Queue reflowed task days unconditionally until full-screen reflow exits

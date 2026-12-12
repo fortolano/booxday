@@ -74,7 +74,8 @@ class CompactionManager(
         bumpRestoreEpoch: Boolean = false
     ): CompactionResult {
         val now = clock()
-        if (!force && identityStore.lastCompactionAt > 0L &&
+        val coverOnly = identityStore.needsCoverageSnapshot && !bumpRestoreEpoch
+        if (!force && !coverOnly && identityStore.lastCompactionAt > 0L &&
             (now - identityStore.lastCompactionAt) < minIntervalBetweenCompactionsMs
         ) {
             return CompactionResult.Skipped
@@ -89,7 +90,7 @@ class CompactionManager(
         val identity = identityStore.ensureIdentity()
         val deviceId = identity.deviceId
 
-        if (!force) {
+        if (!force && !coverOnly) {
             // This runs after EVERY sync cycle, so "nothing to do" must cost no network call: the op
             // files not yet covered by a snapshot are counted from what the cycle already read
             // (each device's last number minus the number the last snapshot covers).
@@ -105,9 +106,10 @@ class CompactionManager(
         }
         lastAttemptAt = now
 
-        val ownOpFiles = transport.listOpFiles(deviceId, afterSeq = 0L)
+        val ownOpFiles = if (coverOnly) emptyList() else transport.listOpFiles(deviceId, afterSeq = 0L)
         val currentRemoteManifest = transport.readManifest()
         val baseManifest = currentRemoteManifest?.content ?: manifest
+        if (baseManifest.syncSpaceId != manifest.syncSpaceId) return CompactionResult.Aborted("Sync space changed")
         if (!bumpRestoreEpoch) {
             // A snapshot replaces the previous one for every tablet that joins later, so it may only be
             // made from a database that holds at least what the previous one held: the restored backup
@@ -134,8 +136,8 @@ class CompactionManager(
         }
 
         // Prune local tombstones older than retention window before snapshotting
-        val retentionCutoff = now - tombstoneRetentionMs
-        syncDao.pruneTombstonesOlderThan(retentionCutoff)
+        val retentionCutoff = if (coverOnly) 0L else now - tombstoneRetentionMs
+        if (!coverOnly) syncDao.pruneTombstonesOlderThan(retentionCutoff)
 
         val (snapshotOps, snapshotTombstones) = buildCanonicalSnapshotContents(retentionCutoff, now)
         // Full screen may have been opened while the cloud was being read: what was just read
@@ -186,6 +188,14 @@ class CompactionManager(
             is RemoteWriteResult.PreconditionFailed, is RemoteWriteResult.AlreadyExists -> {
                 return CompactionResult.Aborted("Manifest updated concurrently by another device")
             }
+        }
+
+        if (coverOnly) {
+            // A fresh space can start at e.g. 41. Supply an authoritative baseline without
+            // treating the unused numbers as proof that any remote history may be pruned.
+            identityStore.needsCoverageSnapshot = false
+            lastAttemptAt = 0L
+            return CompactionResult.Compacted(nextEpoch, snapshotOps.size, snapshotTombstones.size, 0)
         }
 
         // Safely prune ONLY own op files acked by every active peer (seen within activePeerWindowMs)

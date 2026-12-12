@@ -185,6 +185,12 @@ class DeviceIdentityStore internal constructor(
         get() = prefs.getLong(KEY_LAST_UPLOADED_SEQ, 0L)
         set(value) { prefs.edit().putLong(KEY_LAST_UPLOADED_SEQ, value).commit() }
 
+    // A writer entering a new space with a global upload counter must publish a baseline
+    // for that space. A failed upload leaves this request pending for the next sync.
+    var needsCoverageSnapshot: Boolean
+        get() = syncSpaceId?.let { it == prefs.getString(KEY_COVERAGE_SPACE, null) } == true
+        set(value) { prefs.edit().putString(KEY_COVERAGE_SPACE, if (value) syncSpaceId else null).commit() }
+
     /** The sync space the local cursors, entity hashes and outbox belong to (kept when sync is turned off). */
     var lastJoinedSpaceId: String?
         get() = prefs.getString(KEY_LAST_JOINED_SPACE_ID, null)?.takeIf { it.isNotBlank() }
@@ -290,13 +296,13 @@ class DeviceIdentityStore internal constructor(
      * A number missing from a peer's update files: [missingSeq] is not listed although a later one
      * is (Dec 2026). The pull stops in front of it, because reading on would leave that change
      * out for good. A cloud listing can leave a file out for a moment, so the next pulls look
-     * again. A file that stays missing ([GAP_SIGHTINGS] pulls over at least [GAP_WAIT_MS]) is
-     * really gone, and the pull goes on without it, as it always did.
+     * again. Older devices can legitimately use a number in another space. After the grace
+     * period, show later changes but never acknowledge a number on the strength of time alone.
      *
      * @return true when the pull may go on past the missing number
      */
     fun mayPassGap(peerDeviceId: String, missingSeq: Long, nowMs: Long): Boolean {
-        val key = KEY_PEER_GAP_PREFIX + peerDeviceId
+        val key = gapKey(peerDeviceId)
         val parts = prefs.getString(key, null)?.split('|')?.mapNotNull { it.toLongOrNull() }
         val known = parts?.takeIf { it.size == 3 && it[0] == missingSeq }
         val firstSeen = known?.get(1) ?: nowMs
@@ -305,10 +311,27 @@ class DeviceIdentityStore internal constructor(
         return sightings >= GAP_SIGHTINGS && nowMs - firstSeen >= GAP_WAIT_MS
     }
 
-    /** The peer's files are in order again (or the missing one was passed): nothing is waited for. */
+    private fun gapKey(peerDeviceId: String) = "$KEY_PEER_GAP_PREFIX$syncSpaceId/$peerDeviceId"
+
+    // Just a download cache. Room's cursor remains before the hole. When the missing prefix
+    // arrives, replay from the cursor regardless of this cache, including any dependent writes.
+    fun stagedFiles(peerDeviceId: String): Set<String> =
+        prefs.getStringSet(gapKey(peerDeviceId) + "/staged", null).orEmpty()
+
+    fun rememberStagedFiles(peerDeviceId: String, files: Set<String>) {
+        prefs.edit().putStringSet(gapKey(peerDeviceId) + "/staged", files).apply()
+    }
+
     fun clearGap(peerDeviceId: String) {
-        val key = KEY_PEER_GAP_PREFIX + peerDeviceId
-        if (prefs.contains(key)) prefs.edit().remove(key).apply()
+        val key = gapKey(peerDeviceId)
+        if (prefs.contains(key) || prefs.contains("$key/staged")) {
+            prefs.edit().remove(key).remove("$key/staged").apply()
+        }
+    }
+
+    fun clearGaps() {
+        val keys = prefs.all.keys.filter { it.startsWith(KEY_PEER_GAP_PREFIX) }
+        if (keys.isNotEmpty()) prefs.edit().apply { keys.forEach { remove(it) } }.apply()
     }
 
     fun recordSyncSuccess(nowMs: Long = System.currentTimeMillis()) {
@@ -384,6 +407,7 @@ class DeviceIdentityStore internal constructor(
         private const val KEY_SYNC_SPACE_ID = "sync_space_id"
         private const val KEY_SYNC_ROOT_ID = "sync_root_id"
         private const val KEY_LAST_UPLOADED_SEQ = "last_uploaded_seq"
+        private const val KEY_COVERAGE_SPACE = "coverage_space"
         private const val KEY_LAST_HLC = "last_hlc"
         private const val KEY_LAST_SYNC_AT = "last_sync_at"
         private const val KEY_LAST_SYNC_ERROR = "last_sync_error"
@@ -396,7 +420,7 @@ class DeviceIdentityStore internal constructor(
         private const val KEY_DUPLICATE_SEQ_RECOVERED_V1 = "duplicate_seq_recovered_v1"
         private const val KEY_LAST_REMOTE_PEEK_FP = "last_remote_peek_fp"
         private const val KEY_PEER_GAP_PREFIX = "peer_gap_"
-        /** A missing update file is waited for this many pulls and at least this long before it counts as gone. */
+        /** Wait this many pulls and at least this long before staging independent later files. */
         const val GAP_SIGHTINGS = 3L
         const val GAP_WAIT_MS = 10 * 60_000L
         private const val KEY_LAST_JOINED_SPACE_ID = "last_joined_space_id"

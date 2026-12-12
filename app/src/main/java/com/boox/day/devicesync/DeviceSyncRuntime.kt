@@ -289,7 +289,7 @@ object DeviceSyncRuntime {
         val peerRetryAt = DeviceSyncEngine.nextPeerRetryAt
         val peerRetryDue = peerRetryAt in 1..now
         if (peerRetryDue) DeviceSyncEngine.peerRetryStarted()
-        if (pending > 0 || store.descriptorDirty || peerRetryDue || !store.duplicateSeqRecoveredV1) {
+        if (pending > 0 || store.descriptorDirty || store.needsCoverageSnapshot || peerRetryDue || !store.duplicateSeqRecoveredV1) {
             val res = syncNow(app)
             return@withContext res is SyncRunResult.Success && (res.pulledOps > 0 || res.pushedOps > 0)
         }
@@ -468,7 +468,8 @@ object DeviceSyncRuntime {
                     }
                 }
                 is SyncRunResult.Failed -> {
-                    if (store.consecutiveFailures >= 2) {
+                    lastSyncSummary = null
+                    if (result.cause != null && store.consecutiveFailures >= 2) {
                         clearCachedTransport()
                     }
                 }
@@ -621,6 +622,7 @@ object DeviceSyncRuntime {
             }
         }
         db.deviceSyncDao().deletePeerCursor(peerDeviceId)
+        store.clearGap(peerDeviceId)
         store.lastRemotePeekFingerprint = null
         refreshStatusSnapshot(app)
     }.await()
@@ -645,6 +647,7 @@ object DeviceSyncRuntime {
             db.runInTransaction {
                 db.deviceSyncDao().clearAllPeerCursors()
             }
+            store.clearGaps()
             store.pausedReason = SyncPausedReason.NONE
             store.pendingMassDeleteCount = 0
             store.lastRemotePeekFingerprint = null
@@ -666,6 +669,7 @@ object DeviceSyncRuntime {
         val store = DeviceIdentityStore.get(app)
         syncMutex.withLock {
             DeviceSyncEngine.resetLocalSyncTables(db)
+            store.clearGaps()
             store.preSyncBaselinePending = true
             store.syncSpaceId = null
             store.syncRootId = null

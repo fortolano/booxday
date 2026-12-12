@@ -137,6 +137,19 @@ class TaskSyncNoDuplicateLoopTest {
         assertEquals("Device B must queue 0 duplicate creates to Google Tasks", 0, scanResult.queued)
         assertEquals(0, dbB.taskSyncDao().getOutbox().size)
 
+        // Switching the destination on one tablet must not let the other retarget it.
+        val local = linkOnB.copy(accountEmail = "other@example.test", remoteId = "other-remote")
+        dbB.taskDao().dropSyncLink(taskOnB.id)
+        dbB.taskSyncDao().insertLink(local)
+        assertTrue(engineB.syncNow() is SyncRunResult.Success)
+        assertTrue(engineA.syncNow() is SyncRunResult.Success)
+        assertEquals("gtask-remote-42", dbA.taskSyncDao().getLink(taskA.id)?.remoteId)
+        dbA.taskDao().setPriority(taskA.id, "A")
+        assertTrue(engineA.syncNow() is SyncRunResult.Success)
+        assertTrue(engineB.syncNow() is SyncRunResult.Success)
+        assertEquals("A", dbB.taskDao().getById(taskOnB.id)?.priority)
+        assertEquals(local, dbB.taskSyncDao().getLink(taskOnB.id))
+
         // Now Device A clears the task (local clear emits TASK_DELETE to Multi-Device Sync)
         dbA.taskDao().clearTaskMetadata(taskA.id)
         assertTrue(engineA.syncNow() is SyncRunResult.Success)

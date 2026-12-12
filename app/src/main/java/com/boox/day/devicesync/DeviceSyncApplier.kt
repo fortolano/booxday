@@ -98,16 +98,27 @@ class DeviceSyncApplier(
         encodeDefaults = true
     }
 
-    /**
-     * @param skipFailingOps false: an op that can't be written aborts the whole batch (cursor stays,
-     *   the batch is tried again). true: such an op is logged and left out, used only after the same
-     *   batch failed repeatedly, so one bad op can't block a peer forever.
-     */
+    /** Only independent content may be shown ahead of a missing file. Stage all or none. */
+    internal fun canStage(batch: SyncBatchEnvelope): Boolean = batch.ops.all { op ->
+        when (op.type) {
+            DeviceSyncOpType.TASK_UPSERT -> decodePayload<TaskPayload>(op)?.let {
+                it.parentSyncTaskId == null && it.templateId == null && it.externalSyncLink == null
+            } == true
+            DeviceSyncOpType.PAGE_UPSERT -> decodePayload<PagePayload>(op)?.let {
+                it.notebookId == null && it.parentFolderId == null && it.linkedEventRef == null
+            } == true
+            // Day pages can create bare page rows. Task ink is stored by stable task identity,
+            // even when its row is still in transit. Neither requires a parent to be present.
+            DeviceSyncOpType.DAY_PAGE_UPSERT, DeviceSyncOpType.STROKE_ADD -> true
+            else -> false
+        }
+    }
+
+    /** The cursor and every write in this file commit together, including on repeated retries. */
     suspend fun applyBatch(
         envelope: SyncBatchEnvelope,
         peerCursorUpdate: SyncPeerCursor? = null,
         allowMassDeletes: Boolean = false,
-        skipFailingOps: Boolean = false,
         /**
          * The last upload of this tablet the sender had read, by its own record in the cloud; null
          * when not known. Ink this tablet uploaded after that was not on the sender's screen when
@@ -119,8 +130,7 @@ class DeviceSyncApplier(
         ops = envelope.ops.also { this.senderHasReadMySeq = senderHasReadMySeq },
         tombstones = emptyList(),
         peerCursorUpdate = peerCursorUpdate,
-        allowMassDeletes = allowMassDeletes,
-        skipFailingOps = skipFailingOps
+        allowMassDeletes = allowMassDeletes
     ).also { outcome ->
         // What the sender found while it applied: the same offer on this tablet. The note it moves
         // is the sender's, the one that reached the cloud second.
@@ -143,16 +153,14 @@ class DeviceSyncApplier(
     suspend fun applySnapshot(
         snapshot: SyncSnapshotEnvelope,
         peerCursorsToUpdate: List<SyncPeerCursor> = emptyList(),
-        allowMassDeletes: Boolean = false,
-        skipFailingOps: Boolean = false
+        allowMassDeletes: Boolean = false
     ): ApplyOutcome = applyInternal(
         remoteDeviceId = snapshot.createdByDeviceId,
         ops = snapshot.ops,
         tombstones = snapshot.tombstones,
         peerCursorUpdate = null,
         extraPeerCursors = peerCursorsToUpdate,
-        allowMassDeletes = allowMassDeletes,
-        skipFailingOps = skipFailingOps
+        allowMassDeletes = allowMassDeletes
     )
 
     private suspend fun applyInternal(
@@ -161,8 +169,7 @@ class DeviceSyncApplier(
         tombstones: List<SyncTombstoneWire>,
         peerCursorUpdate: SyncPeerCursor?,
         extraPeerCursors: List<SyncPeerCursor> = emptyList(),
-        allowMassDeletes: Boolean,
-        skipFailingOps: Boolean = false
+        allowMassDeletes: Boolean
     ): ApplyOutcome {
         // "Applied" is only ever reported by applyBlocking itself. The write queue swallows what a
         // write throws, so the failure is carried out by hand: reporting a rolled-back batch as
@@ -177,8 +184,7 @@ class DeviceSyncApplier(
                     tombstones = tombstones,
                     peerCursorUpdate = peerCursorUpdate,
                     extraPeerCursors = extraPeerCursors,
-                    allowMassDeletes = allowMassDeletes,
-                    skipFailingOps = skipFailingOps
+                    allowMassDeletes = allowMassDeletes
                 )
             } catch (t: Throwable) {
                 failure = t
@@ -205,8 +211,7 @@ class DeviceSyncApplier(
         tombstones: List<SyncTombstoneWire>,
         peerCursorUpdate: SyncPeerCursor?,
         extraPeerCursors: List<SyncPeerCursor>,
-        allowMassDeletes: Boolean,
-        skipFailingOps: Boolean
+        allowMassDeletes: Boolean
     ): ApplyOutcome {
         // 1. Pre-check Mass-Delete Circuit Breaker before mutating DB (AC-5, §7.2)
         if (!allowMassDeletes) {
@@ -230,6 +235,7 @@ class DeviceSyncApplier(
         val modifiedTaskDays = LinkedHashSet<String>()
         val modifiedEventDays = LinkedHashSet<String>()
         var settingsChanged = false
+        val reminders = ReminderChanges()
         var appliedCount = 0
 
         val pendingParentTaskLinks = mutableListOf<Pair<String, String?>>() // (childSyncTaskId, parentSyncTaskId)
@@ -270,88 +276,93 @@ class DeviceSyncApplier(
                 }
             }
 
-            // Lookup accounts & events for portable linkedEventRef resolution
-            val accounts = runBlocking { db.connectedAccountDao().getActiveAccounts() }
-            val allCalendarEvents = runBlocking { db.calendarEventDao().getAll() }
-            val calendarEventsByProviderId = allCalendarEvents.associateBy { it.id }
-
-            // Collect all page IDs touched by this batch to check PagePersistenceGate safely
+            val links = BatchEventLinks(db)
+            val linkedPages = mutableMapOf<String, Pair<String, PagePayload>>()
             for (op in orderedOps) {
-                try {
-                    val didApply = when (op.type) {
-                        DeviceSyncOpType.FOLDER_UPSERT -> applyFolderUpsert(op, remoteDeviceId)
-                        DeviceSyncOpType.FOLDER_DELETE -> applyFolderDelete(op, now)
+                val didApply = when (op.type) {
+                    DeviceSyncOpType.FOLDER_UPSERT -> applyFolderUpsert(op, remoteDeviceId)
+                    DeviceSyncOpType.FOLDER_DELETE -> applyFolderDelete(op, now)
 
-                        DeviceSyncOpType.NOTEBOOK_UPSERT -> applyNotebookUpsert(op, remoteDeviceId, now)
-                        DeviceSyncOpType.NOTEBOOK_DELETE -> applyNotebookDelete(op, now)
+                    DeviceSyncOpType.NOTEBOOK_UPSERT -> applyNotebookUpsert(op, remoteDeviceId, now)
+                    DeviceSyncOpType.NOTEBOOK_DELETE -> applyNotebookDelete(op, now)
 
-                        DeviceSyncOpType.PAGE_UPSERT -> applyPageUpsert(
-                            op, remoteDeviceId, accounts, allCalendarEvents, calendarEventsByProviderId,
-                            now, modifiedPageIds
-                        )
-                        DeviceSyncOpType.PAGE_DELETE -> applyPageDelete(op, now, modifiedPageIds, modifiedMemoDays)
+                    DeviceSyncOpType.PAGE_UPSERT -> applyPageUpsert(
+                        op, remoteDeviceId, links, linkedPages,
+                        now, modifiedPageIds
+                    )
+                    DeviceSyncOpType.PAGE_DELETE -> applyPageDelete(op, now, modifiedPageIds, modifiedMemoDays)
 
-                        DeviceSyncOpType.DAY_PAGE_UPSERT -> applyDayPageUpsert(
-                            op, remoteDeviceId, modifiedPageIds, modifiedMemoDays, pendingDayMeta
-                        )
-                        DeviceSyncOpType.DAY_PAGE_DELETE -> applyDayPageDelete(op, now, modifiedMemoDays)
+                    DeviceSyncOpType.DAY_PAGE_UPSERT -> applyDayPageUpsert(
+                        op, remoteDeviceId, modifiedPageIds, modifiedMemoDays, pendingDayMeta
+                    )
+                    DeviceSyncOpType.DAY_PAGE_DELETE -> applyDayPageDelete(op, now, modifiedMemoDays)
 
-                        DeviceSyncOpType.RECURRING_TEMPLATE_UPSERT -> applyRecurringTemplateUpsert(op, remoteDeviceId)
-                        DeviceSyncOpType.RECURRING_TEMPLATE_DELETE -> applyRecurringTemplateDelete(op, now)
+                    DeviceSyncOpType.RECURRING_TEMPLATE_UPSERT -> applyRecurringTemplateUpsert(op, remoteDeviceId)
+                    DeviceSyncOpType.RECURRING_TEMPLATE_DELETE -> applyRecurringTemplateDelete(op, now)
 
-                        DeviceSyncOpType.RECURRING_EXCEPTION_UPSERT -> applyRecurringExceptionUpsert(op, remoteDeviceId)
-                        DeviceSyncOpType.RECURRING_EXCEPTION_DELETE -> applyRecurringExceptionDelete(op, now)
+                    DeviceSyncOpType.RECURRING_EXCEPTION_UPSERT -> applyRecurringExceptionUpsert(op, remoteDeviceId)
+                    DeviceSyncOpType.RECURRING_EXCEPTION_DELETE -> applyRecurringExceptionDelete(op, now)
 
-                        DeviceSyncOpType.LOCAL_CALENDAR_UPSERT -> applyLocalCalendarUpsert(op, remoteDeviceId)
-                        DeviceSyncOpType.LOCAL_CALENDAR_DELETE -> applyLocalCalendarDelete(op, now)
+                    DeviceSyncOpType.LOCAL_CALENDAR_UPSERT -> applyLocalCalendarUpsert(op, remoteDeviceId)
+                    DeviceSyncOpType.LOCAL_CALENDAR_DELETE -> applyLocalCalendarDelete(op, now)
 
-                        DeviceSyncOpType.LOCAL_EVENT_UPSERT -> applyLocalEventUpsert(
-                            op, remoteDeviceId, modifiedEventDays
-                        )
-                        DeviceSyncOpType.LOCAL_EVENT_DELETE -> applyLocalEventDelete(op, now, modifiedEventDays)
+                    DeviceSyncOpType.LOCAL_EVENT_UPSERT -> applyLocalEventUpsert(
+                        op, remoteDeviceId, modifiedEventDays, reminders
+                    )
+                    DeviceSyncOpType.LOCAL_EVENT_DELETE -> applyLocalEventDelete(op, now, modifiedEventDays, reminders)
 
-                        DeviceSyncOpType.TASK_UPSERT, DeviceSyncOpType.TASK_MOVE -> applyTaskUpsert(
-                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedTaskDays, pendingParentTaskLinks,
-                            inkChangedTasks
-                        )
-                        DeviceSyncOpType.TASK_DELETE -> applyTaskDelete(
-                            op, remoteDeviceId, geometry, now, modifiedPageIds, modifiedTaskDays
-                        )
+                    DeviceSyncOpType.TASK_UPSERT, DeviceSyncOpType.TASK_MOVE -> applyTaskUpsert(
+                        op, remoteDeviceId, geometry, modifiedPageIds, modifiedTaskDays, pendingParentTaskLinks,
+                        inkChangedTasks, reminders
+                    )
+                    DeviceSyncOpType.TASK_DELETE -> applyTaskDelete(
+                        op, remoteDeviceId, geometry, now, modifiedPageIds, modifiedTaskDays, reminders
+                    )
 
-                        DeviceSyncOpType.STROKE_ADD -> applyStrokeAdd(
-                            op, remoteDeviceId, geometry, modifiedPageIds, modifiedMemoDays, modifiedTaskDays, inkChangedTasks,
-                            newMemoStrokes
-                        )
-                        DeviceSyncOpType.STROKE_DELETE -> applyStrokeDelete(
-                            op, remoteDeviceId, now, modifiedPageIds, modifiedMemoDays, modifiedTaskDays, inkChangedTasks
-                        )
+                    DeviceSyncOpType.STROKE_ADD -> applyStrokeAdd(
+                        op, remoteDeviceId, geometry, modifiedPageIds, modifiedMemoDays, modifiedTaskDays, inkChangedTasks,
+                        newMemoStrokes
+                    )
+                    DeviceSyncOpType.STROKE_DELETE -> applyStrokeDelete(
+                        op, remoteDeviceId, now, modifiedPageIds, modifiedMemoDays, modifiedTaskDays, inkChangedTasks
+                    )
 
-                        DeviceSyncOpType.TEXT_UPSERT -> applyTextUpsert(op, remoteDeviceId, modifiedPageIds, modifiedMemoDays)
-                        DeviceSyncOpType.TEXT_DELETE -> applyTextDelete(op, now, modifiedPageIds, modifiedMemoDays)
+                    DeviceSyncOpType.TEXT_UPSERT -> applyTextUpsert(op, remoteDeviceId, modifiedPageIds, modifiedMemoDays)
+                    DeviceSyncOpType.TEXT_DELETE -> applyTextDelete(op, now, modifiedPageIds, modifiedMemoDays)
 
-                        DeviceSyncOpType.IMAGE_UPSERT -> applyImageUpsert(op, remoteDeviceId, now, modifiedPageIds, modifiedMemoDays)
-                        DeviceSyncOpType.IMAGE_DELETE -> applyImageDelete(op, now, modifiedPageIds, modifiedMemoDays)
+                    DeviceSyncOpType.IMAGE_UPSERT -> applyImageUpsert(op, remoteDeviceId, now, modifiedPageIds, modifiedMemoDays)
+                    DeviceSyncOpType.IMAGE_DELETE -> applyImageDelete(op, now, modifiedPageIds, modifiedMemoDays)
 
-                        DeviceSyncOpType.ATTACHMENT_UPSERT -> applyAttachmentUpsert(op, remoteDeviceId, modifiedPageIds, modifiedMemoDays)
-                        DeviceSyncOpType.ATTACHMENT_DELETE -> applyAttachmentDelete(op, now, modifiedPageIds, modifiedMemoDays)
+                    DeviceSyncOpType.ATTACHMENT_UPSERT -> applyAttachmentUpsert(op, remoteDeviceId, modifiedPageIds, modifiedMemoDays)
+                    DeviceSyncOpType.ATTACHMENT_DELETE -> applyAttachmentDelete(op, now, modifiedPageIds, modifiedMemoDays)
 
-                        DeviceSyncOpType.SETTINGS_PATCH -> {
-                            val changed = applySettingsPatch(op, remoteDeviceId)
-                            if (changed) settingsChanged = true
-                            changed
-                        }
-
-                        DeviceSyncOpType.OCR_UPSERT -> applyOcrUpsert(op, remoteDeviceId)
-
-                        else -> false
+                    DeviceSyncOpType.SETTINGS_PATCH -> {
+                        val changed = applySettingsPatch(op, remoteDeviceId, reminders)
+                        if (changed) settingsChanged = true
+                        changed
                     }
-                    if (didApply) appliedCount++
-                } catch (e: Exception) {
-                    // Leaving the op out while the cursor moves on would lose it for good, so the whole
-                    // batch is rolled back and tried again; only a batch that keeps failing drops the op.
-                    if (!skipFailingOps) throw e
-                    Log.w(TAG, "Skipped remote op type=${op.type}: ${e.javaClass.simpleName}")
+
+                    DeviceSyncOpType.OCR_UPSERT -> applyOcrUpsert(op, remoteDeviceId)
+
+                    else -> false
                 }
+                if (didApply) {
+                    appliedCount++
+                    if (op.type == DeviceSyncOpType.LOCAL_EVENT_UPSERT || op.type == DeviceSyncOpType.LOCAL_EVENT_DELETE) {
+                        links.invalidate(op.entityId)
+                    }
+                }
+            }
+
+            // A page can precede its local event. Refresh only a changed reference, without
+            // reordering writes or restoring metadata from a page deleted later in this batch.
+            for ((pageId, entry) in linkedPages) {
+                val (eventId, page) = entry
+                val finalRef = links.export(eventId)
+                if (page.linkedEventRef == finalRef) continue
+                val previous = syncDao.getMeta(DeviceSyncEntityType.PAGE, pageId) ?: continue
+                val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(page.copy(linkedEventRef = finalRef)))
+                syncDao.upsertMeta(previous.copy(contentHash = hash))
             }
 
             // Day hashes are settled after the batch's pages and ink are in (see finalizeDayPageMeta).
@@ -403,7 +414,8 @@ class DeviceSyncApplier(
                 modifiedMemoDays = modifiedMemoDays,
                 modifiedTaskDays = modifiedTaskDays,
                 modifiedEventDays = modifiedEventDays,
-                settingsChanged = settingsChanged
+                settingsChanged = settingsChanged,
+                reminders = reminders
             )
         )
     }
@@ -550,9 +562,8 @@ class DeviceSyncApplier(
     private fun applyPageUpsert(
         op: SyncWireOp,
         remoteDeviceId: String,
-        accounts: List<com.boox.day.data.db.ConnectedAccountEntity>,
-        allCalendarEvents: List<com.boox.day.data.db.CalendarEvent>,
-        calendarEventsById: Map<String, com.boox.day.data.db.CalendarEvent>,
+        links: BatchEventLinks,
+        linkedPages: MutableMap<String, Pair<String, PagePayload>>,
         now: Long,
         modifiedPageIds: MutableSet<String>
     ): Boolean {
@@ -568,11 +579,7 @@ class DeviceSyncApplier(
             payload.backgroundRelativePath,
             now
         )
-        val accountsById = accounts.associateBy { it.id }
-        val resolvedEventId = PortableEventRef.resolve(
-            ref = payload.linkedEventRef,
-            accounts = accounts
-        )
+        val resolvedEventId = links.resolve(payload.linkedEventRef)
         val unresolvedCalDavJson = if (payload.linkedEventRef?.kind == "CALDAV" && resolvedEventId == null) {
             json.encodeToString(payload.linkedEventRef)
         } else {
@@ -601,15 +608,7 @@ class DeviceSyncApplier(
         } ?: return false
 
         // Compute hash aligned with DeviceSyncScanner (using actual stored Page state)
-        val localEventIds = runBlocking { db.localEventDao().getAllEvents() }
-            .filter(DeviceSyncScanner::isStrictlyLocalEvent)
-            .mapTo(HashSet()) { it.id }
-        val exportRef = PortableEventRef.export(
-            linkedEventId = entity.linkedEventId,
-            localEventIds = localEventIds,
-            calendarEventsById = calendarEventsById.mapValues { it.value.providerId to it.value.accountEmail },
-            accountsById = accountsById
-        )
+        val exportRef = links.export(entity.linkedEventId)
         val canonicalPayload = PagePayload(
             id = entity.id,
             notebookId = entity.notebookId,
@@ -624,6 +623,8 @@ class DeviceSyncApplier(
             authorDpi = entity.authorDpi,
             createdAt = entity.createdAt.time
         )
+        linkedPages.remove(entity.id)
+        entity.linkedEventId?.let { linkedPages[entity.id] = it to canonicalPayload }
         val hash = DeviceSyncScanner.sha256Hex(json.encodeToString(canonicalPayload))
         db.deviceSyncDao().upsertMeta(
             SyncEntityMeta(
@@ -1078,7 +1079,8 @@ class DeviceSyncApplier(
     private fun applyLocalEventUpsert(
         op: SyncWireOp,
         remoteDeviceId: String,
-        modifiedEventDays: MutableSet<String>
+        modifiedEventDays: MutableSet<String>,
+        reminders: ReminderChanges
     ): Boolean {
         if (isBlockedByTombstone(DeviceSyncEntityType.LOCAL_EVENT, op.entityId, op.hlc)) return false
         val remotePayload = decodePayload<LocalEventPayload>(op) ?: return false
@@ -1155,6 +1157,7 @@ class DeviceSyncApplier(
             updatedAt = clock()
         )
         runBlocking { if (existing == null) eventDao.insert(entity) else eventDao.update(entity) }
+        reminders.event(entity.id, existing, entity)
 
         val canonicalCal = when {
             resolvedLocalCalId == null || resolvedLocalCalId == defaultCal?.id ->
@@ -1186,13 +1189,16 @@ class DeviceSyncApplier(
         return true
     }
 
-    private fun applyLocalEventDelete(op: SyncWireOp, now: Long, modifiedEventDays: MutableSet<String>): Boolean {
+    private fun applyLocalEventDelete(
+        op: SyncWireOp, now: Long, modifiedEventDays: MutableSet<String>, reminders: ReminderChanges
+    ): Boolean {
         val meta = db.deviceSyncDao().getMeta(DeviceSyncEntityType.LOCAL_EVENT, op.entityId)
         if (meta != null && HlcTimestamp.compareRaw(op.hlc, meta.lastHlc) < 0) return false
         val existing = runBlocking { db.localEventDao().getById(op.entityId) }
         if (existing != null && !DeviceSyncScanner.isStrictlyLocalEvent(existing)) return false
         if (existing != null) {
             runBlocking { db.localEventDao().deleteById(existing.id) }
+            reminders.event(existing.id, existing, null)
             modifiedEventDays += existing.dayId
         }
         db.deviceSyncDao().deleteMeta(DeviceSyncEntityType.LOCAL_EVENT, op.entityId)
@@ -1209,7 +1215,8 @@ class DeviceSyncApplier(
         modifiedPageIds: MutableSet<String>,
         modifiedTaskDays: MutableSet<String>,
         pendingParentTaskLinks: MutableList<Pair<String, String?>>,
-        inkChangedTasks: MutableSet<String>
+        inkChangedTasks: MutableSet<String>,
+        reminders: ReminderChanges
     ): Boolean {
         val remotePayload = decodePayload<TaskPayload>(op) ?: return false
         val taskDao = db.taskDao()
@@ -1237,9 +1244,9 @@ class DeviceSyncApplier(
         val prevFieldHlcs = parseFieldHlcs(prevMeta?.fieldHlcsJson)
         val remoteFieldHlcs = op.fieldHlcs.orEmpty()
 
+        val localLink = existing?.let { db.taskSyncDao().getLink(it.id)?.toWire() }
         val mergedResult: SyncMergeEngine.MergedTaskResult = if (existing != null) {
             val localParentSyncId = existing.parentTaskId?.let { taskDao.getById(it)?.syncTaskId }
-            val localLink = db.taskSyncDao().getLink(existing.id)?.toWire()
             val localPayload = TaskPayload(
                 syncTaskId = remotePayload.syncTaskId,
                 dayDate = existing.dayDate,
@@ -1276,7 +1283,16 @@ class DeviceSyncApplier(
             SyncMergeEngine.MergedTaskResult(remotePayload, initHlcs, slotChanged = true)
         }
 
-        val merged = mergedResult.merged
+        // A task may be mirrored to a different account on this tablet. Never retarget that
+        // account or discard its queued changes when the other tablet sends its own link.
+        val incomingLink = remotePayload.externalSyncLink
+        val preserveLocalLink = localLink != null &&
+            (incomingLink == null || localLink.provider != incomingLink.provider ||
+                !localLink.accountEmail.equals(incomingLink.accountEmail, ignoreCase = true) ||
+                localLink.serverUrl != incomingLink.serverUrl)
+        val merged = if (preserveLocalLink) {
+            mergedResult.merged.copy(externalSyncLink = localLink)
+        } else mergedResult.merged
         val targetSlot: Task = if (existing != null && !mergedResult.slotChanged) {
             existing
         } else {
@@ -1289,12 +1305,14 @@ class DeviceSyncApplier(
                 currentOwnerTaskId = existing?.id,
                 geometry = geometry,
                 modifiedPageIds = modifiedPageIds,
-                modifiedTaskDays = modifiedTaskDays
+                modifiedTaskDays = modifiedTaskDays,
+                reminders = reminders
             )
             if (existing != null && existing.id != desiredSlot.id) {
                 // Move strokes + external link + child references from existing slot to desiredSlot
                 moveTaskAttachmentsAndClearOldSlot(existing, desiredSlot, geometry, modifiedPageIds)
                 modifiedTaskDays += existing.dayDate
+                reminders.task(existing, null)
             }
             desiredSlot
         }
@@ -1322,9 +1340,10 @@ class DeviceSyncApplier(
             updatedAt = Date(clock())
         )
         taskDao.update(updatedRow)
+        reminders.task(targetSlot, updatedRow)
 
         // Atomically apply external TaskSyncLink (Google Tasks / Microsoft To Do / CalDAV) without triggering outbox!
-        applyExternalTaskSyncLink(updatedRow.id, merged.externalSyncLink)
+        if (!preserveLocalLink) applyExternalTaskSyncLink(updatedRow.id, merged.externalSyncLink)
 
         // Queue parent link resolution for second pass
         if (merged.parentSyncTaskId != null || updatedRow.parentTaskId != null) {
@@ -1437,7 +1456,8 @@ class DeviceSyncApplier(
         geometry: LocalDeviceGeometry,
         now: Long,
         modifiedPageIds: MutableSet<String>,
-        modifiedTaskDays: MutableSet<String>
+        modifiedTaskDays: MutableSet<String>,
+        reminders: ReminderChanges
     ): Boolean {
         val syncDao = db.deviceSyncDao()
         val taskDao = db.taskDao()
@@ -1446,28 +1466,40 @@ class DeviceSyncApplier(
 
         // Concurrent edit-vs-delete protection (§7.1):
         // If local device has a newer edit OR an un-synced local edit in the outbox, keep local edit!
-        val outbox = syncDao.getAllOutboxOps()
-        val hasLocalUnsyncedEdit = outbox.any {
-            it.entityType == DeviceSyncEntityType.TASK &&
-                it.entityId == op.entityId &&
-                it.opType != DeviceSyncOpType.TASK_DELETE
-        }
+        val sql = db.openHelper.writableDatabase
+        val hasLocalUnsyncedEdit = sql.query(
+            "SELECT 1 FROM sync_outbox_op WHERE entityType = ? AND entityId = ? AND opType <> ? LIMIT 1",
+            arrayOf(DeviceSyncEntityType.TASK, op.entityId, DeviceSyncOpType.TASK_DELETE)
+        ).use { it.moveToFirst() }
         val hasNewerEdit = meta != null && HlcTimestamp.compareRaw(meta.lastHlc, op.hlc) > 0
         // Handwriting added to the task that the other tablet had not seen when it deleted it
         // (Dec 2026): not sent yet, or stamped after the delete. Writing more on a task changes
         // no task field, so the two checks above miss it.
-        val ink = if (existing != null) db.taskInkOriginDao().getForTask(op.entityId) else emptyList()
-        val inkIds = ink.mapTo(HashSet()) { it.strokeId }
-        val hasUnseenInk = ink.any { it.hlc.isEmpty() || HlcTimestamp.compareRaw(it.hlc, op.hlc) > 0 } ||
-            outbox.any {
-                it.entityType == DeviceSyncEntityType.STROKE && it.opType == DeviceSyncOpType.STROKE_ADD && it.entityId in inkIds
+        val hasUnseenInk = existing != null && sql.query(
+            """SELECT o.hlc, EXISTS (SELECT 1 FROM sync_outbox_op q
+                    WHERE q.entityType = ? AND q.entityId = o.strokeId AND q.opType = ?)
+                FROM task_ink_origin o WHERE o.syncTaskId = ?""",
+            arrayOf(DeviceSyncEntityType.STROKE, DeviceSyncOpType.STROKE_ADD, op.entityId)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val stamp = cursor.getString(0)
+                if (cursor.getInt(1) != 0 || stamp.isEmpty() || HlcTimestamp.compareRaw(stamp, op.hlc) > 0) return@use true
             }
+            false
+        }
         if (hasLocalUnsyncedEdit || hasNewerEdit || hasUnseenInk) {
             if (existing != null) keepTaskAgainstDelete(op, meta, remoteDeviceId, restampTask = !hasNewerEdit, now = now)
             return false
         }
 
         if (existing != null) {
+            // A pen write can finish in the queue between the pre-pull scan and this batch.
+            // Give the scanner a chance to adopt it before considering this delete again.
+            if (isStylusActive()) throw SyncApplyDeferredException("Task delete waits for the pen")
+            val rowStrokes = taskStrokes(existing, geometry)
+            if (rowStrokes.any { syncDao.getMeta(DeviceSyncEntityType.STROKE, it.id) == null }) {
+                throw SyncApplyDeferredException("Task delete waits for new ink")
+            }
             // CRITICAL (§6.5): drop task_sync_link BEFORE mutating/clearing task so task_sync_row_deleted
             // never queues a duplicate external DELETE to Google Tasks / To Do / CalDAV!
             taskDao.dropSyncLink(existing.id)
@@ -1475,7 +1507,7 @@ class DeviceSyncApplier(
 
             // Delete the task's ink: its fitted copies, ink in its row that has no original yet,
             // and the originals (also those not fitted here yet)
-            val rowStrokeIds = LinkedHashSet(taskStrokes(existing, geometry).map { it.id })
+            val rowStrokeIds = LinkedHashSet(rowStrokes.map { it.id })
             rowStrokeIds += TaskInkStore.removeTask(db, op.entityId)
             if (rowStrokeIds.isNotEmpty()) {
                 db.strokeDao().deleteByIdsOnPage(existing.pageId, rowStrokeIds.toList())
@@ -1488,6 +1520,7 @@ class DeviceSyncApplier(
             taskDao.orphanChildren(existing.id)
             taskDao.clearTaskMetadataRow(existing.id, Date(now))
             taskDao.setSyncTaskId(existing.id, null)
+            reminders.task(existing, null)
             modifiedPageIds += existing.pageId
             modifiedTaskDays += existing.dayDate
         } else {
@@ -1568,7 +1601,8 @@ class DeviceSyncApplier(
         currentOwnerTaskId: String?,
         geometry: LocalDeviceGeometry,
         modifiedPageIds: MutableSet<String>,
-        modifiedTaskDays: MutableSet<String>
+        modifiedTaskDays: MutableSet<String>,
+        reminders: ReminderChanges
     ): Task {
         val pageRows = ensureTaskPageRows(dayDate, preferredPageIndex)
         val candidate = pageRows.first { it.rowIndex == preferredRowIndex }
@@ -1602,6 +1636,8 @@ class DeviceSyncApplier(
             // Displace existing occupant (plus its strokes + link) to next free slot!
             val destForOccupant = findNextFreeSlot(dayDate, preferredPageIndex, geometry)
             relocateTaskToFreeSlot(occupant, destForOccupant, geometry, modifiedPageIds, modifiedTaskDays)
+            reminders.task(occupant, null)
+            reminders.task(destForOccupant, occupant)
             // Reload cleared candidate slot
             db.taskDao().getById(candidate.id) ?: candidate
         } else {
@@ -1852,14 +1888,14 @@ class DeviceSyncApplier(
             }
         }
 
-        val sb1Bytes = runCatching { Base64.decode(payload.sb1Base64, Base64.DEFAULT) }.getOrNull() ?: return false
-        val points = runCatching { decodeStrokePoints(sb1Bytes) }.getOrNull() ?: return false
-        if (points.isEmpty()) return false
+        val sb1Bytes = Base64.decode(payload.sb1Base64, Base64.DEFAULT)
+        val points = decodeStrokePoints(sb1Bytes)
+        require(points.isNotEmpty()) { "Empty stroke in sync batch" }
 
         val pen = Pen.fromString(payload.pen)
 
         if (payload.pageKind == "TASK") {
-            val syncTaskId = payload.syncTaskId ?: return false
+            val syncTaskId = requireNotNull(payload.syncTaskId) { "Task stroke has no task identity" }
             // The task may not be here yet: it is in another tablet's file, read after this one
             // (one tablet made the task, another wrote on it). The original is kept by the task's
             // id and waits for it; dropping it here would lose it for good, since this file is not
@@ -1879,7 +1915,7 @@ class DeviceSyncApplier(
                     // No box at all (never sent by any build): read as written in this tablet's row
                     TaskRowFrameWire(task.rowIndex, it.top, it.height, it.left, it.width)
                 }
-            } ?: return false
+            } ?: throw SyncApplyDeferredException("Task ink waits for its row")
             val previousTask = db.taskInkOriginDao().get(payload.id)?.syncTaskId
             val stored = TaskInkStore.storeRemote(
                 db,
@@ -1903,7 +1939,7 @@ class DeviceSyncApplier(
                 originDeviceId = remoteDeviceId,
                 hlc = op.hlc
             )
-            if (!stored) return false
+            check(stored) { "Could not store a task stroke" }
             inkChangedTasks += syncTaskId
             // The same stroke moved here from another task: that task's ink changed too
             previousTask?.let { inkChangedTasks += it }
@@ -2270,7 +2306,7 @@ class DeviceSyncApplier(
 
     // ── Portable Settings & Optional OCR Reuse ──────────────────────────────────────────────
 
-    private fun applySettingsPatch(op: SyncWireOp, remoteDeviceId: String): Boolean {
+    private fun applySettingsPatch(op: SyncWireOp, remoteDeviceId: String, reminders: ReminderChanges): Boolean {
         val payload = decodePayload<SettingsPatchPayload>(op) ?: return false
         val kvDao = db.kvDao()
         val syncDao = db.deviceSyncDao()
@@ -2293,6 +2329,7 @@ class DeviceSyncApplier(
                     fallbackRemoteHlc = op.hlc
                 )
                 kvDao.set(Kv(APP_SETTINGS_KEY, json.encodeToString(AppSettings.serializer(), merged)))
+                reminders.settings(localSettings, merged)
                 val fieldMap = PortableSettingsCodec.toFieldMap(merged)
                 val fieldMapJson = json.encodeToString(fieldMap)
                 val maxHlc = listOfNotNull(prevMeta?.lastHlc, op.hlc).maxWith { a, b -> HlcTimestamp.compareRaw(a, b) }
@@ -2474,7 +2511,7 @@ class DeviceSyncApplier(
         raw?.let { runCatching { json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
 
     private inline fun <reified T> decodePayload(op: SyncWireOp): T? =
-        op.payload?.let { runCatching { json.decodeFromJsonElement<T>(it) }.getOrNull() }
+        json.decodeFromJsonElement<T>(requireNotNull(op.payload) { "Missing payload for ${op.type}" })
 
     private fun TextAnnotationPayload.toEntity(now: Long): TextAnnotation = TextAnnotation(
         id = id,

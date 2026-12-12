@@ -570,8 +570,17 @@ class CrossDeviceTaskInkTest {
             assertEquals("strokes shown on the ${dev.name}", 1, dev.taskInk("t-kept").size)
             assertEquals("nothing left to send on the ${dev.name}", 0, dev.db.deviceSyncDao().countOutboxOps())
         }
-        // Audit BD-09: a pull that changed tasks asks for the reminders to be set again
-        assertTrue("reminders set again on the Go 10.3", go103.reminderReschedules.get() > 0)
+        assertEquals("Priority and ink leave reminders alone", 0, go103.reminderReschedules.get())
+
+        val kept = miniC.db.taskDao().getBySyncTaskId("t-kept")!!
+        miniC.wallClock.addAndGet(60_000L)
+        miniC.db.taskDao().update(kept.copy(dueDay = "2030-01-01", reminderMinuteOfDay = 540))
+        syncAll(miniC, go103)
+        assertEquals(1, go103.reminderReschedules.get())
+        miniC.wallClock.addAndGet(60_000L)
+        miniC.db.taskDao().update(miniC.db.taskDao().getById(kept.id)!!.copy(isCompleted = true))
+        syncAll(miniC, go103)
+        assertEquals("Completing the task removes its reminder", 2, go103.reminderReschedules.get())
     }
 
     // Review (Dec 2026): writing more on a task changes no task field, so the delete took the task

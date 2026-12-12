@@ -91,6 +91,9 @@ class CompactionAndDormantDeviceTest {
             scanner = scanner,
             applier = applier,
             reloader = reloader,
+            onAfterSyncCompaction = { t, manifest, descriptors ->
+                if (store.needsCoverageSnapshot) compaction.compactIfNeeded(t, manifest, descriptors)
+            },
             clock = { wall.get() }
         )
     }
@@ -101,6 +104,25 @@ class CompactionAndDormantDeviceTest {
         points = listOf(StrokePoint(10f, 10f), StrokePoint(100f, 50f)),
         pageId = pageId
     )
+
+    @Test
+    fun newSpaceWithHighUploadCounterPublishesCoverageWithoutPruning() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val wall = AtomicLong(1_765_000_000_000L)
+        val writer = Node("returning", cloud, wall)
+        val reader = Node("joining", cloud, wall)
+        writer.store.lastUploadedSeq = 40L
+        writer.store.lastJoinedSpaceId = "prior-space"
+        writer.db.pageDao().create(Page(id = "written"))
+        writer.db.strokeDao().create(stroke("original", "written"))
+
+        assertTrue(writer.engine.syncNow() is SyncRunResult.Success)
+        assertEquals(listOf(41L), cloud.opFileSeqsForDevice("returning"))
+        assertEquals(41L, cloud.readManifest()!!.content.vectorClock["returning"])
+        assertTrue(reader.engine.syncNow() is SyncRunResult.Success)
+        assertEquals(41L, reader.db.deviceSyncDao().getPeerCursor("returning")!!.lastAppliedSeq)
+        assertNotNull(reader.db.strokeDao().getById("original"))
+    }
 
     @Test
     fun ac10_compactionPrunesOnlyOwnAckedOps_andDormantDeviceRecoversWithoutLosingOfflineEdits() = runBlocking {

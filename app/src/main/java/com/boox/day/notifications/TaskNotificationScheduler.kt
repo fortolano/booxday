@@ -13,10 +13,8 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.time.Duration
 import com.boox.day.data.db.Task
-import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
-import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /**
@@ -44,6 +42,8 @@ class TaskNotificationScheduler(private val context: Context) {
         // Intent extras for alarm receiver
         const val EXTRA_TASK_ID = "task_id"
         const val EXTRA_TASK_DAY_DATE = "task_day_date"
+        internal const val EXTRA_TRIGGER = "trigger_ms"
+        internal const val EXTRA_SYNC_TASK_ID = "sync_task_id"
 
         // Request code prefix to ensure unique PendingIntents per task
         private const val REQUEST_CODE_PREFIX = 10000
@@ -124,8 +124,8 @@ class TaskNotificationScheduler(private val context: Context) {
         }
 
         // Due day (v27): a local calendar day, so the reminder fires on that day in any zone
-        val dueDateLocal = com.boox.day.data.db.TaskDueDates.toLocalDate(task.dueDay)
-        if (dueDateLocal == null) {
+        val triggerMillis = reminderAt(task, reminderHour, reminderMinute)
+        if (triggerMillis == null) {
             Log.d(TAG, "Task ${task.id} has no due date, not scheduling")
             return ScheduleResult.InvalidTask
         }
@@ -140,15 +140,6 @@ class TaskNotificationScheduler(private val context: Context) {
             return ScheduleResult.ChannelDisabled
         }
 
-        // Calculate trigger time: due date + reminder time (the task's own time when set, v28)
-        val reminderTime = task.reminderMinuteOfDay?.let { LocalTime.of(it / 60, it % 60) }
-            ?: LocalTime.of(reminderHour, reminderMinute)
-        val triggerDateTime = LocalDateTime.of(dueDateLocal, reminderTime)
-        val triggerMillis = triggerDateTime
-            .atZone(ZoneId.systemDefault())
-            .toInstant()
-            .toEpochMilli()
-
         // Don't schedule if already past
         if (triggerMillis <= System.currentTimeMillis()) {
             Log.d(TAG, "Task ${task.id} reminder time already passed")
@@ -156,7 +147,7 @@ class TaskNotificationScheduler(private val context: Context) {
         }
 
         // Create pending intent for alarm
-        val pendingIntent = createPendingIntent(task.id, task.dayDate)
+        val pendingIntent = createPendingIntent(task.id, task.dayDate, trigger = triggerMillis, syncTaskId = task.syncTaskId)
         if (pendingIntent == null) {
             Log.e(TAG, "Failed to create PendingIntent for task ${task.id}")
             return ScheduleResult.InvalidTask
@@ -165,7 +156,7 @@ class TaskNotificationScheduler(private val context: Context) {
         // Check exact alarm permission (Android 12+)
         if (!NotificationPermissionHelper.canScheduleExactAlarms(context)) {
             Log.w(TAG, "No exact alarm permission, using WorkManager fallback for task ${task.id}")
-            scheduleWithWorkManager(task.id, triggerMillis)
+            scheduleWithWorkManager(task, triggerMillis)
             return ScheduleResult.WorkManagerFallback
         }
 
@@ -174,7 +165,7 @@ class TaskNotificationScheduler(private val context: Context) {
         // Also check SharedPreferences override flag for hard failsafe.
         if (shouldForceWorkManager()) {
             Log.d(TAG, "Using WorkManager for task ${task.id} (forceWorkManager=true, isBoox=${isBooxDevice()})")
-            scheduleWithWorkManager(task.id, triggerMillis)
+            scheduleWithWorkManager(task, triggerMillis)
             return ScheduleResult.WorkManagerFallback
         }
 
@@ -193,11 +184,11 @@ class TaskNotificationScheduler(private val context: Context) {
                     pendingIntent
                 )
             }
-            Log.d(TAG, "Scheduled exact alarm for task ${task.id} at ${triggerDateTime}")
+            Log.d(TAG, "Scheduled exact alarm for task ${task.id} at $triggerMillis")
             return ScheduleResult.ExactAlarm
         } catch (e: SecurityException) {
             Log.e(TAG, "SecurityException scheduling alarm for task ${task.id}: ${e.message}")
-            scheduleWithWorkManager(task.id, triggerMillis)
+            scheduleWithWorkManager(task, triggerMillis)
             return ScheduleResult.WorkManagerFallback
         }
     }
@@ -276,17 +267,20 @@ class TaskNotificationScheduler(private val context: Context) {
     private fun createPendingIntent(
         taskId: String,
         dayDate: String,
-        additionalFlags: Int = 0
+        additionalFlags: Int = 0,
+        trigger: Long = 0L,
+        syncTaskId: String? = null
     ): PendingIntent? {
         val intent = Intent(context, DueDateAlarmReceiver::class.java).apply {
             action = "com.boox.day.TASK_DUE_REMINDER"
             putExtra(EXTRA_TASK_ID, taskId)
             putExtra(EXTRA_TASK_DAY_DATE, dayDate)
+            putExtra(EXTRA_TRIGGER, trigger)
+            putExtra(EXTRA_SYNC_TASK_ID, syncTaskId)
         }
 
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-                PendingIntent.FLAG_IMMUTABLE or
-                additionalFlags
+        val flags = PendingIntent.FLAG_IMMUTABLE or
+            (if (additionalFlags == 0) PendingIntent.FLAG_UPDATE_CURRENT else additionalFlags)
 
         // Use task ID hash as request code for uniqueness
         val requestCode = REQUEST_CODE_PREFIX + taskId.hashCode()
@@ -299,7 +293,8 @@ class TaskNotificationScheduler(private val context: Context) {
      * Used when exact alarm permission is not granted.
      * Less precise but still works.
      */
-    private fun scheduleWithWorkManager(taskId: String, triggerMillis: Long) {
+    private fun scheduleWithWorkManager(task: Task, triggerMillis: Long) {
+        val taskId = task.id
         val delayMillis = triggerMillis - System.currentTimeMillis()
         if (delayMillis <= 0) {
             Log.d(TAG, "WorkManager fallback: time already passed for task $taskId")
@@ -312,6 +307,8 @@ class TaskNotificationScheduler(private val context: Context) {
             .setInputData(
                 androidx.work.Data.Builder()
                     .putString(EXTRA_TASK_ID, taskId)
+                    .putLong(EXTRA_TRIGGER, triggerMillis)
+                    .putString(EXTRA_SYNC_TASK_ID, task.syncTaskId)
                     .build()
             )
             .build()

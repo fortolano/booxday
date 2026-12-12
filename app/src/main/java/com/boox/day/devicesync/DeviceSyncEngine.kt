@@ -110,6 +110,7 @@ class DeviceSyncEngine(
         val taskDaysTouched: LinkedHashSet<String> = LinkedHashSet(),
         val eventDaysTouched: LinkedHashSet<String> = LinkedHashSet(),
         val pulledFromPeers: LinkedHashSet<String> = LinkedHashSet(),
+        val reminders: ReminderChanges = ReminderChanges(),
         var anySettingsChanged: Boolean = false,
         var totalPulledOps: Int = 0,
         var appliedSnapshotEpoch: Long? = null,
@@ -124,6 +125,7 @@ class DeviceSyncEngine(
             taskDaysTouched.addAll(summary.modifiedTaskDays)
             eventDaysTouched.addAll(summary.modifiedEventDays)
             if (summary.settingsChanged) anySettingsChanged = true
+            reminders.add(summary.reminders)
         }
     }
 
@@ -186,52 +188,52 @@ class DeviceSyncEngine(
             // value below that (lost prefs, a turn-off under an older build) is raised before the
             // descriptor is written again, also when there is nothing to upload.
             val knownOwnSeq = maxOf(ownDescriptorSeq, manifest.vectorClock[deviceId] ?: 0L)
+            if (identityStore.lastUploadedSeq > knownOwnSeq) identityStore.needsCoverageSnapshot = true
             if (knownOwnSeq > identityStore.lastUploadedSeq) identityStore.lastUploadedSeq = knownOwnSeq
 
             val pulled = PullAccumulator()
 
-            // 3. Apply base snapshot if fresh joiner or dormant device
-            val snapshotWaits = try {
-                pullSnapshotIfNeeded(manifest, peerDescriptors, deviceId, allowMassDeletes, tempDir, pulled)?.let {
-                    return it
+            // A later download can fail after earlier transactions committed. Refresh those rows
+            // and repair their reminders even if this cycle stops early or pauses for confirmation.
+            var reloadedImmediately = true
+            try {
+                // 3. Apply base snapshot if fresh joiner or dormant device
+                val snapshotWaits = try {
+                    pullSnapshotIfNeeded(manifest, peerDescriptors, deviceId, allowMassDeletes, tempDir, pulled)?.let {
+                        return it
+                    }
+                    false
+                } catch (e: SyncApplyDeferredException) {
+                    // The snapshot can't be placed yet (Tasks rows never measured here). The op files build
+                    // on it, so they wait too, but this tablet's own edits are still sent below.
+                    Log.i(TAG, "Snapshot waits: ${e.message}")
+                    pulled.peerNeedsRetry = true
+                    true
                 }
-                snapshotFailures.remove(manifest.latestSnapshotEpoch)
-                false
-            } catch (e: SyncApplyDeferredException) {
-                // The snapshot can't be placed yet (Tasks rows never measured here). The op files build
-                // on it, so they wait too, but this tablet's own edits are still sent below.
-                Log.i(TAG, "Snapshot waits: ${e.message}")
-                pulled.peerNeedsRetry = true
-                true
-            } catch (e: SyncApplyFailedException) {
-                snapshotFailures[manifest.latestSnapshotEpoch] = (snapshotFailures[manifest.latestSnapshotEpoch] ?: 0) + 1
-                throw e
-            }
 
-            // 4. Pull incremental op batches from every active remote peer
-            if (!snapshotWaits) {
-                pullPeerBatches(peerDescriptors, deviceId, allowMassDeletes, forceListAllPeers, tempDir, pulled)?.let {
-                    return it
+                // 4. Pull incremental op batches from every active remote peer
+                if (!snapshotWaits) {
+                    pullPeerBatches(peerDescriptors, deviceId, allowMassDeletes, forceListAllPeers, tempDir, pulled)?.let {
+                        return it
+                    }
                 }
-            }
 
-            // 5. Optional blob download hook (Phase 5 BlobManager)
-            onDownloadMissingBlobs?.invoke(transport)
-
-            // 6. Trigger safe live UI reload (never restarts app; defers while stylus active)
-            val combinedSummary = RemoteApplySummary(
-                appliedOps = pulled.totalPulledOps,
-                modifiedPageIds = pulled.pagesTouched,
-                modifiedMemoDays = pulled.memoDaysTouched,
-                modifiedTaskDays = pulled.taskDaysTouched,
-                modifiedEventDays = pulled.eventDaysTouched,
-                settingsChanged = pulled.anySettingsChanged
-            )
-            val reloadedImmediately = if (combinedSummary.hasChanges) {
-                onProgress("Updating your pages")
-                reloader.onRemoteApplyCommitted(combinedSummary)
-            } else {
-                true
+                // 5. Optional blob download hook (Phase 5 BlobManager)
+                onDownloadMissingBlobs?.invoke(transport)
+            } finally {
+                val combinedSummary = RemoteApplySummary(
+                    appliedOps = pulled.totalPulledOps,
+                    modifiedPageIds = pulled.pagesTouched,
+                    modifiedMemoDays = pulled.memoDaysTouched,
+                    modifiedTaskDays = pulled.taskDaysTouched,
+                    modifiedEventDays = pulled.eventDaysTouched,
+                    settingsChanged = pulled.anySettingsChanged,
+                    reminders = pulled.reminders
+                )
+                if (combinedSummary.hasChanges) {
+                    onProgress("Updating your pages")
+                    reloadedImmediately = reloader.onRemoteApplyCommitted(combinedSummary)
+                }
             }
 
             // 7. Scan local deltas & push outbox batches
@@ -249,18 +251,20 @@ class DeviceSyncEngine(
 
             // 9. Persist HLC, record success, and remember what the peers looked like before the pull
             identityStore.lastHlc = hlc.current().format()
-            identityStore.recordSyncSuccess(clock())
-            // The cycle itself worked, but one tablet's updates could not be read: keep that visible.
-            pulled.peerProblem?.let { identityStore.lastSyncError = it }
-            if (pulled.peerNeedsRetry) {
+            if (pulled.peerNeedsRetry || pulled.peerProblem != null) {
                 identityStore.lastRemotePeekFingerprint = null
+                pulled.peerProblem?.let {
+                    identityStore.lastSyncError = it
+                    return SyncRunResult.Failed(it)
+                }
             } else {
+                identityStore.recordSyncSuccess(clock())
                 peekBeforePull?.let { identityStore.lastRemotePeekFingerprint = it }
             }
 
             // 10. Optional opportunistic compaction hook (Phase 5 CompactionManager)
             val allDescriptors = peerDescriptors.filterNot { it.deviceId == deviceId } + selfDescriptor
-            runCatching { onAfterSyncCompaction?.invoke(transport, manifest, allDescriptors) }
+            if (!pulled.peerNeedsRetry) runCatching { onAfterSyncCompaction?.invoke(transport, manifest, allDescriptors) }
                 .onFailure { Log.w(TAG, "Opportunistic compaction skipped: ${it.javaClass.simpleName}") }
 
             val elapsedMs = (clock() - startWallMs).coerceAtLeast(0L)
@@ -374,6 +378,7 @@ class DeviceSyncEngine(
         if (previous != null && previous != spaceId) {
             Log.i(TAG, "Joined a different sync space: local sync bookkeeping starts over")
             resetLocalSyncTables(db)
+            identityStore.clearGaps()
             overlapStore.clearAll()
             identityStore.preSyncBaselinePending = true
             identityStore.lastRemotePeekFingerprint = null
@@ -395,21 +400,21 @@ class DeviceSyncEngine(
         }
         val snapshots = transport.listSnapshots()
         // The manifest names the file; a same-epoch file may be the leftover of a tablet that lost the race.
-        val snapFile = snapshots.firstOrNull { it.fileName == manifest.latestSnapshotFile }
-            ?: snapshots.firstOrNull { it.epoch == manifest.latestSnapshotEpoch }
-            ?: snapshots.maxByOrNull { it.epoch }
-            ?: return null
+        val snapFile = snapshots.firstOrNull {
+            it.epoch == manifest.latestSnapshotEpoch &&
+                (manifest.latestSnapshotFile.isNullOrBlank() || it.fileName == manifest.latestSnapshotFile)
+        } ?: error("Waiting for the latest sync snapshot")
 
         onProgress("Downloading notes from ${transport.providerId.displayName}")
         val localTmp = File(tempDir, "snap_${UUID.randomUUID()}.json.gz")
         try {
             transport.downloadFile(snapFile.remoteIdOrPath, localTmp)
             val snapshot = SyncBatchCodec.decodeSnapshotFromFile(localTmp)
+            check(snapshot.syncSpaceId == manifest.syncSpaceId && snapshot.epoch == manifest.latestSnapshotEpoch &&
+                snapshot.vectorClock == manifest.vectorClock) { "Waiting for a matching sync snapshot" }
             val cursorsFromSnapshot = buildSnapshotCursors(snapshot, peerDescriptors, deviceId)
-            // Strict like op files; only a snapshot that failed to write several times drops the bad op(s).
-            val skipFailingOps = (snapshotFailures[snapshot.epoch] ?: 0) >= PEER_FAILURES_BEFORE_BACKOFF
             val out = runWithRemoteApplyFlag {
-                applier.applySnapshot(snapshot, cursorsFromSnapshot, allowMassDeletes, skipFailingOps)
+                applier.applySnapshot(snapshot, cursorsFromSnapshot, allowMassDeletes)
             }
             when (out) {
                 is ApplyOutcome.MassDeletePaused -> {
@@ -419,6 +424,11 @@ class DeviceSyncEngine(
                 }
                 is ApplyOutcome.Applied -> {
                     identityStore.appliedRestoreEpoch = maxOf(identityStore.appliedRestoreEpoch, snapshot.restoreEpoch)
+                    for (cursor in cursorsFromSnapshot) {
+                        identityStore.clearGap(cursor.peerDeviceId)
+                        peerRetryNotBefore.remove(cursor.peerDeviceId)
+                        peerFailures.remove(cursor.peerDeviceId)
+                    }
                     pulled.appliedSnapshotEpoch = snapshot.epoch
                     pulled.addSummary(out.summary)
                     if (out.summary.appliedOps > 0) {
@@ -446,7 +456,6 @@ class DeviceSyncEngine(
         tempDir: File,
         pulled: PullAccumulator
     ): SyncRunResult.Paused? {
-        val syncDao = db.deviceSyncDao()
         val remotePeers = peerDescriptors.filter { it.deviceId != deviceId && it.active }
         val needDuplicateSeqRecovery = !identityStore.duplicateSeqRecoveredV1
 
@@ -455,6 +464,7 @@ class DeviceSyncEngine(
             val retryAt = peerRetryNotBefore[peer.deviceId]
             if (retryAt != null && clock() < retryAt) {
                 allPeersRead = false
+                pulled.peerProblem = "Waiting to retry updates from ${peer.displayName.ifBlank { peer.model }}"
                 continue
             }
             try {
@@ -514,7 +524,8 @@ class DeviceSyncEngine(
             val cursor = syncDao.getPeerCursor(peer.deviceId)
             val lastAppliedSeq = cursor?.lastAppliedSeq ?: 0L
             val recoverLegacyDuplicates = needDuplicateSeqRecovery && lastAppliedSeq > 0L
-            val shouldList = forceListAllPeers || recoverLegacyDuplicates || cursor == null || peer.lastSeq > lastAppliedSeq
+            val shouldList = forceListAllPeers || recoverLegacyDuplicates || cursor == null ||
+                peer.lastSeq > lastAppliedSeq || identityStore.stagedFiles(peer.deviceId).isNotEmpty()
             if (!shouldList) {
                 if (cursor.displayName != peer.displayName || cursor.lastSeenAt < peer.lastSeenAt) {
                     syncDao.upsertPeerCursor(
@@ -540,26 +551,26 @@ class DeviceSyncEngine(
             var currentSeq = lastAppliedSeq
             val currentSnapEpoch = cursor?.appliedSnapshotEpoch ?: pulled.appliedSnapshotEpoch ?: 0L
 
-            var gapSeen = false
+            var firstGap: Long? = null
+            var blockedBatch: Exception? = null
+            val staged = identityStore.stagedFiles(peer.deviceId).toMutableSet()
             for ((seq, groupUnsorted) in bySeq) {
                 val isLegacyDuplicateRecovery = seq <= currentSeq && groupUnsorted.size > 1
                 if (seq <= currentSeq && !isLegacyDuplicateRecovery) continue
-                // A number is missing in front of this file (Dec 2026). Reading on would move the
-                // cursor past a change this tablet never got, for good. The pull stops here and
-                // looks again next time; a file that stays missing is passed (see mayPassGap).
-                // Only where this tablet knows the number before it: at a first read a peer's
-                // files may start anywhere (older ones are in the snapshot).
-                if (!isLegacyDuplicateRecovery && currentSeq > 0 && seq > currentSeq + 1) {
-                    gapSeen = true
+                // Upload numbers span spaces. After a grace period keep later edits flowing,
+                // but only an actual file or an applied snapshot advances the acknowledged prefix.
+                if (!isLegacyDuplicateRecovery && firstGap == null && seq > currentSeq + 1) {
+                    firstGap = currentSeq + 1
                     if (!identityStore.mayPassGap(peer.deviceId, currentSeq + 1, clock())) {
-                        throw SyncApplyDeferredException("update ${currentSeq + 1} of a peer is not listed yet (update $seq is)")
+                        break
                     }
-                    Log.w(TAG, "A peer's update ${currentSeq + 1} stays missing: reading on from $seq")
-                    identityStore.clearGap(peer.deviceId)
-                    gapSeen = false
                 }
                 val group = groupUnsorted.sortedBy { it.fileName }
-                val filesToApply = if (isLegacyDuplicateRecovery) group.drop(1) else group
+                val filesToApply = when {
+                    isLegacyDuplicateRecovery -> group.drop(1)
+                    firstGap != null -> group.filterNot { it.fileName in staged }
+                    else -> group
+                }
                 if (!announcedPeerDownload && filesToApply.isNotEmpty()) {
                     announcedPeerDownload = true
                     onProgress("Getting updates from $peerFriendlyName")
@@ -570,7 +581,12 @@ class DeviceSyncEngine(
                     try {
                         transport.downloadFile(opFile.remoteIdOrPath, localTmp)
                         val envelope = SyncBatchCodec.decodeBatchFromFile(localTmp)
-                        val cursorUpdate = if (!isLegacyDuplicateRecovery && isLastInGroup) {
+                        check(envelope.syncSpaceId == identityStore.syncSpaceId && envelope.deviceId == peer.deviceId &&
+                            envelope.seq == seq) { "Unexpected sync batch" }
+                        // The file is always replayed in sequence once the gap closes. While it
+                        // remains open, never speculate on deletes or missing parent identities.
+                        if (firstGap != null && !applier.canStage(envelope)) continue
+                        val cursorUpdate = if (firstGap == null && !isLegacyDuplicateRecovery && isLastInGroup) {
                             SyncPeerCursor(
                                 peerDeviceId = peer.deviceId,
                                 displayName = peer.displayName,
@@ -584,22 +600,12 @@ class DeviceSyncEngine(
                         } else {
                             null
                         }
-                        // A batch that failed to write several times is applied without the op(s) that
-                        // can't be written, so a single bad op can't hold back everything after it.
-                        val fileKey = "${peer.deviceId}/${opFile.fileName}"
-                        val skipFailingOps = (fileFailures[fileKey] ?: 0) >= PEER_FAILURES_BEFORE_BACKOFF
-                        val out = try {
-                            runWithRemoteApplyFlag {
-                                applier.applyBatch(
-                                    envelope, cursorUpdate, allowMassDeletes, skipFailingOps,
-                                    senderHasReadMySeq = peer.peerAcks[identityStore.ensureIdentity().deviceId]
-                                )
-                            }
-                        } catch (e: SyncApplyFailedException) {
-                            fileFailures[fileKey] = (fileFailures[fileKey] ?: 0) + 1
-                            throw e
+                        val out = runWithRemoteApplyFlag {
+                            applier.applyBatch(
+                                envelope, cursorUpdate, allowMassDeletes,
+                                senderHasReadMySeq = peer.peerAcks[identityStore.ensureIdentity().deviceId]
+                            )
                         }
-                        fileFailures.remove(fileKey)
                         when (out) {
                             is ApplyOutcome.MassDeletePaused -> {
                                 identityStore.pendingMassDeleteCount = out.nonEmptyDeleteCount
@@ -607,12 +613,22 @@ class DeviceSyncEngine(
                                 return SyncRunResult.Paused(SyncPausedReason.MASS_DELETE_GUARD, out.nonEmptyDeleteCount)
                             }
                             is ApplyOutcome.Applied -> {
+                                if (firstGap != null) staged.add(opFile.fileName)
                                 pulled.addSummary(out.summary)
                                 if (out.summary.appliedOps > 0) {
                                     pulled.pulledFromPeers.add(peerFriendlyName)
                                 }
                             }
                         }
+                    } catch (e: Exception) {
+                        if (e is CancellationException || e is SyncApplyDeferredException ||
+                            e is SyncTransportException || isLegacyDuplicateRecovery ||
+                            (peerFailures[peer.deviceId] ?: 0) < PEER_FAILURES_BEFORE_BACKOFF
+                        ) throw e
+                        // Preserve the entire failed batch. Later files can still be applied
+                        // provisionally, with the same retry and acknowledgement rules as gaps.
+                        if (firstGap == null) firstGap = seq
+                        if (blockedBatch == null) blockedBatch = e
                     } finally {
                         localTmp.delete()
                     }
@@ -621,7 +637,14 @@ class DeviceSyncEngine(
                     currentSeq = seq
                 }
             }
-            if (!gapSeen) identityStore.clearGap(peer.deviceId)
+            if (firstGap != null || currentSeq < peer.lastSeq) {
+                if (staged != identityStore.stagedFiles(peer.deviceId)) identityStore.rememberStagedFiles(peer.deviceId, staged)
+                pulled.peerProblem = "Waiting for update ${firstGap ?: currentSeq + 1} from $peerFriendlyName"
+                pulled.peerNeedsRetry = true
+                blockedBatch?.let { throw it }
+            } else {
+                identityStore.clearGap(peer.deviceId)
+            }
         }
         return null
     }
@@ -823,6 +846,9 @@ class DeviceSyncEngine(
             val lastSeq = cursor?.lastAppliedSeq ?: 0L
             val snapSeqForPeer = manifest.vectorClock[peer.deviceId] ?: 0L
             if (snapSeqForPeer > lastSeq) {
+                // An earlier unreadable file can remain listed indefinitely. A matching snapshot
+                // covering that cursor is also a valid recovery route.
+                if (peerFailures.containsKey(peer.deviceId)) return true
                 val ops = transport.listOpFiles(peer.deviceId, afterSeq = lastSeq)
                 val minAvailable = ops.minOfOrNull { it.seq }
                 if (minAvailable == null || minAvailable > lastSeq + 1L) {
@@ -875,8 +901,6 @@ class DeviceSyncEngine(
 
         // Per process: how often each peer's next batch failed, and when a peer in back-off is due again.
         private val peerFailures = java.util.concurrent.ConcurrentHashMap<String, Int>()
-        private val fileFailures = java.util.concurrent.ConcurrentHashMap<String, Int>()
-        private val snapshotFailures = java.util.concurrent.ConcurrentHashMap<Long, Int>()
         private val peerRetryNotBefore = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
         /** When a peer whose batch keeps failing should be tried again (0 = none); the runtime's peek watches it. */

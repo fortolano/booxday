@@ -173,6 +173,47 @@ class MultiDeviceSyncSimulationTest {
         }
     }
 
+    @Test
+    fun firstFileAndAdvertisedTailAreRequired_andRepeatedWriteFailuresNeverSkipAnOp() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val sender = SimDevice("missing-first", "Go 10.3", geomGo103, cloud)
+        val receiver = SimDevice("receiver", "Note Mini C", geomNoteMiniC, cloud)
+        val rows = sender.createTaskPage("2026-12-05")
+        sender.db.taskDao().update(rows[0].copy(typedText = "First", syncTaskId = "first"))
+        assertTrue(sender.sync() is SyncRunResult.Success)
+        sender.wallClock.addAndGet(10_000L)
+        sender.db.taskDao().update(rows[1].copy(typedText = "Second", syncTaskId = "second"))
+        assertTrue(sender.sync() is SyncRunResult.Success)
+
+        val dao = receiver.db.deviceSyncDao()
+        cloud.unlistedOpSeqs["missing-first"] = setOf(1L)
+        assertTrue(receiver.sync() is SyncRunResult.Failed)
+        assertNull(dao.getPeerCursor("missing-first"))
+        assertNull(receiver.db.taskDao().getBySyncTaskId("second"))
+        cloud.unlistedOpSeqs["missing-first"] = setOf(2L)
+        assertTrue(receiver.sync() is SyncRunResult.Failed)
+        assertEquals(1L, dao.getPeerCursor("missing-first")!!.lastAppliedSeq)
+
+        cloud.unlistedOpSeqs.clear()
+        sender.wallClock.addAndGet(10_000L)
+        sender.db.taskDao().update(rows[2].copy(typedText = "Third", syncTaskId = "third"))
+        assertTrue(sender.sync() is SyncRunResult.Success)
+        val sql = receiver.db.openHelper.writableDatabase
+        sql.execSQL("""CREATE TEMP TRIGGER reject_second BEFORE UPDATE ON task
+            WHEN NEW.syncTaskId = 'second' BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END""")
+        repeat(4) {
+            assertTrue(receiver.sync() is SyncRunResult.Failed)
+            assertEquals(1L, dao.getPeerCursor("missing-first")!!.lastAppliedSeq)
+            assertNull(receiver.db.taskDao().getBySyncTaskId("second"))
+        }
+        assertEquals("Third", receiver.db.taskDao().getBySyncTaskId("third")!!.typedText)
+        sql.execSQL("DROP TRIGGER reject_second")
+        receiver.wallClock.addAndGet(11 * 60_000L)
+        assertTrue(receiver.sync() is SyncRunResult.Success)
+        assertEquals("Second", receiver.db.taskDao().getBySyncTaskId("second")!!.typedText)
+        assertEquals(3L, dao.getPeerCursor("missing-first")!!.lastAppliedSeq)
+    }
+
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
@@ -482,7 +523,7 @@ class MultiDeviceSyncSimulationTest {
 
         // The cloud's listing leaves the first of them out for a moment
         cloud.unlistedOpSeqs["dev-a"] = setOf(read + 1)
-        assertTrue(devB.sync() is SyncRunResult.Success)
+        assertTrue(devB.sync() is SyncRunResult.Failed)
         assertNull("nothing behind the missing file is read yet", devB.db.taskDao().getBySyncTaskId("task-room"))
 
         cloud.unlistedOpSeqs.clear()
@@ -499,12 +540,20 @@ class MultiDeviceSyncSimulationTest {
         assertTrue(devA.sync() is SyncRunResult.Success)
         cloud.unlistedOpSeqs["dev-a"] = setOf(read + 3)
         repeat(2) {
-            assertTrue(devB.sync() is SyncRunResult.Success)
+            assertTrue(devB.sync() is SyncRunResult.Failed)
             devB.wallClock.addAndGet(6 * 60_000L)
         }
         assertNull("still waiting for the missing file", devB.db.taskDao().getBySyncTaskId("task-notes"))
-        assertTrue(devB.sync() is SyncRunResult.Success)
+        assertTrue(devB.sync() is SyncRunResult.Failed)
         assertNotNull("read on after three pulls and ten minutes", devB.db.taskDao().getBySyncTaskId("task-notes"))
+        assertEquals(read + 2, devB.db.deviceSyncDao().getPeerCursor("dev-a")!!.lastAppliedSeq)
+        assertTrue(devB.identityStore.stagedFiles("dev-a").isNotEmpty())
+
+        cloud.unlistedOpSeqs.clear()
+        assertTrue(devB.sync() is SyncRunResult.Success)
+        assertEquals("B", devB.db.taskDao().getBySyncTaskId("task-room")!!.priority)
+        assertEquals(read + 4, devB.db.deviceSyncDao().getPeerCursor("dev-a")!!.lastAppliedSeq)
+        assertTrue(devB.identityStore.stagedFiles("dev-a").isEmpty())
     }
 
     // ── AC-5: Tombstone Consistency & Mass-Delete Circuit Breaker ───────────────────────────
@@ -635,6 +684,7 @@ class MultiDeviceSyncSimulationTest {
 
         // Create meeting memo linked to CalDAV event on A
         devA.db.pageDao().create(Page(id = "meeting-memo-1", linkedEventId = calDavEvtIdA))
+        devA.db.pageDao().create(Page(id = "local-memo", linkedEventId = "evt-local-1"))
 
         assertTrue(devA.sync() is SyncRunResult.Success)
         assertTrue(devB.sync() is SyncRunResult.Success)
@@ -649,6 +699,11 @@ class MultiDeviceSyncSimulationTest {
         // Verify CalDAV meeting memo rebound to B's local CalDAV event ID!
         val memoOnB = devB.db.pageDao().getById("meeting-memo-1")!!
         assertEquals(calDavEvtIdB, memoOnB.linkedEventId)
+        assertEquals("evt-local-1", devB.db.pageDao().getById("local-memo")?.linkedEventId)
+        val linkMeta = devB.db.deviceSyncDao().getMeta(DeviceSyncEntityType.PAGE, "local-memo")!!
+        assertEquals("The same-batch local event must not cause a page echo", "dev-a", linkMeta.originDeviceId)
+        assertEquals(devA.db.deviceSyncDao().getMeta(DeviceSyncEntityType.PAGE, "local-memo")?.contentHash,
+            linkMeta.contentHash)
     }
 
     // ── AC-7: 50 Offline Edits + Interrupted Uploads/Downloads Idempotency ──────────────────
@@ -697,12 +752,11 @@ class MultiDeviceSyncSimulationTest {
         cloud.failNextDownloads.set(1)
         assertTrue(devB.sync() is SyncRunResult.Failed)
 
-        // A corrupt file from one tablet no longer fails the whole cycle (this tablet must still be
-        // able to send its own edits): nothing of it is applied, the cursor stays, and it is read again.
+        // A corrupt file must leave the cycle visibly incomplete, with the cursor unchanged.
         cloud.corruptNextDownload = true
         val corrupt = devB.sync()
-        assertTrue("A corrupt peer file must not stop the cycle", corrupt is SyncRunResult.Success)
-        assertEquals("Nothing of a corrupt file may be applied", 0, (corrupt as SyncRunResult.Success).pulledOps)
+        assertTrue(corrupt is SyncRunResult.Failed)
+        assertNull(devB.db.deviceSyncDao().getPeerCursor("dev-a"))
         assertEquals(0, devB.db.strokeDao().getAllStrokes().size)
 
         // Clean retry converges 100% of all 50 items with zero duplicates!

@@ -233,6 +233,36 @@ class EventReminderChainTest {
     }
 
     @Test
+    fun incrementalRepairLeavesDelayedJobAloneAndRejectsReusedRows(): Unit = runBlocking(Dispatchers.IO) {
+        val settings = AppSettings(version = 1, taskNotificationsEnabled = true)
+        KvProxy(context).setKv(APP_SETTINGS_KEY, settings, AppSettings.serializer())
+        val db = AppDatabase.getDatabase(context)
+        db.pageDao().create(Page(id = "tasks"))
+        val delayed = Task(
+            id = "row", dayDate = "2020-01-01", pageId = "tasks", taskPageIndex = 0,
+            rowIndex = 0, typedText = "Call back", dueDay = "2020-01-01", syncTaskId = "call"
+        )
+        db.taskDao().insert(delayed)
+        val scheduled = reminderAt(delayed, settings.defaultTaskReminderHour, settings.defaultTaskReminderMinute)!!
+        val tag = "${TaskNotificationScheduler.WORK_TAG_TASK_FALLBACK}:${delayed.id}"
+        val job = OneTimeWorkRequestBuilder<DueDateNotificationWorker>()
+            .setInitialDelay(1, TimeUnit.HOURS).addTag(tag).build()
+        WorkManager.getInstance(context).enqueue(job).result.get()
+
+        val worker = androidx.work.testing.TestListenableWorkerBuilder<NotificationRescheduleWorker>(context).build()
+        worker.repairChanged(context, arrayOf("other-row"), emptyArray())
+        assertEquals(listOf(job.id), waitingJobs().map { it.id })
+        assertTrue(matchesReminder(delayed, settings, scheduled, "call"))
+        assertFalse(matchesReminder(delayed.copy(syncTaskId = "replacement"), settings, scheduled, "call"))
+        assertFalse(matchesReminder(delayed.copy(isCompleted = true), settings, scheduled, "call"))
+        assertFalse(matchesReminder(delayed.copy(dueDay = "2019-12-31"), settings, scheduled, "call"))
+
+        db.taskDao().update(delayed.copy(isCompleted = true))
+        worker.repairChanged(context, arrayOf(delayed.id), emptyArray())
+        assertTrue(waitingJobs().isEmpty())
+    }
+
+    @Test
     fun `DueDateAlarmReceiver skips notification when task reminders are off`(): Unit = runBlocking(Dispatchers.IO) {
         KvProxy(context).setKv(
             APP_SETTINGS_KEY,

@@ -44,7 +44,10 @@ class DueDateAlarmReceiver : BroadcastReceiver() {
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                validateAndShowNotification(context, taskId)
+                validateAndShowNotification(
+                    context, taskId, intent.getLongExtra(TaskNotificationScheduler.EXTRA_TRIGGER, 0L),
+                    intent.getStringExtra(TaskNotificationScheduler.EXTRA_SYNC_TASK_ID)
+                )
             } catch (e: Exception) {
                 Log.e(TAG, "Error processing alarm for task $taskId: ${e.message}")
             } finally {
@@ -62,7 +65,9 @@ class DueDateAlarmReceiver : BroadcastReceiver() {
      * 2. Task must not be completed
      * 3. Task must have a due date set
      */
-    internal suspend fun validateAndShowNotification(context: Context, taskId: String) {
+    internal suspend fun validateAndShowNotification(
+        context: Context, taskId: String, trigger: Long = 0L, syncTaskId: String? = null
+    ) {
         val settings = try {
             KvProxy(context).get(APP_SETTINGS_KEY, AppSettings.serializer())
                 ?: AppSettings(version = 1)
@@ -97,7 +102,7 @@ class DueDateAlarmReceiver : BroadcastReceiver() {
                 return
             }
             else -> {
-                // Valid - show notification
+                if (trigger != 0L && !matchesReminder(task, settings, trigger, syncTaskId)) return
                 Log.d(TAG, "Showing notification for valid task $taskId")
                 Log.i(TAG, "NOTIF_SHOW: taskId=$taskId")
                 NotificationHelper(context).showTaskReminderNotification(task)
