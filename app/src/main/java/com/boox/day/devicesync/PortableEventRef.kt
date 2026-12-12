@@ -138,6 +138,40 @@ object PortableEventRef {
     }
 }
 
+/** One transaction's portable links. A page without a link needs no calendar query. */
+internal class BatchEventLinks(private val db: AppDatabase, private val localIds: Set<String>? = null) {
+    private val accounts by lazy { runBlocking { db.connectedAccountDao().getActiveAccounts() } }
+    private val accountsById by lazy { accounts.associateBy { it.id } }
+    private val refs = mutableMapOf<String, PortableLinkedEventRef>()
+
+    fun resolve(ref: PortableLinkedEventRef?): String? = PortableEventRef.resolve(
+        ref, if (ref?.kind == PortableEventRef.KIND_CALDAV) accounts else emptyList()
+    )
+
+    fun invalidate(id: String) {
+        refs.remove(id)
+    }
+
+    fun export(linkedEventId: String?): PortableLinkedEventRef? {
+        val id = linkedEventId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return refs.getOrPut(id) {
+            val calDav = id.startsWith("caldav:")
+            val sql = db.openHelper.writableDatabase
+            val local = !calDav && (localIds?.contains(id) ?: sql.query(
+                """SELECT 1 FROM local_events WHERE id = ? AND providerId = 'LOCAL' AND syncEnabled = 0
+                   AND providerEventId IS NULL AND googleEventId IS NULL""", arrayOf(id)
+            ).use { it.moveToFirst() })
+            val cached = if (!calDav && !local) sql.query(
+                "SELECT providerId, accountEmail FROM calendar_events WHERE id = ?", arrayOf(id)
+            ).use { if (it.moveToFirst()) mapOf(id to (it.getString(0) to it.getString(1))) else emptyMap() }
+            else emptyMap()
+            PortableEventRef.export(
+                id, if (local) setOf(id) else emptySet(), cached, if (calDav) accountsById else emptyMap()
+            ) ?: return null
+        }
+    }
+}
+
 private fun com.boox.day.data.db.PageDao.setLinkedEventIdBlocking(pageId: String, eventId: String) {
     val existing = getById(pageId) ?: return
     update(existing.copy(linkedEventId = eventId))

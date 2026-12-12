@@ -9,7 +9,6 @@ import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.Attachment
-import com.boox.day.data.db.ConnectedAccountEntity
 import com.boox.day.data.model.PageBackgrounds
 import com.boox.day.data.db.DayPage
 import com.boox.day.data.db.DeviceSyncEntityType
@@ -170,12 +169,15 @@ class DeviceSyncScanner(
     fun scan(dirtyTables: Set<String>? = null): ScanResult {
         // The first look at content from before sync is always a full scan.
         val baseline = preSyncBaselinePending() ?: (db.deviceSyncDao().countMeta() == 0)
-        val result = scanInTransaction(if (baseline) null else dirtyTables, baseline)
+        val scope = if (baseline) null else dirtyTables
+        val result = scanInTransaction(scope, baseline, prepareMediaDigests(scope))
         if (baseline) onPreSyncBaselineDone()
         return result
     }
 
-    private fun scanInTransaction(dirtyTables: Set<String>?, preSyncBaseline: Boolean): ScanResult = db.runInTransaction<ScanResult> {
+    private fun scanInTransaction(
+        dirtyTables: Set<String>?, preSyncBaseline: Boolean, fileDigests: MediaDigests
+    ): ScanResult = db.runInTransaction<ScanResult> {
         val syncDao = db.deviceSyncDao()
         val now = clock()
         val geometry = geometryProvider()
@@ -202,7 +204,7 @@ class DeviceSyncScanner(
 
         val scanFolders = isDirty("Folder")
         val scanNotebooks = isDirty("Notebook")
-        val scanPagesAndDays = isDirty("Page", "DayPage", "Stroke", "text_annotations", "Image", "Attachment")
+        val scanPagesAndDays = dirtyLower == null || dirtyLower.any { it in PAGE_TABLES }
         val scanRecurring = isDirty("recurring_task_template", "recurring_task_exception")
         val scanTasks = isDirty("task", "Stroke", "task_ink_origin")
         val scanStrokes = isDirty("Stroke", "task", "task_ink_origin")
@@ -288,25 +290,15 @@ class DeviceSyncScanner(
         }
 
         // Lookup tables loaded lazily only when needed by active dirty sections
-        val needEventRefs = scanPagesAndDays || scanLocalCalendars || scanLocalEvents
-        val allAccounts: List<ConnectedAccountEntity> = if (scanPagesAndDays) {
-            runBlocking { db.connectedAccountDao().getActiveAccounts() }
-        } else emptyList()
-        val accountsById = allAccounts.associateBy { it.id }
         val allLocalCalendars = if (scanLocalCalendars || scanLocalEvents) {
             runBlocking { db.localCalendarDao().getAll() }
         } else emptyList()
         val defaultLocalCalId = allLocalCalendars.firstOrNull { it.isDefault }?.id
-        val allLocalEvents = if (needEventRefs && (scanPagesAndDays || scanLocalEvents)) {
+        val allLocalEvents = if (scanLocalEvents) {
             runBlocking { db.localEventDao().getAllEvents() }
         } else emptyList()
         val strictlyLocalEvents = allLocalEvents.filter(::isStrictlyLocalEvent)
-        val strictlyLocalEventIds = strictlyLocalEvents.mapTo(HashSet()) { it.id }
-        val calendarEventsById = if (scanPagesAndDays) {
-            runBlocking {
-                db.calendarEventDao().getAll().associate { it.id to (it.providerId to it.accountEmail) }
-            }
-        } else emptyMap()
+        val links = BatchEventLinks(db, if (scanLocalEvents) strictlyLocalEvents.mapTo(HashSet()) { it.id } else null)
 
         // 1. Folders
         if (scanFolders) {
@@ -329,7 +321,7 @@ class DeviceSyncScanner(
         val allNotebooks = if (scanNotebooks || scanPagesAndDays) db.notebookDao().getAllNotebooks() else emptyList()
         if (scanNotebooks) {
             for (notebook in allNotebooks) {
-                val bgBlob = resolveBackgroundBlob(notebook.defaultBackground, syncDao, now)
+                val bgBlob = resolveBackgroundBlob(notebook.defaultBackground, syncDao, now, fileDigests)
                 val payload = NotebookPayload(
                     id = notebook.id,
                     title = notebook.title,
@@ -360,8 +352,9 @@ class DeviceSyncScanner(
         // tablet whose Tasks rows were never laid out still sends and counts the ink it holds.
         val inkOrigins = db.taskInkOriginDao()
         if (needTasksLookup) {
-            inkOrigins.deleteWithoutTask()
-            geometry.taskRowsOrNull()?.let { TaskInkStore.adoptNewInk(db, it, deviceId, isDayReflowed) }
+            val rows = geometry.taskRowsOrNull()
+            if (rows == null) inkOrigins.deleteWithoutTask()
+            else TaskInkStore.adoptNewInk(db, rows, deviceId, isDayReflowed)
         }
         val allTasks = if (needTasksLookup) db.taskDao().getAllTasks() else emptyList()
         val taskPageIds = allTasks.mapTo(HashSet()) { it.pageId }
@@ -448,13 +441,8 @@ class DeviceSyncScanner(
                 if (page.authorCanvasWidth == null || page.authorCanvasHeight == null || page.authorDpi == null) {
                     db.pageDao().updateAuthorDimensions(page.id, authorW, authorH, authorDpi)
                 }
-                val bgBlob = resolveBackgroundBlob(page.background, syncDao, now)
-                val linkedRef = PortableEventRef.export(
-                    linkedEventId = page.linkedEventId,
-                    localEventIds = strictlyLocalEventIds,
-                    calendarEventsById = calendarEventsById,
-                    accountsById = accountsById
-                )
+                val bgBlob = resolveBackgroundBlob(page.background, syncDao, now, fileDigests)
+                val linkedRef = links.export(page.linkedEventId)
                 val payload = PagePayload(
                     id = page.id,
                     notebookId = page.notebookId,
@@ -484,6 +472,10 @@ class DeviceSyncScanner(
                 if (dayPage.date in skippedBlankDayDates) continue
                 val prevMeta = existingMeta[DeviceSyncEntityType.DAY_PAGE to dayPage.date]
                 val sharedIds = sharedIdsByDate[dayPage.date] ?: dayPage.pageIds
+                // Emptiness is intentionally absent from the shared day hash. Check it only
+                // when sending a changed day, after the untouched-blank filtering above.
+                val hash = DayPageSyncView.hash(dayPage.date, sharedIds)
+                if (prevMeta?.contentHash == hash) continue
                 val isEmptySingle = sharedIds.size == 1 && !strokeDao.pageHasAnyContent(sharedIds[0])
                 val payload = DayPagePayload(
                     date = dayPage.date,
@@ -497,16 +489,10 @@ class DeviceSyncScanner(
                     isAutoCreatedEmpty = isEmptySingle,
                     createdAt = dayPage.createdAt.time
                 )
-                // Only the date and the ordered pages peers should see. "Empty or not" is left out on
-                // purpose: it flips when the first stroke lands, and a day op for that alone made the
-                // other tablet reload the page being written on, once per new day.
-                val hash = DayPageSyncView.hash(dayPage.date, sharedIds)
-                if (prevMeta?.contentHash != hash) {
-                    emitOp(
-                        DeviceSyncEntityType.DAY_PAGE, dayPage.date, DeviceSyncOpType.DAY_PAGE_UPSERT,
-                        json.encodeToString(payload), hash
-                    )
-                }
+                emitOp(
+                    DeviceSyncEntityType.DAY_PAGE, dayPage.date, DeviceSyncOpType.DAY_PAGE_UPSERT,
+                    json.encodeToString(payload), hash
+                )
             }
         }
 
@@ -787,7 +773,7 @@ class DeviceSyncScanner(
             val owned = BackupArchive.resolveOwnedImageFile(context, img.uri)
             val relPath = owned?.let { BackupArchive.relativeOwnedImagePath(context, it) }
             val blobSha = if (owned != null && owned.isFile && owned.canRead() && relPath != null) {
-                registerLocalBlob(owned, "IMAGE", "images/$relPath", syncDao, now)
+                registerLocalBlob(owned, "IMAGE", "images/$relPath", syncDao, now, fileDigests)
             } else {
                 null
             }
@@ -1062,18 +1048,77 @@ class DeviceSyncScanner(
         ScanResult(enqueuedOps = enqueued, stampedTombstones = stampedDeletes)
     }
 
+    // Only paths are read here. The transaction still reads each current entity, resolves
+    // ownership again and validates the file generation before using a precomputed digest.
+    private fun prepareMediaDigests(dirtyTables: Set<String>?): MediaDigests {
+        val digests = MediaDigests()
+        val dirty = dirtyTables?.mapTo(HashSet()) { it.lowercase() }
+        fun paths(query: String): List<String> = db.openHelper.readableDatabase.query(query).use { rows ->
+            buildList { while (rows.moveToNext()) add(rows.getString(0)) }
+        }
+        fun background(path: String) {
+            val candidate = ownedBackground(path) ?: return
+            digests.prepare(candidate)
+        }
+        if (dirty == null || "notebook" in dirty) {
+            paths("SELECT DISTINCT defaultBackground FROM Notebook WHERE defaultBackground LIKE '/%'").forEach(::background)
+        }
+        if (dirty == null || dirty.any { it in PAGE_TABLES }) {
+            paths("SELECT DISTINCT background FROM Page WHERE background LIKE '/%'").forEach(::background)
+        }
+        if (dirty == null || "image" in dirty) {
+            paths("SELECT DISTINCT uri FROM Image WHERE uri IS NOT NULL").forEach { uri ->
+                BackupArchive.resolveOwnedImageFile(context, uri)?.let { digests.prepare(it) }
+            }
+        }
+        return digests
+    }
+
+    /** Per scan only. A renamed replacement or a concurrent edit invalidates the digest. */
+    private class MediaDigests {
+        private data class Stamp(
+            val device: Long, val inode: Long, val bytes: Long,
+            val modified: android.system.StructTimespec, val changed: android.system.StructTimespec
+        )
+
+        private val cache = mutableMapOf<File, Pair<Stamp, String>>()
+
+        private fun stamp(file: File): Stamp? = runCatching {
+            val stat = android.system.Os.stat(file.absolutePath)
+            Stamp(stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtim, stat.st_ctim)
+        }.getOrNull()
+
+        fun prepare(file: File) {
+            if (file in cache || !file.isFile || !file.canRead()) return
+            val before = stamp(file) ?: return
+            val digest = try { sha256File(file) } catch (_: java.io.IOException) { return }
+            if (before == stamp(file)) cache[file] = before to digest
+        }
+
+        fun current(file: File): String {
+            val saved = cache[file]
+            if (saved != null && saved.first == stamp(file)) return saved.second
+            return sha256File(file)
+        }
+    }
+
+    private fun ownedBackground(background: String): File? {
+        if (background.isBlank() || background in NATIVE_BACKGROUNDS) return null
+        val bgDir = ensureBackgroundsFolder(context).canonicalFile
+        val file = runCatching { File(background).canonicalFile }.getOrNull() ?: return null
+        return file.takeIf { it.path.startsWith(bgDir.path + File.separator) && it.isFile && it.canRead() }
+    }
+
     private fun resolveBackgroundBlob(
         background: String,
         syncDao: com.boox.day.data.db.DeviceSyncDao,
-        now: Long
+        now: Long,
+        fileDigests: MediaDigests
     ): Pair<String, String>? {
-        if (background.isBlank() || background in NATIVE_BACKGROUNDS) return null
+        val candidate = ownedBackground(background) ?: return null
         val bgDir = ensureBackgroundsFolder(context).canonicalFile
-        val candidate = runCatching { File(background).canonicalFile }.getOrNull() ?: return null
-        val prefix = bgDir.path + File.separator
-        if (!candidate.path.startsWith(prefix) || !candidate.isFile || !candidate.canRead()) return null
         val rel = runCatching { candidate.relativeTo(bgDir).path.replace('\\', '/') }.getOrNull() ?: return null
-        val sha = registerLocalBlob(candidate, "BACKGROUND", "backgrounds/$rel", syncDao, now)
+        val sha = registerLocalBlob(candidate, "BACKGROUND", "backgrounds/$rel", syncDao, now, fileDigests)
         return sha to rel
     }
 
@@ -1082,9 +1127,10 @@ class DeviceSyncScanner(
         kind: String,
         relativeUnderDb: String,
         syncDao: com.boox.day.data.db.DeviceSyncDao,
-        now: Long
+        now: Long,
+        fileDigests: MediaDigests
     ): String {
-        val sha = sha256File(file)
+        val sha = fileDigests.current(file)
         val existing = syncDao.getBlobState(sha)
         if (existing == null) {
             syncDao.upsertBlobState(
@@ -1122,6 +1168,7 @@ class DeviceSyncScanner(
     companion object {
         private const val PRE_SYNC_STAMP_CEILING_MS = 1_000_000_000_000L
 
+        private val PAGE_TABLES = setOf("page", "daypage", "stroke", "text_annotations", "image", "attachment")
         private val NATIVE_BACKGROUNDS = setOf("blank", "dotted", "lined", "squared", "hexed", "iris")
 
         /** Tier 1 local-only event guard (§2.1, §6.5): excludes every synced/external calendar event. */
