@@ -131,21 +131,22 @@ object DailyNoteWriter {
         error("Could not save ${target.absolutePath}")
     }
 
+    @Synchronized
     private fun writeDocument(context: Context, tree: Uri, fileName: String, update: (String?) -> String) {
         val resolver = context.contentResolver
         val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val existing = findChild(context, tree, fileName)
-        val current = existing?.let { uri ->
-            val stream = resolver.openInputStream(uri)
-                ?: error("Could not read existing $fileName")
+        var target = existing
+        fun readDocument() = target?.let { uri ->
+            val stream = resolver.openInputStream(uri) ?: error("Could not read existing $fileName")
             stream.use { it.readBytes() }
         }
-        var target = existing
         writeOverSafely(
             keepDir = File(context.filesDir, KEEP_DIR),
             key = "${tree.toString().hashCode().toUInt().toString(16)}-$fileName",
-            current = current,
-            update = update
+            current = readDocument(),
+            update = update,
+            readCurrent = ::readDocument
         ) { bytes ->
             // application/octet-stream: providers keep the name as given (no ".txt" added)
             val doc = target ?: DocumentsContract.createDocument(resolver, parent, "application/octet-stream", fileName)
@@ -174,6 +175,7 @@ object DailyNoteWriter {
         key: String,
         current: ByteArray?,
         update: (existing: String?) -> String,
+        readCurrent: (() -> ByteArray?)? = null,
         write: (ByteArray) -> Unit
     ) {
         val keptOld = File(keepDir, "$key.old")
@@ -186,24 +188,50 @@ object DailyNoteWriter {
         var old = current
         if (keptOld.isFile) {
             val attempted = if (keptNew.isFile) keptNew.readBytes() else null
-            val keptBytes = keptOld.readBytes()
+            val kept = keptOld.readBytes()
             fun isStartOf(whole: ByteArray?) = current != null && whole != null && current.size < whole.size &&
                 current.contentEquals(whole.copyOf(current.size))
-            if (isStartOf(attempted) || isStartOf(keptBytes)) old = keptBytes else forget()
+            if (!current.contentEquals(attempted) && (isStartOf(attempted) || isStartOf(kept))) {
+                // Restore before replacing either recovery file. If this is interrupted too,
+                // both prefixes still have the very same intact pair to recover from.
+                check(readCurrent == null || current.contentEquals(readCurrent())) { "Note changed during recovery" }
+                write(kept)
+                check(readCurrent == null || kept.contentEquals(readCurrent())) { "Incomplete note recovery" }
+                old = kept
+            } else forget()
         }
 
-        val content = update(old?.decodeToString()).toByteArray(Charsets.UTF_8)
         val before = old
+        val content = update(before?.decodeToString()).toByteArray(Charsets.UTF_8)
         if (before != null) {
             keepDir.mkdirs()
-            keptOld.writeBytes(before)
-            keptNew.writeBytes(content)
+            // Publish only complete local copies. Never truncate the last good one.
+            fun stage(file: File, bytes: ByteArray) {
+                val temp = File(keepDir, "${file.name}.tmp")
+                temp.outputStream().use { it.write(bytes); it.fd.sync() }
+                java.nio.file.Files.move(
+                    temp.toPath(), file.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
+            if (!keptOld.exists()) stage(keptOld, before)
+            stage(keptNew, content)
         }
+        check(readCurrent == null || before.contentEquals(readCurrent())) { "Note changed before writing" }
         try {
             write(content)
+            check(readCurrent == null || content.contentEquals(readCurrent())) { "Incomplete note write" }
         } catch (e: Exception) {
-            // The old text goes back; when that can't be written either, it stays kept for the next write
-            if (before != null && runCatching { write(before) }.isSuccess) forget()
+            // Roll back only a prefix of our own attempted write. A different
+            // document may have been edited externally while the provider was busy.
+            if (before != null && runCatching {
+                    val now = readCurrent?.invoke()
+                    if (readCurrent != null && (now == null || now.size >= content.size ||
+                            !now.contentEquals(content.copyOf(now.size)))) return@runCatching false
+                    write(before)
+                    readCurrent == null || before.contentEquals(readCurrent())
+                }.getOrDefault(false)) forget()
             throw e
         }
         forget()

@@ -180,6 +180,27 @@ class DailyNoteMarkdownTest {
         tempDir.deleteRecursively()
     }
 
+    @Test
+    fun repeatedInterruptionsKeepTheLastCompleteNoteAndRespectExternalEdits() {
+        val dir = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "note-recovery")
+        val original = "Original\nMy own lines".toByteArray()
+        var document = original
+        fun attempt(write: (ByteArray) -> Unit) = runCatching {
+            DailyNoteWriter.writeOverSafely(dir, "day", document,
+                { "Updated\n" + it!!.substringAfter('\n') }, { document }, write)
+        }
+        // Simulate a provider returning success after a short write, then failing to restore.
+        assertTrue(attempt { bytes -> document = bytes.copyOf(3) }.isFailure)
+        assertTrue(attempt { bytes -> document = bytes.copyOf(2) }.isFailure)
+        assertTrue(original.contentEquals(File(dir, "day.old").readBytes()))
+        attempt { document = it }.getOrThrow()
+        assertEquals("Updated\nMy own lines", document.decodeToString())
+        assertTrue(dir.listFiles().isNullOrEmpty())
+
+        assertTrue(attempt { document = "Edited elsewhere".toByteArray() }.isFailure)
+        assertEquals("Edited elsewhere", document.decodeToString())
+    }
+
     // Audit BD-14 (Dec 2026): a note in a picked folder is written over in place; a cut write lost the user's own lines
     @Test
     fun aCutWriteInAPickedFolderDoesNotLoseTheUsersOwnLines() {
