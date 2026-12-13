@@ -57,7 +57,6 @@ fun AiProcessingDialog(
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Slow E-Ink dot cadence for multi-second AI wait (no spinning indicator)
                     EinkLoadingDots()
                     Spacer(modifier = Modifier.height(20.dp))
 

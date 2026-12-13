@@ -15,7 +15,6 @@ import kotlinx.coroutines.delay
  * A composable that displays a fun message and rotates to a new one at regular intervals.
  *
  * Used in AI processing dialogs to entertain users during wait times.
- * Follows the same LaunchedEffect + while(true) + delay pattern as EinkLoadingDots.
  *
  * @param messageProvider Lambda that returns a new random message (e.g., AiFeedbackMessages::getRandomGeneralMessage)
  * @param intervalMs Time between message rotations in milliseconds (default from EInkTheme.AiProcessingFeedback)

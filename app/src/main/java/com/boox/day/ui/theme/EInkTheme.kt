@@ -377,7 +377,6 @@ object EInkTheme {
         val dotsFontSize = 48.sp
         val dotsSpacing = 12.dp
         val dotsActiveColor = Colors.black
-        val dotsInactiveColor = Color.LightGray
 
         // Technical status message (secondary)
         val technicalFontSize = Typography.bodyLarge       // 16sp
