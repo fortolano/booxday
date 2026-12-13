@@ -3,7 +3,7 @@ package com.boox.day.ui.views
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +24,8 @@ import java.time.LocalDate
 internal class DayPanelState(
     val sortedEvents: List<CalendarEvent>,
     val dueTasksData: DueTasksData,
+    val eventsReady: Boolean,
+    val dueTasksReady: Boolean,
     val eventToNoteLinks: Map<String, String>,
     val eventNoteCounts: Map<String, Int>,
     val eventsWithAttention: Set<String>,
@@ -41,28 +43,26 @@ internal fun rememberDayPanelState(
     eventsViewModel: EventsViewModel,
     booxNoteRepository: BooxNoteRepository,
     noteLinkRefreshTrigger: Int
-): DayPanelState {
-    var events by remember { mutableStateOf<List<CalendarEvent>>(emptyList()) }
+): DayPanelState = key(selectedDate) {
+    // Retire the old rows, badges and popup together, before drawing the new date.
+    var eventResult by remember { mutableStateOf<List<CalendarEvent>?>(null) }
     LaunchedEffect(selectedDate) {
-        eventsViewModel.getSharedEventsFlow(selectedDate).collect { eventsList ->
-            events = eventsList
-        }
+        eventsViewModel.getSharedEventsFlow(selectedDate).collect { eventResult = it }
     }
+    val events = eventResult.orEmpty()
 
     val dueFlowToday = LocalDate.now().toString()
-    var dueTasksData by remember { mutableStateOf(DueTasksData.EMPTY) }
+    var dueResult by remember { mutableStateOf<DueTasksData?>(null) }
     LaunchedEffect(selectedDate, dueFlowToday) {
-        eventsViewModel.getDueTasksForDate(selectedDate).collect { data ->
-            dueTasksData = data
-        }
+        eventsViewModel.getDueTasksForDate(selectedDate).collect { dueResult = it }
     }
 
     var eventToNoteLinks by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var eventNoteCounts by remember { mutableStateOf<Map<String, Int>>(emptyMap()) }
     var eventsWithAttention by remember { mutableStateOf<Set<String>>(emptySet()) }
 
-    LaunchedEffect(selectedDate, noteLinkRefreshTrigger, events) {
-        val eventIds = events.map { it.id }
+    val eventIds = remember(events) { events.map { it.id } }
+    LaunchedEffect(noteLinkRefreshTrigger, eventIds) {
         if (eventIds.isEmpty()) {
             eventToNoteLinks = emptyMap()
             eventNoteCounts = emptyMap()
@@ -77,13 +77,9 @@ internal fun rememberDayPanelState(
     }
 
     var notesPopupEventId by remember { mutableStateOf<String?>(null) }
-    var notesPopupEventTitle by remember { mutableStateOf<String?>(null) }
-    var notesPopupNotes by remember { mutableStateOf<List<BooxNoteIndex>>(emptyList()) }
+    var notesPopupEventTitle by remember(notesPopupEventId) { mutableStateOf<String?>(null) }
+    var notesPopupNotes by remember(notesPopupEventId) { mutableStateOf<List<BooxNoteIndex>>(emptyList()) }
     var notesPopupY by remember { mutableFloatStateOf(0f) }
-
-    LaunchedEffect(selectedDate) {
-        notesPopupEventId = null
-    }
 
     LaunchedEffect(notesPopupEventId) {
         notesPopupEventId?.let { eventId ->
@@ -92,9 +88,11 @@ internal fun rememberDayPanelState(
         }
     }
 
-    return DayPanelState(
+    DayPanelState(
         sortedEvents = events,
-        dueTasksData = dueTasksData,
+        dueTasksData = dueResult ?: DueTasksData.EMPTY,
+        eventsReady = eventResult != null,
+        dueTasksReady = dueResult != null,
         eventToNoteLinks = eventToNoteLinks,
         eventNoteCounts = eventNoteCounts,
         eventsWithAttention = eventsWithAttention,

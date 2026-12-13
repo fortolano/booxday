@@ -406,12 +406,12 @@ fun MainScreen(
     // Plan §13.4 (Oct 2026): one Flow per day — building them inline re-subscribed and
     // re-queried on every recomposition
     val dueFlowToday = java.time.LocalDate.now().toString()
-    val eventsPanelEventsCount by remember(selectedDate) {
-        eventsViewModel.getEventCountForDate(selectedDate)
-    }.collectAsState(initial = 0)
-    val eventsPanelDueCount by remember(selectedDate, dueFlowToday) {
-        eventsViewModel.getDueTaskCount(selectedDate)
-    }.collectAsState(initial = 0)
+    val eventsPanelEventsCount by key(selectedDate) {
+        remember { eventsViewModel.getEventCountForDate(selectedDate) }.collectAsState(initial = 0)
+    }
+    val eventsPanelDueCount by key(selectedDate, dueFlowToday) {
+        remember { eventsViewModel.getDueTaskCount(selectedDate) }.collectAsState(initial = 0)
+    }
 
     // Repository for day-page mapping (use appRepository.dayPageRepository for shared cache)
     val appRepository = remember { AppRepository(context) }
@@ -6564,14 +6564,14 @@ private fun EventsGrid(
 
     // Pagination state (Events tab)
     val eventsPerPage = 4
-    var currentPage by remember { mutableStateOf(0) }
+    var currentPage by remember(selectedDate) { mutableStateOf(0) }
     val totalPages = remember(sortedEvents) {
         if (sortedEvents.isEmpty()) 1 else (sortedEvents.size + eventsPerPage - 1) / eventsPerPage
     }
 
     // Pagination state (Due Tasks tab)
     val dueTasksPerPage = 5
-    var dueTasksCurrentPage by remember { mutableStateOf(0) }
+    var dueTasksCurrentPage by remember(selectedDate) { mutableStateOf(0) }
 
     // Combined list of due tasks with overdue flag: (Task, isOverdue)
     val allDueTasks = remember(dueTasksData) {
@@ -6624,12 +6624,6 @@ private fun EventsGrid(
 
     // Track Events grid X position for popup horizontal placement
     var eventsGridX by remember { mutableStateOf(0f) }
-
-    // Reset to first page when date changes
-    LaunchedEffect(selectedDate) {
-        currentPage = 0
-        dueTasksCurrentPage = 0  // Also reset due tasks pagination
-    }
 
     LaunchedEffect(sortedEvents.size) {
         if (currentPage >= totalPages) {
@@ -6694,7 +6688,9 @@ private fun EventsGrid(
             when (selectedEventsTab) {
                 "events" -> {
                     // Events list
-                    if (sortedEvents.isEmpty()) {
+                    if (!dayPanel.eventsReady && !isSyncing) {
+                        Spacer(Modifier.weight(1f))
+                    } else if (sortedEvents.isEmpty()) {
                         // No events or syncing placeholder
                         Box(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -6750,7 +6746,9 @@ private fun EventsGrid(
                 }
                 "due" -> {
                     // Due tasks list (paginated)
-                    if (dueTasksData.isEmpty) {
+                    if (!dayPanel.dueTasksReady) {
+                        Spacer(Modifier.weight(1f))
+                    } else if (dueTasksData.isEmpty) {
                         // Empty state
                         Box(
                             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -7190,7 +7188,9 @@ private fun ExpandedEventsList(
             when (selectedEventsTab) {
                 "events" -> {
                     // Events list or empty state
-                    if (sortedEvents.isEmpty()) {
+                    if (!dayPanel.eventsReady) {
+                        Spacer(Modifier.weight(1f))
+                    } else if (sortedEvents.isEmpty()) {
                         // No events placeholder
                         Box(
                             modifier = Modifier
@@ -7253,7 +7253,9 @@ private fun ExpandedEventsList(
                 }
                 "due" -> {
                     // Due tasks list - uses scrollable LazyColumn for expanded view
-                    if (dueTasksData.isEmpty) {
+                    if (!dayPanel.dueTasksReady) {
+                        Spacer(Modifier.weight(1f))
+                    } else if (dueTasksData.isEmpty) {
                         // Empty state
                         Box(
                             modifier = Modifier
@@ -7340,8 +7342,8 @@ private fun ExpandedEventsList(
                 // Item count in the center (shows events or due tasks count based on tab)
                 Text(
                     text = when (selectedEventsTab) {
-                        "events" -> "${sortedEvents.size} event${if (sortedEvents.size != 1) "s" else ""}"
-                        "due" -> "${dueTasksData.totalCount} due task${if (dueTasksData.totalCount != 1) "s" else ""}"
+                        "events" -> if (!dayPanel.eventsReady) "" else "${sortedEvents.size} event${if (sortedEvents.size != 1) "s" else ""}"
+                        "due" -> if (!dayPanel.dueTasksReady) "" else "${dueTasksData.totalCount} due task${if (dueTasksData.totalCount != 1) "s" else ""}"
                         else -> ""
                     },
                     fontSize = 14.sp,

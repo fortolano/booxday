@@ -118,12 +118,12 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
     // PERFORMANCE: Shared StateFlow cache per date - eliminates redundant Room subscriptions
     // Multiple UI consumers (badge, EventsGrid, ExpandedEventsList) share the same Flow
     // LRU eviction prevents unbounded memory growth when navigating many days
-    private val eventsFlowCache = object : LinkedHashMap<String, StateFlow<List<CalendarEvent>>>(
+    private val eventsFlowCache = object : LinkedHashMap<String, StateFlow<List<CalendarEvent>?>>(
         MAX_CACHED_DAYS + 1,  // Initial capacity
         0.75f,                // Load factor
         true                  // accessOrder = true for LRU behavior
     ) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StateFlow<List<CalendarEvent>>>?): Boolean {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, StateFlow<List<CalendarEvent>?>>?): Boolean {
             val shouldRemove = size > MAX_CACHED_DAYS
             if (shouldRemove) {
                 Log.d(TAG, "LRU_CACHE: Evicting oldest entry ${eldest?.key}, cache size: $size")
@@ -183,14 +183,15 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
      * - Survives quick config changes (rotation)
      * - Releases resources when user navigates away
      */
-    suspend fun getSharedEventsFlow(dayId: String): StateFlow<List<CalendarEvent>> {
+    suspend fun getSharedEventsFlow(dayId: String): StateFlow<List<CalendarEvent>?> {
         return flowCacheMutex.withLock {
             eventsFlowCache.getOrPut(dayId) {
                 createEventsFlow(dayId)
                     .stateIn(
                         scope = viewModelScope,
                         started = SharingStarted.WhileSubscribed(5000),
-                        initialValue = emptyList()
+                        // An unread day is different from a day with no events.
+                        initialValue = null
                     )
             }
         }

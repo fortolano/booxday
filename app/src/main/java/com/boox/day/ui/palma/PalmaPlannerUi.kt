@@ -279,6 +279,7 @@ internal fun PalmaPlannerSection(
         PalmaSlimAgendaSummaryBar(
             events = dayPanel.sortedEvents,
             dueTasksData = dayPanel.dueTasksData,
+            agendaReady = dayPanel.eventsReady && dayPanel.dueTasksReady,
             isSyncing = isSyncing,
             isToday = selectedDate == today,
             onClick = onOpenMonthAgenda
@@ -808,6 +809,7 @@ internal fun PalmaWeekStrip(
 internal fun PalmaSlimAgendaSummaryBar(
     events: List<CalendarEvent>,
     dueTasksData: DueTasksData,
+    agendaReady: Boolean = true,
     isSyncing: Boolean = false,
     nowMillis: Long = System.currentTimeMillis(),
     onClick: () -> Unit,
@@ -879,6 +881,8 @@ internal fun PalmaSlimAgendaSummaryBar(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+            } else if (!agendaReady && !isSyncing) {
+                Spacer(Modifier.weight(1f))
             } else {
                 val firstDue = dueTasksData.overdueTasks.firstOrNull()
                     ?: dueTasksData.dueTodayTasks.firstOrNull()
@@ -1012,6 +1016,8 @@ internal fun PalmaMonthAgendaOverlay(
             firstDayOfWeek = firstDayOfWeek,
             sortedEvents = dayPanel.sortedEvents,
             dueTasksData = dayPanel.dueTasksData,
+            eventsReady = dayPanel.eventsReady,
+            dueTasksReady = dayPanel.dueTasksReady,
             eventToNoteLinks = dayPanel.eventToNoteLinks,
             eventNoteCounts = dayPanel.eventNoteCounts,
             eventsWithAttention = dayPanel.eventsWithAttention,
@@ -1085,6 +1091,8 @@ internal fun PalmaMonthAgendaContent(
     firstDayOfWeek: AppSettings.FirstDayOfWeek,
     sortedEvents: List<CalendarEvent>,
     dueTasksData: DueTasksData,
+    eventsReady: Boolean = true,
+    dueTasksReady: Boolean = true,
     eventToNoteLinks: Map<String, String> = emptyMap(),
     eventNoteCounts: Map<String, Int> = emptyMap(),
     eventsWithAttention: Set<String> = emptySet(),
@@ -1321,7 +1329,9 @@ internal fun PalmaMonthAgendaContent(
 
             when (selectedEventsTab) {
                 "events" -> {
-                    if (sortedEvents.isEmpty()) {
+                    if (!eventsReady) {
+                        Spacer(Modifier.weight(1f))
+                    } else if (sortedEvents.isEmpty()) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
@@ -1368,7 +1378,9 @@ internal fun PalmaMonthAgendaContent(
                     }
                 }
                 "due" -> {
-                    if (dueTasksData.isEmpty) {
+                    if (!dueTasksReady) {
+                        Spacer(Modifier.weight(1f))
+                    } else if (dueTasksData.isEmpty) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
