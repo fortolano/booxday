@@ -321,7 +321,7 @@ private fun TaskControlRow(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = if (hasContent) "Move task" else "Type task",
+                        contentDescription = if (hasContent) "Open task card" else "Type task",
                         tint = EInkTheme.Colors.primary,
                         modifier = Modifier.size(EInkTheme.TasksTab.chevronIconCompact)
                     )
@@ -448,7 +448,7 @@ private fun PalmaTaskControlRowContent(
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "Open task card",
+                            contentDescription = if (hasContent) "Open task card" else "Type task",
                             tint = pillContentColor,
                             modifier = Modifier.size(if (priority.isNotEmpty()) 16.dp else 19.dp)
                         )
