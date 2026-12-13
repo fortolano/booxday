@@ -211,7 +211,9 @@ class MultiAccountSyncViewModel(
          * True if the account needs re-authentication.
          * This happens when token refresh fails.
          */
-        val needsReauth: Boolean = false
+        val needsReauth: Boolean = false,
+        // Only a completed, conflict-free sync can show a temporary checkmark.
+        val syncSucceeded: Boolean = false
     ) {
         /**
          * Count of enabled calendars.
@@ -548,7 +550,7 @@ class MultiAccountSyncViewModel(
     fun removeAccount(accountId: String) {
         viewModelScope.launch {
             try {
-                updateAccount(accountId) { it.copy(isSyncing = true) }
+                updateAccount(accountId) { it.copy(isSyncing = true, syncSucceeded = false) }
 
                 val result = syncManager.removeAccount(accountId)
 
@@ -742,7 +744,7 @@ class MultiAccountSyncViewModel(
         viewModelScope.launch {
             try {
                 _uiState.update { state ->
-                    state.mapAccounts { it.copy(isSyncing = true, syncProgress = null, error = null) }.copy(
+                    state.mapAccounts { it.copy(isSyncing = true, syncSucceeded = false, syncProgress = null, error = null) }.copy(
                         isSyncing = true,
                         syncProgress = SyncProgress(SyncPhase.FETCHING),
                         error = null
@@ -769,6 +771,7 @@ class MultiAccountSyncViewModel(
                         acc.copy(
                             isSyncing = false,
                             syncProgress = null,
+                            syncSucceeded = result is SyncResult.Success && !result.hasConflicts,
                             lastSyncMessage = result?.getDisplayMessage(),
                             needsReauth = needsReauth,
                             error = if (result?.isError() == true && !needsReauth) result.getDisplayMessage() else null
@@ -811,7 +814,7 @@ class MultiAccountSyncViewModel(
                 // Set GLOBAL isSyncing to true so SyncStatusBanner shows feedback messages
                 // This is critical for first-time account sync after sign-in
                 _uiState.update { it.copy(isSyncing = true, syncProgress = SyncProgress(SyncPhase.FETCHING), error = null) }
-                updateAccount(accountId) { it.copy(isSyncing = true, syncProgress = null, error = null, needsReauth = false) }
+                updateAccount(accountId) { it.copy(isSyncing = true, syncSucceeded = false, syncProgress = null, error = null, needsReauth = false) }
 
                 // Sync 6-month window: 2 months past + current + 3 months future
                 val now = LocalDate.now()
@@ -832,6 +835,7 @@ class MultiAccountSyncViewModel(
                     it.copy(
                         isSyncing = false,
                         syncProgress = null,
+                        syncSucceeded = result is SyncResult.Success && !result.hasConflicts,
                         lastSyncMessage = result.getDisplayMessage(),
                         needsReauth = needsReauth,
                         error = if (result.isError() && !needsReauth) result.getDisplayMessage() else null

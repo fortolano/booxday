@@ -106,7 +106,8 @@ fun AccountCalendarList(
     onUseTasks: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     // Legacy parameter name for backward compatibility - maps to onDisconnectAccount
-    onRemoveAccount: (() -> Unit)? = null
+    onRemoveAccount: (() -> Unit)? = null,
+    syncSucceeded: Boolean = false
 ) {
     // Use legacy parameter if provided, otherwise use new parameter
     val handleDisconnect = onRemoveAccount ?: onDisconnectAccount
@@ -131,6 +132,7 @@ fun AccountCalendarList(
             onDisconnectAccount = handleDisconnect,
             calendarCount = calendars.size,
             isSyncing = isSyncing,
+            syncSucceeded = syncSucceeded,
             syncProgress = syncProgress,
             needsReauth = needsReauth,
             error = error,
@@ -232,6 +234,7 @@ private fun AccountHeader(
     onDisconnectAccount: () -> Unit,
     calendarCount: Int = 0,
     isSyncing: Boolean = false,
+    syncSucceeded: Boolean,
     syncProgress: com.boox.day.sync.MultiAccountSyncViewModel.SyncProgress? = null,
     needsReauth: Boolean = false,
     error: String? = null,
@@ -240,34 +243,25 @@ private fun AccountHeader(
 ) {
     var showDisconnectConfirmation by remember { mutableStateOf(false) }
 
-    // Fun messages - stored as state so they can be refreshed each sync cycle
-    var syncingFunMessage by remember { mutableStateOf(AiFeedbackMessages.getRandomSyncingMessage()) }
-    var syncCompleteFunMessage by remember { mutableStateOf(AiFeedbackMessages.getRandomSyncCompleteMessage()) }
+    var syncingFunMessage by remember(account.id, isSyncing) {
+        mutableStateOf(AiFeedbackMessages.getRandomSyncingMessage())
+    }
+    var completionMessage by remember(account.id) { mutableStateOf<String?>(null) }
+    val confirmation = completionMessage.takeIf { syncSucceeded && !needsReauth && error == null }
 
-    // Track sync completion to show success message for 2 seconds
-    var showSyncComplete by remember { mutableStateOf(false) }
-    var wasSyncing by remember { mutableStateOf(false) }
-
-    // Detect sync state changes and rotate messages every 4.5 seconds
-    // BUG FIX: Previously, LaunchedEffect only fired once on state change, picking one
-    // message for the entire sync duration. Now uses a while loop that auto-cancels
-    // when isSyncing changes (LaunchedEffect re-launches on key change).
-    LaunchedEffect(isSyncing) {
-        if (!wasSyncing && isSyncing) {
-            // Sync just started - pick first message, then rotate
-            syncingFunMessage = AiFeedbackMessages.getRandomSyncingMessage()
+    LaunchedEffect(account.id, isSyncing) {
+        if (isSyncing) {
+            // Prepare the next line before the loop. Finishing a sync cancels this effect,
+            // so the same space can show the result immediately without collapsing first.
+            completionMessage = AiFeedbackMessages.getRandomSyncCompleteMessage()
             while (true) {
                 delay(4500)
                 syncingFunMessage = AiFeedbackMessages.getRandomSyncingMessage()
             }
-        } else if (wasSyncing && !isSyncing) {
-            // Sync just completed - pick a new complete message and show for 3 seconds
-            syncCompleteFunMessage = AiFeedbackMessages.getRandomSyncCompleteMessage()
-            showSyncComplete = true
-            delay(3000)
-            showSyncComplete = false
+        } else {
+            if (confirmation != null) delay(3000)
+            completionMessage = null
         }
-        wasSyncing = isSyncing
     }
 
     // Wrap in Column to allow full-width syncing message below the header row
@@ -511,7 +505,7 @@ private fun AccountHeader(
         // Message area (48dp fits fun message + phase progress line), shown only while syncing or just
         // completed. It used to be reserved always, which left an empty band under the account row on
         // every tablet (8 Dec 2026, owner's Palma 3 audit): the card now grows only during a sync.
-        if (isSyncing || showSyncComplete) Box(
+        if (isSyncing || confirmation != null) Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)  // Fixed height for message + phase row
@@ -556,7 +550,7 @@ private fun AccountHeader(
                             )
                         }
                     }
-                } else {
+                } else if (confirmation != null) {
                     // Sync complete state - checkmark icon
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall),
@@ -569,7 +563,7 @@ private fun AccountHeader(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = syncCompleteFunMessage,
+                            text = confirmation,
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.primary,
                             maxLines = 1
