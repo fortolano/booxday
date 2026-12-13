@@ -153,6 +153,8 @@ class MultiAccountSyncViewModel(
         /** Aggregate sync progress across all accounts (driven by the most active account) */
         val syncProgress: SyncProgress? = null,
         val syncResults: Map<String, SyncResult> = emptyMap(),
+        /** Per-account history can outlive a request. The banner only describes this run. */
+        val completedSync: List<SyncResult> = emptyList(),
         val error: String? = null,
         val errorDismissible: Boolean = true,
         /**
@@ -779,7 +781,8 @@ class MultiAccountSyncViewModel(
                     }.copy(
                         isSyncing = false,
                         syncProgress = null,
-                        syncResults = results
+                        syncResults = results,
+                        completedSync = results.values.toList()
                     )
                 }
 
@@ -791,6 +794,8 @@ class MultiAccountSyncViewModel(
                     state.mapAccounts { it.copy(isSyncing = false, syncProgress = null) }.copy(
                         isSyncing = false,
                         syncProgress = null,
+                        syncResults = emptyMap(),
+                        completedSync = emptyList(),
                         error = "Sync failed: ${e.message}"
                     )
                 }
@@ -847,7 +852,8 @@ class MultiAccountSyncViewModel(
                     state.copy(
                         isSyncing = false,
                         syncProgress = null,
-                        syncResults = state.syncResults + (accountId to result)
+                        syncResults = state.syncResults + (accountId to result),
+                        completedSync = listOf(result)
                     )
                 }
 
@@ -866,8 +872,13 @@ class MultiAccountSyncViewModel(
                         error = if (!isAuthError) "Sync failed: ${e.message}" else null
                     )
                 }
-                // Clear GLOBAL isSyncing state on error too
-                _uiState.update { it.copy(isSyncing = false, syncProgress = null) }
+                _uiState.update { state ->
+                    state.copy(
+                        isSyncing = false, syncProgress = null,
+                        syncResults = state.syncResults - accountId,
+                        completedSync = emptyList()
+                    )
+                }
             }
         }
     }

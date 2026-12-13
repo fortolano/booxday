@@ -89,9 +89,15 @@ internal data class SyncFinishedBanner(val failed: Boolean, val title: String, v
  * line, so a Google sign-in Google had refused looked like a successful sync ("Events up to date").
  */
 internal fun syncFinishedBanner(results: Collection<SyncResult>, funMessage: String): SyncFinishedBanner {
+    if (results.isEmpty()) return SyncFinishedBanner(
+        failed = true, title = "Sync didn't finish", subtext = "No sync result was received. Please try again."
+    )
     val problem = results.firstOrNull { it !is SyncResult.Success }
     if (problem != null) return SyncFinishedBanner(failed = true, title = "Sync didn't finish", subtext = problem.getDisplayMessage())
     val successResults = results.filterIsInstance<SyncResult.Success>()
+    successResults.firstOrNull { it.hasConflicts }?.let {
+        return SyncFinishedBanner(failed = true, title = "Check your calendar", subtext = it.getDisplayMessage())
+    }
     val totalNew = successResults.sumOf { it.newEvents }
     val totalUpdated = successResults.sumOf { it.updatedEvents }
     val subtext = when {
@@ -177,8 +183,9 @@ fun CalendarSyncSettingsDialog(
 
     // Detect sync completion (was syncing → not syncing)
     LaunchedEffect(uiState.isSyncing) {
+        if (uiState.isSyncing) showSuccessBanner = false
         if (wasSyncing && !uiState.isSyncing) {
-            val banner = syncFinishedBanner(uiState.syncResults.values, AiFeedbackMessages.getRandomSyncCompleteMessage())
+            val banner = syncFinishedBanner(uiState.completedSync, AiFeedbackMessages.getRandomSyncCompleteMessage())
             successMessage = banner.title
             successBannerSubtext = banner.subtext
             syncFailed = banner.failed
@@ -484,7 +491,7 @@ fun CalendarSyncSettingsDialog(
                             isSyncing = uiState.isSyncing,
                             syncProgress = uiState.syncProgress,
                             hasAccounts = uiState.accountCount > 0,
-                            showDoneState = showSuccessBanner,
+                            showDoneState = showSuccessBanner && !syncFailed,
                             onSyncAll = { viewModel.syncAllAccounts() },
                             onDone = {
                                 showSuccessBanner = false

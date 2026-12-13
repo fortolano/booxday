@@ -10,6 +10,25 @@ import org.junit.Test
 class SyncFinishedBannerTest {
 
     @Test
+    fun failedAttemptCannotReuseAnEarlierSuccess() {
+        val state = com.boox.day.sync.MultiAccountSyncViewModel.UiState(
+            syncResults = mapOf("previous" to SyncResult.Success(3, 1, 0)),
+            completedSync = emptyList()
+        )
+        val banner = syncFinishedBanner(state.completedSync, "All caught up.")
+        assertTrue(banner.failed)
+        assertEquals("Sync didn't finish", banner.title)
+    }
+
+    @Test
+    fun conflictsNeverSayEventsAreUpToDate() {
+        val result = SyncResult.Success(3, 0, 0, conflictCount = 1)
+        val banner = syncFinishedBanner(listOf(result), "All caught up.")
+        assertTrue(banner.failed)
+        assertTrue(banner.subtext.contains("conflict", ignoreCase = true))
+    }
+
+    @Test
     fun `an account that needs a new sign-in makes the banner a warning with its message`() {
         val banner = syncFinishedBanner(
             listOf(
