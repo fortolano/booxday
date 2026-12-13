@@ -5,13 +5,17 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.boox.day.data.db.AppDatabase
+import com.boox.day.data.db.DeviceSyncOpType
 import com.boox.day.data.db.DeviceSyncSchema
 import com.boox.day.data.db.Page
 import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.StrokePoint
 import com.boox.day.data.db.TaskSyncSchema
+import com.boox.day.data.db.UnifiedOcrPage
+import com.boox.day.data.db.UnifiedOcrText
 import com.boox.day.editor.utils.Pen
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -110,6 +114,54 @@ class CompactionAndDormantDeviceTest {
         cloud.listDeviceDescriptors().map { SyncBatchCodec.decodeDeviceDescriptor(it.jsonBytes) },
         force = true
     )
+
+    @Test
+    fun changeScanAndRecoverySnapshotCarryOnlyTheSameSuccessfulPlannerText() = runBlocking {
+        val cloud = FakeSyncTransport()
+        val writer = Node("sender", cloud, AtomicLong(1_765_000_000_000L))
+        val dao = writer.db.unifiedOcrDao()
+        val json = Json { encodeDefaults = true }
+        val expected = mutableListOf<String>()
+        for ((id, type) in listOf("m" to "MEMO", "b" to "BOOX_NOTE", "low" to "TASK",
+            "missing" to "MEMO", "orphan" to "TASK", "t" to "TASK")) {
+            if (id != "orphan") dao.upsertOcrPage(
+                UnifiedOcrPage(
+                    id = id, sourceType = type, sourceId = "source", pageId = "page-$id",
+                    sourceCreatedAt = 11, sourceModifiedAt = 12, ocrVersion = 3, ocrAt = 13,
+                    status = if (id == "low") "LOW_SIGNAL" else "SUCCESS", textHash = "hash-$id"
+                )
+            )
+            if (id != "missing") dao.upsertOcrText(
+                UnifiedOcrText(
+                    id = id, sourceType = type, sourceId = "source", pageId = "page-$id",
+                    text = "Note $id", textNormalized = "note $id", cleanText = "unused",
+                    wordCount = 2, confidence = 0.75f, language = "en", updatedAt = 14
+                )
+            )
+            if (id == "m" || id == "t") expected += json.encodeToString(
+                OcrPagePayload.serializer(),
+                OcrPagePayload(
+                    id, type, "source", "page-$id", 11, 12, 3, 13, "hash-$id",
+                    "Note $id", "note $id", null, 2, 0.75f, "en", 14
+                )
+            )
+        }
+
+        writer.scanner.scan()
+        val queued = writer.db.deviceSyncDao().getAllOutboxOps().filter { it.opType == DeviceSyncOpType.OCR_UPSERT }
+        assertEquals(expected, queued.map { it.payloadJson })
+        assertEquals(0, writer.scanner.scan().enqueuedOps)
+        assertTrue(writer.engine.syncNow() is SyncRunResult.Success)
+        assertTrue(writer.compactNow() is CompactionResult.Compacted)
+        val file = java.io.File.createTempFile("snapshot", ".gz", context.cacheDir)
+        try {
+            cloud.downloadFile(cloud.listSnapshots().single().remoteIdOrPath, file)
+            val ops = SyncBatchCodec.decodeSnapshotFromFile(file).ops.filter { it.type == DeviceSyncOpType.OCR_UPSERT }
+            assertEquals(expected.map { json.parseToJsonElement(it) }, ops.map { it.payload })
+        } finally {
+            file.delete()
+        }
+    }
 
     @Test
     fun damagedSnapshotCannotReplaceTheLastGoodCopyOrPruneChanges() = runBlocking {

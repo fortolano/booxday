@@ -12,6 +12,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.boox.day.devicesync.OcrPagePayload
 
 /** Logical entity types tracked by Multi-Device Sync (Room v36). */
 object DeviceSyncEntityType {
@@ -169,6 +170,19 @@ data class SyncApplyGuard(
 
 @Dao
 interface DeviceSyncDao {
+    // Both the change scan and recovery snapshots share only successful memo/task text.
+    // Match by page id as before. Keep the page scan order even if SQLite uses a status index.
+    @Query("""
+        SELECT p.id, p.sourceType, p.sourceId, p.pageId, p.sourceCreatedAt, p.sourceModifiedAt,
+               p.ocrVersion, p.ocrAt, p.textHash, t.text, t.textNormalized, t.synopsis,
+               t.wordCount, t.confidence, t.language, t.updatedAt
+        FROM unified_ocr_page AS p
+        JOIN unified_ocr_text AS t ON t.id = p.id
+        WHERE p.sourceType IN ('MEMO', 'TASK') AND p.status = 'SUCCESS'
+        ORDER BY p.rowid
+    """)
+    fun getSyncableOcrPages(): List<OcrPagePayload>
+
     // ── Outbox ──────────────────────────────────────────────────────────────────────────────
 
     @Insert(onConflict = OnConflictStrategy.ABORT)

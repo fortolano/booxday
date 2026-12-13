@@ -14,7 +14,6 @@ import com.boox.day.data.db.isUndecodable
 import com.boox.day.data.ensureBackgroundsFolder
 import com.boox.day.devicesync.transport.RemoteWriteResult
 import com.boox.day.devicesync.transport.SyncTransport
-import com.boox.day.ocr.model.UnifiedOcrStatus
 import com.boox.day.sync.BackupArchive
 import com.boox.day.tasks.TaskInkStore
 import com.boox.day.tasks.TaskPagination
@@ -613,33 +612,10 @@ class CompactionManager(
         }
 
         // Optional MEMO / TASK OCR reuse (never BOOX_NOTE)
-        val ocrTextsById = db.unifiedOcrDao().getAllTexts().associateBy { it.id }
-        for (ocrPage in db.unifiedOcrDao().getAllPages()) {
-            if (ocrPage.sourceType != "MEMO" && ocrPage.sourceType != "TASK") continue
-            if (ocrPage.status != UnifiedOcrStatus.SUCCESS.name) continue
-            val textRow = ocrTextsById[ocrPage.id] ?: continue
+        for (payload in syncDao.getSyncableOcrPages()) {
             addOp(
-                DeviceSyncOpType.OCR_UPSERT, DeviceSyncEntityType.OCR, ocrPage.id,
-                json.encodeToJsonElement(
-                    OcrPagePayload(
-                        id = ocrPage.id,
-                        sourceType = ocrPage.sourceType,
-                        sourceId = ocrPage.sourceId,
-                        pageId = ocrPage.pageId,
-                        sourceCreatedAt = ocrPage.sourceCreatedAt,
-                        sourceModifiedAt = ocrPage.sourceModifiedAt,
-                        ocrVersion = ocrPage.ocrVersion,
-                        ocrAt = ocrPage.ocrAt,
-                        textHash = ocrPage.textHash,
-                        text = textRow.text,
-                        textNormalized = textRow.textNormalized,
-                        synopsis = textRow.synopsis,
-                        wordCount = textRow.wordCount,
-                        confidence = textRow.confidence,
-                        language = textRow.language,
-                        updatedAt = textRow.updatedAt
-                    )
-                )
+                DeviceSyncOpType.OCR_UPSERT, DeviceSyncEntityType.OCR, payload.id,
+                json.encodeToJsonElement(payload)
             )
         }
 
