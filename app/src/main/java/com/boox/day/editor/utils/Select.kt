@@ -35,7 +35,11 @@ enum class SelectPointPosition {
 }
 
 
-fun selectStrokesFromPath(strokes: List<Stroke>, path: Path): List<Stroke> {
+fun selectStrokesFromPath(
+    strokes: List<Stroke>,
+    path: Path,
+    strokeAllowed: (Stroke) -> Boolean = { true }
+): List<Stroke> {
     val bounds = RectF()
     path.computeBounds(bounds, true)
 
@@ -44,9 +48,10 @@ fun selectStrokesFromPath(strokes: List<Stroke>, path: Path): List<Stroke> {
     translatedPath.offset(0f, -bounds.top)
     val region = pathToRegion(translatedPath)
 
-    return strokes.filter {
-        strokeBounds(it).intersect(bounds)
-    }.filter { it.points.any { region.contains(it.x.toInt(), (it.y - bounds.top).toInt()) } }
+    return strokes.filter { stroke ->
+        stroke.boundsIntersect(bounds) && strokeAllowed(stroke) &&
+            stroke.points.any { region.contains(it.x.toInt(), (it.y - bounds.top).toInt()) }
+    }
 }
 
 fun selectImagesFromPath(images: List<Image>, path: Path): List<Image> {

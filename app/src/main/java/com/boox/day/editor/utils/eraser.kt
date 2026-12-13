@@ -147,7 +147,7 @@ fun handleScribbleToErase(
     val path = pointsToPath(touchPoints.map { SimplePointF(it.x, it.y) })
     val outPath = Path()
     Paint().apply { this.strokeWidth = strokeSizeForDetection }.getFillPath(path, outPath)
-    val candidateStrokes = selectStrokesFromPath(page.strokes.filter(strokeAllowed), outPath)
+    val candidateStrokes = selectStrokesFromPath(page.strokes, outPath, strokeAllowed)
 
 
     // Filter intersecting strokes based on intersection ratio
@@ -182,8 +182,7 @@ fun handleErase(
         val originals = mutableListOf<Stroke>()
         val fragments = mutableListOf<Stroke>()
         page.strokes.forEach { stroke ->
-            if (!strokeAllowed(stroke)) return@forEach
-            cutter.cut(stroke)?.let { remaining ->
+            cutter.cut(stroke, strokeAllowed)?.let { remaining ->
                 originals.add(stroke)
                 fragments.addAll(remaining)
             }
@@ -199,7 +198,7 @@ fun handleErase(
     }
     // The separate Stroke Eraser keeps its existing enclosed-stroke selection behavior.
     val path = pointsToPath(points).apply { close() }
-    val deletedStrokes = selectStrokesFromPath(page.strokes.filter(strokeAllowed), path)
+    val deletedStrokes = selectStrokesFromPath(page.strokes, path, strokeAllowed)
 
     val deletedStrokeIds = deletedStrokes.map { it.id }
     if (deletedStrokes.isEmpty()) return null

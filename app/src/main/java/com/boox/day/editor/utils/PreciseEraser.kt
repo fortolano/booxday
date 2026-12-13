@@ -22,13 +22,15 @@ internal class PreciseEraser(points: List<SimplePointF>, private val radius: Flo
     init { require(radius.isFinite() && radius > 0) }
 
     /** null means untouched; an empty list means fully erased. Coordinates are page-local. */
-    fun cut(stroke: Stroke): List<Stroke>? {
+    fun cut(stroke: Stroke, strokeAllowed: (Stroke) -> Boolean = { true }): List<Stroke>? {
         if (sweeps.isEmpty() || stroke.points.isEmpty()) return null
         // Include the ink's round end cap so it does not protrude back into the erased strip.
         val r = radius.toDouble() + stroke.size / 2.0
         // Reject distant ink once per stroke before allocating and filtering individual sweeps.
         if (maxX + r < stroke.left || minX - r > stroke.right ||
             maxY + r < stroke.top || minY - r > stroke.bottom) return null
+        // Only nearby ink needs the completed-task check, before any cutting.
+        if (!strokeAllowed(stroke)) return null
         val nearby = sweeps.filter {
             max(it.x, it.endX) + r >= stroke.left && min(it.x, it.endX) - r <= stroke.right &&
                 max(it.y, it.endY) + r >= stroke.top && min(it.y, it.endY) - r <= stroke.bottom

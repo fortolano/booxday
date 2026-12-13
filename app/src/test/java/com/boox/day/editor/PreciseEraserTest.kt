@@ -51,6 +51,17 @@ class PreciseEraserTest {
         parts[0].points[0].y = 999f
         assertEquals(0f, original.points[0].y, 0f)
     }
+    @Test fun onlyNearbyInkNeedsTheTaskCheckAndProtectedInkCannotBeCut() {
+        val original = line()
+        val checked = mutableListOf<String>()
+        val allowed: (Stroke) -> Boolean = { checked.add(it.id); false }
+        assertNull(cross(x = 200f).cut(original, allowed))
+        assertTrue(checked.isEmpty())
+        assertNull(cross().cut(original, allowed))
+        assertEquals(listOf(original.id), checked)
+        assertEquals(2, cross().cut(original) { true }!!.size)
+    }
+
     @Test fun untouchedStrokeReturnsNullAndKeepsItsIdentity() {
         assertNull(cross(200f).cut(line()))
         assertNull(PreciseEraser(emptyList(), 5f).cut(line()))
