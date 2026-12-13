@@ -125,6 +125,7 @@ import com.boox.day.utils.TaggedLog
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -201,6 +202,12 @@ class DrawCanvas(
     // to prevent memory leaks and zombie coroutines accumulating over time
     private var observerJob: Job? = null
     private var observerScope: CoroutineScope? = null
+
+    // Search may pause Memos but return focus to Tasks. Retain the pause across
+    // observer replacements without keeping a discarded editor and its bitmap alive.
+    private val pausedForFocus = java.util.Collections.newSetFromMap(
+        java.util.WeakHashMap<EditorState, Boolean>()
+    )
 
     override fun onAttachedToWindow() {
         log.d("Attached to window")
@@ -427,7 +434,6 @@ class DrawCanvas(
         var refreshUiImmediately = MutableSharedFlow<Unit>(
             replay = 1, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST
         )
-        var isDrawing = MutableSharedFlow<Boolean>(extraBufferCapacity = 1)
         var restartAfterConfChange = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
         // used for managing drawing state on regain focus
@@ -1900,14 +1906,22 @@ class DrawCanvas(
             }
         }
 
-        observerScope!!.launch {
+        // MainActivity sends focus changes on Main without replay. Subscribe before a
+        // page swap returns and handle both edges here. Otherwise closing Search can
+        // restore focus between the old and new subscribers and leave the pen paused.
+        observerScope!!.launch(Dispatchers.Main.immediate) {
             onFocusChange.collect { hasFocus ->
                 if (hasFocus) {
+                    for (paused in pausedForFocus) {
+                        if (paused !== state) paused.checkForSelectionsAndMenus()
+                    }
+                    pausedForFocus.clear()
                     state.checkForSelectionsAndMenus()
                     updatePenAndStroke() // The setting might been changed by other app.
                     drawCanvasToView(null)
                 } else {
-                    isDrawing.emit(false)
+                    if (state.isDrawing) pausedForFocus.add(state)
+                    state.isDrawing = false
                 }
             }
         }
@@ -1917,13 +1931,6 @@ class DrawCanvas(
                 updatePenAndStroke()
             }
         }
-
-        observerScope!!.launch {
-            isDrawing.collect {
-                state.isDrawing = it
-            }
-        }
-
 
         observerScope!!.launch {
             addImageByUri.drop(1).collect { imageUri ->
@@ -2000,8 +2007,9 @@ class DrawCanvas(
             }
         }
 
-        // observe is drawing
-        observerScope!!.launch {
+        // Take the initial value now so drop(1) cannot discard the first focus change.
+        // Subsequent updates still run on the editor's usual dispatcher.
+        observerScope!!.launch(start = CoroutineStart.UNDISPATCHED) {
             snapshotFlow { state.isDrawing }.drop(1).collect {
                 // We need to close all menus
                 if (it) {
