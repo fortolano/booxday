@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -681,8 +682,13 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             while (isActive) {
                 try {
-                    // Only attempt auto-sync when signed in and sync is enabled
+                    // Read the revision first so a sign-in during the check cannot be missed.
+                    val changes = GoogleAuthManager.autoSyncChanges
+                    val revision = changes.value
                     if (!authManager.isAutoSyncConfigured()) {
+                        changes.first { it != revision }
+                        // Keep the usual interval. Sign-in runs its own initial sync and may
+                        // still be registering the account with the multi-account manager.
                         delay(60_000L)
                         continue
                     }

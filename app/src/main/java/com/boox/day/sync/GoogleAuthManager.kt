@@ -13,6 +13,9 @@ import com.google.api.client.googleapis.extensions.android.gms.auth.GoogleAccoun
 import com.google.api.services.calendar.CalendarScopes
 import com.google.api.services.drive.DriveScopes
 import com.boox.day.security.LazyEncryptedPrefs
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
@@ -31,6 +34,11 @@ class GoogleAuthManager(private val context: Context) {
     companion object {
         private const val TAG = "GoogleAuthManager"
         private const val PREFS_NAME = "boox_day_google_auth"
+
+        // Calendar, backup and device sync can all sign in through different manager instances.
+        // Only a change counter is shared. The calendar still checks the real account and switch.
+        private val autoSyncRevision = MutableStateFlow(0L)
+        internal val autoSyncChanges = autoSyncRevision.asStateFlow()
 
         /** Explicit Google account email bound to Drive Backup (Dec 2026: survives adding other Google Calendar accounts). */
         internal const val KEY_DRIVE_BACKUP_ACCOUNT = "drive_backup_account"
@@ -208,6 +216,7 @@ class GoogleAuthManager(private val context: Context) {
      * Set selected account after OAuth sign-in
      */
     fun setSelectedAccount(account: GoogleSignInAccount) {
+        autoSyncRevision.update { it + 1 }
         val accountName = account.email ?: return
         prefsOrNull()?.let { recordSelectedAccount(it, accountName) }
         Log.i(TAG, "Account selected")
@@ -220,6 +229,8 @@ class GoogleAuthManager(private val context: Context) {
             if (cleaned != null) putString(KEY_DRIVE_BACKUP_ACCOUNT, cleaned)
             else remove(KEY_DRIVE_BACKUP_ACCOUNT)
         }
+        // The device-sync sign-in flow records only the Drive address.
+        if (cleaned != null) autoSyncRevision.update { it + 1 }
     }
 
     /** The Google account email bound to Drive Backup, falling back to last sign-in for upgraded installs. */
@@ -379,6 +390,7 @@ class GoogleAuthManager(private val context: Context) {
 
     fun setSyncEnabled(enabled: Boolean) {
         editPrefs { putBoolean("sync_enabled", enabled) }
+        autoSyncRevision.update { it + 1 }
         Log.d(TAG, "Sync enabled: $enabled")
     }
 
