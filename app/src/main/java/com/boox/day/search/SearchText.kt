@@ -35,12 +35,15 @@ object SearchText {
      */
     fun fold(text: String, extraFolds: Boolean = true): String {
         if (text.isEmpty()) return ""
-        val decomposed = MARKS.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "")
-            .lowercase(Locale.ROOT)
+        // ASCII has no combining marks or special folds. Keep whole-string Unicode
+        // normalization and case conversion for everything else.
+        val plain = if (text.all { it.code < 128 }) text
+            else MARKS.replace(Normalizer.normalize(text, Normalizer.Form.NFD), "")
+        val decomposed = plain.lowercase(Locale.ROOT)
         val out = StringBuilder(decomposed.length)
         var pendingSpace = false
         for (c in decomposed) {
-            val mapped = if (extraFolds) EXTRA_FOLDS[c] else null
+            val mapped = if (extraFolds && c.code >= 128) EXTRA_FOLDS[c] else null
             when {
                 mapped != null -> {
                     if (pendingSpace && out.isNotEmpty()) out.append(' ')
@@ -62,11 +65,26 @@ object SearchText {
     fun queryWords(query: String, extraFolds: Boolean = true): List<String> =
         fold(query, extraFolds).split(' ').filter { it.isNotEmpty() }.distinct()
 
-    /** True when every word starts some word of [foldedText] (already passed through [fold]). */
-    fun matchesWordStarts(foldedText: String, words: List<String>): Boolean {
-        if (words.isEmpty()) return false
-        return words.all { word -> containsWordStart(foldedText, word) }
+    internal enum class Match { WORD_START, SUBSTRING, NONE }
+
+    /** Classify in one pass. An inner hit may have a later word-start hit in the same row. */
+    internal fun match(foldedText: String, words: List<String>): Match {
+        if (words.isEmpty()) return Match.NONE
+        var tier = Match.WORD_START
+        for (word in words) {
+            var at = foldedText.indexOf(word)
+            if (at < 0) return Match.NONE
+            if (tier == Match.SUBSTRING) continue
+            while (at > 0 && foldedText[at - 1] != ' ') {
+                at = foldedText.indexOf(word, at + 1)
+                if (at < 0) tier = Match.SUBSTRING
+            }
+        }
+        return tier
     }
+
+    fun matchesWordStarts(foldedText: String, words: List<String>): Boolean =
+        match(foldedText, words) == Match.WORD_START
 
     /** True when every word is found anywhere in [foldedText] (already passed through [fold]). */
     fun matchesSubstrings(foldedText: String, words: List<String>): Boolean {
@@ -81,14 +99,4 @@ object SearchText {
      */
     fun ftsPrefixQuery(query: String): String =
         queryWords(query, extraFolds = false).joinToString(" ") { "$it*" }
-
-    private fun containsWordStart(foldedText: String, word: String): Boolean {
-        var from = 0
-        while (true) {
-            val at = foldedText.indexOf(word, from)
-            if (at < 0) return false
-            if (at == 0 || foldedText[at - 1] == ' ') return true
-            from = at + 1
-        }
-    }
 }
