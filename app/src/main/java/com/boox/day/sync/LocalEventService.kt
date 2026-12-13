@@ -257,13 +257,6 @@ class LocalEventService(
         return localEventRepository.getDatesWithEventsForMonth(yearMonth)
     }
 
-    /**
-     * Pre-warm cache for a month.
-     */
-    suspend fun preWarmCacheForMonth(yearMonth: String): Set<String> {
-        return localEventRepository.preWarmCacheForMonth(yearMonth)
-    }
-
     // ========== UPDATE ==========
 
     /**

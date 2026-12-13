@@ -35,7 +35,21 @@ internal suspend fun shownEventDaysInMonth(
     local: LocalEventRepository,
     yearMonth: String,
     filter: CalendarSourceFilter
-): Set<String> = shownEventDays(cloud.getDaySpansForMonth(yearMonth), local.getShownDaySpansForMonth(yearMonth), filter, yearMonth)
+): Set<String> = shownEventDaysInMonths(cloud, local, listOf(yearMonth), filter)
+
+/** A single pair of span reads covers the grid, including events that cross a month boundary. */
+internal suspend fun shownEventDaysInMonths(
+    cloud: CalendarEventRepository,
+    local: LocalEventRepository,
+    months: List<String>,
+    filter: CalendarSourceFilter
+): Set<String> {
+    val first = monthDayRange(months.first()).first
+    val last = monthDayRange(months.last()).second
+    val synced = cloud.getDaySpans(first, last)
+    val device = if (filter.showLocal) local.getShownDaySpans(first, last) else emptyList()
+    return months.flatMapTo(mutableSetOf()) { shownEventDays(synced, device, filter, it) }
+}
 
 /** First and last day ("yyyy-MM-dd") of [yearMonth] ("yyyy-MM"). */
 internal fun monthDayRange(yearMonth: String): Pair<String, String> {

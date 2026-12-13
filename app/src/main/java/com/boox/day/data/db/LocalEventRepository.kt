@@ -16,9 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.util.Collections
 
 /** The same waiting edit must show after a pull and after an earlier write's late reply. */
 internal fun CalendarEvent.withWaitingFields(edit: LocalEvent) = copy(
@@ -65,41 +63,6 @@ class LocalEventRepository(context: Context) {
         private val sendingCreates = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     }
 
-    // PERFORMANCE: LRU cache for events by date (saves DB queries on day switching)
-    // Same pattern as CalendarEventRepository and TaskRepository
-    // Thread-safe: Wrapped with synchronizedMap for concurrent access from main/background threads
-    private val eventsCache = Collections.synchronizedMap(
-        object : LinkedHashMap<String, List<LocalEvent>>(32, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<LocalEvent>>): Boolean {
-                return size > 60  // Cache ~2 months of events
-            }
-        }
-    )
-
-    // ========== Cache Management ==========
-
-    /**
-     * Invalidate events cache for a specific date or all dates.
-     * Call this when events are created/edited/deleted.
-     */
-    fun invalidateCache(dayId: String? = null) {
-        if (dayId != null) {
-            eventsCache.remove(dayId)
-            Log.d(TAG, "CACHE: Invalidated cache for $dayId")
-        } else {
-            eventsCache.clear()
-            Log.d(TAG, "CACHE: Cleared entire cache")
-        }
-    }
-
-    private fun invalidateCacheForDays(dayIds: Set<String>) {
-        if (dayIds.isEmpty()) {
-            invalidateCache()
-            return
-        }
-        dayIds.forEach(::invalidateCache)
-    }
-
     private suspend fun rebindSmartLinkIdsForEventTransition(
         existingEvent: LocalEvent?,
         updatedEvent: LocalEvent
@@ -125,35 +88,6 @@ class LocalEventRepository(context: Context) {
         smartLinkRefreshCoordinator.refreshDates(affectedDates, reason)
     }
 
-    /**
-     * Pre-warm the events cache for all dates with events in a month.
-     * Called when month changes to speed up EventsGrid loading.
-     * @param yearMonth Format: "yyyy-MM" (e.g., "2025-12")
-     * @return Set of dates with events (for calendar badges)
-     */
-    suspend fun preWarmCacheForMonth(yearMonth: String): Set<String> {
-        val start = System.currentTimeMillis()
-        val datesWithEvents = getDatesWithEventsForMonth(yearMonth)
-        var cachedCount = 0
-        datesWithEvents.forEach { date ->
-            if (!eventsCache.containsKey(date)) {
-                val events = dao.getEventsForDay(date)
-                eventsCache[date] = events
-                cachedCount++
-            }
-        }
-        Log.i(TAG, "PERF: preWarmCacheForMonth $yearMonth - cached $cachedCount dates (${System.currentTimeMillis() - start}ms)")
-        return datesWithEvents.toSet()
-    }
-
-    /**
-     * Pre-warm cache for a YearMonth (convenience overload)
-     */
-    suspend fun preWarmCacheForMonth(yearMonth: YearMonth): Set<String> {
-        val yearMonthStr = String.format("%04d-%02d", yearMonth.year, yearMonth.monthValue)
-        return preWarmCacheForMonth(yearMonthStr)
-    }
-
     // ========== CREATE ==========
 
     /**
@@ -170,7 +104,6 @@ class LocalEventRepository(context: Context) {
         }
 
         dao.insert(eventToInsert)
-        invalidateCache(eventToInsert.dayId)
 
         // Index for semantic search (Phase 2b - SemanticGenius)
         if (quotaManager.isSemanticExtractionEnabled) {
@@ -195,23 +128,8 @@ class LocalEventRepository(context: Context) {
 
     // ========== READ ==========
 
-    /**
-     * Get events for a specific date (non-reactive, cached).
-     * Excludes events pending deletion.
-     */
-    suspend fun getEventsForDay(dayId: String): List<LocalEvent> {
-        // PERFORMANCE: Check cache first
-        eventsCache[dayId]?.let { cached ->
-            Log.d(TAG, "PERF: getEventsForDay CACHE HIT for $dayId (0ms)")
-            return cached
-        }
-
-        val start = System.currentTimeMillis()
-        val events = dao.getEventsForDay(dayId)
-        eventsCache[dayId] = events
-        Log.d(TAG, "PERF: getEventsForDay CACHE MISS for $dayId (${System.currentTimeMillis() - start}ms)")
-        return events
-    }
+    /** Read current rows, excluding pending deletes even after another writer changes their status. */
+    suspend fun getEventsForDay(dayId: String): List<LocalEvent> = dao.getEventsForDay(dayId)
 
     /**
      * Get events for a date range.
@@ -269,11 +187,8 @@ class LocalEventRepository(context: Context) {
         return daysCoveredInMonth(dao.getDaySpans(firstDay, lastDay), yearMonth)
     }
 
-    /** The tablet's event spans a month's dots count beside the synced ones ([LocalEventDao.getShownDaySpans]). */
-    suspend fun getShownDaySpansForMonth(yearMonth: String): List<EventDaySpan> {
-        val (firstDay, lastDay) = monthDayRange(yearMonth)
-        return dao.getShownDaySpans(firstDay, lastDay)
-    }
+    internal suspend fun getShownDaySpans(firstDay: String, lastDay: String): List<EventDaySpan> =
+        dao.getShownDaySpans(firstDay, lastDay)
 
     /**
      * Get all dates with events (for calendar badges).
@@ -421,11 +336,6 @@ class LocalEventRepository(context: Context) {
 
     private suspend fun afterEventUpdated(existingEvent: LocalEvent?, updatedEvent: LocalEvent) {
         rebindSmartLinkIdsForEventTransition(existingEvent, updatedEvent)
-        val affectedDates = buildSet {
-            existingEvent?.let { addAll(it.coveredDayIds()) }
-            addAll(updatedEvent.coveredDayIds())
-        }
-        invalidateCacheForDays(affectedDates)
 
         // Re-index for semantic search (Phase 2b - SemanticGenius)
         try {
@@ -457,9 +367,7 @@ class LocalEventRepository(context: Context) {
      * Update sync status for an event.
      */
     suspend fun updateSyncStatus(id: String, status: SyncStatus) {
-        val event = dao.getById(id)
         dao.updateSyncStatus(id, status)
-        event?.let { invalidateCache(it.dayId) }
         Log.d(TAG, "UPDATE_STATUS: Event $id status changed to $status")
     }
 
@@ -531,7 +439,6 @@ class LocalEventRepository(context: Context) {
         // Cancel notification
         cancelEventNotification(event.id)
 
-        invalidateCacheForDays(event.coveredDayIds())
         refreshSmartLinksForEvents(listOf(event), "local event deleted")
     }
 
@@ -558,7 +465,6 @@ class LocalEventRepository(context: Context) {
     }
 
     private suspend fun afterPermanentlyDeleted(id: String, event: LocalEvent?) {
-        event?.let { invalidateCacheForDays(it.coveredDayIds()) }
         event?.let { booxNoteRepository.handleDeletedEvents(it.linkedEventIdsForSmartLinks()) }
 
         // Cancel notification
@@ -615,7 +521,6 @@ class LocalEventRepository(context: Context) {
                 replacements.forEach { (oldId, newId) -> pageDao.relinkEvent(oldId, newId) }
             }
         }
-        event?.let { invalidateCache(it.dayId) }
         Log.d(TAG, "SYNCED: Event $localEventId synced as $googleEventId")
     }
 
@@ -632,7 +537,6 @@ class LocalEventRepository(context: Context) {
         booxNoteRepository.handleDeletedEvents(
             deletedEvents.flatMap { it.linkedEventIdsForSmartLinks() }.toSet()
         )
-        invalidateCacheForDays(collectLocalCoveredDayIds(deletedEvents))
         refreshSmartLinksForEvents(deletedEvents, "pending local event deletes purged")
         Log.d(TAG, "PURGE: Removed all PENDING_DELETE events")
     }
@@ -669,7 +573,6 @@ class LocalEventRepository(context: Context) {
             booxNoteRepository.rebindEventIds(replacements)
             replacements.forEach { (oldId, newId) -> pageDao.relinkEvent(oldId, newId) }
         }
-        invalidateCache()
         Log.i(TAG, "SIGNOUT: Converted all synced events to local-only")
     }
 
@@ -683,7 +586,6 @@ class LocalEventRepository(context: Context) {
             .toSet()
         dao.deleteAllSyncedEvents()
         booxNoteRepository.handleDeletedEvents(deletedEventIds)
-        invalidateCacheForDays(collectLocalCoveredDayIds(deletedEvents))
         refreshSmartLinksForEvents(deletedEvents, "all synced local events deleted")
         Log.i(TAG, "SIGNOUT: Deleted all synced events")
     }
@@ -698,7 +600,6 @@ class LocalEventRepository(context: Context) {
             .toSet()
         dao.deleteEventsByGoogleCalendar(calendarId)
         booxNoteRepository.handleDeletedEvents(deletedEventIds)
-        invalidateCacheForDays(collectLocalCoveredDayIds(deletedEvents))
         refreshSmartLinksForEvents(deletedEvents, "synced local calendar removed")
         Log.d(TAG, "DELETE_CALENDAR: Removed all events from calendar $calendarId")
     }
@@ -744,7 +645,6 @@ class LocalEventRepository(context: Context) {
 
         if (totalCount > 0) {
             dao.migrateEventsToCalendar(sourceCalendarIds, targetCalendarId)
-            invalidateCache() // Events moved, invalidate all cached data
             Log.i(TAG, "MIGRATE: Moved $totalCount events from ${sourceCalendarIds.size} calendars to $targetCalendarId")
         }
 
@@ -765,7 +665,6 @@ class LocalEventRepository(context: Context) {
         val count = dao.getEventCountWithNullCalendar()
         if (count > 0) {
             dao.assignNullEventsToCalendar(defaultCalendarId)
-            invalidateCache()
             Log.i(TAG, "ASSIGN_DEFAULT: Assigned $count events with null calendar to Default")
         }
         return count
@@ -820,7 +719,6 @@ class LocalEventRepository(context: Context) {
         }
 
         dao.update(updatedEvent)
-        invalidateCache(event.dayId)
         Log.d(TAG, "TOGGLE_SYNC: Event ${event.id} sync=${syncEnabled}, status=${updatedEvent.syncStatus}")
         return updatedEvent
     }

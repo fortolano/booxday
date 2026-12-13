@@ -105,6 +105,9 @@ interface BooxNoteIndexDao {
     @Query("SELECT DISTINCT originalDate FROM boox_note_index WHERE originalDate LIKE :yearMonth || '%'")
     suspend fun getDatesWithNotesForMonth(yearMonth: String): List<String>
 
+    @Query("SELECT DISTINCT originalDate FROM boox_note_index WHERE originalDate >= :startDay AND originalDate < :endExclusive")
+    suspend fun datesBetween(startDay: String, endExclusive: String): List<String>
+
     @Query("SELECT * FROM boox_note_index ORDER BY originalTimestamp DESC")
     suspend fun getAllNotes(): List<BooxNoteIndex>
 
@@ -601,25 +604,6 @@ class BooxNoteRepository(context: Context) {
         }
     }
 
-    /**
-     * Pre-warm the links cache for all dates with Boox Notes in a month.
-     * Called when month changes to speed up EventsGrid loading.
-     * @param yearMonth Format: "yyyy-MM" (e.g., "2025-12")
-     */
-    suspend fun preWarmLinksCacheForMonth(yearMonth: String) {
-        val start = System.currentTimeMillis()
-        val datesWithNotes = indexDao.getDatesWithNotesForMonth(yearMonth)
-        var cachedCount = 0
-        datesWithNotes.forEach { date ->
-            if (!linksCache.containsKey(date)) {
-                val links = linkDao.getLinksWithTitlesForDate(date)
-                linksCache[date] = links
-                cachedCount++
-            }
-        }
-        Log.i(TAG, "PERF: preWarmLinksCacheForMonth $yearMonth - cached $cachedCount dates (${System.currentTimeMillis() - start}ms)")
-    }
-
     // ========================================================================
     // Index Operations
     // ========================================================================
@@ -632,6 +616,9 @@ class BooxNoteRepository(context: Context) {
 
     suspend fun getDatesWithNotesForMonth(yearMonth: String): Set<String> =
         indexDao.getDatesWithNotesForMonth(yearMonth).toSet()
+
+    internal suspend fun datesBetween(startDay: String, endExclusive: String): Set<String> =
+        indexDao.datesBetween(startDay, endExclusive).toSet()
 
     suspend fun getAllNotes(): List<BooxNoteIndex> =
         indexDao.getAllNotes()

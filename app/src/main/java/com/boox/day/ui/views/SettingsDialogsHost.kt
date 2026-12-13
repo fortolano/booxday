@@ -590,9 +590,6 @@ private fun DeviceSyncLiveBridge(
     // Collect remote strictly-local event updates -> refresh agenda cleanly
     LaunchedEffect(appRepository, eventsViewModel) {
         com.boox.day.devicesync.LiveCanvasReloader.eventDaysReloaded.collect {
-            withContext(Dispatchers.IO) {
-                appRepository.localEventRepository.invalidateCache()
-            }
             eventsViewModel.refreshEvents()
         }
     }

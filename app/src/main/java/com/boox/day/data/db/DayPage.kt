@@ -14,6 +14,9 @@ import com.boox.day.TAG
 import com.boox.day.data.PagePersistenceGate
 import com.boox.day.data.UnsavedStrokes
 import com.boox.day.data.model.PageBackgrounds
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import java.time.YearMonth
 import java.util.Collections
 import java.util.Date
 import java.util.UUID
@@ -70,8 +73,8 @@ interface DayPageDao {
     @Query("SELECT * FROM daypage ORDER BY date DESC")
     fun getAllDayPages(): List<DayPage>
 
-    @Query("SELECT * FROM daypage WHERE date LIKE :yearMonth || '%'")
-    fun getAllForMonth(yearMonth: String): List<DayPage>
+    @Query("SELECT * FROM daypage WHERE date >= :startDay AND date < :endExclusive")
+    fun daysBetween(startDay: String, endExclusive: String): List<DayPage>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insert(dayPage: DayPage)
@@ -106,8 +109,7 @@ class DayPageRepository(context: Context) {
         private const val LOCAL_TAG = "DayPageRepo"
     }
 
-    // PERFORMANCE: LRU cache for page IDs by date (saves DB queries on day switching)
-    // Thread-safe: Wrapped with synchronizedMap for concurrent access from main/background threads
+    // Hints for neighboring previews only. Other repositories can change the selected page.
     private val pageIdCache = Collections.synchronizedMap(
         object : LinkedHashMap<String, String>(32, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>): Boolean {
@@ -135,22 +137,8 @@ class DayPageRepository(context: Context) {
         return pageIdCache[date]
     }
 
-    /**
-     * Pre-warm the page ID cache for all dates in a month.
-     * Called when month changes to speed up day switching.
-     * @param yearMonth Format: "yyyy-MM" (e.g., "2025-12")
-     */
-    fun preWarmCacheForMonth(yearMonth: String) {
-        val start = System.currentTimeMillis()
-        val dayPages = dayPageDao.getAllForMonth(yearMonth)
-        dayPages.forEach { dayPage ->
-            if (dayPage.pageIds.isNotEmpty()) {
-                val pageId = dayPage.openPageId ?: dayPage.pageIds.first()
-                pageIdCache[dayPage.date] = pageId
-            }
-        }
-        Log.i(LOCAL_TAG, "PERF: preWarmCacheForMonth $yearMonth - cached ${dayPages.size} dates (${System.currentTimeMillis() - start}ms)")
-    }
+    private fun DayPage.selectedPageId(): String? =
+        openPageId?.takeIf { it in pageIds } ?: pageIds.firstOrNull()
 
     /**
      * Get or create the first page for the given date.
@@ -158,20 +146,16 @@ class DayPageRepository(context: Context) {
      * Returns the page ID of the currently open page.
      */
     fun getOrCreatePageForDate(date: String): String {
-        val start = System.currentTimeMillis()
-
-        // PERFORMANCE: Check cache first
-        pageIdCache[date]?.let { cachedPageId ->
-            Log.i(LOCAL_TAG, "PERF: getOrCreatePageForDate CACHE HIT for $date (0ms)")
-            return cachedPageId
+        // Sharing and event memos need the current selection, even just after a sync.
+        dayPageDao.getByDate(date)?.selectedPageId()?.let { selected ->
+            pageIdCache[date] = selected
+            return selected
         }
 
         val background = PageBackgrounds.forNewPage(appContext)
         val pageId = db.runInTransaction<String> {
-            val existing = dayPageDao.getByDate(date)
-            if (existing != null && existing.pageIds.isNotEmpty()) {
-                return@runInTransaction existing.openPageId ?: existing.pageIds.first()
-            }
+            // Another writer may have created the page while we waited.
+            dayPageDao.getByDate(date)?.selectedPageId()?.let { return@runInTransaction it }
             val newPage = Page(
                 id = UUID.randomUUID().toString(),
                 background = background,
@@ -190,7 +174,6 @@ class DayPageRepository(context: Context) {
 
         // Publish cache only after transaction commit
         pageIdCache[date] = pageId
-        Log.i(LOCAL_TAG, "PERF: getOrCreatePageForDate CACHE MISS for $date (${System.currentTimeMillis() - start}ms)")
         return pageId
     }
 
@@ -431,42 +414,34 @@ class DayPageRepository(context: Context) {
         return dayPageDao.getByDateLive(date)
     }
 
-    /**
-     * Get all dates with notes for a month.
-     * Checks all pages for each date to see if any have content.
-     * OPTIMIZED: Uses batch queries to avoid N+1 problem.
-     */
-    fun getDatesWithNotesForMonthSync(yearMonth: String): List<String> {
-        val start = System.currentTimeMillis()
-        val dayPages = dayPageDao.getAllForMonth(yearMonth)
-        
-        // 1. Collect all page IDs for the month
-        val allPageIds = dayPages.flatMap { it.pageIds }.distinct()
-        
-        if (allPageIds.isEmpty()) return emptyList()
-
-        // 2. Batch check for content (3 queries instead of N*3)
-        // Split into chunks of 900 to avoid SQLite variable limit (999)
+    /** Read all three months of marks once. Reuse the same rows for nearby preview hints. */
+    internal suspend fun memoDatesForCalendar(month: YearMonth): Set<String> {
+        val dayPages = dayPageDao.daysBetween(
+            month.minusMonths(1).atDay(1).toString(), month.plusMonths(2).atDay(1).toString()
+        )
         val activePageIds = mutableSetOf<String>()
-        val chunks = allPageIds.chunked(900)
-        
-        for (chunk in chunks) {
-            val pagesWithStrokes = strokeDao.getPagesWithStrokes(chunk)
-            val pagesWithImages = imageDao.getPagesWithImages(chunk)
-            val pagesWithText = textAnnotationDao.getPagesWithTextAnnotations(chunk)
-            
-            activePageIds.addAll(pagesWithStrokes)
-            activePageIds.addAll(pagesWithImages)
-            activePageIds.addAll(pagesWithText)
+        // Stay below SQLite's bind limit even when many pages belong to one day.
+        for (chunk in dayPages.flatMap { it.pageIds }.distinct().chunked(900)) {
+            currentCoroutineContext().ensureActive()
+            activePageIds.addAll(strokeDao.getPagesWithStrokes(chunk))
+            activePageIds.addAll(imageDao.getPagesWithImages(chunk))
+            activePageIds.addAll(textAnnotationDao.getPagesWithTextAnnotations(chunk))
         }
-        
-        // 3. Map back to dates
-        val result = dayPages.filter { dayPage ->
-            dayPage.pageIds.any { pageId -> activePageIds.contains(pageId) }
-        }.map { it.date }
-        
-        Log.d(LOCAL_TAG, "PERF: getDatesWithNotesForMonthSync optimized - ${dayPages.size} days, ${allPageIds.size} pages -> ${result.size} active (${System.currentTimeMillis() - start}ms)")
-        return result
+
+        // A six-week grid can spill up to 14 days into another month. Even a
+        // 31-day month with both margins fits the 60-entry preview cache.
+        val first = month.atDay(1).minusDays(14).toString()
+        val last = month.atEndOfMonth().plusDays(14).toString()
+        currentCoroutineContext().ensureActive()
+        synchronized(pageIdCache) {
+            for (day in dayPages) {
+                if (day.date in first..last) {
+                    day.selectedPageId()?.let { pageIdCache[day.date] = it }
+                }
+            }
+        }
+        return dayPages.filter { day -> day.pageIds.any { it in activePageIds } }
+            .mapTo(mutableSetOf()) { it.date }
     }
 
     fun delete(date: String) {

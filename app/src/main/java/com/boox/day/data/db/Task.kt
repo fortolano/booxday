@@ -228,6 +228,15 @@ interface TaskDao {
     @Query("SELECT * FROM task WHERE dayDate = :date AND taskPageIndex = :pageIndex ORDER BY rowIndex")
     fun getTasksForPage(date: String, pageIndex: Int): List<Task>
 
+    @Query("SELECT * FROM task WHERE dayDate IN (:dates) AND taskPageIndex = 0 ORDER BY dayDate, rowIndex")
+    fun firstPages(dates: List<String>): List<Task>
+
+    @Query("""
+        SELECT dayDate, 0 AS currentIndex, MAX(taskPageIndex) + 1 AS totalPages
+        FROM task WHERE dayDate IN (:dates) GROUP BY dayDate
+    """)
+    fun firstPageInfo(dates: List<String>): List<TaskPageInfo>
+
     /**
      * Get the shared pageId for a specific task page group.
      */
@@ -1535,38 +1544,25 @@ class TaskRepository(internal val context: Context) {
         }
     }
 
-    /**
-     * Pre-warm the task cache for all dates with tasks in a month.
-     * Called when month changes to speed up Tasks tab loading.
-     * @param yearMonth Format: "yyyy-MM" (e.g., "2025-12")
-     * @return Set of dates with meaningful tasks (for calendar badges)
-     */
-    fun preWarmCacheForMonth(yearMonth: String): Set<String> {
-        val start = System.currentTimeMillis()
-        val datesWithTasks = getDatesWithTasksForMonth(yearMonth)
-        var cachedCount = 0
-        datesWithTasks.forEach { date ->
-            val cacheKey = "$date:0"  // Pre-warm first page (most common)
-            if (!taskPageCache.containsKey(cacheKey)) {
-                val readWhen = timesForgotten.get()
-                val tasks = taskDao.getTasksForPage(date, 0)
-                // Only a page with every row (Oct 2026): getOrCreateTasksForPage returns cached rows
-                // as they are, so a short page cached here hid its missing rows from moves, which then
-                // cleared tasks they could not place. A short page is filled when it is first loaded.
-                if (tasks.isNotEmpty() && hasEveryRow(date, tasks)) {
-                    val maxIndex = taskDao.getMaxTaskPageIndex(date) ?: 0
-                    val pageInfo = TaskPageInfo(
-                        dayDate = date,
-                        currentIndex = 0,
-                        totalPages = maxIndex + 1
-                    )
-                    rememberPageRead(cacheKey, TaskPageCacheEntry(tasks, pageInfo), readWhen)
-                    cachedCount++
-                }
+    internal fun taskDatesBetween(startDay: String, endExclusive: String): Set<String> =
+        taskDao.taskDaysBetween(startDay, endExclusive).toSet()
+
+    /** Warm only missing first pages of the settled month, in two bounded reads. */
+    internal fun preWarmCacheForMonth(yearMonth: String, markedDates: Collection<String>) {
+        val missing = markedDates.filter { it.startsWith("$yearMonth-") && !taskPageCache.containsKey("$it:0") }
+        if (missing.isEmpty()) return
+
+        // An edit or sync during either read invalidates the entire batch.
+        val readWhen = timesForgotten.get()
+        val pages = taskDao.firstPages(missing).groupBy { it.dayDate }
+        if (pages.isEmpty()) return
+        for (info in taskDao.firstPageInfo(missing)) {
+            val rows = pages[info.dayDate] ?: continue
+            // Short pages must be filled on first load. Caching them hid rows from moves.
+            if (hasEveryRow(info.dayDate, rows)) {
+                rememberPageRead("${info.dayDate}:0", TaskPageCacheEntry(rows, info), readWhen)
             }
         }
-        Log.i(TAG, "PERF: preWarmCacheForMonth $yearMonth - cached $cachedCount dates (${System.currentTimeMillis() - start}ms)")
-        return datesWithTasks.toSet()
     }
 
     /**

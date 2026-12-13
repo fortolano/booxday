@@ -1602,8 +1602,6 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
      * Refresh events display (invalidate cache)
      */
     fun refreshEvents() {
-        localEventRepository.invalidateCache()
-        eventRepository.invalidateEventsCache()
         invalidateEventsFlowCache()  // Clear shared StateFlows so new Room subscriptions are created
     }
 

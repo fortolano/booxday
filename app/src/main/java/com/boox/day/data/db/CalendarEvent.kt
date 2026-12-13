@@ -1,9 +1,7 @@
 package com.boox.day.data.db
 
 import android.content.Context
-import com.boox.day.diagnostics.Log
 import com.boox.day.booxnotes.SmartLinkRefreshCoordinator
-import java.util.Collections
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Index
@@ -429,15 +427,12 @@ interface CalendarEventDao {
  */
 class CalendarEventRepository(context: Context) {
     private val appContext = context.applicationContext
-    private val dao = AppDatabase.getDatabase(context).calendarEventDao()
+    private val db = AppDatabase.getDatabase(context)
+    private val dao = db.calendarEventDao()
     private val booxNoteRepository by lazy { BooxNoteRepository(appContext) }
     private val smartLinkRefreshCoordinator by lazy { SmartLinkRefreshCoordinator(appContext, eventRepository = this) }
-    private val localEventDao = AppDatabase.getDatabase(context).localEventDao()
+    private val localEventDao = db.localEventDao()
     private val localEvents by lazy { LocalEventRepository(appContext) }
-
-    companion object {
-        private const val TAG = "CalendarEventRepo"
-    }
 
     /**
      * Synced events that left the calendar (deleted on the server, calendar unticked, cache
@@ -474,84 +469,24 @@ class CalendarEventRepository(context: Context) {
         }
     }
 
-    // PERFORMANCE: LRU cache for events by date (saves DB queries on day switching)
-    // Thread-safe: Wrapped with synchronizedMap for concurrent access from main/background threads
-    private val eventsCache = Collections.synchronizedMap(
-        object : LinkedHashMap<String, List<CalendarEvent>>(32, 0.75f, true) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<CalendarEvent>>): Boolean {
-                return size > 60  // Cache ~2 months of events
-            }
-        }
-    )
-
-    /**
-     * Invalidate events cache for a specific date or all dates.
-     * Call this when events are synced/created/edited/deleted.
-     */
-    fun invalidateEventsCache(dayId: String? = null) {
-        if (dayId != null) {
-            eventsCache.remove(dayId)
-        } else {
-            eventsCache.clear()
-        }
-    }
-
-    private fun invalidateEventsCacheForDays(dayIds: Set<String>) {
-        if (dayIds.isEmpty()) {
-            invalidateEventsCache()
-            return
-        }
-        dayIds.forEach(::invalidateEventsCache)
-    }
-
     private suspend fun refreshSmartLinksForEvents(events: Collection<CalendarEvent>, reason: String) {
         val affectedDates = collectCoveredDayIds(events)
         if (affectedDates.isEmpty()) return
         smartLinkRefreshCoordinator.refreshDates(affectedDates, reason)
     }
 
-    /**
-     * Pre-warm the events cache for all dates with events in a month.
-     * Called when month changes to speed up EventsGrid loading.
-     * @param yearMonth Format: "yyyy-MM" (e.g., "2025-12")
-     * @return Set of dates with events (for calendar badges)
-     */
-    suspend fun preWarmCacheForMonth(yearMonth: String): Set<String> {
-        val start = System.currentTimeMillis()
-        val datesWithEvents = getDatesWithEventsForMonth(yearMonth)
-        var cachedCount = 0
-        datesWithEvents.forEach { date ->
-            if (!eventsCache.containsKey(date)) {
-                val events = dao.getByDayIdFilteredSync(date)
-                eventsCache[date] = events
-                cachedCount++
-            }
-        }
-        Log.i(TAG, "PERF: preWarmCacheForMonth $yearMonth - cached $cachedCount dates (${System.currentTimeMillis() - start}ms)")
-        return datesWithEvents.toSet()
-    }
+    /** Observe the three tables that supply event dots, including edits from other repositories. */
+    internal fun eventChanges() =
+        db.invalidationTracker.createFlow("calendar_events", "local_events", "calendar_selections")
 
     /**
      * Get events for a specific date as a reactive Flow
      */
     fun getEventsForDate(dayId: String): Flow<List<CalendarEvent>> = dao.getByDayIdFiltered(dayId)
 
-    /**
-     * Get events for a specific date (non-reactive, cached)
-     */
-    suspend fun getEventsForDateSync(dayId: String): List<CalendarEvent> {
-        // PERFORMANCE: Check cache first
-        eventsCache[dayId]?.let { cached ->
-            Log.i(TAG, "PERF: getEventsForDateSync CACHE HIT for $dayId (0ms)")
-            return cached
-        }
-
-        val start = System.currentTimeMillis()
-        val events = dao.getByDayIdFilteredSync(dayId)
-        eventsCache[dayId] = events
-        Log.i(TAG, "PERF: getEventsForDateSync CACHE MISS for $dayId (${System.currentTimeMillis() - start}ms)")
-        return events
-    }
+    /** One-time reads must reflect moves, sync writes and the current calendar selection. */
+    suspend fun getEventsForDateSync(dayId: String): List<CalendarEvent> =
+        dao.getByDayIdFilteredSync(dayId)
 
     /**
      * Get a single event by ID
@@ -569,8 +504,6 @@ class CalendarEventRepository(context: Context) {
      */
     suspend fun cacheEvents(events: List<CalendarEvent>) {
         dao.upsertAll(events)
-        // Invalidate entire cache since sync can affect many dates
-        invalidateEventsCache()
     }
 
     /**
@@ -578,8 +511,6 @@ class CalendarEventRepository(context: Context) {
      */
     suspend fun cacheEvent(event: CalendarEvent) {
         dao.upsert(event)
-        // Invalidate the specific date
-        invalidateEventsCache(event.dayId)
     }
 
     /**
@@ -609,12 +540,7 @@ class CalendarEventRepository(context: Context) {
         dao.deleteByIds(ids)
         dropSyncedCopies(ids)
 
-        if (deletedEvents.isNotEmpty()) {
-            invalidateEventsCacheForDays(collectCoveredDayIds(deletedEvents))
-            refreshSmartLinksForEvents(deletedEvents, reason)
-        } else {
-            invalidateEventsCache()
-        }
+        refreshSmartLinksForEvents(deletedEvents, reason)
     }
 
     /**
@@ -626,7 +552,6 @@ class CalendarEventRepository(context: Context) {
         booxNoteRepository.handleDeletedEvents(deletedEvents.map { it.id })
         dao.deleteByAccountAndCalendarId(accountId, calendarId)
         dropSyncedCopies(deletedEvents.map { it.id })
-        invalidateEventsCacheForDays(collectCoveredDayIds(deletedEvents))
         refreshSmartLinksForEvents(deletedEvents, "cloud calendar deselected")
     }
 
@@ -638,7 +563,6 @@ class CalendarEventRepository(context: Context) {
         booxNoteRepository.handleDeletedEvents(deletedEvents.map { it.id })
         dao.deleteByCalendarId(calendarId)
         dropSyncedCopies(deletedEvents.map { it.id })
-        invalidateEventsCacheForDays(collectCoveredDayIds(deletedEvents))
         refreshSmartLinksForEvents(deletedEvents, "cloud calendar removed")
     }
 
@@ -647,7 +571,6 @@ class CalendarEventRepository(context: Context) {
         booxNoteRepository.handleDeletedEvents(deletedEvents.map { it.id })
         dao.deleteByAccountId(accountId)
         forgetAccountCopies(accountId)
-        invalidateEventsCacheForDays(collectCoveredDayIds(deletedEvents))
         refreshSmartLinksForEvents(deletedEvents, "cloud account removed")
     }
 
@@ -659,7 +582,6 @@ class CalendarEventRepository(context: Context) {
         booxNoteRepository.handleDeletedEvents(deletedEvents.map { it.id })
         dao.deleteAll()
         dropSyncedCopies(deletedEvents.map { it.id })
-        invalidateEventsCacheForDays(collectCoveredDayIds(deletedEvents))
         refreshSmartLinksForEvents(deletedEvents, "cloud cache cleared")
     }
 
@@ -679,11 +601,8 @@ class CalendarEventRepository(context: Context) {
         return daysCoveredInMonth(dao.getDaySpansFiltered(firstDay, lastDay), yearMonth)
     }
 
-    /** Spans of a month's events on enabled calendars, with their service, for the filtered dots ([shownEventDays]). */
-    suspend fun getDaySpansForMonth(yearMonth: String): List<EventDaySpan> {
-        val (firstDay, lastDay) = monthDayRange(yearMonth)
-        return dao.getDaySpansFiltered(firstDay, lastDay)
-    }
+    internal suspend fun getDaySpans(firstDay: String, lastDay: String): List<EventDaySpan> =
+        dao.getDaySpansFiltered(firstDay, lastDay)
 
     /**
      * Get distinct calendars from cache

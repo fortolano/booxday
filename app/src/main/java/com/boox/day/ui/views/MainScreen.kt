@@ -460,7 +460,6 @@ fun MainScreen(
             if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
                 Log.i(TAG, "Memory pressure level $level: clearing repository caches")
                 appRepository.dayPageRepository.invalidatePageCache()
-                localEventRepository.invalidateCache()
                 taskRepository.invalidateTaskCache()
                 booxNoteRepository.invalidateLinksCache()
                 PageDataManager.clearPreviewCache()
@@ -1269,7 +1268,8 @@ fun MainScreen(
     // the old read, so an earlier filter cannot replace a later set of marks.
     CalendarMarks(
         cacheWarmupCoordinator, currentYearMonth, sourceFilter,
-        syncInProgress || multiAccountUiState.isSyncing, isSignedIn || hasAnyExternalAccount
+        syncInProgress || multiAccountUiState.isSyncing, isSignedIn || hasAnyExternalAccount,
+        updateEventDays = { datesWithEvents = it }
     ) { marks ->
         datesWithNotes = marks.datesWithNotes.toList()
         datesWithTasks = marks.datesWithTasks
@@ -7928,20 +7928,31 @@ private fun CalendarMarks(
     filter: CalendarSourceFilter,
     syncing: Boolean,
     connected: Boolean,
+    updateEventDays: (Set<String>) -> Unit,
     publish: (com.boox.day.data.CacheWarmupResult) -> Unit
 ) {
-    var published by remember(month) { mutableStateOf(false) }
+    var taskDates by remember(month) { mutableStateOf<Set<String>?>(null) }
     LaunchedEffect(month, filter, syncing, connected) {
-        val marks = withContext(Dispatchers.IO) { coordinator.marksForMonth(month, filter) }
-        publish(marks)
-        published = true
+        var initial = true
+        coordinator.eventChanges.collect {
+            if (initial) {
+                val marks = withContext(Dispatchers.IO) { coordinator.marksForMonth(month, filter) }
+                publish(marks)
+                taskDates = marks.datesWithTasks
+                initial = false
+            } else if (!syncing) {
+                // A running sync already triggers a fresh read when it finishes.
+                while (DrawCanvas.isStylusRecentlyActive()) delay(300)
+                updateEventDays(withContext(Dispatchers.IO) { coordinator.eventDaysForMonth(month, filter) })
+            }
+        }
     }
-    LaunchedEffect(month, published) {
-        if (!published) return@LaunchedEffect
+    LaunchedEffect(month, taskDates) {
+        val dates = taskDates ?: return@LaunchedEffect
         delay(500)
         while (DrawCanvas.isStylusRecentlyActive()) delay(300)
         try {
-            withContext(Dispatchers.IO) { coordinator.warmAfterNavigation(month) }
+            withContext(Dispatchers.IO) { coordinator.warmAfterNavigation(month, dates) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

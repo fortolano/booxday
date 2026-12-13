@@ -571,10 +571,7 @@ class MultiAccountSyncManager(
      */
     suspend fun toggleCalendarEnabled(accountId: String, calendarId: String, enabled: Boolean) = withContext(Dispatchers.IO) {
         selectionDao.setFetchEnabledByCalendarId(accountId, calendarId, enabled)
-        // Invalidate LRU cache so the filtered Room query (INNER JOIN) takes effect immediately.
-        // Events are NOT deleted — the INNER JOIN on isFetchEnabled handles visibility.
-        // This means re-enabling a calendar instantly restores its events without re-syncing.
-        eventRepository.invalidateEventsCache()
+        // The selection join hides events without removing them. Re-enabling needs no sync.
         Log.d(TAG, "Toggled calendar $calendarId enabled: $enabled")
     }
 

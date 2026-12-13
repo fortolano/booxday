@@ -59,7 +59,7 @@ class TaskMoveSafetyTest {
         repo.setTypedText(source[0].id, "Call mom")
         repo.invalidateTaskCache()
         // Changing month pre-warms page 0 of each day with tasks
-        repo.preWarmCacheForMonth("2026-11")
+        repo.preWarmCacheForMonth("2026-11", repo.getDatesWithTasksForMonth("2026-11"))
 
         val result = repo.moveAllTasksFromPage(SOURCE, 0, TARGET, CANVAS_HEIGHT)
 
@@ -237,7 +237,8 @@ class TaskMoveSafetyTest {
         val first = days.getOrCreatePageForDate(SOURCE)
         GlobalAppSettings.setStartupMemo(SOURCE, first)
         assertEquals(first, GlobalAppSettings.takeStartupMemo(SOURCE))
-        val second = days.createNewPageForDate(SOURCE)
+        val second = DayPageRepository(context).createNewPageForDate(SOURCE)
+        assertEquals(second, days.getOrCreatePageForDate(SOURCE))
         assertEquals(null, GlobalAppSettings.takeStartupMemo(SOURCE))
         assertEquals(second, days.getPageInfoForDate(SOURCE)?.openPageId)
         GlobalAppSettings.setStartupMemo(SOURCE, first)
@@ -407,6 +408,21 @@ class TaskMoveSafetyTest {
         assertEquals(listOf("2024-02-29"), repo.getDatesWithTasksForMonth("2024-02"))
         assertEquals(listOf("2026-12-31"), repo.getDatesWithTasksForMonth("2026-12", CANVAS_HEIGHT))
         assertEquals(false, repo.dateHasTaskContent("2026-12-30", CANVAS_HEIGHT))
+    }
+
+    @Test
+    fun monthWarmupKeepsPageCountsAndDoesNotLoadTaskRowsForOverflowDays() {
+        val overflow = "2026-12-01"
+        val first = repo.getOrCreateTasksForPage(SOURCE, 0).first
+        repo.getOrCreateTasksForPage(SOURCE, 1)
+        repo.getOrCreateTasksForPage(overflow, 0)
+        repo.invalidateTaskCache()
+
+        repo.preWarmCacheForMonth("2026-11", setOf(SOURCE, overflow))
+        val cached = requireNotNull(repo.getCachedTasksForPage(SOURCE, 0))
+        assertEquals(first.map { it.id }, cached.first.map { it.id })
+        assertEquals(TaskPageInfo(SOURCE, 0, 2), cached.second)
+        assertEquals(null, repo.getCachedTasksForPage(overflow, 0))
     }
 
     private fun testInk(row: Task) = Stroke(

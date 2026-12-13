@@ -7,7 +7,6 @@ import com.boox.day.diagnostics.Log
 import com.boox.day.ai.TaskAiContextBuilderV1
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.AppDatabase
-import com.boox.day.data.db.CalendarEventRepository
 import com.boox.day.data.db.KvProxy
 import com.boox.day.editor.drawing.MarkdownHelper
 import com.boox.day.notifications.NotificationChannelManager
@@ -304,11 +303,6 @@ class BooxDayApp : Application() {
                     accountDao = db.connectedAccountDao(),
                     eventDao = db.calendarEventDao()
                 )
-
-                // Invalidate events cache so UI picks up the updated accountId/providerId
-                // Without this, cached events lack account info and provider icons don't show
-                CalendarEventRepository(this@BooxDayApp).invalidateEventsCache()
-                Log.d("BooxDayApp", "Events cache invalidated after migration")
             } catch (e: Exception) {
                 Log.e("BooxDayApp", "Calendar migration error: ${e.message}")
                 // Don't crash - migration will retry on next launch
