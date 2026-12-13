@@ -2005,10 +2005,26 @@ class DrawCanvas(
         // A single tap can set both the mode and pen. Observe one immutable style per snapshot.
         observerScope!!.launch {
             snapshotFlow {
-                ToolStyle(state.mode, state.pen, state.penSettings[state.pen.penName]?.copy(), state.eraser)
+                val mode = state.mode
+                val pen = state.pen
+                // Erase and Select use their own widths and colours. Read the latest pen
+                // setting on return to Draw or Line. The pen's eraser end matters in every mode.
+                val setting = when (mode) {
+                    Mode.Draw, Mode.Line -> state.penSettings[pen.penName]?.copy()
+                    Mode.Erase, Mode.Select -> null
+                }
+                ToolStyle(mode, pen, setting, state.eraser)
             }.drop(1).collect {
                 updatePenAndStroke()
-                refreshUiSuspend()
+                // A focusable tool menu still covers the page during a pick. Focus return
+                // already posts the full page. Keep the normal refresh for direct switches,
+                // unfinished ink, selections and pages still being set up.
+                val coveredAndClean = !hasWindowFocus() && rawDrawingOpened && !androidPenBackend &&
+                    page.loadState == PageView.LoadState.Ready && !page.navigationPending &&
+                    !surfaceStale && !stylusContact.isActive && pendingPenLists.get() == 0 &&
+                    !drawingInProgress.isLocked && !state.selectionState.isNonEmpty() &&
+                    state.selectionState.firstPageCut == null
+                if (!coveredAndClean) refreshUiSuspend()
                 tryActivateDeferredStartupRawDrawing("toolChanged")
             }
         }
