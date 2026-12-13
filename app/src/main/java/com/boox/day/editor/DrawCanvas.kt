@@ -2096,7 +2096,16 @@ class DrawCanvas(
         // 2. Existing canvas observers saw mismatched pageIds and disabled raw drawing
         // 3. By the time the new canvas was ready, the cycle repeated
         // Using tab-based checking is robust because tab type doesn't change during day switching.
-        observerScope!!.launch {
+        // On a switch to a still-loading tab, consume the initial tab value before
+        // presentLoadedPage can start its handoff. Otherwise a late first emission
+        // sees Ready while the previous tab still owns the pen and queues a second
+        // close/open. Only this initial Loading check runs inline.
+        val previousWasMemos = lastActiveCanvasWasMemos
+        val switchingWhileLoading = surfaceReady && rawDrawingOpened && previousWasMemos != null &&
+            previousWasMemos != isMemosCanvas && memoModeChanged.value == isMemosCanvas &&
+            page.loadState == PageView.LoadState.Loading
+        val tabStart = if (switchingWhileLoading) CoroutineStart.UNDISPATCHED else CoroutineStart.DEFAULT
+        observerScope!!.launch(start = tabStart) {
             memoModeChanged.collect { isMemosModeActive ->
                 val tabName = if (isMemosCanvas) "Memos" else "Tasks"
                 val activeTabName = if (isMemosModeActive) "Memos" else "Tasks"
