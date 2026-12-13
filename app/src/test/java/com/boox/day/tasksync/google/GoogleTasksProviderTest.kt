@@ -258,6 +258,20 @@ class GoogleTasksProviderTest {
     }
 
     @Test
+    fun failedRetryLookupDoesNotPostAnotherTask() = runBlocking<Unit> {
+        val task = OutgoingTask("local", LIST, "Arrange pickup", false, null, null)
+        val created = provider.upsert(task, null)
+        // The first response was lost before the link could be saved.
+        google.failure = { if (it.startsWith("GET")) IOException("interrupted lookup") else null }
+        val retry = task.copy(createRetry = true)
+        assertFails<TaskSyncServiceException.Offline> { provider.upsert(retry, null) }
+        google.failure = { null }
+        assertEquals(created.remoteId, provider.upsert(retry, null).remoteId)
+        assertFails<TaskSyncServiceException.ListGone> { provider.upsert(retry.copy(listId = "missing"), null) }
+        assertEquals(1, google.requests.count { it.startsWith("POST") })
+    }
+
+    @Test
     fun `an undated new task is sent without a due day`() = runBlocking<Unit> {
         provider.upsert(OutgoingTask("t-1", LIST, "Someday", completed = false, dueDay = null, parentRemoteId = null), null)
 

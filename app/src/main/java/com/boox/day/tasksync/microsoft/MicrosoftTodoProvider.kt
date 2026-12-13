@@ -380,13 +380,11 @@ internal class MicrosoftTodoProvider(
         return remoteTaskOf(listId, made)
     }
 
-    private suspend fun unlinkedCopy(listId: String, task: OutgoingTask): RemoteTask? = try {
-        titled(listId, task.title)
+    // A failed lookup must defer the retry. Only a successful search can authorize a second POST.
+    private suspend fun unlinkedCopy(listId: String, task: OutgoingTask): RemoteTask? =
+        onList(listId) { titled(listId, task.title) }
             .firstOrNull { it.str("id") !in task.knownRemoteIds && dueOf(it) == task.dueDay }
             ?.let { remoteTaskOf(listId, it) }
-    } catch (e: GraphException.Http) {
-        null
-    }
 
     /** A new step of [taskId]; its task gone meanwhile, the send is tried again later (the pull brings the delete). */
     private suspend fun createStep(listId: String, taskId: String, task: OutgoingTask): RemoteTask {
@@ -396,16 +394,13 @@ internal class MicrosoftTodoProvider(
         return stepTaskOf(listId, taskId, made)
     }
 
-    private suspend fun unlinkedStep(listId: String, taskId: String, task: OutgoingTask): RemoteTask? = try {
-        readSteps(listId, taskId)
+    private suspend fun unlinkedStep(listId: String, taskId: String, task: OutgoingTask): RemoteTask? =
+        onList(listId) { readSteps(listId, taskId) }
             .firstOrNull { step ->
                 step.str("displayName") == task.title &&
                     step.str("id")?.let { TodoFields.stepRemoteId(taskId, it) } !in task.knownRemoteIds
             }
             ?.let { stepTaskOf(listId, taskId, it) }
-    } catch (e: GraphException.Http) {
-        null
-    }
 
     /** A repeating task read without its etag: never changed without If-Match, so tried again later. */
     private class NoEtag : Exception("A repeating task read without its etag")

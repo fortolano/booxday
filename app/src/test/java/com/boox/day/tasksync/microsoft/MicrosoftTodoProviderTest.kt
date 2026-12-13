@@ -241,6 +241,29 @@ class MicrosoftTodoProviderTest {
     // ── Moving to another list (owner decision 83) ──
 
     @Test
+    fun failedLookupsDoNotDuplicateATaskOrItsStep() = runBlocking<Unit> {
+        val service = provider()
+        val task = OutgoingTask("one", TASKS, "Arrange pickup", false, null, null)
+        val first = service.upsert(task, null)
+        val step = task.copy(taskId = "two", title = "Check time", parentRemoteId = first.remoteId)
+        val second = service.upsert(step, null)
+        // Neither response reached the saved links. Reading is refused but a POST would succeed.
+        todo.refuse = { method, _ -> if (method == "GET") 403 else null }
+        for (item in listOf(task, step)) {
+            val error = runCatching { service.upsert(item.copy(createRetry = true), null) }.exceptionOrNull()
+            assertTrue("The sender needs the lookup failure", error is TaskSyncServiceException.NotAvailable)
+        }
+        todo.refuse = { _, _ -> null }
+        assertEquals(first.remoteId, service.upsert(task.copy(createRetry = true), null).remoteId)
+        assertEquals(second.remoteId, service.upsert(step.copy(createRetry = true), null).remoteId)
+        for (item in listOf(task, step)) {
+            val failure = runCatching { service.upsert(item.copy(listId = "deleted-list", createRetry = true), null) }
+            assertTrue(failure.exceptionOrNull() is TaskSyncServiceException.ListGone)
+        }
+        assertEquals(2, todo.writes.size)
+    }
+
+    @Test
     fun aMoveCopiesEverythingWithItsStepsAndDeletesTheOldOne() = runBlocking {
         todo.addList(WORK, "Work")
         val id = todo.addTask(

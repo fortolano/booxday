@@ -183,7 +183,7 @@ internal class GoogleTasksProvider(
         // H15: if retrying a create whose previous network attempt lost its response before link commit,
         // check the target list for an unlinked copy matching title + dueDay before inserting a duplicate
         if (task.createRetry) {
-            findUnlinkedMatchInList(task)?.let { return it }
+            onParentOrList(task.listId) { findUnlinkedMatchInList(task) }?.let { return it }
         }
         val body = Task()
             .setTitle(titleFor(task.title))
@@ -199,17 +199,14 @@ internal class GoogleTasksProvider(
         val expectedTitle = titleFor(task.title)
         var page: String? = null
         do {
-            val result = try {
-                tasks.tasks().list(task.listId)
-                    .setShowCompleted(true)
-                    .setShowHidden(true)
-                    .setShowDeleted(false)
-                    .setMaxResults(100)
-                    .apply { if (page != null) pageToken = page }
-                    .execute()
-            } catch (_: Exception) {
-                return null
-            }
+            // Only a completed search can rule out a copy made before a lost reply.
+            val result = tasks.tasks().list(task.listId)
+                .setShowCompleted(true)
+                .setShowHidden(true)
+                .setShowDeleted(false)
+                .setMaxResults(100)
+                .apply { if (page != null) pageToken = page }
+                .execute()
             val match = result.items.orEmpty().firstOrNull { remote ->
                 val remoteId = remote.id ?: return@firstOrNull false
                 if (remoteId in task.knownRemoteIds) return@firstOrNull false
