@@ -39,6 +39,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.boox.day.R
 import com.boox.day.api.OpenRouterClient
+import com.boox.day.data.AppRepository
+import com.boox.day.data.PageDataManager
+import com.boox.day.data.PagePersistenceGate
+import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.DayPageRepository
 import com.boox.day.data.db.TaskRepository
@@ -77,7 +81,7 @@ private const val STARTUP_CANVAS_DRAWN_TIMEOUT_MS = 1000L
 @ExperimentalFoundationApi
 @ExperimentalComposeUiApi
 @Composable
-fun Router() {
+fun Router(preloadStartTab: Boolean) {
     val navController = rememberNavController()
     val context = LocalContext.current
 
@@ -166,9 +170,22 @@ fun Router() {
                 val tasksPageId = tasks.firstOrNull()?.pageId
                 logRouter.i("PERF: Tasks page pre-created: $tasksPageId")
 
-                if (memosPageId != null && tasksPageId != null) {
+                if (tasksPageId != null) {
                     GlobalAppSettings.setStartupMemo(today, memosPageId)
                     logRouter.i("PERF: Startup memo ready")
+
+                    // Ordinary launches start on today. Let PageView join the same load instead
+                    // of waiting until its first composition to read the preferred tab's content.
+                    // Restored screens, shortcuts and onboarding must resolve their own target.
+                    if (preloadStartTab && shouldWaitForCanvasHandoff && GlobalAppSettings.loaded) {
+                        val pageId = when (GlobalAppSettings.current.startTab) {
+                            AppSettings.StartTab.Memos -> memosPageId
+                            AppSettings.StartTab.Tasks -> tasksPageId
+                        }
+                        if (!PagePersistenceGate.isDeleting(pageId) && !PageDataManager.isPageLoaded(pageId)) {
+                            PageDataManager.requestPageLoad(AppRepository(context.applicationContext), pageId)
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 logRouter.e("PERF: Page pre-creation failed: ${e.message}")

@@ -19,7 +19,7 @@ class StartupSettingsLoaderTest {
         val outcome = StartupSettingsLoader.loadWith(
             initialSettings = AppSettings(version = 1),
             readApiKey = { "sk-or-test" },
-            readStoredSettings = { throw IllegalStateException("corrupt json") },
+            readStoredJson = { "{invalid" },
         )
         assertTrue(outcome is StartupSettingsLoader.Outcome.Failed)
     }
@@ -30,7 +30,7 @@ class StartupSettingsLoaderTest {
         val outcome = StartupSettingsLoader.loadWith(
             initialSettings = AppSettings(version = 1, showWelcome = true),
             readApiKey = { throw SecurityException("keystore locked") },
-            readStoredSettings = { saved },
+            readStoredJson = { """{"version":1,"showWelcome":false,"tasksFeedEnabled":true}""" },
         )
         assertTrue(outcome is StartupSettingsLoader.Outcome.Loaded)
         val loaded = outcome as StartupSettingsLoader.Outcome.Loaded
@@ -39,15 +39,34 @@ class StartupSettingsLoaderTest {
     }
 
     @Test
+    fun legacyKeyDetectionUsesTheSameReadAndKeepsTheKeyOutOfTheResult() {
+        var reads = 0
+        val result = StartupSettingsLoader.loadWith(
+            initialSettings = AppSettings(version = 1),
+            readApiKey = { null },
+            readStoredJson = {
+                reads++
+                """{"version":1,"showWelcome":false,"userOpenRouterApiKey":"obsolete","unknown":true}"""
+            },
+        ) as StartupSettingsLoader.Outcome.Loaded
+
+        assertEquals(1, reads)
+        assertTrue(result.hasLegacyKey)
+        assertFalse(result.settings.showWelcome)
+        assertEquals(null, result.settings.userOpenRouterApiKey)
+    }
+
+    @Test
     fun missingRowOnFreshInstallUsesInitialDefaultsAndMergesKey() {
         val outcome = StartupSettingsLoader.loadWith(
             initialSettings = AppSettings(version = 1, showWelcome = true),
             readApiKey = { "sk-or-fresh" },
-            readStoredSettings = { null },
+            readStoredJson = { null },
         )
         assertTrue(outcome is StartupSettingsLoader.Outcome.Loaded)
         val loaded = outcome as StartupSettingsLoader.Outcome.Loaded
         assertFalse(loaded.fromStorage)
+        assertFalse(loaded.hasLegacyKey)
         assertEquals("sk-or-fresh", loaded.settings.userOpenRouterApiKey)
     }
 }

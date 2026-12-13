@@ -2,7 +2,6 @@ package com.boox.day
 
 
 import com.boox.day.security.UserApiKeyStore
-import com.boox.day.data.db.KvRepository
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -54,6 +53,7 @@ import com.boox.day.diagnostics.Log
 import android.view.MotionEvent
 import com.boox.day.utils.TaggedLog
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 
@@ -74,6 +74,7 @@ const val SHOW_WELCOME_COMPLETED_KEY = "show_welcome_completed"
 @ExperimentalComposeUiApi
 @ExperimentalFoundationApi
 class MainActivity : ComponentActivity() {
+    private var startupSettingsJob: Job? = null
 
     /**
      * Sets the app's display density ([AppDensity.dpi], fixed per screen size) on the activity and
@@ -175,7 +176,7 @@ class MainActivity : ComponentActivity() {
         // Load full settings async from Room database (Phase 1 H11 / Decision D7: isolate key reads
         // from Room reads, and route settings read/decode failures to StartupFailureScreen instead
         // of marking loaded on defaults and overwriting saved settings).
-        this.lifecycleScope.launch(Dispatchers.IO) {
+        startupSettingsJob = lifecycleScope.launch(Dispatchers.IO) {
             when (val outcome = com.boox.day.startup.StartupSettingsLoader.load(appContext)) {
                 is com.boox.day.startup.StartupSettingsLoader.Outcome.Failed -> {
                     StartupDiagnostics.reportFatal(
@@ -189,6 +190,11 @@ class MainActivity : ComponentActivity() {
                 is com.boox.day.startup.StartupSettingsLoader.Outcome.Loaded -> {
                     val mergedSettings = outcome.settings
                     GlobalAppSettings.update(mergedSettings)
+                    if (outcome.hasLegacyKey) {
+                        // Queue the sanitized copy before the UI can save a newer preference.
+                        runCatching { KvProxy(appContext).setAppSettings(mergedSettings) }
+                            .onFailure { Log.w(TAG, "Legacy key strip skipped: ${it.javaClass.simpleName}") }
+                    }
                     GlobalAppSettings.loaded = true
                     com.boox.day.diagnostics.StartReport.mark("Settings loaded")
                     // A worker can open the database before the message bar has a listener.
@@ -207,15 +213,6 @@ class MainActivity : ComponentActivity() {
 
                     // Post-load maintenance runs in isolated guards so secondary errors never block startup
                     if (outcome.fromStorage) {
-                        runCatching {
-                            // Phase 3 (Oct 2026): older versions also kept the OpenRouter key in the stored
-                            // settings JSON; save once without it (the key stays in UserApiKeyStore)
-                            val storedJson = KvRepository(appContext).get(APP_SETTINGS_KEY)?.value
-                            if (storedJson?.contains(KvProxy.OPENROUTER_KEY_FIELD) == true) {
-                                KvProxy(appContext).setAppSettings(mergedSettings)
-                            }
-                        }.onFailure { Log.w(TAG, "Legacy key strip skipped: ${it.javaClass.simpleName}") }
-
                         runCatching {
                             DigitalInkModelManager.syncLanguageFromSettings()
                         }.onFailure { Log.w(TAG, "Handwriting language sync skipped: ${it.javaClass.simpleName}") }
@@ -256,7 +253,9 @@ class MainActivity : ComponentActivity() {
         com.boox.day.notifications.NotificationNavigation.handleIntent(intent)
         refreshWidgetIfLaunchedFromWidget(intent)
         handleBooxDayDeepLink(intent)
-        setBooxDayContent(snackState)
+        val normalLaunch = savedInstanceState == null && intent?.data == null &&
+            (intent?.action == Intent.ACTION_MAIN || intent?.action == null) && intent?.extras == null
+        setBooxDayContent(snackState, preloadStartTab = normalLaunch)
 
         // In-app updates (Oct 2026): checks GitHub for a newer release 15 s from now
         com.boox.day.update.AppUpdateGate.onAppStart(this)
@@ -324,15 +323,12 @@ class MainActivity : ComponentActivity() {
         // When user grants POST_NOTIFICATIONS outside the app (via system settings),
         // the permission launcher callback doesn't fire. We need to detect this on resume.
         lifecycleScope.launch(Dispatchers.IO) {
-            // CRITICAL: Load settings from persistent storage, not in-memory cache
-            // GlobalAppSettings.current may still be defaults on fast resume
-            val settings = try {
-                KvProxy(applicationContext).get(APP_SETTINGS_KEY, AppSettings.serializer())
-                    ?: AppSettings(version = 1)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to load settings from storage: ${e.message ?: e.javaClass.simpleName}, using defaults", e)
-                AppSettings(version = 1)
-            }
+            // A fast first resume can arrive before the saved settings. Wait off the UI
+            // thread in that case. Later resumes use the current settings, including changes
+            // whose ordered database write has not finished yet.
+            if (!GlobalAppSettings.loaded) startupSettingsJob?.join()
+            if (!GlobalAppSettings.loaded) return@launch
+            val settings = GlobalAppSettings.current
 
             // Only check if notifications are enabled in settings
             if (settings.taskNotificationsEnabled || settings.eventNotificationsEnabled) {
@@ -524,7 +520,7 @@ class MainActivity : ComponentActivity() {
     }
 
 
-    private fun setBooxDayContent(snackState: SnackState? = null) {
+    private fun setBooxDayContent(snackState: SnackState? = null, preloadStartTab: Boolean = false) {
         setContent {
             val startupStatus by StartupDiagnostics.status.collectAsState()
 
@@ -553,7 +549,7 @@ class MainActivity : ComponentActivity() {
                                     Modifier
                                         .background(Color.White)
                                 ) {
-                                    Router()
+                                    Router(preloadStartTab = preloadStartTab)
                                 }
                                 Box(
                                     Modifier

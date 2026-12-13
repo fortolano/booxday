@@ -6,6 +6,7 @@ import com.boox.day.APP_SETTINGS_KEY
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.KvProxy
+import com.boox.day.data.db.KvRepository
 import com.boox.day.security.UserApiKeyStore
 
 /**
@@ -24,7 +25,11 @@ object StartupSettingsLoader {
     private const val TAG = "StartupSettingsLoader"
 
     sealed interface Outcome {
-        data class Loaded(val settings: AppSettings, val fromStorage: Boolean) : Outcome
+        data class Loaded(
+            val settings: AppSettings,
+            val fromStorage: Boolean,
+            val hasLegacyKey: Boolean
+        ) : Outcome
         data class Failed(val error: Throwable) : Outcome
     }
 
@@ -33,21 +38,24 @@ object StartupSettingsLoader {
         return loadWith(
             initialSettings = GlobalAppSettings.current,
             readApiKey = { UserApiKeyStore.getOpenRouterKey(appContext) },
-            readStoredSettings = { KvProxy(appContext).get(APP_SETTINGS_KEY, AppSettings.serializer()) },
+            readStoredJson = { KvRepository(appContext).get(APP_SETTINGS_KEY)?.value },
         )
     }
 
     internal fun loadWith(
         initialSettings: AppSettings,
         readApiKey: () -> String?,
-        readStoredSettings: () -> AppSettings?,
+        readStoredJson: () -> String?,
     ): Outcome {
         val savedApiKey = runCatching { readApiKey() }
             .onFailure { Log.w(TAG, "OpenRouter key could not be read at startup (${it.javaClass.simpleName})") }
             .getOrNull()
 
+        // Decode and detect legacy data from the same row. Never keep the raw JSON in the result.
+        val json: String?
         val stored = try {
-            readStoredSettings()
+            json = readStoredJson()
+            json?.let { KvProxy.settingsJson.decodeFromString(AppSettings.serializer(), it) }
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to read saved app settings (${t.javaClass.simpleName})", t)
             return Outcome.Failed(t)
@@ -59,6 +67,10 @@ object StartupSettingsLoader {
             savedApiKey != null -> initialSettings.copy(userOpenRouterApiKey = savedApiKey)
             else -> initialSettings
         }
-        return Outcome.Loaded(settings = merged, fromStorage = stored != null)
+        return Outcome.Loaded(
+            settings = merged,
+            fromStorage = stored != null,
+            hasLegacyKey = json?.contains(KvProxy.OPENROUTER_KEY_FIELD) == true
+        )
     }
 }
