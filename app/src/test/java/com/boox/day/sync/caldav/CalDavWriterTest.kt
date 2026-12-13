@@ -49,6 +49,8 @@ class CalDavWriterTest {
     /** The server's calendar /cal/: path → (change tag, file). */
     private val files = linkedMapOf<String, Pair<Int, String>>()
     private val writes = mutableListOf<String>()
+    private var omitReportEntry = false
+    private var refusePut = false
 
     @Before
     fun setUp() {
@@ -69,6 +71,7 @@ class CalDavWriterTest {
                 if (request.method == "PUT" || request.method == "DELETE") writes += "${request.method} $path"
                 return when (request.method) {
                     "PUT" -> when {
+                        refusePut -> MockResponse().setResponseCode(404)
                         request.getHeader("If-None-Match") == "*" && current != null -> MockResponse().setResponseCode(412)
                         ifMatch != null && ifMatch != "\"${current?.first}\"" -> MockResponse().setResponseCode(412)
                         else -> {
@@ -83,12 +86,21 @@ class CalDavWriterTest {
                         else -> MockResponse().setResponseCode(204).also { files.remove(path) }
                     }
                     "REPORT" -> {
+                        if ("calendar-query" in body) {
+                            if ("time-range" in body || path != "/cal/") return MockResponse().setResponseCode(400)
+                            return multistatus(files.entries.joinToString("") { (href, file) ->
+                                if (omitReportEntry) "<d:response><d:href>$href</d:href><d:status>HTTP/1.1 500 Error</d:status></d:response>"
+                                else "<d:response><d:href>$href</d:href><d:propstat><d:prop><d:getetag>\"${file.first}\"</d:getetag>" +
+                                    "</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
+                            })
+                        }
+                        if (omitReportEntry) return multistatus("")
                         val asked = Regex("<[^>]*href>([^<]+)</").findAll(body).map { it.groupValues[1] }.toList()
                         multistatus(asked.mapNotNull { href ->
                             files[href]?.let { (tag, ics) ->
                                 "<d:response><d:href>$href</d:href><d:propstat><d:prop><d:getetag>\"$tag\"</d:getetag>" +
                                     "<c:calendar-data>${xml(ics)}</c:calendar-data></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>"
-                            }
+                            } ?: "<d:response><d:href>$href</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>"
                         }.joinToString(""))
                     }
                     else -> MockResponse().setResponseCode(405)
@@ -122,6 +134,48 @@ class CalDavWriterTest {
         assertEquals("Dentist (Ana)" to "Clinic B", row.title to row.location)
         assertEquals(id, row.id)
         assertEquals("3" to onServer, db.calDavDao().getResource("acc-1", "/cal/a.ics")!!.let { it.etag to it.ics })
+    }
+
+    @Test
+    fun missingReplyIsNotAConfirmedDeletion(): Unit = runBlocking<Unit> {
+        val href = "/cal/a.ics"
+        val id = CalDavEvents.eventId("acc-1", href, null)
+        stored(href, 1, dentist(location = "Clinic A"))
+        files[href] = 2 to dentist(location = "Clinic B")
+        suspend fun edit() = writer().update(connection(), "acc-1", home(), "/cal/", id, fields("Edited"), zone)
+        omitReportEntry = true
+        val interrupted = runCatching { edit() }.exceptionOrNull()
+        assertTrue(interrupted is CalDavWriter.EventUnconfirmed)
+        val deletion = runCatching { writer().delete(connection(), "acc-1", home(), "/cal/", id) }
+        assertTrue(deletion.exceptionOrNull() is CalDavWriter.EventUnconfirmed)
+        assertEquals("1", db.calDavDao().getResource("acc-1", href)?.etag)
+        assertEquals(2, files[href]?.first)
+        omitReportEntry = false
+        refusePut = true
+        assertTrue(runCatching { edit() }.exceptionOrNull() is CalDavWriter.EventUnconfirmed)
+        files.remove(href)
+        assertTrue(runCatching { edit() }.exceptionOrNull() is CalDavWriter.EventGone)
+    }
+
+    @Test
+    fun prunedLocalCopyIsResolvedAgainstTheOriginalCalendar(): Unit = runBlocking<Unit> {
+        val href = "/cal/pruned.ics"
+        val id = CalDavEvents.eventId("acc-1", href, null)
+        suspend fun edit() = writer().update(connection(), "acc-1", home(), "/cal/", id, fields("New title"), zone)
+        suspend fun delete() = writer().delete(connection(), "acc-1", home(), "/cal/", id)
+        files[href] = 1 to dentist(location = null)
+        omitReportEntry = true
+        assertTrue(runCatching { edit() }.exceptionOrNull() is CalDavWriter.EventUnconfirmed)
+        assertTrue(runCatching { delete() }.exceptionOrNull() is CalDavWriter.EventUnconfirmed)
+        assertTrue(writes.isEmpty())
+        omitReportEntry = false
+        assertEquals("New title", edit().title)
+        db.calDavDao().deleteResource("acc-1", href)
+        delete()
+        assertFalse(href in files)
+        assertTrue(runCatching { edit() }.exceptionOrNull() is CalDavWriter.EventGone)
+        delete()
+        assertEquals(listOf("PUT $href", "DELETE $href"), writes)
     }
 
     @Test

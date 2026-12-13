@@ -241,9 +241,9 @@ internal class CalDavConnection(
      * The calendar's event files with a moment in [start]..[end], path → change tag (RFC 4791
      * calendar-query with a time range: the server works out repeats). A file the server gives no tag
      * maps to null, so it is always downloaded. A calendar removed on the server fails with
-     * [Failure.Server] 404 or 410.
+     * [Failure.Server] 404 or 410. Omit both dates only to locate a missing file before a write.
      */
-    suspend fun eventTagListing(calendarUrl: String, start: Date, end: Date): TagListing = call {
+    suspend fun eventTagListing(calendarUrl: String, start: Date?, end: Date?): TagListing = call {
         val found = LinkedHashMap<String, String?>()
         var complete = true
         DavCalendar(client, httpsUrl(calendarUrl)).calendarQuery("VEVENT", start, end) { response, relation ->

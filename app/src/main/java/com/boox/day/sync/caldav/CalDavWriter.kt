@@ -29,8 +29,9 @@ internal class CalDavWriter(
     db: AppDatabase,
     private val now: () -> Long = System::currentTimeMillis
 ) {
-    /** The event's file is no longer on the server (or was never read). */
+    /** Only a confirmed absence may resolve a pending edit as deleted elsewhere. */
     class EventGone : Exception("The event is no longer on the server")
+    class EventUnconfirmed : Exception("Could not confirm the event. Sync the calendar and try again.")
 
     private val dao = db.calDavDao()
 
@@ -71,12 +72,21 @@ internal class CalDavWriter(
         fields: CalDavEditor.Fields,
         zone: ZoneId
     ): ProviderEvent {
-        val (resource, occurrence) = find(accountId, calendarHref, eventId) ?: throw EventGone()
+        val (resource, occurrence) = find(connection, accountId, calendarHomeUrl, calendarHref, eventId) ?: throw EventGone()
         val saved = guarded(connection, calendarHomeUrl, resource, onGone = { throw EventGone() }) { current ->
             val wanted = if (current === resource) fields
             else merged(fields, fieldsOf(resource, eventId, occurrence, zone), fieldsOf(current, eventId, occurrence, zone))
             val ics = CalDavEditor.edit(current.ics, occurrence, wanted, zone, now())
-            val etag = connection.putEvent(url(calendarHomeUrl, current.href), ics, ifMatch = current.etag, create = false)
+            val etag = try {
+                connection.putEvent(url(calendarHomeUrl, current.href), ics, ifMatch = current.etag, create = false)
+            } catch (e: CalDavConnection.Failure.Server) {
+                if (e.code == 404 || e.code == 410) {
+                    val reply = connection.downloadEventsResult(url(calendarHomeUrl, calendarHref), listOf(current.href))
+                    if (reply.complete && current.href in reply.gone) throw EventGone()
+                    throw EventUnconfirmed()
+                }
+                throw e
+            }
             store(connection, calendarHomeUrl, current.copy(ics = ics, etag = etag, syncedAt = now()), etag)
         }
         return rowOf(saved, occurrence, fields, zone)
@@ -90,7 +100,7 @@ internal class CalDavWriter(
         calendarHref: String,
         eventId: String
     ) {
-        val (resource, occurrence) = find(accountId, calendarHref, eventId) ?: return
+        val (resource, occurrence) = find(connection, accountId, calendarHomeUrl, calendarHref, eventId) ?: return
         guarded(connection, calendarHomeUrl, resource, onGone = { forget(resource) }) { current ->
             val left = CalDavEditor.removeOccurrence(current.ics, occurrence)
             if (left == null) {
@@ -130,14 +140,26 @@ internal class CalDavWriter(
      * one the server changed it (RFC 4791 5.3.4), so its version is read back.
      */
     private suspend fun store(connection: CalDavConnection, calendarHomeUrl: String, resource: CalDavResource, etag: String?): CalDavResource {
-        val saved = if (etag != null) resource else download(connection, calendarHomeUrl, resource) ?: resource
+        val saved = if (etag != null) resource else download(connection, calendarHomeUrl, resource, afterSave = true) ?: resource
         withContext(Dispatchers.IO) { dao.upsertResource(saved) }
         return saved
     }
 
-    private suspend fun download(connection: CalDavConnection, calendarHomeUrl: String, resource: CalDavResource): CalDavResource? {
+    private suspend fun download(
+        connection: CalDavConnection,
+        calendarHomeUrl: String,
+        resource: CalDavResource,
+        afterSave: Boolean = false
+    ): CalDavResource? {
         val calendarUrl = url(calendarHomeUrl, resource.calendarHref)
-        val file = connection.downloadEvents(calendarUrl, listOf(resource.href)).firstOrNull() ?: return null
+        val reply = connection.downloadEventsResult(calendarUrl, listOf(resource.href))
+        // A missing answer during conflict recovery must never reach onGone. After a successful
+        // PUT without a tag, keep the existing fallback to the file we just saved.
+        if (!reply.complete && !afterSave) throw EventUnconfirmed()
+        val file = reply.files.singleOrNull() ?: when {
+            afterSave || resource.href in reply.gone -> return null
+            else -> throw EventUnconfirmed()
+        }
         return resource.copy(etag = file.etag, ics = file.ics, uid = CalDavEvents.uidOf(file.ics), syncedAt = now())
             .also { withContext(Dispatchers.IO) { dao.upsertResource(it) } }
     }
@@ -145,14 +167,33 @@ internal class CalDavWriter(
     private suspend fun forget(resource: CalDavResource) =
         withContext(Dispatchers.IO) { dao.deleteResource(resource.accountId, resource.href) }
 
-    /** The stored file behind a row id, and the day of its series ([CalDavEvents.eventId]). */
-    private suspend fun find(accountId: String, calendarHref: String, eventId: String): Pair<CalDavResource, String?>? {
-        val rest = eventId.removePrefix("caldav:$accountId:").takeIf { it != eventId } ?: return null
+    /** Null only if the service confirms this file is gone. The id contains a hash, not a path. */
+    private suspend fun find(
+        connection: CalDavConnection,
+        accountId: String,
+        calendarHomeUrl: String,
+        calendarHref: String,
+        eventId: String
+    ): Pair<CalDavResource, String?>? {
+        val rest = eventId.removePrefix("caldav:$accountId:").takeIf { it != eventId } ?: throw EventUnconfirmed()
         val hash = rest.substringBefore(':')
+        if (hash.length != 16 || hash.any { it !in '0'..'9' && it !in 'a'..'f' }) throw EventUnconfirmed()
         val occurrence = rest.substringAfter(':', "").ifEmpty { null }
         val resource = withContext(Dispatchers.IO) { dao.getResources(accountId, calendarHref) }
-            .firstOrNull { CalDavEvents.hrefHash(it.href) == hash } ?: return null
-        return resource to occurrence
+            .firstOrNull { CalDavEvents.hrefHash(it.href) == hash }
+        if (resource != null) return resource to occurrence
+
+        // A range sync may have pruned a file moved outside the window. Ask only for tags,
+        // in the original calendar, then read just that file before attempting a guarded write.
+        val calendarUrl = url(calendarHomeUrl, calendarHref)
+        val listing = connection.eventTagListing(calendarUrl, null, null)
+        if (!listing.complete) throw EventUnconfirmed()
+        val href = listing.tags.keys.firstOrNull { CalDavEvents.hrefHash(it) == hash } ?: return null
+        val folder = calendarUrl.toHttpUrl().encodedPath.trimEnd('/') + "/"
+        if (!href.startsWith(folder)) throw EventUnconfirmed()
+        val missing = CalDavResource(accountId, href, calendarHref, null, "", null, now())
+        val found = download(connection, calendarHomeUrl, missing) ?: return null
+        return found to occurrence
     }
 
     /**
@@ -214,7 +255,7 @@ internal class CalDavWriter(
             resource.accountId, resource.calendarHref, resource.href, resource.ics,
             fields.date.minusDays(1), fields.date.plusDays(1), readOnly = false, zone = zone
         )
-        return rows.firstOrNull { it.id == id } ?: rows.firstOrNull() ?: throw EventGone()
+        return rows.firstOrNull { it.id == id } ?: rows.firstOrNull() ?: throw EventUnconfirmed()
     }
 
     private fun url(calendarHomeUrl: String, href: String): String =
