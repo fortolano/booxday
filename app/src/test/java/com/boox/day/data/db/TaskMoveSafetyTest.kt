@@ -425,6 +425,35 @@ class TaskMoveSafetyTest {
         assertEquals(null, repo.getCachedTasksForPage(overflow, 0))
     }
 
+    @Test
+    fun editingMustNotEraseChangedInkWithReusedId() {
+        val db = AppDatabase.getDatabase(context)
+        val row = repo.getOrCreateTasksForPage(SOURCE, 0).first.first()
+        val original = testInk(row)
+        db.strokeDao().create(original)
+        val preview = repo.readForEdit(row, CANVAS_HEIGHT)!!
+        assertTrue(original.id in preview.ink)
+        // A moved stroke can keep its id. Shift it to the right within the same task.
+        val revised = original.copy(left = 150f, right = 330f,
+            points = listOf(StrokePoint(150f,30f), StrokePoint(330f,30f)),
+            updatedAt = java.util.Date(original.updatedAt.time + 2000))
+        db.strokeDao().create(revised)
+        val stored = db.strokeDao().getAllForPage(row.pageId).single()
+        assertEquals(original.id, stored.id)
+        assertEquals(150f, stored.points.first().x, 0.01f)
+        // Storage changed before the deferred screen refresh.
+        PageDataManager.setStrokes(row.pageId, listOf(original))
+        try {
+            assertEquals(false, repo.saveTypedEdit(preview, "Earlier transcription", CANVAS_HEIGHT))
+        } finally {
+            PageDataManager.clearPageData(row.pageId)
+        }
+        // The same stale preview must also fail when reading the updated page directly.
+        assertEquals(false, repo.saveTypedEdit(preview, "Earlier transcription", CANVAS_HEIGHT))
+        assertEquals(null, tasks.getById(row.id)?.typedText)
+        assertEquals(stored, db.strokeDao().getAllForPage(row.pageId).single())
+    }
+
     private fun testInk(row: Task) = Stroke(
         size = 4f, pen = Pen.BALLPEN, top = 20f, bottom = 40f, left = 20f, right = 200f,
         points = listOf(StrokePoint(20f, 30f), StrokePoint(200f, 30f)), pageId = row.pageId

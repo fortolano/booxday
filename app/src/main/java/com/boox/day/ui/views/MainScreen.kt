@@ -975,7 +975,7 @@ fun MainScreen(
         val choice = selectedTaskForBreakdown ?: return false
         // Picker choices already have the pre-OCR snapshot. Never replace it or its
         // conversion list if an earlier direct-entry coroutine resumes late.
-        if (choice.inkStrokeIds != null) return false
+        if (choice.inkSnapshot != null) return false
         val edit = withContext(Dispatchers.IO) {
             appRepository.taskRepository.readForEdit(choice.task, actualCanvasHeight)
         }
@@ -987,7 +987,7 @@ fun MainScreen(
             return false
         }
         tasksForBreakdown = emptyList()
-        selectedTaskForBreakdown = choice.copy(task = edit.task, inkStrokeIds = edit.ink)
+        selectedTaskForBreakdown = choice.copy(task = edit.task, inkSnapshot = edit.ink)
         return true
     }
 
@@ -2618,7 +2618,7 @@ fun MainScreen(
                                 selectedTaskForBreakdown = null
                                 tasksForBreakdown = emptyList()
                                 showTaskBreakdownDialog = true
-                                // Snapshot before recognition. Taking the IDs after OCR could
+                                // Snapshot before recognition. Reading the strokes after OCR could
                                 // associate old words with ink that arrived while it ran.
                                 val rows = currentTasks
                                 val edits = withContext(Dispatchers.IO) {
@@ -2630,7 +2630,7 @@ fun MainScreen(
                                     tasks = edits.values.map { it.task },
                                     density = context.resources.displayMetrics.density
                                 )
-                                tasksForBreakdown = tasks.map { it.copy(inkStrokeIds = edits.getValue(it.task.id).ink) }
+                                tasksForBreakdown = tasks.map { it.copy(inkSnapshot = edits.getValue(it.task.id).ink) }
                                 taskBreakdownProcessingState = TaskBreakdownProcessingState.SelectTask
                             }
                         } }
@@ -4509,7 +4509,7 @@ fun MainScreen(
                     showTaskBreakdownDialog = false
                     // "Convert handwritten → typed text": the handwritten tasks the dialog listed
                     val handwrittenToConvert = if (convertHandwritten) {
-                        tasksForBreakdown.filter { it.isHandwritten }.map { Triple(it.task, it.displayText, it.inkStrokeIds) }
+                        tasksForBreakdown.filter { it.isHandwritten }.map { Triple(it.task, it.displayText, it.inkSnapshot) }
                     } else emptyList()
                     val source = selectedTaskForBreakdown
                     val startPage = currentTaskPageIndex
@@ -4525,7 +4525,7 @@ fun MainScreen(
                                     excludeTaskIds = setOfNotNull(source?.task?.id),
                                     startPageIndex = startPage, maxPages = 10
                                 ) ?: return@withContext null
-                                val original = source?.let { TaskEdit(it.task, checkNotNull(it.inkStrokeIds)) }
+                                val original = source?.let { TaskEdit(it.task, checkNotNull(it.inkSnapshot)) }
                                 val committed = repo.applyBreakdown(
                                     day, original, allocation.slots.map { it.task }, source?.displayText ?: result.originalTask,
                                     result.subtasks.map { it.text }, result.keepOriginal, handwrittenToConvert, height

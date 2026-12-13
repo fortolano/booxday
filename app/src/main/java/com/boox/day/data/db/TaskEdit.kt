@@ -7,8 +7,8 @@ import com.boox.day.editor.utils.tasksTopOffset
 import com.boox.day.tasks.TaskInkStore
 import com.boox.day.tasks.TaskPagination
 
-/** A task id identifies a reusable row. Never clear that row based on its id alone. */
-internal data class TaskEdit(val task: Task, val ink: Set<String>) {
+/** Detached Room values. Moving a stroke can change its points without changing its id. */
+internal data class TaskEdit(val task: Task, val ink: Map<String, Stroke>) {
     val occupied: Boolean get() = ink.isNotEmpty() || !task.typedText.isNullOrBlank() ||
         !task.convertedText.isNullOrBlank() || !task.recognizedText.isNullOrBlank() ||
         task.isCompleted || task.priority.isNotEmpty() || task.parentTaskId != null
@@ -19,7 +19,7 @@ internal data class TaskEdit(val task: Task, val ink: Set<String>) {
 }
 
 // OCR may materialize recognizedText during the preview itself. An ink edit is
-// guarded by the stroke IDs too. A newly occupied slot must never pass as empty.
+// guarded by the stored strokes too. A newly occupied slot must never pass as empty.
 private fun Task.sameContentAs(other: Task): Boolean =
     id == other.id && pageId == other.pageId && dayDate == other.dayDate &&
         taskPageIndex == other.taskPageIndex && rowIndex == other.rowIndex &&
@@ -36,13 +36,19 @@ private fun Task.sameContentAs(other: Task): Boolean =
  */
 internal fun AppDatabase.settledTaskInk(pageId: String): List<Stroke>? {
     if (UnsavedStrokes.hasPending(pageId)) return null
-    if (!PageDataManager.isPageLoaded(pageId)) {
-        return strokeDao().getAllForPage(pageId).takeUnless { ink -> ink.any { it.isUndecodable } }
+    val saved = strokeDao().getAllForPage(pageId)
+    if (saved.any { it.isUndecodable }) return null
+    if (PageDataManager.isPageLoaded(pageId)) {
+        // A sync can have committed while the canvas refresh is deferred. Compare
+        // at storage precision, but keep the independent DB values for the preview.
+        val visible = PageDataManager.getStrokes(pageId)
+        if (saved.size != visible.size) return null
+        val byId = visible.associateBy { it.id }
+        for (stroke in saved) {
+            if (!TaskInkStore.sameInk(stroke, byId[stroke.id] ?: return null)) return null
+        }
     }
-    val saved = taskDao().strokeIdsForPage(pageId)
-    val visible = PageDataManager.getStrokes(pageId)
-    if (saved.size != visible.size || saved.toHashSet() != visible.mapTo(HashSet()) { it.id }) return null
-    return visible.takeUnless { UnsavedStrokes.hasPending(pageId) }
+    return saved.takeUnless { UnsavedStrokes.hasPending(pageId) }
 }
 
 /** One page read per edit or transaction, even for a ten-row breakdown. */
@@ -60,9 +66,9 @@ internal class TaskEdits(private val db: AppDatabase, private val normalHeight: 
             val strokes = db.settledTaskInk(fresh.pageId) ?: return null
             groupStrokesByRow(strokes, height, rowCount = count)
         }
-        val ids = rows[fresh.rowIndex].orEmpty().mapTo(HashSet()) { it.id }
+        val ink = rows[fresh.rowIndex].orEmpty().associateBy { it.id }
         // A remote original may have arrived before local row fitting.
-        if (ids.isEmpty() && TaskInkStore.rowHoldsInk(fresh)) return null
-        return TaskEdit(fresh, ids)
+        if (ink.isEmpty() && TaskInkStore.rowHoldsInk(fresh)) return null
+        return TaskEdit(fresh, ink)
     }
 }

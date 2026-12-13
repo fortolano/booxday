@@ -2961,7 +2961,7 @@ class TaskRepository(internal val context: Context) {
         taskDao.setTypedText(task.id, text)
         if (edit.ink.isNotEmpty()) {
             transaction.get()?.inkPages?.add(task.pageId)
-            val ids = edit.ink.toList()
+            val ids = edit.ink.keys.toList()
             strokeDao.deleteByIdsOnPage(task.pageId, ids)
             afterCommit { PageDataManager.removeStrokes(ids, task.pageId) }
         }
@@ -2977,7 +2977,7 @@ class TaskRepository(internal val context: Context) {
         parentText: String,
         children: List<String>,
         keepOriginal: Boolean,
-        conversions: List<Triple<Task, String, Set<String>?>>,
+        conversions: List<Triple<Task, String, Map<String, Stroke>?>>,
         canvasHeight: Float
     ): Boolean = editTransaction {
         if (TaskPagination.isReflowed(date) || slots.size != children.size + 1 ||
@@ -3006,20 +3006,20 @@ class TaskRepository(internal val context: Context) {
                 writeEditedRow(source, null)
                 moveTaskSchedulingTo(source.task, parent.id)
             }
-            val parentEdit = source?.takeIf { it.task.id == parent.id } ?: TaskEdit(parent, emptySet())
+            val parentEdit = source?.takeIf { it.task.id == parent.id } ?: TaskEdit(parent, emptyMap())
             writeEditedRow(parentEdit, parentText)
         }
         children.forEachIndexed { index, text ->
             val child = slots[index + 1]
-            writeEditedRow(TaskEdit(child, emptySet()), text)
+            writeEditedRow(TaskEdit(child, emptyMap()), text)
             taskDao.setParentTask(child.id, parent.id)
         }
-        for ((row, words, ids) in conversions) {
-            if (row.dayDate != date || ids == null || words.isBlank()) continue
+        for ((row, words, ink) in conversions) {
+            if (row.dayDate != date || ink == null || words.isBlank()) continue
             if (slots.any { it.id == row.id } && !(keepInPlace && row.id == parent.id)) continue
             if (!keepInPlace && row.id == source?.task?.id) continue
             val fresh = edits.read(row) ?: continue
-            if (fresh.ink == ids && fresh.task.typedText.isNullOrBlank() && fresh.task.convertedText.isNullOrBlank()) {
+            if (fresh.ink == ink && fresh.task.typedText.isNullOrBlank() && fresh.task.convertedText.isNullOrBlank()) {
                 writeEditedRow(fresh, words)
             }
         }

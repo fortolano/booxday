@@ -440,7 +440,7 @@ object TaskAiService {
         val isHandwritten: Boolean,    // true if text was OCR'd from strokes
         val ocrConfidence: Float = 1.0f,
         /** The strokes in the row when its handwriting was read; null: not recorded. */
-        val inkStrokeIds: Set<String>? = null
+        val inkSnapshot: Map<String, com.boox.day.data.db.Stroke>? = null
     )
 
     /**

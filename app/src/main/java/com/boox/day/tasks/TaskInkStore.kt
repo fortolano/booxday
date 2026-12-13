@@ -483,7 +483,7 @@ object TaskInkStore {
     }
 
     /** The fitted copy is the stroke the fit gives: the same place, and the same pen, colour and pressure. */
-    private fun sameInk(a: Stroke, b: Stroke): Boolean {
+    internal fun sameInk(a: Stroke, b: Stroke): Boolean {
         if (a.pen != b.pen || a.color != b.color || a.maxPressure != b.maxPressure || !samePlace(a, b)) return false
         for (i in a.points.indices) {
             val p = a.points[i]
