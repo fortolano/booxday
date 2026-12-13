@@ -30,6 +30,8 @@ import com.boox.day.data.model.BackgroundType.CoverImage
 import com.boox.day.data.model.BackgroundType.ImageRepeating
 import com.boox.day.editor.DrawCanvas
 import com.boox.day.editor.SheetGeometry
+import com.boox.day.editor.drawing.clearImageCache
+import com.boox.day.editor.drawing.imageCacheBytes
 import com.boox.day.editor.utils.loadPersistBitmap
 import com.boox.day.editor.utils.persistBitmapFullAtomic
 import com.boox.day.editor.utils.persistBitmapThumbnail
@@ -628,7 +630,9 @@ object PageDataManager {
     private var currentPage = ""  // Kept for backward compatibility
 
     private val accessLock = Any() // Lock for accessing Images, Strokes, Backgrounds & derived
-    private val entryBytes = LinkedHashMap<String, Long>()
+    // Membership is also the completed-load marker. A null value means the page is
+    // still loaded but its stroke estimate needs refreshing, never a partial load.
+    private val entryBytes = LinkedHashMap<String, Long?>()
 
     private val jobLock = Mutex()
     private val dataLoadingJobs = java.util.concurrent.ConcurrentHashMap<String, Job>()
@@ -1348,6 +1352,7 @@ object PageDataManager {
     fun clearPageData(pageId: String) {
         synchronized(accessLock) {
             strokes[pageId]?.clear()
+            invalidateStrokeSize(pageId)
             strokesById[pageId]?.clear()
             images[pageId]?.clear()
             imagesById[pageId]?.clear()
@@ -1475,6 +1480,7 @@ object PageDataManager {
         synchronized(accessLock) {
             this.strokes[pageId] = strokes.toMutableList()
             strokesById[pageId] = strokes.associateByTo(HashMap()) { it.id }
+            invalidateStrokeSize(pageId)
         }
     }
 
@@ -1487,6 +1493,7 @@ object PageDataManager {
         if (strokesToAdd.isEmpty()) return
         synchronized(accessLock) {
             val list = strokes.getOrPut(pageId) { mutableListOf() }
+            invalidateStrokeSize(pageId)
             val map = strokesById.getOrPut(pageId) { hashMapOf() }
             for (stroke in strokesToAdd) {
                 if (map.putIfAbsent(stroke.id, stroke) == null) list.add(stroke)
@@ -1507,6 +1514,7 @@ object PageDataManager {
         UnsavedStrokes.drop(pageId, listOf(strokeId))
         synchronized(accessLock) {
             strokes[pageId]?.removeAll { it.id == strokeId }
+            invalidateStrokeSize(pageId)
             strokesById[pageId]?.remove(strokeId)
         }
     }
@@ -1527,6 +1535,7 @@ object PageDataManager {
         synchronized(accessLock) {
             val strokeIdSet = strokeIds.toSet()
             strokes[pageId]?.removeAll { it.id in strokeIdSet }
+            invalidateStrokeSize(pageId)
             strokesById[pageId]?.let { map ->
                 strokeIds.forEach { map.remove(it) }
             }
@@ -2104,7 +2113,9 @@ object PageDataManager {
     }
 
     fun getUsedMemory(): Int {
-        return (estimatedCacheBytes() / MIB).toInt()
+        // Preview and photo caches have their own limits. Include them in diagnostics,
+        // but don't evict unrelated page data to meet an independent image budget.
+        return ((estimatedCacheBytes() + previewCache.size() + imageCacheBytes()) / MIB).toInt()
     }
 
     fun reduceCache(maxPages: Int) {
@@ -2145,19 +2156,29 @@ object PageDataManager {
         }
     }
 
-    // Replacing a page estimate must not add it a second time or leave the old
-    // amount charged. Keep bytes until reporting, even for small pages.
+    // Under accessLock. Keep the pen path constant-time and don't mark a partial page loaded.
+    private fun invalidateStrokeSize(pageId: String) {
+        if (entryBytes[pageId] != null) entryBytes[pageId] = null
+    }
+
+    private fun strokeBytes(lines: List<Stroke>): Long = lines.sumOf { 136L + it.points.size * 32L }
+
     private fun recordContentSize(pageId: String) = synchronized(accessLock) {
         val lines = strokes[pageId] ?: return@synchronized
-        entryBytes[pageId] = lines.sumOf { 136L + it.points.size * 32L } +
-            images[pageId].orEmpty().size * 100L + 160L
+        entryBytes[pageId] = strokeBytes(lines)
     }
 
     // Only sampled for diagnostics and memory pressure. A background can be
     // shared and an editor can hold more than one bitmap size for a page.
     private fun estimatedCacheBytes(): Long = synchronized(accessLock) {
         val seen = java.util.IdentityHashMap<Bitmap, Boolean>()
-        var bytes = entryBytes.values.sum()
+        var bytes = images.values.sumOf { it.size * 100L }
+        for ((id, lines) in strokes) {
+            val ink = entryBytes[id] ?: strokeBytes(lines).also {
+                if (id in entryBytes) entryBytes[id] = it
+            }
+            bytes += ink + 160L
+        }
         fun count(bitmap: Bitmap?) {
             if (bitmap != null && !bitmap.isRecycled && seen.put(bitmap, true) == null) {
                 bytes += bitmap.allocationByteCount
@@ -2218,6 +2239,12 @@ object PageDataManager {
             @Suppress("DEPRECATION")
             override fun onTrimMemory(level: Int) {
                 log.d("onTrimMemory: $level")
+                // UI_HIDDEN alone is a normal trip to Home. Keep a fast return in that case.
+                if (level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                    level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                    level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+                    clearImageCache()
+                }
                 when (level) {
                     // for API <34
                     ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> {
@@ -2249,6 +2276,7 @@ object PageDataManager {
             @Deprecated("Deprecated in Java")
             override fun onLowMemory() {
                 // Handle legacy low-memory callback (API < 14)
+                clearImageCache()
                 clearAllCache()
             }
         })
