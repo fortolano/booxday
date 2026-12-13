@@ -300,6 +300,13 @@ private data class WeeklySummarySnapshot(
     val lastUpdatedAt: Long?
 )
 
+private data class TaskSortPlan(
+    val date: String,
+    val height: Float,
+    val placements: List<PlacedSortedTask>,
+    val items: List<TaskRepository.TaskReorderItem>
+)
+
 private data class MemoToTasksInsertPlan(
     val tasksToInsert: List<com.boox.day.ai.ConvertedTask>,
     val totalSelectedCount: Int,
@@ -611,7 +618,8 @@ fun MainScreen(
     var sortProcessingState by remember { mutableStateOf<SortProcessingState>(SortProcessingState.Processing()) }
     var sortResult by remember { mutableStateOf<TaskAiService.SortResult?>(null) }
     var showSortScopePopup by remember { mutableStateOf(false) }
-    var placementPlan by remember { mutableStateOf<List<PlacedSortedTask>?>(null) }
+    var sortPlan by remember { mutableStateOf<TaskSortPlan?>(null) }
+    var sortJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var sortScoredContext by remember { mutableStateOf<ScoredContext?>(null) }
     var sortPriorityAssignments by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
 
@@ -3705,11 +3713,11 @@ fun MainScreen(
                     showSortScopePopup = false
                     sortProcessingState = SortProcessingState.Processing("Reading your task list...")
                     sortResult = null
-                    placementPlan = null
+                    sortPlan = null
                     showSortPreviewDialog = true
-
-                    scope.launch {
-                        // 1. Gather tasks based on scope
+                    val sortDate = selectedDate
+                    val sortHeight = actualCanvasHeight
+                    sortJob = scope.launch {
                         val tasksToSort = if (sortScope == SortScope.PAGE) {
                             currentTasks
                         } else {
@@ -3718,10 +3726,10 @@ fun MainScreen(
                             // create new empty pages for indices beyond what exists.
                             val allTasks = mutableListOf<Task>()
                             withContext(Dispatchers.IO) {
-                                val maxPageIndex = appRepository.taskRepository.getMaxTaskPageIndex(selectedDate)
+                                val maxPageIndex = appRepository.taskRepository.getMaxTaskPageIndex(sortDate)
                                 if (maxPageIndex >= 0) {
                                     for (i in 0..maxPageIndex) {
-                                        val (tasks, _) = appRepository.taskRepository.getOrCreateTasksForPage(selectedDate, i)
+                                        val (tasks, _) = appRepository.taskRepository.getOrCreateTasksForPage(sortDate, i)
                                         allTasks.addAll(tasks)
                                     }
                                 }
@@ -3734,8 +3742,8 @@ fun MainScreen(
                         // cause them to be incorrectly scored or included in sorting
                         withContext(Dispatchers.IO) {
                             val cleanedCount = appRepository.taskRepository.cleanOrphanedMetadata(
-                                selectedDate,
-                                actualCanvasHeight
+                                sortDate,
+                                sortHeight
                             )
                             if (cleanedCount > 0) {
                                 Log.i("MainScreen", "SMART_SORT: Cleaned $cleanedCount orphaned metadata slots")
@@ -3746,7 +3754,7 @@ fun MainScreen(
                         // Empty slots should NEVER be part of sorting, even if they have orphaned metadata
                         // Uses stricter check that ignores metadata (priority/dueDate/isCompleted)
                         val tasksWithContent = withContext(Dispatchers.IO) {
-                            appRepository.taskRepository.filterTasksWithRealContent(tasksToSort, actualCanvasHeight)
+                            appRepository.taskRepository.filterTasksWithRealContent(tasksToSort, sortHeight)
                         }
 
                         if (tasksWithContent.isEmpty()) {
@@ -3755,6 +3763,17 @@ fun MainScreen(
                         }
 
                         Log.i("MainScreen", "SMART_SORT: Filtered ${tasksToSort.size} tasks to ${tasksWithContent.size} with content")
+
+                        // Keep exactly what was ranked. Re-reading by slot id on Apply
+                        // would silently substitute whatever now occupies that row.
+                        val sources = withContext(Dispatchers.IO) {
+                            val edits = com.boox.day.data.db.TaskEdits(AppDatabase.getDatabase(context), sortHeight)
+                            tasksWithContent.mapNotNull { edits.read(it) }.associateBy { it.task.id }
+                        }
+                        if (sources.size != tasksWithContent.size) {
+                            sortProcessingState = SortProcessingState.Error("Tasks changed or are still saving. Reopen the sort.")
+                            return@launch
+                        }
 
                         // 2. Run AI Sort using Intelligence Engine V3
                         sortProcessingState = SortProcessingState.Processing("Analyzing priorities...")
@@ -3821,7 +3840,7 @@ fun MainScreen(
 
                         val sortedTasks = result.sortedTasks.sortedBy { it.suggestedPriority }
 
-                        withContext(Dispatchers.IO) {
+                        val placements = withContext(Dispatchers.IO) {
                             val totalTasks = sortedTasks.size
                             val pagesNeeded = (totalTasks + 9) / 10  // Ceiling division
 
@@ -3839,7 +3858,7 @@ fun MainScreen(
                             for (pageIdx in startPage until startPage + pagesNeeded) {
                                 // Ensure page exists and get task slots
                                 val (pageTasks, _) = appRepository.taskRepository.getOrCreateTasksForPage(
-                                    selectedDate,
+                                    sortDate,
                                     pageIdx
                                 )
 
@@ -3865,11 +3884,20 @@ fun MainScreen(
 
                             Log.i("MainScreen", "SMART_SORT: Contiguous placement plan - ${plan.size} tasks at rows 0-${plan.size - 1}")
 
-                            placementPlan = plan
-                            sortResult = result
+                            plan
                         }
 
                         if (!isActive) return@launch
+                        val items = placements.mapNotNull { placed ->
+                            val source = sources[placed.sortedTask.taskId] ?: return@mapNotNull null
+                            TaskRepository.TaskReorderItem(source, placed.targetPage, placed.targetRow, placed.targetTaskId)
+                        }
+                        if (items.size != sources.size || items.size != placements.size) {
+                            sortProcessingState = SortProcessingState.Error("Couldn’t place every task. Reopen the sort.")
+                            return@launch
+                        }
+                        sortPlan = TaskSortPlan(sortDate, sortHeight, placements, items)
+                        sortResult = result
                         sortProcessingState = SortProcessingState.Ready
                     }
                 }
@@ -3880,93 +3908,56 @@ fun MainScreen(
         if (showSortPreviewDialog) {
             SortPreviewDialog(
                 sortResult = sortResult,
-                placementPlan = placementPlan,
+                placementPlan = sortPlan?.placements,
                 scoredContext = sortScoredContext,
                 priorityAssignments = sortPriorityAssignments,
                 processingState = sortProcessingState,
-                onApplySort = { result ->
+                onApplySort = {
+                    val plan = sortPlan ?: return@SortPreviewDialog
+                    val priorities = sortPriorityAssignments
                     showSortPreviewDialog = false
-                    
-                    // Use the pre-calculated placement plan to apply changes
-                    val plan = placementPlan
-                    if (plan == null) return@SortPreviewDialog
-
+                    sortPlan = null
                     scope.launch {
-                        // Change state to "Applying..." (handled by dialog dismissal, but good to know)
-                        withContext(Dispatchers.Main) {
-                            SnackState.globalSnackFlow.tryEmit(
-                                SnackConf(text = "Applying new order...", duration = SnackConf.DURATION_STANDARD)
-                            )
-                        }
-
-                        withContext(Dispatchers.IO) {
-                            // Build map from taskId to source Task object
-                            // We need to fetch fresh task objects to ensure we have valid entities
-                            val taskIdToSource = mutableMapOf<String, Task>()
-                            val sourcePageIndices = plan.map { it.sortedTask.originalPage }.distinct()
-                            
-                            for (pageIdx in sourcePageIndices) {
-                                val (tasks, _) = appRepository.taskRepository.getOrCreateTasksForPage(selectedDate, pageIdx)
-                                for (task in tasks) {
-                                    taskIdToSource[task.id] = task
-                                }
-                            }
-
-                            // Build reorder items from the Plan
-                            // CRITICAL: Use placedTask.targetTaskId (the target SLOT's Task entity ID),
-                            // NOT placedTask.sortedTask.taskId (the SOURCE task's ID).
-                            // The targetTaskId tells reorderTasksWithStrokes() which database row to write to.
-                            val reorderItems = plan.mapNotNull { placedTask ->
-                                val sourceTask = taskIdToSource[placedTask.sortedTask.taskId] ?: return@mapNotNull null
-
-                                com.boox.day.data.db.TaskRepository.TaskReorderItem(
-                                    sourceTask = sourceTask,
-                                    targetPageIndex = placedTask.targetPage,
-                                    targetRowIndex = placedTask.targetRow,
-                                    targetTaskId = placedTask.targetTaskId
+                        SnackState.globalSnackFlow.tryEmit(
+                            SnackConf(text = "Applying new order...", duration = SnackConf.DURATION_STANDARD)
+                        )
+                        val success = selectedDate == plan.date && actualCanvasHeight == plan.height &&
+                            withContext(Dispatchers.IO) {
+                                appRepository.taskRepository.reorderTasksWithStrokes(
+                                    plan.date, plan.items, plan.height, priorities
                                 )
                             }
-
-                            // Execute reorder with full stroke migration + auto-priority assignment
-                            val success = appRepository.taskRepository.reorderTasksWithStrokes(
-                                date = selectedDate,
-                                items = reorderItems,
-                                canvasHeight = actualCanvasHeight,
-                                priorityAssignments = sortPriorityAssignments
-                            )
-
-                            // Refresh view
-                            withContext(Dispatchers.Main) {
-                                // Navigate to the page containing Priority #1
-                                val firstTargetPage = plan.firstOrNull()?.targetPage ?: 0
-                                
-                                // Only navigate if we're not already there
-                                if (currentTaskPageIndex != firstTargetPage) {
-                                    currentTaskPageIndex = firstTargetPage
-                                }
-                                
-                                val (tasks, pageInfo) = appRepository.taskRepository.getOrCreateTasksForPage(selectedDate, currentTaskPageIndex)
-                                currentTasks = tasks
-                                currentTaskPageInfo = pageInfo
-                                currentTaskPageId = tasks.firstOrNull()?.pageId
-                                TasksCanvasRefresh.request()  // coalesced with the task op's own refresh (plan §13.4)
-
-                                val message = if (success) {
-                                    "Tasks reordered. Priority #1 is on Page ${firstTargetPage + 1}."
-                                } else {
-                                    "Failed to reorder tasks"
-                                }
-                                SnackState.globalSnackFlow.tryEmit(
-                                    SnackConf(text = message, duration = SnackConf.DURATION_STANDARD)
-                                )
-                            }
+                        if (!success) {
+                            SnackState.globalSnackFlow.tryEmit(SnackConf(
+                                text = "Couldn’t reorder tasks. Reopen the sort and try again.",
+                                duration = SnackConf.DURATION_ERROR
+                            ))
+                            return@launch
                         }
+                        if (selectedDate != plan.date) return@launch
+                        val firstTargetPage = plan.placements.first().targetPage
+                        if (currentTaskPageIndex != firstTargetPage) {
+                            currentTaskPageIndex = firstTargetPage
+                        }
+                        val (tasks, info) = withContext(Dispatchers.IO) {
+                            appRepository.taskRepository.getOrCreateTasksForPage(plan.date, firstTargetPage)
+                        }
+                        if (selectedDate != plan.date || currentTaskPageIndex != firstTargetPage) return@launch
+                        currentTasks = tasks
+                        currentTaskPageInfo = info
+                        currentTaskPageId = tasks.firstOrNull()?.pageId
+                        TasksCanvasRefresh.request()
+                        SnackState.globalSnackFlow.tryEmit(
+                            SnackConf(text = "Tasks reordered. Priority #1 is on Page ${firstTargetPage + 1}.",
+                                duration = SnackConf.DURATION_STANDARD)
+                        )
                     }
                 },
                 onDismiss = {
                     showSortPreviewDialog = false
                     sortResult = null
-                    placementPlan = null
+                    sortJob?.cancel()
+                    sortPlan = null
                     sortScoredContext = null
                 }
             )

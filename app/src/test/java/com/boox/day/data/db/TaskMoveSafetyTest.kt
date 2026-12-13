@@ -454,6 +454,33 @@ class TaskMoveSafetyTest {
         assertEquals(stored, db.strokeDao().getAllForPage(row.pageId).single())
     }
 
+    @Test
+    fun sortRejectsNewOccupantsWithoutChangingAnyRow() {
+        val rows = repo.getOrCreateTasksForPage(SOURCE, 0).first
+        val dao = AppDatabase.getDatabase(context).strokeDao()
+        repo.setTypedText(rows[2].id, "Planned A")
+        repo.setTypedText(rows[3].id, "Planned B")
+        val plan = listOf(2, 3).mapIndexed { i, from ->
+            val edit = repo.readForEdit(tasks.getById(rows[from].id)!!, CANVAS_HEIGHT)!!
+            TaskRepository.TaskReorderItem(edit, 0, i, rows[i].id)
+        }
+        val ink = testInk(rows.first())
+        dao.create(ink)
+        tasks.setTypedText(rows[1].id, "New arrival")
+        val before = tasks.getTasksForDay(SOURCE)
+        assertEquals(false, repo.reorderTasksWithStrokes(SOURCE, plan, CANVAS_HEIGHT))
+        assertEquals(before, tasks.getTasksForDay(SOURCE))
+        assertEquals(ink.id, dao.getAllForPage(ink.pageId).single().id)
+
+        dao.deleteAll(listOf(ink.id))
+        assertEquals(false, repo.reorderTasksWithStrokes(SOURCE, plan, CANVAS_HEIGHT))
+        assertEquals(before, tasks.getTasksForDay(SOURCE))
+        tasks.setTypedText(rows[1].id, null)
+        tasks.setTypedText(rows[3].id, "Changed source")
+        assertEquals(false, repo.reorderTasksWithStrokes(SOURCE, plan, CANVAS_HEIGHT))
+        assertEquals("Changed source", tasks.getById(rows[3].id)?.typedText)
+    }
+
     private fun testInk(row: Task) = Stroke(
         size = 4f, pen = Pen.BALLPEN, top = 20f, bottom = 40f, left = 20f, right = 200f,
         points = listOf(StrokePoint(20f, 30f), StrokePoint(200f, 30f)), pageId = row.pageId

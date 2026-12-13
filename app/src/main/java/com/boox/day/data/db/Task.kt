@@ -2748,15 +2748,19 @@ class TaskRepository(internal val context: Context) {
                 if (hasOrphanedMetadata) {
                     Log.i(TAG, "CLEAN_ORPHAN: Clearing orphaned metadata from $date page $pageIdx row ${task.rowIndex} " +
                             "(completed=${task.isCompleted}, priority='${task.priority}', dueDate=${task.dueDay})")
-
-                    // Cancel notification if dueDate was set
-                    if (task.dueDay != null) {
-                        cancelTaskNotification(task.id)
+                    // The scan can race a completed sync. Only retire the same, still empty
+                    // row. Never cancel a reminder or remove a link on a rejected cleanup.
+                    val cleared = editTransaction {
+                        val fresh = readForEdit(task, canvasHeight) ?: return@editTransaction false
+                        if (fresh.task != task || fresh.ink.isNotEmpty() || taskDao.hasChildren(task.id) ||
+                            taskSyncDao.getLink(task.id) != null
+                        ) return@editTransaction false
+                        transaction.get()?.inkPages?.add(task.pageId)
+                        taskDao.clearTaskMetadata(task.id)
+                        if (task.dueDay != null) afterCommit { cancelTaskNotification(task.id) }
+                        true
                     }
-
-                    // Clear just the metadata
-                    taskDao.clearTaskMetadata(task.id)
-                    cleanedCount++
+                    if (cleared) cleanedCount++
                 }
             }
         }
@@ -5748,8 +5752,8 @@ class TaskRepository(internal val context: Context) {
     /**
      * Represents a task reorder operation (source -> target).
      */
-    data class TaskReorderItem(
-        val sourceTask: Task,
+    internal data class TaskReorderItem(
+        val source: TaskEdit,
         val targetPageIndex: Int,
         val targetRowIndex: Int,
         val targetTaskId: String
@@ -5772,7 +5776,7 @@ class TaskRepository(internal val context: Context) {
      *        If not, the original priority is preserved.
      * @return true if successful, false if error occurred
      */
-    fun reorderTasksWithStrokes(
+    internal fun reorderTasksWithStrokes(
         date: String,
         items: List<TaskReorderItem>,
         canvasHeight: Float,
@@ -5791,12 +5795,10 @@ class TaskRepository(internal val context: Context) {
         return try {
             val strokeRepository = StrokeRepository(context)
 
-            // Pre-fetch all Tasks involved to avoid repeated queries and ensure we have Page IDs
-            // Sources are already in 'items', but we need Targets
-            val affectedPageIndices = (items.map { it.sourceTask.taskPageIndex } + items.map { it.targetPageIndex }).distinct()
-            for (pageIdx in affectedPageIndices) {
-                getOrCreateTasksForPage(date, pageIdx)
-            }
+            val sources = items.associateBy { it.source.task.id }
+            val targets = items.associateBy { it.targetTaskId }
+            if (sources.size != items.size || targets.size != items.size) return false
+            val slotsToWipeIds = sources.keys + targets.keys
 
             data class MetadataOp(
                 val targetTaskId: String,
@@ -5804,44 +5806,38 @@ class TaskRepository(internal val context: Context) {
                 val priority: String
             )
 
-            inTransaction {
-                // Fresh rows: the page cache can miss text written by background recognition
-                val tasksMap = mutableMapOf<String, Task>()
-                for (pageIdx in affectedPageIndices) {
-                    taskDao.getTasksForPage(date, pageIdx).forEach { tasksMap[it.id] = it }
+            val applied = inTransaction {
+                // Validate the complete preview before detaching links or carrying any ink.
+                // A target may be occupied only if that task is itself in this move.
+                val edits = TaskEdits(AppDatabase.getDatabase(context), canvasHeight)
+                val rows = mutableMapOf<String, TaskEdit>()
+                for (id in slotsToWipeIds) {
+                    val current = taskDao.getById(id) ?: return@inTransaction false
+                    if (current.dayDate != date) return@inTransaction false
+                    val row = edits.readStored(current) ?: return@inTransaction false
+                    val source = sources[id]?.source
+                    if (source != null) {
+                        if (!source.stillMatches(row)) return@inTransaction false
+                    } else if (row.occupied || current.syncTaskId != null || current.templateId != null ||
+                        current.dueDay != null || current.reminderMinuteOfDay != null || taskDao.hasChildren(id)
+                    ) return@inTransaction false
+                    val target = targets[id]
+                    if (target != null && (current.taskPageIndex != target.targetPageIndex ||
+                            current.rowIndex != target.targetRowIndex)) return@inTransaction false
+                    rows[id] = row
+                    transaction.get()?.inkPages?.add(current.pageId)
                 }
-
-                // Strokes per page: in-memory list when the page is loaded, else the DB
-                val pageStrokes = mutableMapOf<String, List<Stroke>>()
-                fun strokesOnPage(pageId: String): List<Stroke> = pageStrokes.getOrPut(pageId) {
-                    PageDataManager.getStrokesInRectangle(
-                        Rect(0, 0, Int.MAX_VALUE, Int.MAX_VALUE),
-                        pageId
-                    ) ?: strokeRepository.getAllForPage(pageId)
-                }
-                fun strokesInRowOf(task: Task): List<Stroke> = extractStrokesForRow(
-                    strokesOnPage(task.pageId),
-                    calculateRowBounds(task.rowIndex, canvasHeight, 10),
-                    canvasHeight
-                )
+                val syncLinks = taskSyncDao.getLinksFor(slotsToWipeIds)
+                if (syncLinks.any { it.taskId !in sources }) return@inTransaction false
 
                 val migratedStrokesToInsert = mutableListOf<Stroke>()
                 val metadataUpdates = mutableListOf<MetadataOp>()
-                val slotsToWipeIds = mutableSetOf<String>()
-
                 for (item in items) {
-                    val sourceTask = tasksMap[item.sourceTask.id] ?: item.sourceTask
-                    val targetTask = tasksMap[item.targetTaskId]
-
-                    // Mark both Source and Target for wiping
-                    // This ensures no collision if A moves to B (B is wiped)
-                    // And ensures A is cleared if it moves away
-                    slotsToWipeIds.add(sourceTask.id)
-                    slotsToWipeIds.add(item.targetTaskId)
-
-                    // 1. Prepare Stroke Migration
-                    val strokesInRow = strokesInRowOf(sourceTask)
-                    if (strokesInRow.isNotEmpty() && targetTask != null) {
+                    val source = rows.getValue(item.source.task.id)
+                    val sourceTask = source.task
+                    val targetTask = rows.getValue(item.targetTaskId).task
+                    val strokesInRow = source.ink.values.toList()
+                    if (strokesInRow.isNotEmpty()) {
                         val sortedStrokes = createMigratedStrokes(
                             sourceStrokes = strokesInRow,
                             sourceRowBounds = calculateRowBounds(sourceTask.rowIndex, canvasHeight, 10),
@@ -5866,23 +5862,22 @@ class TaskRepository(internal val context: Context) {
                 // Task sync (Oct 2026): the wipe clears every involved row, which would delete their
                 // tasks' synced copies. Take the links off first; each goes back on the row its task
                 // moves to after the write phase. A row-by-row move would collide on swaps.
-                val syncLinks = taskSyncDao.getLinksFor(slotsToWipeIds)
                 for (link in syncLinks) {
                     taskDao.dropSyncLink(link.taskId)
                     taskDao.dropQueuedSyncUpsert(link.taskId)  // the watcher queues what still differs
                 }
                 // Multi-device sync (v36): detach moved logical IDs before wipe so sort never tombstones moved tasks
-                val movedSourceIds = items.mapTo(HashSet()) { it.sourceTask.id }
-                for (movedId in movedSourceIds) {
+                for (movedId in sources.keys) {
                     taskDao.setSyncTaskId(movedId, null)
                 }
 
                 // 3. WIPE Phase: clear ink + metadata of every involved slot
                 val strokeIdsToDeleteByPage = mutableMapOf<String, MutableList<String>>()
                 for (taskId in slotsToWipeIds) {
-                    val task = tasksMap[taskId] ?: continue
-                    strokesInRowOf(task).forEach {
-                        strokeIdsToDeleteByPage.getOrPut(task.pageId) { mutableListOf() }.add(it.id)
+                    val row = rows.getValue(taskId)
+                    val task = row.task
+                    if (row.ink.isNotEmpty()) {
+                        strokeIdsToDeleteByPage.getOrPut(task.pageId) { mutableListOf() }.addAll(row.ink.keys)
                     }
                     if (task.dueDay != null) {
                         afterCommit { cancelTaskNotification(task.id) }
@@ -5900,7 +5895,7 @@ class TaskRepository(internal val context: Context) {
                 // 4. WRITE Phase: Apply new state
 
                 // Build map of SourceID -> TargetID to resolve parent relationships
-                val sourceToTargetMap = items.associate { it.sourceTask.id to it.targetTaskId }
+                val sourceToTargetMap = items.associate { it.source.task.id to it.targetTaskId }
 
                 // Write strokes
                 if (migratedStrokesToInsert.isNotEmpty()) {
@@ -5927,19 +5922,13 @@ class TaskRepository(internal val context: Context) {
                     val newParentId = source.parentTaskId?.let { sourceToTargetMap[it] }
                     taskDao.setParentTask(op.targetTaskId, newParentId)
                 }
-
-                // Task sync: each link back on its task's new row. A link on a row that only
-                // received another task (an orphan) means that task is gone: its copy is deleted.
-                val now = System.currentTimeMillis()
+                // Every link was validated as a source, including for swaps.
                 for (link in syncLinks) {
-                    val newTaskId = sourceToTargetMap[link.taskId]
-                    if (newTaskId != null) {
-                        taskSyncDao.insertLink(link.copy(taskId = newTaskId))
-                    } else {
-                        taskSyncDao.queueDelete(link, now)
-                    }
+                    taskSyncDao.insertLink(link.copy(taskId = sourceToTargetMap.getValue(link.taskId)))
                 }
+                true
             }
+            if (!applied) return false
 
             // Final refresh
             invalidateTaskCache(date)

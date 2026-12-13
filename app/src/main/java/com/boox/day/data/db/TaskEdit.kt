@@ -58,6 +58,11 @@ internal class TaskEdits(private val db: AppDatabase, private val normalHeight: 
     fun read(expected: Task): TaskEdit? {
         val fresh = db.taskDao().getById(expected.id) ?: return null
         if (!expected.sameContentAs(fresh)) return null
+        return readStored(fresh)
+    }
+
+    /** The caller has already read the row in the current transaction. */
+    fun readStored(fresh: Task): TaskEdit? {
         val count = TaskPagination.rowsPerPage(fresh.dayDate)
         if (fresh.rowIndex !in 0 until count) return null
         val height = TaskPagination.rowsHeight(normalHeight, count, tasksTopOffset())

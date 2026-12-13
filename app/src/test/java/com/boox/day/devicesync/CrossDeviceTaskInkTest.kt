@@ -222,7 +222,7 @@ class CrossDeviceTaskInkTest {
         val fifthRow = miniC.db.taskDao().getTasksForPage(NEXT_DAY, moved.taskPageIndex).first { it.rowIndex == 4 }
         assertTrue(
             "the sort on the Mini C",
-            repo.reorderTasksWithStrokes(NEXT_DAY, listOf(TaskRepository.TaskReorderItem(moved, moved.taskPageIndex, 4, fifthRow.id)), canvasHeight)
+            repo.reorderTasksWithStrokes(NEXT_DAY, listOf(TaskRepository.TaskReorderItem(repo.readForEdit(moved, canvasHeight)!!, moved.taskPageIndex, 4, fifthRow.id)), canvasHeight)
         )
         assertEquals("strokes left without their original by the sort", emptyList<String>(), miniC.db.taskInkOriginDao().getTaskStrokeIdsWithoutOrigin())
         syncAll(miniC, go103)

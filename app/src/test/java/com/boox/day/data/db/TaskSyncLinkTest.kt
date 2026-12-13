@@ -92,8 +92,8 @@ class TaskSyncLinkTest {
             repo.reorderTasksWithStrokes(
                 DAY,
                 listOf(
-                    TaskRepository.TaskReorderItem(rowA, 0, 1, rowB.id),
-                    TaskRepository.TaskReorderItem(rowB, 0, 0, rowA.id)
+                    TaskRepository.TaskReorderItem(repo.readForEdit(rowA, CANVAS_HEIGHT)!!, 0, 1, rowB.id),
+                    TaskRepository.TaskReorderItem(repo.readForEdit(rowB, CANVAS_HEIGHT)!!, 0, 0, rowA.id)
                 ),
                 CANVAS_HEIGHT
             )
