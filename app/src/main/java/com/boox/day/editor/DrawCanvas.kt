@@ -1668,6 +1668,8 @@ class DrawCanvas(
         }
     }
 
+    private var surfaceCallbackRegistered = false
+
     fun init(): Boolean {
         log.i("Initializing Canvas")
         return try {
@@ -1681,6 +1683,9 @@ class DrawCanvas(
             // the pen directly.
             setOnTouchListener { _, _ -> true }
 
+            // Restart refreshes the helper and pressure above. The holder keeps this
+            // view's callback through surface destruction, including sleep and resize.
+            if (surfaceCallbackRegistered) return true
             val surfaceCallback: SurfaceHolder.Callback = object : SurfaceHolder.Callback {
                 override fun surfaceCreated(holder: SurfaceHolder) {
                     val currentWidth = this@DrawCanvas.width
@@ -1739,6 +1744,7 @@ class DrawCanvas(
             }
 
             this.holder.addCallback(surfaceCallback)
+            surfaceCallbackRegistered = true
             true
         } catch (t: Throwable) {
             startupInitializationFailed = true
