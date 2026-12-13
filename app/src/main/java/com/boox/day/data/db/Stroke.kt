@@ -165,6 +165,17 @@ interface StrokeDao {
     """)
     fun pageHasAnyContent(pageId: String): Boolean
 
+    /** Same test for existing pages, stopping at the first match even on a dense page. */
+    @Query("""
+        SELECT p.id FROM Page AS p WHERE p.id IN (:pageIds) AND EXISTS(
+            SELECT 1 FROM stroke WHERE pageId = p.id
+            UNION ALL SELECT 1 FROM image WHERE pageId = p.id
+            UNION ALL SELECT 1 FROM text_annotations WHERE pageId = p.id
+            LIMIT 1
+        )
+    """)
+    fun getPagesWithContentChunk(pageIds: List<String>): List<String>
+
     // Get all strokes (for backup export)
     @Query("SELECT * FROM stroke")
     fun getAllStrokes(): List<Stroke>

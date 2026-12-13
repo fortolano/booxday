@@ -18,9 +18,9 @@ import com.boox.day.data.db.Image
 import com.boox.day.data.db.LocalCalendar
 import com.boox.day.data.db.LocalEvent
 import com.boox.day.data.db.Notebook
-import com.boox.day.data.db.Page
 import com.boox.day.data.db.RecurringTaskException
 import com.boox.day.data.db.RecurringTaskTemplate
+import com.boox.day.data.db.SQLITE_ID_CHUNK_SIZE
 import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.SyncBlobState
 import com.boox.day.data.db.SyncEntityMeta
@@ -382,33 +382,33 @@ class DeviceSyncScanner(
         if (scanPagesAndDays) {
             val attachmentPageIds = allAttachments.mapTo(HashSet()) { it.pageId }
             val allPages = db.pageDao().getAllPages()
-            val pageById = allPages.associateBy { it.id }
             val allDayPages = db.dayPageDao().getAllDayPages()
+            val dayPageIds = allDayPages.flatMapTo(HashSet()) { it.pageIds }
+            val notebookPageIds = allNotebooks.flatMapTo(HashSet()) { it.pageIds }
 
-            fun isUntouchedBlankPage(page: Page): Boolean =
-                page.notebookId == null &&
+            // Only a day's pages and orphan memos need the local-blank test. Keep the answer
+            // inside this transaction: the first stroke on a blank page must count on the next scan.
+            val candidates = allPages.asSequence().filter { page ->
+                (page.id in dayPageIds || (page.id !in taskPageIds && page.id !in notebookPageIds)) &&
+                    !existingMeta.containsKey(DeviceSyncEntityType.PAGE to page.id) &&
+                    page.notebookId == null &&
                     page.parentFolderId == null &&
                     page.linkedEventId == null &&
                     PageBackgrounds.isPlain(page.background, page.backgroundType) &&
-                    page.id !in attachmentPageIds &&
-                    !strokeDao.pageHasAnyContent(page.id)
-
-            // A blank page made here and never sent (no PAGE meta) stays local until it has content.
-            val localOnlyBlankCache = HashMap<String, Boolean>()
-            fun isLocalOnlyBlank(pageId: String): Boolean = localOnlyBlankCache.getOrPut(pageId) {
-                val page = pageById[pageId]
-                page != null &&
-                    !existingMeta.containsKey(DeviceSyncEntityType.PAGE to pageId) &&
-                    isUntouchedBlankPage(page)
+                    page.id !in attachmentPageIds
+            }.map { it.id }
+            val contentByPage = HashMap<String, Boolean>()
+            for (chunk in candidates.chunked(SQLITE_ID_CHUNK_SIZE)) {
+                val populated = strokeDao.getPagesWithContentChunk(chunk).toHashSet()
+                for (id in chunk) contentByPage[id] = id in populated
             }
+            // No entry means the page was not a candidate. Never treat that as blank.
+            fun isLocalOnlyBlank(pageId: String): Boolean = contentByPage[pageId] == false
 
             val skippedBlankPageIds = HashSet<String>()
             val skippedBlankDayDates = HashSet<String>()
             val sharedIdsByDate = HashMap<String, List<String>>()
-            val referencedPageIds = HashSet<String>()
-            for (nb in allNotebooks) referencedPageIds.addAll(nb.pageIds)
             for (dp in allDayPages) {
-                referencedPageIds.addAll(dp.pageIds)
                 if (dp.pageIds.size == 1 &&
                     !existingMeta.containsKey(DeviceSyncEntityType.DAY_PAGE to dp.date) &&
                     isLocalOnlyBlank(dp.pageIds[0])
@@ -429,12 +429,7 @@ class DeviceSyncScanner(
                 // A row made only because a remote day or stroke named the page: its real PAGE op
                 // belongs to the tablet that made it, and sending ours would stamp this screen's size on it.
                 if (existingMeta[DeviceSyncEntityType.PAGE to page.id]?.contentHash == DayPageSyncView.BARE_PAGE_HASH) continue
-                if (page.id !in referencedPageIds &&
-                    !existingMeta.containsKey(DeviceSyncEntityType.PAGE to page.id) &&
-                    isUntouchedBlankPage(page)
-                ) {
-                    continue
-                }
+                if (page.id !in dayPageIds && page.id !in notebookPageIds && isLocalOnlyBlank(page.id)) continue
                 val authorW = page.authorCanvasWidth ?: geometry.canvasWidthPx
                 val authorH = page.authorCanvasHeight ?: geometry.canvasHeightPx
                 val authorDpi = page.authorDpi ?: geometry.physicalDpi
@@ -476,7 +471,9 @@ class DeviceSyncScanner(
                 // when sending a changed day, after the untouched-blank filtering above.
                 val hash = DayPageSyncView.hash(dayPage.date, sharedIds)
                 if (prevMeta?.contentHash == hash) continue
-                val isEmptySingle = sharedIds.size == 1 && !strokeDao.pageHasAnyContent(sharedIds[0])
+                val isEmptySingle = sharedIds.singleOrNull()?.let { id ->
+                    !(contentByPage[id] ?: strokeDao.pageHasAnyContent(id))
+                } ?: false
                 val payload = DayPagePayload(
                     date = dayPage.date,
                     pageIds = sharedIds,
@@ -1247,7 +1244,7 @@ class DeviceSyncScanner(
             sha256Bytes(text.toByteArray(Charsets.UTF_8))
 
         fun sha256Bytes(bytes: ByteArray): String =
-            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+            MessageDigest.getInstance("SHA-256").digest(bytes).toHexString()
 
         fun sha256File(file: File): String {
             val md = MessageDigest.getInstance("SHA-256")
@@ -1259,7 +1256,7 @@ class DeviceSyncScanner(
                     md.update(buf, 0, read)
                 }
             }
-            return md.digest().joinToString("") { "%02x".format(it) }
+            return md.digest().toHexString()
         }
 
         fun mimeTypeForExt(ext: String?): String = when (ext?.lowercase()) {

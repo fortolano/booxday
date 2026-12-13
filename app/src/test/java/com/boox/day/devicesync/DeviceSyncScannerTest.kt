@@ -7,10 +7,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.boox.day.APP_SETTINGS_KEY
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.AppDatabase
+import com.boox.day.data.db.Attachment
 import com.boox.day.data.db.DayPage
 import com.boox.day.data.db.DeviceSyncEntityType
 import com.boox.day.data.db.DeviceSyncOpType
 import com.boox.day.data.db.DeviceSyncSchema
+import com.boox.day.data.db.Image
 import com.boox.day.data.db.Kv
 import com.boox.day.data.db.LocalEvent
 import com.boox.day.data.db.Page
@@ -19,6 +21,7 @@ import com.boox.day.data.db.StrokePoint
 import com.boox.day.data.db.SyncEntityMeta
 import com.boox.day.data.db.SyncStatus
 import com.boox.day.data.db.Task
+import com.boox.day.data.db.TextAnnotation
 import com.boox.day.editor.utils.Pen
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
@@ -63,6 +66,52 @@ class DeviceSyncScannerTest {
     @After
     fun tearDown() {
         db.close()
+    }
+
+    @Test
+    fun leavingBeforeAChangeNoticeFindsFirstContentOnPreviouslyBlankPages() = runBlocking {
+        val scanner = DeviceSyncScanner(
+            context, db, "devA", HybridLogicalClock("devA"),
+            geometryProvider = { go103Geometry }, isDayReflowed = { false }
+        )
+        // No observer notification yet, as when leaving immediately after the last edit.
+        val watcher = DeviceSyncWatcher(db, this, scanner)
+        val sync = db.deviceSyncDao()
+        val pages = listOf("ink", "photo", "text", "attachment", "untouched")
+        for ((index, id) in pages.withIndex()) {
+            db.pageDao().create(Page(id = id, background = "lined"))
+            db.dayPageDao().insert(DayPage(date = "2026-12-0${index + 1}", pageIds = listOf(id)))
+        }
+        assertEquals(0, watcher.scanNow().enqueuedOps)
+
+        db.ImageDao().create(Image(id = "i", pageId = "photo", width = 20, height = 30, uri = "content://test/photo"))
+        db.textAnnotationDao().insert(
+            TextAnnotation(id = "t", pageId = "text", content = "Note", x = 1f, y = 2f, width = 30f, height = 10f)
+        )
+        db.attachmentDao().create(
+            Attachment(id = "a", pageId = "attachment", filePath = "/test/a.pdf", displayName = "a", fileType = "pdf")
+        )
+        db.strokeDao().create(
+            Stroke(
+                id = "s", pageId = "ink", size = 4f, pen = Pen.BALLPEN,
+                top = 1f, bottom = 3f, left = 1f, right = 4f,
+                points = listOf(StrokePoint(1f, 1f), StrokePoint(4f, 3f))
+            )
+        )
+        watcher.scanNow()
+        val queued = sync.getAllOutboxOps()
+        assertEquals(
+            setOf("ink", "photo", "text", "attachment"),
+            queued.filter { it.entityType == DeviceSyncEntityType.PAGE }.map { it.entityId }.toSet()
+        )
+        assertTrue(queued.any { it.opType == DeviceSyncOpType.STROKE_ADD && it.entityId == "s" })
+        val days = queued.filter { it.entityType == DeviceSyncEntityType.DAY_PAGE }
+            .map { json.decodeFromString(DayPagePayload.serializer(), it.payloadJson) }
+        assertEquals(4, days.size)
+        // The attachment alone makes a page shareable, but the wire flag still describes the canvas.
+        assertEquals(listOf("attachment"), days.filter { it.isAutoCreatedEmpty }.flatMap { it.pageIds })
+        assertEquals(0, watcher.scanNow().enqueuedOps)
+        assertEquals(queued, sync.getAllOutboxOps())
     }
 
     @Test
