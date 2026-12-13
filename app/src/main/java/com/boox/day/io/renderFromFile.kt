@@ -26,9 +26,9 @@ private val log = TaggedLog("renderFromFile")
 fun decodeImageBounds(context: Context, uri: Uri): Pair<Int, Int>? {
     return try {
         val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        context.contentResolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, options)
-        } ?: return null
+        val input = context.contentResolver.openInputStream(uri) ?: return null
+        // A bounds-only decode returns null even on success. The dimensions are in options.
+        input.use { BitmapFactory.decodeStream(it, null, options) }
         if (options.outWidth <= 0 || options.outHeight <= 0) {
             Log.e(TAG, "decodeImageBounds: Failed to decode bounds")
             null
