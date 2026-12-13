@@ -67,6 +67,10 @@ fun strokeBounds(stroke: Stroke): RectF {
     )
 }
 
+// Same strict edges as RectF.intersect, without allocating a rectangle for every stroke.
+internal fun Stroke.boundsIntersect(area: RectF): Boolean =
+    left < area.right && area.left < right && top < area.bottom && area.top < bottom
+
 fun imageBounds(image: Image): RectF {
     return RectF(
         image.x.toFloat(),

@@ -28,10 +28,10 @@ import com.boox.day.data.db.getBackgroundType
 import com.boox.day.data.model.BackgroundType
 import com.boox.day.editor.DrawCanvas
 import com.boox.day.editor.PageView
+import com.boox.day.editor.utils.boundsIntersect
 import com.boox.day.editor.utils.getDominantRowIndex
 import com.boox.day.editor.utils.imageBounds
 import com.boox.day.editor.utils.plus
-import com.boox.day.editor.utils.strokeBounds
 import com.boox.day.io.uriToBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -546,7 +546,6 @@ fun drawCompletedStrikes(canvas: Canvas, page: PageView, zoomLevel: Float = 1f) 
     val rowCount = com.boox.day.tasks.TaskPagination.screenRowCount
     val topOffset = com.boox.day.editor.utils.tasksTopOffset()
     if (rowCount <= 0 || rowsHeight <= topOffset) return
-    val middles = com.boox.day.editor.utils.TaskStrikeLine.middles(page.strokes, rowsHeight, rowCount, topOffset)
     val rowHeight = (rowsHeight - topOffset) / rowCount
     val density = page.context.resources.displayMetrics.density
     val paint = Paint().apply {
@@ -559,9 +558,22 @@ fun drawCompletedStrikes(canvas: Canvas, page: PageView, zoomLevel: Float = 1f) 
     val left = spec.leftInsetPx + 8f * density
     val right = canvas.width / safeZoom - 8f * density
     if (right <= left) return
+    // The line stays within its row. When writing elsewhere, skip measuring all the ink
+    // on the page. Include the full pen width and a device pixel at either edge of the clip.
+    val clip = canvas.clipBounds
+    val margin = paint.strokeWidth + 1f / safeZoom
+    val scrollY = page.scroll.y
+    val touchesCompletedRow = rows.any { row ->
+        val top = topOffset + row * rowHeight - scrollY
+        top <= clip.bottom + margin && top + rowHeight >= clip.top - margin
+    }
+    if (!touchesCompletedRow) return
+
+    // A line crossing the clip still depends on handwriting outside it.
+    val middles = com.boox.day.editor.utils.TaskStrikeLine.middles(page.strokes, rowsHeight, rowCount, topOffset)
     for (row in rows) {
         val at = middles[row] ?: continue
-        val y = topOffset + (row + at) * rowHeight - page.scroll.y
+        val y = topOffset + (row + at) * rowHeight - scrollY
         canvas.drawLine(left, y, right, y, paint)
     }
 }
@@ -630,11 +642,11 @@ fun drawOnCanvasFromPage(
                 EInkTheme.TasksTab.completedStrokeColor.toArgb()
             } else null
 
+            // Against integer clip edges this is equivalent to rounding each stroke outwards
+            // before intersecting. Keep the page snapshot and its original paint order.
+            val inkArea = RectF(pageArea)
             page.strokes.forEach { stroke ->
-                if (ignoredStrokeIds.contains(stroke.id)) return@forEach
-                val bounds = strokeBounds(stroke)
-                // if stroke is not inside page section
-                if (!bounds.toRect().intersect(pageArea)) return@forEach
+                if (!stroke.boundsIntersect(inkArea) || ignoredStrokeIds.contains(stroke.id)) return@forEach
 
                 val override = if (completedColor != null) {
                     // Rows on screen (more in full screen, Oct 2026): the canvas height ÷ 10 in the normal view

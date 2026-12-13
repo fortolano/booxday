@@ -2310,8 +2310,8 @@ class DrawCanvas(
             // CROSS-DAY UNDO FIX (A1, Oct 2026): if the day/page changed within the commit delay,
             // the batch still holds strokes drawn on the previous page. Only strokes on the current
             // page may enter this page's undo history; the rest are dropped with the batch.
-            val strokeIdsOnPage = page.strokes.mapTo(HashSet()) { it.id }
-            val batchOnPage = strokeHistoryBatch.filter { it in strokeIdsOnPage }
+            // Look up just this batch in the current page's index, keeping its original order.
+            val batchOnPage = page.getStrokes(strokeHistoryBatch).mapNotNull { it?.id }
             if (batchOnPage.isNotEmpty()) {
                 history.addOperationsToHistory(
                     operations = listOf(

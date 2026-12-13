@@ -5,11 +5,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.RectF
 import androidx.core.graphics.toRect
 import androidx.core.graphics.withClip
 import com.boox.day.data.db.Stroke
 import com.boox.day.data.db.StrokePoint
 import com.boox.day.editor.utils.Pen
+import com.boox.day.editor.utils.boundsIntersect
 import com.boox.day.editor.utils.strokeBounds
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,6 +35,19 @@ class EraseRedrawAreaTest {
     private val brush = stroke(530.69995f, 391.9458f, 883.1638f, 650.78027f)
     // Above the page top, where toInt() rounded toward the stroke instead of away from it.
     private val aboveTop = stroke(289.4f, -36.3f, 370.2f, 48.6f)
+
+    @Test fun boundsCheckKeepsTheSamePixelsAtFractionalAndNegativeEdges() {
+        val strokes = listOf(brush, aboveTop, stroke(-1f, -1f, 1f, 1f), stroke(0f, 0f, 0f, 0f))
+        for (s in strokes) {
+            val pixels = strokeBounds(s).toRect()
+            for (x in listOf(pixels.left - 1, pixels.left, pixels.right - 1, pixels.right)) {
+                for (y in listOf(pixels.top - 1, pixels.top, pixels.bottom - 1, pixels.bottom)) {
+                    val clip = Rect(x, y, x + 1, y + 1)
+                    assertEquals("ink $pixels at $clip", Rect.intersects(pixels, clip), s.boundsIntersect(RectF(clip)))
+                }
+            }
+        }
+    }
 
     @Test fun redrawAreaHoldsTheWholeDrawArea() {
         assertEquals(Rect(530, 391, 884, 651), strokeBounds(listOf(brush)))
