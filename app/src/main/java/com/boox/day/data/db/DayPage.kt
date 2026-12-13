@@ -421,11 +421,10 @@ class DayPageRepository(context: Context) {
         )
         val activePageIds = mutableSetOf<String>()
         // Stay below SQLite's bind limit even when many pages belong to one day.
-        for (chunk in dayPages.flatMap { it.pageIds }.distinct().chunked(900)) {
+        for (chunk in dayPages.flatMap { it.pageIds }.distinct().chunked(SQLITE_ID_CHUNK_SIZE)) {
             currentCoroutineContext().ensureActive()
-            activePageIds.addAll(strokeDao.getPagesWithStrokes(chunk))
-            activePageIds.addAll(imageDao.getPagesWithImages(chunk))
-            activePageIds.addAll(textAnnotationDao.getPagesWithTextAnnotations(chunk))
+            // One indexed match is enough, even on pages with thousands of strokes.
+            activePageIds.addAll(strokeDao.getPagesWithContentChunk(chunk))
         }
 
         // A six-week grid can spill up to 14 days into another month. Even a

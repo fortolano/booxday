@@ -64,7 +64,8 @@ internal fun daysCoveredInMonth(spans: List<EventDaySpan>, yearMonth: String): S
         for (span in spans) {
             val start = maxOf(span.dayId, firstDay)
             val end = minOf(span.endDayId.ifBlank { span.dayId }, lastDay)
-            if (start <= end) addAll(expandCoveredDayIds(start, end))
+            if (start == end) add(start)
+            else if (start < end) addAll(expandCoveredDayIds(start, end))
         }
     }
 }

@@ -176,6 +176,17 @@ data class LocalEvent(
     )
 }
 
+private const val SHOWN_LOCAL_SPANS = """
+        FROM local_events le
+        WHERE le.dayId <= :lastDay AND le.endDayId >= :firstDay AND le.syncStatus != 'PENDING_DELETE'
+        AND NOT EXISTS (
+            SELECT 1 FROM calendar_events ce
+            INNER JOIN calendar_selections cs ON ce.accountId = cs.accountId AND ce.calendarId = cs.calendarId
+            WHERE cs.isFetchEnabled = 1 AND ce.dayId <= le.endDayId AND ce.endDayId >= le.dayId
+            AND ce.id = COALESCE(le.providerEventId, le.googleEventId, le.id)
+        )
+"""
+
 /**
  * Data Access Object for LocalEvent entity.
  * Provides all database operations for the unified event storage.
@@ -314,18 +325,24 @@ interface LocalEventDao {
      * [getDaySpans] without the tablet copies of synced events that show from their synced calendar
      * (same id, enabled calendar), as the day list and [observeShownEventCountForDate] leave them out:
      * those days get their dot from the synced copy, under that service's filter switch.
+     * Choose the nearer end as in CalendarEventDao.getDaySpansFiltered.
      */
+    suspend fun getShownDaySpans(firstDay: String, lastDay: String): List<EventDaySpan> =
+        if (nearerFirstEvent(firstDay, lastDay)) spansByStart(firstDay, lastDay)
+        else spansByEnd(firstDay, lastDay)
+
     @Query("""
-        SELECT DISTINCT le.dayId, le.endDayId, le.providerId FROM local_events le
-        WHERE le.dayId <= :lastDay AND le.endDayId >= :firstDay AND le.syncStatus != 'PENDING_DELETE'
-        AND NOT EXISTS (
-            SELECT 1 FROM calendar_events ce
-            INNER JOIN calendar_selections cs ON ce.accountId = cs.accountId AND ce.calendarId = cs.calendarId
-            WHERE cs.isFetchEnabled = 1 AND ce.dayId <= le.endDayId AND ce.endDayId >= le.dayId
-            AND ce.id = COALESCE(le.providerEventId, le.googleEventId, le.id)
-        )
+        SELECT COALESCE(
+            julianday(:lastDay) - julianday((SELECT MIN(dayId) FROM local_events)) <=
+            julianday((SELECT MAX(dayId) FROM local_events)) - julianday(:firstDay), 1)
     """)
-    suspend fun getShownDaySpans(firstDay: String, lastDay: String): List<EventDaySpan>
+    suspend fun nearerFirstEvent(firstDay: String, lastDay: String): Boolean
+
+    @Query("SELECT DISTINCT le.dayId, le.endDayId, le.providerId " + SHOWN_LOCAL_SPANS)
+    suspend fun spansByStart(firstDay: String, lastDay: String): List<EventDaySpan>
+
+    @Query("SELECT DISTINCT le.endDayId, le.dayId, le.providerId " + SHOWN_LOCAL_SPANS)
+    suspend fun spansByEnd(firstDay: String, lastDay: String): List<EventDaySpan>
 
     // ========== Reactive queries (Flow) ==========
 
