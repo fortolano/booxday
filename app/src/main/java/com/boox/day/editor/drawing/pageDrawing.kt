@@ -9,8 +9,6 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.util.LruCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import com.boox.day.ui.theme.EInkTheme
 import androidx.core.graphics.toRect
@@ -26,7 +24,6 @@ import com.boox.day.data.db.Image
 import com.boox.day.data.db.TextAnnotation
 import com.boox.day.data.db.getBackgroundType
 import com.boox.day.data.model.BackgroundType
-import com.boox.day.editor.DrawCanvas
 import com.boox.day.editor.PageView
 import com.boox.day.editor.utils.boundsIntersect
 import com.boox.day.editor.utils.getDominantRowIndex
@@ -41,19 +38,19 @@ import com.boox.day.utils.TaggedLog
 
 private val pageDrawingLog = TaggedLog("PageDrawingLog")
 
-// LRU cache for image bitmaps - uses 1/8th of available memory
-private data class ImageKey(val uri: String, val revision: Long)
+// Width and height are zero for the original decode. The editor can keep several
+// smaller placements of the same photo without reusing one for a larger output.
+private data class ImageKey(val uri: String, val revision: Long, val width: Int = 0, val height: Int = 0)
+
 private val imageBitmapCache = object : LruCache<ImageKey, Bitmap>(
-    ((Runtime.getRuntime().maxMemory() / 1024) / 8).toInt()
+    (Runtime.getRuntime().maxMemory() / 8).coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
 ) {
-    override fun sizeOf(key: ImageKey, bitmap: Bitmap): Int {
-        return (bitmap.byteCount / 1024).coerceAtLeast(1)
-    }
+    override fun sizeOf(key: ImageKey, bitmap: Bitmap): Int = bitmap.allocationByteCount
 }
 
-/**
- * Clears the image bitmap cache. Call when switching pages or on low memory.
- */
+internal fun imageCacheBytes(): Int = imageBitmapCache.size()
+
+// Drop references only. An export, selection or redraw may still hold these pixels.
 fun clearImageCache() {
     imageBitmapCache.evictAll()
     pageDrawingLog.d("Image bitmap cache cleared")
@@ -66,53 +63,65 @@ fun removeImageFromCache(uri: String) {
     imageBitmapCache.snapshot().keys.filter { it.uri == uri }.forEach { imageBitmapCache.remove(it) }
 }
 
+// Selection and zoom need reusable source pixels. A one-time output must not
+// evict the smaller copy a user is currently writing on.
+enum class ImageTarget { PAGE_SIZE, ORIGINAL, EXPORT }
+
 private val imageLoader = Dispatchers.IO.limitedParallelism(1)
 
-/** Warm the normal bounded cache outside the page bitmap lock. Keep export and screen quality identical. */
-internal suspend fun primeVisibleImages(context: Context, images: List<Image>, pageArea: Rect) {
+/** Prepare the same pixels the editor will use, outside the page bitmap lock. */
+internal suspend fun primeVisibleImages(
+    context: Context, images: List<Image>, pageArea: Rect, target: ImageTarget
+) {
     withContext(imageLoader) {
         for (image in images) {
             ensureActive()
-            if (imageBounds(image).toRect().intersect(pageArea)) imageBitmap(context, image)
+            if (imageBounds(image).toRect().intersect(pageArea)) imageBitmap(context, image, target)
         }
     }
 }
 
-private fun imageBitmap(context: Context, image: Image): Bitmap? {
+private fun imageBitmap(context: Context, image: Image, target: ImageTarget): Bitmap? {
+    val atPageSize = target == ImageTarget.PAGE_SIZE
     val uri = image.uri?.takeIf { it.isNotEmpty() } ?: return null
-    val key = ImageKey(uri, image.updatedAt.time)
-    imageBitmapCache.get(key)?.takeUnless { it.isRecycled }?.let { return it }
-    val decoded = uriToBitmap(context, uri.toUri()) ?: return null
-    val bitmap = if (decoded.config == Bitmap.Config.ARGB_8888 && decoded.isMutable) {
-        decoded
-    } else {
-        decoded.copy(Bitmap.Config.ARGB_8888, true).also { decoded.recycle() } ?: return null
+    val source = ImageKey(uri, image.updatedAt.time)
+    val placement = source.copy(width = image.width, height = image.height)
+    if (atPageSize) imageBitmapCache.get(placement)?.let { return it }
+
+    val cached = imageBitmapCache.get(source)
+    val bitmap = cached ?: decodeSoftwareImage(context, uri) ?: return null
+    // Scale once so partial redraws sample the same pixels. Never upscale for the cache,
+    // pre-scale wide-gamut pixels, or allocate from unchecked imported dimensions.
+    if (atPageSize && image.width in 1..bitmap.width && image.height in 1..bitmap.height &&
+        image.width.toLong() * image.height * 2 <= bitmap.width.toLong() * bitmap.height &&
+        bitmap.colorSpace?.isSrgb == true) {
+        val fitted = Bitmap.createBitmap(image.width, image.height, Bitmap.Config.ARGB_8888)
+        Canvas(fitted).drawBitmap(bitmap, null, Rect(0, 0, image.width, image.height), null)
+        // Only a private decode can be recycled. A cached source can have other readers.
+        if (cached == null) bitmap.recycle() else imageBitmapCache.remove(source)
+        if (fitted.allocationByteCount <= imageBitmapCache.maxSize()) imageBitmapCache.put(placement, fitted)
+        return fitted
     }
-    imageBitmapCache.put(key, bitmap)
+
+    // A high-resolution export shouldn't replace the page's small working copies.
+    if (cached == null && bitmap.allocationByteCount <= imageBitmapCache.maxSize() &&
+        (target != ImageTarget.EXPORT || imageBitmapCache.get(placement) == null)) {
+        imageBitmapCache.put(source, bitmap)
+    }
     return bitmap
 }
 
-/**
- * Draws an image onto the provided Canvas at a specified location and size, using its URI.
- *
- * This function performs the following steps:
- * 1. Converts the URI of the image into a `Bitmap` object.
- * 2. Converts the `ImageBitmap` to a software-backed `Bitmap` for compatibility.
- * 3. Clears the value of `DrawCanvas.addImageByUri` to null.
- * 4. Draws the specified bitmap onto the provided Canvas within a destination rectangle
- *    defined by the `Image` object coordinates (`x`, `y`) and its dimensions (`width`, `height`),
- *    adjusted by the `offset`.
- * 5. Logs the success or failure of the operation.
- *
- * @param context The context used to retrieve the image from the URI.
- * @param canvas The Canvas object where the image will be drawn.
- * @param image The `Image` object containing details about the image (URI, position, and size).
- * @param offset The `IntOffset` used to adjust the drawing position relative to the Canvas.
- */
-fun drawImage(context: Context, canvas: Canvas, image: Image, offset: Offset): Boolean {
-    val softwareBitmap = imageBitmap(context, image) ?: return false
+private fun decodeSoftwareImage(context: Context, uri: String): Bitmap? {
+    val decoded = uriToBitmap(context, uri.toUri()) ?: return null
+    if (decoded.config == Bitmap.Config.ARGB_8888 && decoded.isMutable) return decoded
+    return decoded.copy(Bitmap.Config.ARGB_8888, true).also { decoded.recycle() }
+}
 
-    DrawCanvas.addImageByUri.value = null
+/** Only the unscaled editor can use a fitted image. Selection, zoom and exports use source pixels. */
+fun drawImage(
+    context: Context, canvas: Canvas, image: Image, offset: Offset, target: ImageTarget = ImageTarget.ORIGINAL
+): Boolean {
+    val softwareBitmap = imageBitmap(context, image, target) ?: return false
 
     val rectOnImage = Rect(0, 0, softwareBitmap.width, softwareBitmap.height)
     val rectOnCanvas =
@@ -609,7 +618,10 @@ fun drawOnCanvasFromPage(
                 val bounds = imageBounds(image)
                 // if stroke is not inside page section
                 if (!bounds.toRect().intersect(pageArea)) return@forEach
-                drawImage(page.context, this, image, -page.scroll)
+                val target = if (zoomLevel == 1f && canvas === page.windowedCanvas) {
+                    ImageTarget.PAGE_SIZE
+                } else ImageTarget.ORIGINAL
+                drawImage(page.context, this, image, -page.scroll, target)
 
             }
         } catch (e: Exception) {

@@ -42,6 +42,7 @@ import com.boox.day.editor.drawing.TasksRuledLinesSpec
 import com.boox.day.editor.drawing.drawBg
 import com.boox.day.editor.drawing.drawOnCanvasFromPage
 import com.boox.day.editor.drawing.drawTasksRuledLines
+import com.boox.day.editor.drawing.ImageTarget
 import com.boox.day.editor.drawing.primeVisibleImages
 import com.boox.day.editor.state.ZOOM_SNAP_THRESHOLD
 import com.boox.day.editor.utils.div
@@ -455,7 +456,10 @@ class PageView(
                 pageFromDb = metadata
                 val images = PageDataManager.imageSnapshot(id)
                 if (images.isNotEmpty()) {
-                    primeVisibleImages(context, images, toPageCoordinates(Rect(0, 0, viewWidth, viewHeight)))
+                    primeVisibleImages(
+                        context, images, toPageCoordinates(Rect(0, 0, viewWidth, viewHeight)),
+                        if (zoomLevel.value == 1f) ImageTarget.PAGE_SIZE else ImageTarget.ORIGINAL
+                    )
                 }
                 if (generation != bindingGeneration || id != currentPageId) return@launch
                 previewJob?.cancel()

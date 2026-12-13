@@ -9,6 +9,7 @@ import com.boox.day.SCREEN_WIDTH
 import com.boox.day.ai.MemoPageContent
 import com.boox.day.editor.SheetGeometry
 import com.boox.day.editor.drawing.drawAttachment
+import com.boox.day.editor.drawing.ImageTarget
 import com.boox.day.editor.drawing.drawImage
 import com.boox.day.editor.drawing.drawStroke
 import com.boox.day.editor.drawing.drawTextAnnotation
@@ -37,7 +38,7 @@ object MemoPageRenderer {
 
     /** Draws everything on [page], with [corner] (page pixels) at the canvas's top left. Off the main thread. */
     fun drawMemoPage(context: Context, canvas: Canvas, page: MemoPageContent.Page, corner: Offset) {
-        page.images.forEach { drawImage(context, canvas, it, -corner) }
+        page.images.forEach { drawImage(context, canvas, it, -corner, ImageTarget.EXPORT) }
         page.attachments.forEach { drawAttachment(canvas, it, -corner, context) }
         page.strokes.forEach { drawStroke(canvas, it, -corner) }
         page.textAnnotations.forEach { drawTextAnnotation(canvas, it, corner) }  // takes the view's corner
