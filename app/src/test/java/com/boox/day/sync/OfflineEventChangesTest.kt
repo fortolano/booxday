@@ -69,6 +69,130 @@ class OfflineEventChangesTest {
     }
 
     @Test
+    fun missingAccountIsNotProofOfEventDeletion() {
+        val unavailable = com.boox.day.sync.provider.CalendarProviderException.NotFoundException("Account not found")
+        assertEquals(false, isGoneOnService(unavailable))
+        assertEquals(false, isGoneOnService(IllegalStateException("Account unavailable", unavailable)))
+        val gone = com.boox.day.sync.outlook.GraphApiException(404, "Event missing")
+        assertEquals(true, isGoneOnService(com.boox.day.sync.provider.CalendarProviderException.NotFoundException("Event", gone)))
+        assertEquals(false, isGoneOnService(com.boox.day.sync.outlook.GraphApiException(403, "Access denied")))
+        assertEquals(true, isGoneOnService(com.boox.day.sync.caldav.CalDavWriter.EventGone()))
+    }
+
+    @Test
+    fun lateCalendarReplyCannotReplaceANewerEditOrDelete(): Unit = runBlocking(Dispatchers.IO) {
+        val event = cloud("caldav:acc:late", "Before")
+        events.cacheEvent(event)
+        changes.keepEdit(event, event.copy(title = "First change"))
+        val sent = db.localEventDao().getByProviderEventId(event.id)!!
+        val reply = sent.copy(syncStatus = SyncStatus.SYNCED, lastSyncedAt = START)
+        changes.keepEdit(event, event.copy(title = "Second change"))
+        // Same clock tick: time alone cannot distinguish the two edits.
+        val newer = db.localEventDao().getById(sent.id)!!.copy(updatedAt = sent.updatedAt)
+        db.localEventDao().update(newer)
+        val oldResponse = event.copy(title = sent.title)
+        events.cacheEvent(oldResponse)
+        assertNull(localEvents.confirmQueuedWrite(sent, reply, oldResponse))
+        assertEquals(newer, db.localEventDao().getById(sent.id))
+        assertEquals(newer.title, events.getEventById(event.id)?.title)
+        assertEquals(false, localEvents.deleteIfUnchanged(sent))
+        changes.keepDelete(event)
+        events.cacheEvent(oldResponse)
+        assertNull(localEvents.confirmQueuedWrite(sent, reply, oldResponse))
+        val deletion = db.localEventDao().getById(sent.id)!!
+        assertEquals(SyncStatus.PENDING_DELETE, deletion.syncStatus)
+        assertNull(events.getEventById(event.id))
+        assertEquals(true, localEvents.deleteIfUnchanged(deletion))
+        assertNull(db.localEventDao().getById(sent.id))
+    }
+
+    @Test
+    fun editDuringCreateUsesTheReturnedIdAndDoesNotRepeatTheCreate(): Unit = runBlocking(Dispatchers.IO) {
+        val remote = cloud("caldav:acc:new", "Original")
+        val sent = copyOf(remote, SyncStatus.PENDING_CREATE).copy(providerEventId = null, lastSyncedAt = null)
+        val current = sent.copy(title = "Revised", location = "Home")
+        val reply = sent.copy(providerEventId = remote.id, lastSyncedAt = START, syncStatus = SyncStatus.SYNCED)
+        db.localEventDao().insert(current)
+        val memo = com.boox.day.data.db.Page(linkedEventId = sent.id)
+        db.pageDao().create(memo)
+        events.cacheEvent(remote)
+        val otherAccount = remote.copy(accountId = "other")
+        assertNull(localEvents.confirmQueuedWrite(sent, reply, otherAccount))
+        assertEquals(sent.id, db.pageDao().getById(memo.id)?.linkedEventId)
+        val update = localEvents.confirmQueuedWrite(sent, reply, remote)!!
+        assertEquals(remote.id, db.pageDao().getById(memo.id)?.linkedEventId)
+        assertEquals(remote.id, update.providerEventId)
+        assertEquals(SyncStatus.PENDING_UPDATE, update.syncStatus)
+        assertEquals(current.title, update.title)
+        assertEquals(current.location, events.getEventById(remote.id)?.location)
+        val saved = update.copy(syncStatus = SyncStatus.SYNCED)
+        // A successful update in the same millisecond still acknowledges this specific version.
+        assertEquals(saved, localEvents.confirmQueuedWrite(update, saved, remote.copy(title = update.title, location = update.location)))
+        assertEquals(saved, db.localEventDao().getById(sent.id))
+        assertNull(localEvents.confirmQueuedWrite(sent, reply, remote))
+        assertEquals(saved, db.localEventDao().getById(sent.id))
+
+        val another = sent.copy(id = "memo-only")
+        val linked = another.copy(linkedMemoPageId = memo.id)
+        db.localEventDao().insert(linked)
+        val otherRemote = remote.copy(id = "caldav:acc:meeting")
+        val confirmed = reply.copy(id = another.id, providerEventId = otherRemote.id)
+        val metadata = localEvents.confirmQueuedWrite(another, confirmed, otherRemote)!!
+        assertEquals(memo.id, metadata.linkedMemoPageId)
+        assertEquals(SyncStatus.SYNCED, metadata.syncStatus)
+    }
+
+    @Test
+    fun restoredProviderSpellingStillRequiresTheSameAccountAndService(): Unit = runBlocking(Dispatchers.IO) {
+        val remote = cloud("caldav:acc:restored", "Restored")
+        val sent = copyOf(remote, SyncStatus.PENDING_CREATE).copy(
+            providerId = "caldav", providerEventId = null, lastSyncedAt = null
+        )
+        db.localEventDao().insert(sent)
+        val reply = sent.copy(providerId = "CALDAV", providerEventId = remote.id, syncStatus = SyncStatus.SYNCED)
+        assertNull(localEvents.confirmQueuedWrite(sent, reply, remote.copy(providerId = "GOOGLE")))
+        assertNull(localEvents.confirmQueuedWrite(sent, reply, remote.copy(accountId = "elsewhere")))
+        assertEquals(reply, localEvents.confirmQueuedWrite(sent, reply, remote))
+        localEvents.deleteEvent(sent)
+        assertEquals(SyncStatus.PENDING_DELETE, db.localEventDao().getById(sent.id)?.syncStatus)
+    }
+
+    @Test
+    fun deleteDuringFirstSendWaitsForTheIdButAnUnsentEventNeedsNoNetwork(): Unit = runBlocking(Dispatchers.IO) {
+        val remote = cloud("caldav:acc:cancel", "Cancelled trip")
+        val sent = copyOf(remote, SyncStatus.PENDING_CREATE).copy(providerEventId = null, lastSyncedAt = null)
+        db.localEventDao().insert(sent)
+        val screen = LocalEventRepository(context)
+        val deletion = localEvents.withQueuedCreate(sent) {
+            assertNull(screen.withQueuedCreate(sent) { error("Second create") })
+            screen.deleteEvent(sent)
+            val queued = db.localEventDao().getById(sent.id)!!
+            assertEquals(SyncStatus.PENDING_DELETE, queued.syncStatus)
+            assertEquals(false, localEvents.deleteIfUnchanged(queued))
+            events.cacheEvent(remote)
+            val reply = sent.copy(providerEventId = remote.id, lastSyncedAt = START, syncStatus = SyncStatus.SYNCED)
+            localEvents.confirmQueuedWrite(sent, reply, remote)!!
+        }!!
+        assertEquals(SyncStatus.PENDING_DELETE, deletion.syncStatus)
+        assertEquals(remote.id, deletion.providerEventId)
+        assertNull(events.getEventById(remote.id))
+        assertEquals(true, localEvents.deleteIfUnchanged(deletion))
+        db.localEventDao().insert(sent)
+        screen.deleteEvent(sent)
+        assertNull(db.localEventDao().getById(sent.id))
+        assertNull(localEvents.withQueuedCreate(sent) { error("Deleted before dispatch") })
+
+        // The screen still holds the pending version but the reply won the transaction.
+        db.localEventDao().insert(sent.copy(syncStatus = SyncStatus.SYNCED, providerEventId = remote.id))
+        events.cacheEvent(remote)
+        screen.deleteEvent(sent)
+        val justBound = db.localEventDao().getById(sent.id)!!
+        assertEquals(SyncStatus.PENDING_DELETE, justBound.syncStatus)
+        assertEquals(remote.id, justBound.providerEventId)
+        assertNull(events.getEventById(remote.id))
+    }
+
+    @Test
     fun anOfflineEditOrDeleteSurvivesASyncThatRunsFirst(): Unit = runBlocking<Unit>(Dispatchers.IO) {
         val dentist = cloud("caldav:acc:d", "Dentist")
         val yoga = cloud("caldav:acc:y", "Yoga")

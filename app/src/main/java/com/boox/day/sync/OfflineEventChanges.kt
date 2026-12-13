@@ -6,6 +6,7 @@ import com.boox.day.data.db.LocalEvent
 import com.boox.day.data.db.LocalEventDao
 import com.boox.day.data.db.LocalEventRepository
 import com.boox.day.data.db.SyncStatus
+import com.boox.day.data.db.withWaitingFields
 
 /**
  * Editing or deleting a synced event while offline (owner, 2 Nov 2026; all services). Until then
@@ -71,17 +72,7 @@ internal class OfflineEventChanges(
         val cachedById = cached.associateBy { it.id }
         return fetched.filter { it.id !in deleted }.map { event ->
             val copy = edited[event.id] ?: return@map event
-            (cachedById[event.id] ?: event).copy(
-                title = copy.title,
-                dayId = copy.dayId,
-                endDayId = copy.endDayId,
-                startTime = copy.startTime,
-                endTime = copy.endTime,
-                isAllDay = copy.isAllDay,
-                location = copy.location,
-                description = copy.description,
-                attendees = copy.attendees
-            )
+            (cachedById[event.id] ?: event).withWaitingFields(copy)
         }
     }
 

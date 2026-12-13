@@ -428,8 +428,13 @@ class GoogleCalendarProvider(
      * last Google sign-in instead, which is empty once another account was added or the sign-in
      * record was cleared, so saving failed with "Please sign in to Google again" while sync worked.
      */
-    private suspend fun accountCredential(accountId: String): GoogleAccountCredential? =
-        accountDao.getById(accountId)?.email?.takeIf { it.isNotBlank() }?.let { authManager.getCredentialForAccount(it) }
+    private suspend fun accountCredential(accountId: String): GoogleAccountCredential {
+        // A null credential selects the last Google sign-in, which can belong to another account.
+        val email = accountDao.getById(accountId)?.takeIf { ProviderId.fromKeyOrNull(it.providerId) == ProviderId.GOOGLE }
+            ?.email?.takeIf { it.isNotBlank() }
+            ?: throw CalendarProviderException.AuthenticationException(GOOGLE_SIGN_IN_NEEDED)
+        return authManager.getCredentialForAccount(email)
+    }
 
     /**
      * Create a new event in a Google Calendar.

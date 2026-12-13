@@ -90,6 +90,20 @@ internal fun buildCalendarFetchSyncResult(
     )
 }
 
+/** The event was saved. A separate failure reading the calendar's name or colour cannot undo it. */
+internal fun calendarInfoAfterSave(calendarId: String, read: () -> GoogleCalendarInfo): GoogleCalendarInfo =
+    try {
+        read()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w("CalendarSyncManager", "Calendar details unavailable after save: ${e.javaClass.simpleName}")
+        GoogleCalendarInfo(
+            id = calendarId, name = calendarId, isPrimary = false,
+            accessRole = "writer", isWritable = true
+        )
+    }
+
 /**
  * Calendar Sync Manager for BooxDay
  * Handles Google Calendar API operations including full CRUD:
@@ -565,16 +579,8 @@ class CalendarSyncManager(
                 ?: ownId?.let { insertOrFind(it + "1") }
                 ?: return@withContext EventOperationResult.Error("This event was deleted in Google Calendar")
 
-            // The calendar's name and colour, for the tablet's copy. The event is made by now: a
-            // failure here must not report the create as failed (it was then sent a second time).
-            val calendarInfo = try {
+            val calendarInfo = calendarInfoAfterSave(data.calendarId) {
                 GoogleCalendarInfo.fromCalendarListEntry(service.calendarList().get(data.calendarId).execute())
-            } catch (e: Exception) {
-                Log.w(TAG, "Calendar details not read after creating an event: ${e.javaClass.simpleName}")
-                GoogleCalendarInfo(
-                    id = data.calendarId, name = data.calendarId, isPrimary = false,
-                    accessRole = "writer", isWritable = true
-                )
             }
 
             // Convert to local entity and cache
@@ -667,9 +673,9 @@ class CalendarSyncManager(
             // Update on Google Calendar
             val updatedEvent = service.events().update(data.calendarId, data.eventId, existingEvent).execute()
 
-            // Get calendar info for caching
-            val calendarEntry = service.calendarList().get(data.calendarId).execute()
-            val calendarInfo = GoogleCalendarInfo.fromCalendarListEntry(calendarEntry)
+            val calendarInfo = calendarInfoAfterSave(data.calendarId) {
+                GoogleCalendarInfo.fromCalendarListEntry(service.calendarList().get(data.calendarId).execute())
+            }
 
             // Update local cache
             val calendarEvent = updatedEvent.toCalendarEvent(calendarInfo)

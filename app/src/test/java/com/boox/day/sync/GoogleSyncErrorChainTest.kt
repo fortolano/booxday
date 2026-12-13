@@ -35,6 +35,17 @@ class GoogleSyncErrorChainTest {
     private val refused = GoogleAuthIOException(GoogleAuthException("NeedPermission"))
 
     @Test
+    fun aMissingCalendarLabelCannotUndoASuccessfulSave() {
+        val missing = googleError(404, "notFound")
+        assertTrue(isGoneOnService(CalendarProviderException.ProviderException("Event", cause = missing)))
+        val info = calendarInfoAfterSave("work") { throw missing }
+        assertEquals("work", info.id)
+        assertTrue(info.isWritable)
+        val details = info.copy(name = "Work calendar")
+        assertEquals(details, calendarInfoAfterSave("work") { details })
+    }
+
+    @Test
     fun `a refused token on every calendar reaches the account as sign-in needed`() {
         // CalendarSyncManager.syncEvents: each calendar's request fails inside its own catch
         val result = buildCalendarFetchSyncResult(

@@ -1,6 +1,7 @@
 package com.boox.day.data.db
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.boox.day.diagnostics.Log
 import com.boox.day.booxnotes.SmartLinkRefreshCoordinator
 import com.boox.day.data.datastore.AppSettings
@@ -18,6 +19,19 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.util.Collections
+
+/** The same waiting edit must show after a pull and after an earlier write's late reply. */
+internal fun CalendarEvent.withWaitingFields(edit: LocalEvent) = copy(
+    title = edit.title,
+    dayId = edit.dayId,
+    endDayId = edit.endDayId,
+    startTime = edit.startTime,
+    endTime = edit.endTime,
+    isAllDay = edit.isAllDay,
+    location = edit.location,
+    description = edit.description,
+    attendees = edit.attendees
+)
 
 /**
  * Repository for LocalEvent - provides clean API for data access with LRU caching.
@@ -47,6 +61,8 @@ class LocalEventRepository(context: Context) {
 
     companion object {
         private const val TAG = "LocalEventRepo"
+        // The screen and the worker use different repository instances.
+        private val sendingCreates = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     }
 
     // PERFORMANCE: LRU cache for events by date (saves DB queries on day switching)
@@ -321,6 +337,89 @@ class LocalEventRepository(context: Context) {
         )
 
         dao.update(updatedEvent)
+        afterEventUpdated(existingEvent, updatedEvent)
+        return updatedEvent
+    }
+
+    /** Reserve only the current row. No transaction or UI lock spans the network call. */
+    internal suspend fun <T : Any> withQueuedCreate(sent: LocalEvent, send: suspend () -> T): T? {
+        if (!sendingCreates.add(sent.id)) return null
+        try {
+            val current = AppDatabase.getDatabase(appContext).withTransaction { dao.getById(sent.id) }
+            return if (current == sent) send() else null
+        } finally {
+            sendingCreates.remove(sent.id)
+        }
+    }
+
+    /**
+     * A reply acknowledges only what the worker sent. Keep the read, local write, cache repair
+     * and memo link together. Search, reminders and smart links run after the transaction.
+     */
+    internal suspend fun confirmQueuedWrite(
+        sent: LocalEvent,
+        confirmed: LocalEvent,
+        remote: CalendarEvent
+    ): LocalEvent? {
+        // The legacy Google path has no account id. A named account must always match the reply.
+        if (remote.accountId != sent.accountId.orEmpty() ||
+            (!sent.accountId.isNullOrBlank() && !remote.providerId.equals(sent.providerId, ignoreCase = true)) ||
+            remote.id.isBlank() || confirmed.id != sent.id
+        ) return null
+        val (previous, saved) = AppDatabase.getDatabase(appContext).withTransaction {
+            val current = dao.getById(sent.id) ?: return@withTransaction null
+            if (!current.syncEnabled || current.createdAt != sent.createdAt || current.providerId != sent.providerId ||
+                current.accountId != sent.accountId || current.accountEmail != sent.accountEmail ||
+                current.providerCalendarId != sent.providerCalendarId || current.googleCalendarId != sent.googleCalendarId ||
+                current.providerEventId != sent.providerEventId || current.googleEventId != sent.googleEventId
+            ) return@withTransaction null
+
+            val next = when {
+                current == sent -> confirmed
+                sent.syncStatus == SyncStatus.PENDING_CREATE && (current.syncStatus == SyncStatus.PENDING_CREATE ||
+                    current.syncStatus == SyncStatus.PENDING_DELETE) -> {
+                    // The first create succeeded. The later edit or explicit delete needs its id.
+                    current.copy(
+                        providerId = confirmed.providerId,
+                        accountId = confirmed.accountId,
+                        accountEmail = confirmed.accountEmail,
+                        providerEventId = confirmed.providerEventId,
+                        providerCalendarId = confirmed.providerCalendarId,
+                        providerCalendarName = confirmed.providerCalendarName,
+                        googleEventId = confirmed.googleEventId,
+                        googleCalendarId = confirmed.googleCalendarId,
+                        googleCalendarName = confirmed.googleCalendarName,
+                        lastSyncedAt = confirmed.lastSyncedAt,
+                        syncStatus = when {
+                            current.syncStatus == SyncStatus.PENDING_DELETE -> SyncStatus.PENDING_DELETE
+                            remote.withWaitingFields(current) != remote.withWaitingFields(sent) -> SyncStatus.PENDING_UPDATE
+                            else -> confirmed.syncStatus // Only local details such as a memo link changed.
+                        }
+                    )
+                }
+                else -> current
+            }
+            // The provider caches its reply before returning. Never hide a subsequent edit or
+            // make a deleted event visible again, even when both writes share a timestamp.
+            if (next.syncStatus == SyncStatus.PENDING_UPDATE || next.syncStatus == SyncStatus.PENDING_DELETE) {
+                val cached = calendarEventDao.getById(remote.id)
+                if (cached != null && cached.accountId == remote.accountId &&
+                    cached.providerId == remote.providerId && cached.calendarId == remote.calendarId
+                ) {
+                    if (next.syncStatus == SyncStatus.PENDING_DELETE) calendarEventDao.deleteById(remote.id)
+                    else calendarEventDao.upsert(cached.withWaitingFields(next))
+                }
+            }
+            if (next == current) return@withTransaction null
+            dao.update(next)
+            if (next.syncStatus != SyncStatus.PENDING_DELETE && sent.id != remote.id) pageDao.relinkEvent(sent.id, remote.id)
+            current to next
+        } ?: return null
+        if (saved.syncStatus != SyncStatus.PENDING_DELETE) afterEventUpdated(previous, saved)
+        return saved
+    }
+
+    private suspend fun afterEventUpdated(existingEvent: LocalEvent?, updatedEvent: LocalEvent) {
         rebindSmartLinkIdsForEventTransition(existingEvent, updatedEvent)
         val affectedDates = buildSet {
             existingEvent?.let { addAll(it.coveredDayIds()) }
@@ -344,15 +443,14 @@ class LocalEventRepository(context: Context) {
         }
 
         // Reschedule notification (cancel old, schedule new if still valid)
-        cancelEventNotification(event.id)
+        cancelEventNotification(updatedEvent.id)
         scheduleEventNotificationIfEnabled(updatedEvent)
         refreshSmartLinksForEvents(
             events = listOfNotNull(existingEvent, updatedEvent),
             reason = "local event updated"
         )
 
-        Log.d(TAG, "UPDATE: Event ${event.id} updated, syncStatus=${newSyncStatus}")
-        return updatedEvent
+        Log.d(TAG, "UPDATE: Event ${updatedEvent.id} updated, syncStatus=${updatedEvent.syncStatus}")
     }
 
     /**
@@ -374,7 +472,38 @@ class LocalEventRepository(context: Context) {
      */
     suspend fun deleteEvent(event: LocalEvent) {
         val hasCloudEventId = !event.providerEventId.isNullOrBlank() || !event.googleEventId.isNullOrBlank()
-        if (event.syncEnabled && hasCloudEventId) {
+        if (event.syncEnabled && !hasCloudEventId && event.syncStatus == SyncStatus.PENDING_CREATE) {
+            // An explicit delete while the first send is in progress must survive its reply.
+            // Never create a remote event just to delete it, or infer a delete from a missing row.
+            val (storedEvent, queued) = AppDatabase.getDatabase(appContext).withTransaction {
+                val stored = dao.getById(event.id) ?: return@withTransaction null
+                if (stored.accountId != event.accountId || !stored.providerId.equals(event.providerId, ignoreCase = true) ||
+                    stored.createdAt != event.createdAt || !stored.syncEnabled ||
+                    (!event.accountEmail.isNullOrBlank() && !event.accountEmail.equals(stored.accountEmail, ignoreCase = true))
+                ) return@withTransaction null
+                val remoteId = stored.providerEventId ?: stored.googleEventId
+                if (event.id !in sendingCreates && remoteId.isNullOrBlank()) {
+                    dao.delete(stored)
+                    return@withTransaction stored to false
+                }
+                // The reply can win the race between the screen's read and the user's delete.
+                if (!remoteId.isNullOrBlank()) {
+                    val cached = calendarEventDao.getById(remoteId)
+                    if (cached != null && cached.accountId == stored.accountId.orEmpty() &&
+                        cached.calendarId == (stored.providerCalendarId ?: stored.googleCalendarId)
+                    ) calendarEventDao.deleteById(remoteId)
+                }
+                dao.update(stored.copy(syncStatus = SyncStatus.PENDING_DELETE, updatedAt = System.currentTimeMillis()))
+                stored to true
+            } ?: return
+            if (!queued) {
+                afterPermanentlyDeleted(event.id, storedEvent)
+                return
+            }
+            if (storedEvent.providerEventId != null || storedEvent.googleEventId != null) {
+                com.boox.day.sync.SyncScheduler(appContext).requestPendingPush()
+            }
+        } else if (event.syncEnabled && hasCloudEventId) {
             // Mark for deletion, will be removed after sync confirms
             val markedEvent = event.copy(
                 syncStatus = SyncStatus.PENDING_DELETE,
@@ -413,6 +542,22 @@ class LocalEventRepository(context: Context) {
     suspend fun permanentlyDelete(id: String) {
         val event = dao.getById(id)
         dao.deleteById(id)
+        afterPermanentlyDeleted(id, event)
+    }
+
+    /** The service answered an older request. Never remove a row the user has since changed. */
+    internal suspend fun deleteIfUnchanged(sent: LocalEvent): Boolean {
+        val removed = AppDatabase.getDatabase(appContext).withTransaction {
+            if (sent.id in sendingCreates && sent.providerEventId == null && sent.googleEventId == null) return@withTransaction false
+            if (dao.getById(sent.id) != sent) return@withTransaction false
+            dao.deleteById(sent.id)
+            true
+        }
+        if (removed) afterPermanentlyDeleted(sent.id, sent)
+        return removed
+    }
+
+    private suspend fun afterPermanentlyDeleted(id: String, event: LocalEvent?) {
         event?.let { invalidateCacheForDays(it.coveredDayIds()) }
         event?.let { booxNoteRepository.handleDeletedEvents(it.linkedEventIdsForSmartLinks()) }
 

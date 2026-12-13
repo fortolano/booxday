@@ -44,6 +44,8 @@ class LocalEventService(
         private const val TAG = "LocalEventService"
     }
 
+    private val createAttempts by lazy { QueuedCreateAttempts(context) }
+
     // ========== Mode Detection ==========
 
     /**
@@ -463,8 +465,25 @@ class LocalEventService(
         var deleted = 0
         val errors = mutableListOf<String>()
 
-        for (event in pendingEvents) {
+        for (pending in pendingEvents) {
+            // An earlier request may have taken time. Send the current version, if still pending.
+            val event = localEventRepository.getEventById(pending.id) ?: continue
+            if (!event.syncEnabled || !event.hasPendingChanges()) continue
             val target = pendingPushTarget(event)
+            val correctAccount = when (target) {
+                is PendingPushTarget.Provider -> {
+                    val account = multiAccountSyncManager.getAccountById(target.accountId)
+                    account != null && account.providerId == target.providerId &&
+                        (event.accountEmail.isNullOrBlank() || event.accountEmail.equals(account.email, ignoreCase = true))
+                }
+                PendingPushTarget.LegacyGoogle -> event.accountEmail.isNullOrBlank() ||
+                    event.accountEmail.equals(authManager.getUserEmail(), ignoreCase = true)
+                is PendingPushTarget.Nowhere -> true // Report the routing error below.
+            }
+            if (!correctAccount) {
+                errors.add("Waiting for the original calendar account")
+                continue
+            }
 
             when (event.syncStatus) {
                 SyncStatus.PENDING_CREATE -> {
@@ -472,11 +491,16 @@ class LocalEventService(
                         errors.add("This event is still waiting because it has no safe retry ID.")
                         continue
                     }
-                    val result = when (target) {
-                        is PendingPushTarget.Provider -> pushCreateToProvider(event, target.providerId, target.accountId)
-                        PendingPushTarget.LegacyGoogle -> pushCreateToGoogle(event)
-                        is PendingPushTarget.Nowhere -> LocalEventResult.Error(target.reason)
-                    }
+                    val result = localEventRepository.withQueuedCreate(event) {
+                        if (target !is PendingPushTarget.Nowhere && !createAttempts.record(event)) {
+                            return@withQueuedCreate LocalEventResult.Error("Could not save the details needed to retry this calendar change")
+                        }
+                        when (target) {
+                            is PendingPushTarget.Provider -> pushCreateToProvider(event, target.providerId, target.accountId)
+                            PendingPushTarget.LegacyGoogle -> pushCreateToGoogle(event)
+                            is PendingPushTarget.Nowhere -> LocalEventResult.Error(target.reason)
+                        }
+                    } ?: continue
                     if (result is LocalEventResult.Success) created++
                     else if (result is LocalEventResult.Error) errors.add("Create ${event.title}: ${result.message}")
                 }
@@ -516,6 +540,54 @@ class LocalEventService(
         SyncPendingResult(created, updated, deleted, errors)
     }
 
+    private suspend fun confirmProviderWrite(
+        event: LocalEvent,
+        providerId: ProviderId,
+        accountId: String,
+        cloudEvent: CalendarEvent
+    ): LocalEventResult<LocalEvent> {
+        val now = System.currentTimeMillis()
+        val isGoogle = providerId == ProviderId.GOOGLE
+        val syncedEvent = event.copy(
+            providerId = providerId.key,
+            accountId = accountId,
+            accountEmail = cloudEvent.accountEmail.takeIf { it.isNotBlank() } ?: event.accountEmail,
+            providerEventId = cloudEvent.id,
+            providerCalendarId = cloudEvent.calendarId,
+            providerCalendarName = cloudEvent.calendarName,
+            googleEventId = if (isGoogle) cloudEvent.id else null,
+            googleCalendarId = if (isGoogle) cloudEvent.calendarId else null,
+            googleCalendarName = if (isGoogle) cloudEvent.calendarName else null,
+            syncEnabled = true,
+            syncStatus = SyncStatus.SYNCED,
+            lastSyncedAt = now,
+            updatedAt = now
+        )
+        return confirmWrite(event, syncedEvent, cloudEvent)
+    }
+
+    private suspend fun confirmWrite(
+        sent: LocalEvent,
+        confirmed: LocalEvent,
+        remote: CalendarEvent
+    ): LocalEventResult<LocalEvent> {
+        val creating = sent.syncStatus == SyncStatus.PENDING_CREATE
+        val acknowledged = if (creating && createAttempts.returnedEarlierVersion(sent, remote)) {
+            confirmed.copy(syncStatus = SyncStatus.PENDING_UPDATE)
+        } else confirmed
+        val saved = localEventRepository.confirmQueuedWrite(sent, acknowledged, remote)
+            ?: return LocalEventResult.Error("Event changed while sending")
+        if (creating) createAttempts.clear(sent)
+        if (saved.syncStatus == SyncStatus.PENDING_UPDATE || saved.syncStatus == SyncStatus.PENDING_DELETE) {
+            // An edit or delete during a create now has a server id.
+            SyncScheduler(context).requestPendingPush()
+        }
+        return LocalEventResult.Success(saved)
+    }
+
+    private suspend fun confirmDelete(sent: LocalEvent): LocalEventResult<Unit> =
+        if (localEventRepository.deleteIfUnchanged(sent)) LocalEventResult.Success(Unit)
+        else LocalEventResult.Error("Event changed while sending")
 
     /**
      * Push a PENDING_CREATE event to its provider (Google or Outlook).
@@ -558,29 +630,7 @@ class LocalEventService(
             return LocalEventResult.Error(result.exceptionOrNull()?.message ?: "Create failed")
         }
 
-        val cloudEvent = result.getOrThrow()
-        val now = System.currentTimeMillis()
-        val isGoogle = providerId == ProviderId.GOOGLE
-        val syncedEvent = event.copy(
-            providerId = providerId.key,
-            accountId = accountId,
-            accountEmail = cloudEvent.accountEmail.takeIf { it.isNotBlank() } ?: event.accountEmail,
-            providerEventId = cloudEvent.id,
-            providerCalendarId = cloudEvent.calendarId,
-            providerCalendarName = cloudEvent.calendarName,
-            googleEventId = if (isGoogle) cloudEvent.id else null,
-            googleCalendarId = if (isGoogle) cloudEvent.calendarId else null,
-            googleCalendarName = if (isGoogle) cloudEvent.calendarName else null,
-            syncEnabled = true,
-            syncStatus = SyncStatus.SYNCED,
-            lastSyncedAt = now,
-            updatedAt = now
-        )
-        localEventRepository.updateEvent(syncedEvent)
-        if (event.id != cloudEvent.id) {
-            com.boox.day.data.db.AppDatabase.getDatabase(context).pageDao().relinkEvent(event.id, cloudEvent.id)
-        }
-        return LocalEventResult.Success(syncedEvent)
+        return confirmProviderWrite(event, providerId, accountId, result.getOrThrow())
     }
 
     /**
@@ -628,36 +678,16 @@ class LocalEventService(
         if (result.isFailure) {
             // Deleted on its service meanwhile: the delete wins, the waiting edit goes (Nov 2026)
             if (isGoneOnService(result.exceptionOrNull())) {
-                localEventRepository.permanentlyDelete(event.id)
+                if (!localEventRepository.deleteIfUnchanged(event)) {
+                    return LocalEventResult.Error("Event changed while sending")
+                }
                 Log.i(TAG, "SYNC_PENDING: ${event.id} was deleted on its service; the waiting edit is dropped")
                 return LocalEventResult.Success(event)
             }
             return LocalEventResult.Error(result.exceptionOrNull()?.message ?: "Update failed")
         }
 
-        val cloudEvent = result.getOrThrow()
-        val now = System.currentTimeMillis()
-        val isGoogle = providerId == ProviderId.GOOGLE
-        val syncedEvent = event.copy(
-            providerId = providerId.key,
-            accountId = accountId,
-            accountEmail = cloudEvent.accountEmail.takeIf { it.isNotBlank() } ?: event.accountEmail,
-            providerEventId = cloudEvent.id,
-            providerCalendarId = cloudEvent.calendarId,
-            providerCalendarName = cloudEvent.calendarName,
-            googleEventId = if (isGoogle) cloudEvent.id else null,
-            googleCalendarId = if (isGoogle) cloudEvent.calendarId else null,
-            googleCalendarName = if (isGoogle) cloudEvent.calendarName else null,
-            syncEnabled = true,
-            syncStatus = SyncStatus.SYNCED,
-            lastSyncedAt = now,
-            updatedAt = now
-        )
-        localEventRepository.updateEvent(syncedEvent)
-        if (event.id != cloudEvent.id) {
-            com.boox.day.data.db.AppDatabase.getDatabase(context).pageDao().relinkEvent(event.id, cloudEvent.id)
-        }
-        return LocalEventResult.Success(syncedEvent)
+        return confirmProviderWrite(event, providerId, accountId, result.getOrThrow())
     }
 
     /**
@@ -668,10 +698,7 @@ class LocalEventService(
         providerId: ProviderId,
         accountId: String
     ): LocalEventResult<Unit> {
-        val eventId = event.providerEventId ?: event.googleEventId ?: run {
-            localEventRepository.permanentlyDelete(event.id)
-            return LocalEventResult.Success(Unit)
-        }
+        val eventId = event.providerEventId ?: event.googleEventId ?: return confirmDelete(event)
         val calendarId = event.providerCalendarId ?: event.googleCalendarId
             ?: return LocalEventResult.Error("No calendar ID for sync")
 
@@ -682,8 +709,7 @@ class LocalEventService(
         )
 
         return if (result.isSuccess || isGoneOnService(result.exceptionOrNull())) {
-            localEventRepository.permanentlyDelete(event.id)
-            LocalEventResult.Success(Unit)
+            confirmDelete(event)
         } else {
             LocalEventResult.Error("${providerId.displayName} delete failed: ${result.exceptionOrNull()?.message ?: "Unknown error"}")
         }
@@ -730,11 +756,7 @@ class LocalEventService(
                     lastSyncedAt = now,
                     updatedAt = now
                 )
-                localEventRepository.updateEvent(syncedEvent)
-                if (event.id != result.data.id) {
-                    com.boox.day.data.db.AppDatabase.getDatabase(context).pageDao().relinkEvent(event.id, result.data.id)
-                }
-                LocalEventResult.Success(syncedEvent)
+                confirmWrite(event, syncedEvent, result.data)
             }
             is EventOperationResult.NoNetwork -> LocalEventResult.Error("No network")
             is EventOperationResult.NotSignedIn -> LocalEventResult.Error("Not signed in")
@@ -781,11 +803,7 @@ class LocalEventService(
                     lastSyncedAt = now,
                     updatedAt = now
                 )
-                localEventRepository.updateEvent(syncedEvent)
-                if (event.id != result.data.id) {
-                    com.boox.day.data.db.AppDatabase.getDatabase(context).pageDao().relinkEvent(event.id, result.data.id)
-                }
-                LocalEventResult.Success(syncedEvent)
+                confirmWrite(event, syncedEvent, result.data)
             }
             is EventOperationResult.NoNetwork -> LocalEventResult.Error("No network")
             is EventOperationResult.NotSignedIn -> LocalEventResult.Error("Not signed in")
@@ -798,26 +816,15 @@ class LocalEventService(
      * Push a PENDING_DELETE event to Google.
      */
     private suspend fun pushDeleteToGoogle(event: LocalEvent): LocalEventResult<Unit> {
-        val googleEventId = event.googleEventId ?: run {
-            // No Google ID means it was never synced, just delete locally
-            localEventRepository.permanentlyDelete(event.id)
-            return LocalEventResult.Success(Unit)
-        }
+        val googleEventId = event.googleEventId ?: return confirmDelete(event)
 
         val calendarId = event.googleCalendarId ?: authManager.getDefaultCalendarId()
             ?: return LocalEventResult.Error("No calendar ID for sync")
 
         return when (val result = calendarSyncManager.deleteEvent(googleEventId, calendarId)) {
-            is EventOperationResult.Success -> {
-                localEventRepository.permanentlyDelete(event.id)
-                LocalEventResult.Success(Unit)
-            }
+            is EventOperationResult.Success -> confirmDelete(event)
             is EventOperationResult.NoNetwork -> LocalEventResult.Error("No network")
-            is EventOperationResult.NotSignedIn -> {
-                // Not signed in - delete locally anyway
-                localEventRepository.permanentlyDelete(event.id)
-                LocalEventResult.Success(Unit)
-            }
+            is EventOperationResult.NotSignedIn -> LocalEventResult.Error("Not signed in")
             is EventOperationResult.PermissionDenied -> LocalEventResult.Error("Permission denied")
             is EventOperationResult.Error -> LocalEventResult.Error(result.message)
         }
@@ -997,6 +1004,52 @@ data class SyncPendingResult(
     }
 }
 
+/**
+ * A retry may recover the event made by an earlier request. Only send a follow-up edit
+ * when that response matches a version we actually attempted, never just because the
+ * provider formatted a field differently. Keep only digests, scoped to the local event
+ * and its destination, across worker restarts. All access is on the push worker's IO thread.
+ */
+private class QueuedCreateAttempts(context: Context) {
+    private val prefs = context.getSharedPreferences("local_event_service", Context.MODE_PRIVATE)
+
+    fun record(event: LocalEvent): Boolean {
+        val key = key(event)
+        val sent = prefs.getStringSet(key, emptySet()).orEmpty()
+        val version = fingerprint(event.toCalendarEvent())
+        return version in sent || prefs.edit().putStringSet(key, sent + version).commit()
+    }
+
+    fun returnedEarlierVersion(event: LocalEvent, remote: CalendarEvent): Boolean {
+        val versions = prefs.getStringSet(key(event), emptySet()).orEmpty()
+        if (versions.size < 2) return false
+        val received = fingerprint(remote)
+        return received in versions && received != fingerprint(event.toCalendarEvent())
+    }
+
+    fun clear(event: LocalEvent) {
+        prefs.edit().remove(key(event)).apply()
+    }
+
+    private fun key(event: LocalEvent) = "queued_create_" + digest(
+        event.id, event.createdAt.toString(), event.providerId, event.accountId.orEmpty(),
+        event.accountEmail.orEmpty(), (event.providerCalendarId ?: event.googleCalendarId).orEmpty()
+    )
+
+    private fun fingerprint(event: CalendarEvent) = digest(
+        event.title, event.dayId, event.endDayId.ifEmpty { event.dayId }, event.isAllDay.toString(),
+        if (event.isAllDay) "" else event.startTime.toString(),
+        if (event.isAllDay) "" else event.endTime.toString(),
+        event.location.orEmpty(), event.description.orEmpty(), event.attendees.orEmpty()
+    )
+
+    private fun digest(vararg fields: String): String {
+        val text = fields.joinToString("") { "${it.length}:$it" }
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
+        return java.util.Base64.getEncoder().encodeToString(hash)
+    }
+}
+
 /** Queued work must not fall back to a fresh provider-generated id on every attempt. */
 internal fun supportsQueuedCreate(target: PendingPushTarget, id: String): Boolean = when (target) {
     PendingPushTarget.LegacyGoogle -> googleEventIdFor(id) != null
@@ -1143,20 +1196,19 @@ internal fun pendingPushTarget(event: LocalEvent): PendingPushTarget {
     val accountId = event.accountId?.takeIf { it.isNotBlank() }
     return when {
         providerId != null && accountId != null -> PendingPushTarget.Provider(providerId, accountId)
+        accountId != null && (key.isBlank() || key == "LOCAL") -> PendingPushTarget.Nowhere("Missing calendar provider")
         providerId == ProviderId.GOOGLE || key.isBlank() || key == "LOCAL" -> PendingPushTarget.LegacyGoogle
         providerId != null -> PendingPushTarget.Nowhere("Missing account for ${providerId.displayName}")
         else -> PendingPushTarget.Nowhere("Its calendar's provider ($key) isn't known to this version")
     }
 }
 
-/**
- * The service says the event isn't there (deleted elsewhere): BooxDay's not-found, or Google's
- * 404 / 410 inside a provider error.
- */
+/** A missing account also uses NotFoundException. Only accept evidence from the event service. */
 internal fun isGoneOnService(error: Throwable?): Boolean {
     var cause = error
     while (cause != null) {
-        if (cause is com.boox.day.sync.provider.CalendarProviderException.NotFoundException) return true
+        if (cause is com.boox.day.sync.caldav.CalDavWriter.EventGone) return true
+        if (cause is com.boox.day.sync.outlook.GraphApiException && cause.isNotFound) return true
         if (cause is com.google.api.client.http.HttpResponseException && (cause.statusCode == 404 || cause.statusCode == 410)) return true
         cause = cause.cause.takeIf { it !== cause }
     }

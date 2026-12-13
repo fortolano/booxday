@@ -62,6 +62,16 @@ class GoogleAccountSyncIsolationTest {
     )
 
     @Test
+    fun removedAccountCannotFallBackToTheLastGoogleSignIn() = runBlocking {
+        val auth = GoogleAuthManager(context)
+        val cache = com.boox.day.data.db.CalendarEventRepository(context)
+        val provider = GoogleCalendarProvider(context, auth, CalendarSyncManager(context, auth, cache), db.connectedAccountDao(), cache)
+        val failure = provider.deleteEvent("removed", "primary", "fake").exceptionOrNull()
+        assertTrue(failure is com.boox.day.sync.provider.CalendarProviderException.AuthenticationException)
+        assertEquals("Google needs you to sign in again", failure?.message)
+    }
+
+    @Test
     fun loadProviderEventsForRangeIsScopedByProviderAndAccountId() = runBlocking {
         db.calendarEventDao().upsertAll(
             listOf(

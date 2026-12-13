@@ -30,6 +30,8 @@ class PendingPushTargetTest {
     fun anUnknownProvidersChangeIsNeverSentToGoogle() {
         // An event of a provider this version doesn't know used to go to Google (CalDAV until it was known)
         assertTrue(pendingPushTarget(event("EXCHANGE", "acc-1")) is PendingPushTarget.Nowhere)
+        assertTrue(pendingPushTarget(event("LOCAL", "acc-1")) is PendingPushTarget.Nowhere)
+        assertTrue(pendingPushTarget(event("", "acc-1")) is PendingPushTarget.Nowhere)
     }
 
     @Test

@@ -171,6 +171,38 @@ class CalDavOfflinePushTest {
         assertEquals(SyncStatus.SYNCED, localEvents.getEventById(pending.id)!!.syncStatus)
         assertTrue("the edit reached the server", files.values.single().second.contains("Dentist at noon"))
 
+        // The first create reached the server but its answer was lost. A retry reads that
+        // earlier copy back. Its id belongs to the event, its title is no longer current.
+        loseNextAnswer = true
+        val trip = localEvents.createEvent(pending.copy(id = "trip", title = "Original trip"))
+        service.syncPendingChanges()
+        assertEquals(SyncStatus.PENDING_CREATE, localEvents.getEventById(trip.id)?.syncStatus)
+        localEvents.updateEvent(trip.copy(title = "Revised trip"))
+        val resumed = service(CalDavCalendarProvider(db, secrets))
+        resumed.syncPendingChanges()
+        val waiting = localEvents.getEventById(trip.id)!!
+        assertEquals(SyncStatus.PENDING_UPDATE, waiting.syncStatus)
+        assertEquals("Revised trip", db.calendarEventDao().getById(waiting.providerEventId!!)?.title)
+        resumed.syncPendingChanges()
+        assertEquals(SyncStatus.SYNCED, localEvents.getEventById(trip.id)?.syncStatus)
+        assertEquals(2, files.size)
+        assertTrue(files.getValue("/cal/trip.ics").second.contains("Revised trip"))
+        val attempts = context.getSharedPreferences("local_event_service", Context.MODE_PRIVATE)
+        assertTrue(attempts.all.keys.none { it.startsWith("queued_create_") })
+
+        // Another connected calendar cannot stand in for the missing original.
+        val linked = localEvents.getEventById(trip.id)!!
+        val before = server.requestCount
+        for (blocked in listOf(linked.copy(accountId = "missing"), linked.copy(accountEmail = "other"))) {
+            val change = localEvents.updateEvent(blocked.copy(title = "Waiting"))
+            assertTrue(resumed.syncPendingChanges().hasErrors)
+            assertEquals(change, localEvents.getEventById(trip.id))
+        }
+        assertEquals(before, server.requestCount)
+        localEvents.updateEvent(linked.copy(title = "Waiting"))
+        resumed.syncPendingChanges()
+        assertTrue(files.getValue("/cal/trip.ics").second.contains("Waiting"))
+
         // No connection at all: reported as no network, so the worker tries again later
         server.shutdown()
         localEvents.createEvent(pending.copy(id = "second", title = "Haircut", syncStatus = SyncStatus.PENDING_CREATE, providerEventId = null))
