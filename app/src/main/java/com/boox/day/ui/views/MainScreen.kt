@@ -1051,15 +1051,13 @@ fun MainScreen(
             }
             val targetDate = task?.dayDate ?: date
             val targetPageIndex = task?.taskPageIndex ?: 0
+            // Navigation only. The destination load draws its own page. A full refresh
+            // here reaches the old canvas before the new page can take over.
             if (targetDate != selectedDate || targetDate != effectiveCanvasDate) {
                 pendingTaskPageNavigationIndex = targetPageIndex
-                pendingTaskCanvasForceRefresh = true
                 selectedDate = targetDate
             } else if (targetPageIndex != (currentTaskPageInfo?.currentIndex ?: 0)) {
                 loadTasksPage(targetDate, targetPageIndex)
-                if (currentEditorTab == EditorTab.Tasks) {
-                    DrawCanvas.forceUpdate.emit(null)
-                }
             }
             tabManager.switchToTasks(targetDate, null)
             if (task != null) {
@@ -1634,15 +1632,18 @@ fun MainScreen(
                 isTasksPageLoading = false
             } else {
                 isTasksPageLoading = true
-                val earlyTaskPageId = withContext(Dispatchers.IO) {
-                    appRepository.taskRepository.getOrCreateTaskPageId(effectiveCanvasDate, initialTaskPageIndex)
-                }
-                if (earlyTaskPageId != null) {
-                    currentTaskPageId = earlyTaskPageId
+                // An early ID lets the first canvas mount. A reused canvas waits for matching
+                // rows, so a normal day switch can read the first page just once. Keep the
+                // existing creation and clamping order for jumps to later task pages.
+                if (currentTaskPageId == null || initialTaskPageIndex != 0) {
+                    val earlyTaskPageId = withContext(Dispatchers.IO) {
+                        appRepository.taskRepository.getOrCreateTaskPageId(effectiveCanvasDate, initialTaskPageIndex)
+                    }
+                    if (earlyTaskPageId != null) currentTaskPageId = earlyTaskPageId
                 }
             }
 
-            // Still fetch tasks list (needed for rendering) - but canvas can already mount
+            // Recheck even a warm cache in case it was invalidated after the initial lookup.
             val startDb = System.currentTimeMillis()
             val (tasks, pageInfo) = withContext(Dispatchers.IO) {
                 appRepository.taskRepository.getOrCreateTasksForPage(effectiveCanvasDate, initialTaskPageIndex)
@@ -2759,6 +2760,7 @@ fun MainScreen(
                         onMemosPageChange = { currentPageId = it },
                         tasksPageId = currentTaskPageId!!,
                         tasks = currentTasks,
+                        completedRows = completedRowsSet,
                         taskPageInfo = currentTaskPageInfo,
                         memosIsLoading = isMemosPageLoading,
                         tasksIsLoading = isTasksPageLoading,
@@ -4949,6 +4951,7 @@ private fun PersistentCanvasHost(
     onMemosPageChange: (String) -> Unit,
     tasksPageId: String,
     tasks: List<Task>,
+    completedRows: Set<Int>,
     taskPageInfo: TaskPageInfo?,
     memosIsLoading: Boolean,
     tasksIsLoading: Boolean,
@@ -5033,6 +5036,10 @@ private fun PersistentCanvasHost(
                     strokeWidthPx = EInkTheme.TasksTab.rowDividerThickness.toPx()
                 )
             }
+            val resolvingTasks = tasksIsLoading || taskPageInfo?.dayDate != selectedDate ||
+                tasks.firstOrNull()?.pageId != tasksPageId
+            val taskRows = if (resolvingTasks) null else
+                PageView.TaskRows(tasksPageId, tasksRuledLinesSpec, completedRows)
             // Task repository calls take the normal view's height (10 rows) and work out the day's rows
             val tasksNormalHeight = if (normalTasksHeight > 0f) normalTasksHeight else height.toFloat()
             // Memo ink or images below the normal view (written in full screen): the full screen
@@ -5325,6 +5332,7 @@ private fun PersistentCanvasHost(
                     appRepository = appRepository,
                     initialTasksRuledLines = tasksRuledLinesSpec
                 )
+                if (taskRows != null) page.updateTaskRows(taskRows)
                 val state = EditorState(
                     bookId = null,
                     dayDate = selectedDate,
@@ -5394,15 +5402,13 @@ private fun PersistentCanvasHost(
             onTasksNeedRefresh = onTasksNeedRefresh
         )
 
-        // Sync Tasks ruled lines directly into PageView's canvas surface (eliminates Compose overlay
-        // over the SurfaceView writing area, matching Memos' lined-paper pipeline).
-        LaunchedEffect(tasksPage.value, tasksRuledLinesSpec, currentTab) {
+        // Both the ruled lines and completed ink are part of the same bitmap. Apply them
+        // together before binding below. A hidden page or a pending load draws on activation.
+        LaunchedEffect(tasksPage.value, taskRows, currentTab) {
             val page = tasksPage.value ?: return@LaunchedEffect
-            if (page.tasksRuledLines != tasksRuledLinesSpec) {
-                page.tasksRuledLines = tasksRuledLinesSpec
-                if (currentTab == EditorTab.Tasks && !page.isLoadRedrawPending) {
-                    DrawCanvas.forceUpdate.emit(null)
-                }
+            if (taskRows == null || !page.updateTaskRows(taskRows)) return@LaunchedEffect
+            if (currentTab == EditorTab.Tasks && tabManager.currentTab.value == EditorTab.Tasks) {
+                DrawCanvas.forceUpdate.emit(null)
             }
         }
 
@@ -5413,30 +5419,6 @@ private fun PersistentCanvasHost(
                 onTasksBitmapProviderReady?.invoke {
                     // Return a copy of the current tasks page bitmap for AI processing
                     page.windowedBitmap.copy(page.windowedBitmap.config ?: android.graphics.Bitmap.Config.ARGB_8888, false)
-                }
-            }
-        }
-
-        // Sync completed row indices to Tasks PageView for stroke graying
-        LaunchedEffect(tasks, tasksIsLoading, currentTab) {
-            if (tasksIsLoading || tasks.isEmpty()) return@LaunchedEffect
-
-            val completedRows = tasks.filter { it.isCompleted }.map { it.rowIndex }.toSet()
-            val page = tasksPage.value
-            if (page != null && page.completedRowIndices != completedRows) {
-                page.completedRowIndices = completedRows
-                // STROKE_CLEAR_FIX: Only emit forceUpdate when Tasks tab is active.
-                // This LaunchedEffect fires on every `tasks` list change, including during
-                // date switching (tasks briefly becomes emptyList()). forceUpdate.emit(null)
-                // triggers a full close/open raw drawing cycle on the ACTIVE canvas.
-                // If Memos is active, this wipes the Memos bitmap while strokes are still
-                // loading from DB, causing the "strokes get cleared" bug.
-                // See EditorTabManager.kt:254,301 for prior instance of this exact bug.
-                // On a day switch the page is still loading the new day, and that load ends with
-                // its own full redraw, which greys these rows. Asking for one here too ran the
-                // close → 100 ms → reopen pen cycle twice on most day switches (Oct 2026).
-                if (currentTab == EditorTab.Tasks && !page.isLoadRedrawPending) {
-                    DrawCanvas.forceUpdate.emit(null)
                 }
             }
         }
@@ -5554,8 +5536,7 @@ private fun PersistentCanvasHost(
             }
         }
         val requestedPageId = if (isMemosCanvas) memosPageId else tasksPageId
-        val resolving = if (isMemosCanvas) memosIsLoading else tasksIsLoading ||
-            taskPageInfo?.dayDate != selectedDate || tasks.firstOrNull()?.pageId != tasksPageId
+        val resolving = if (isMemosCanvas) memosIsLoading else resolvingTasks
         val hasTarget = !resolving && activeState.dayDate == selectedDate &&
             activeState.currentPageId == requestedPageId && activePage.currentPageId == requestedPageId
         val showCanvasLoadingCover = !hasTarget || activePage.loadState != PageView.LoadState.Ready

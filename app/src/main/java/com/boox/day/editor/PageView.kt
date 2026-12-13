@@ -142,11 +142,32 @@ class PageView(
      *  render in completedStrokeColor. Empty for Memos pages (zero overhead). */
     @Volatile
     var completedRowIndices: Set<Int> = emptySet()
+        private set
 
     /** TASKS-ONLY: Ruled horizontal row lines rendered directly onto [windowedBitmap]
      *  so the Tasks writing area has no Compose overlay above the SurfaceView. Null on Memos. */
     @Volatile
     var tasksRuledLines: TasksRuledLinesSpec? = initialTasksRuledLines
+        private set
+
+    internal data class TaskRows(val pageId: String, val lines: TasksRuledLinesSpec, val completed: Set<Int>)
+
+    // The list may arrive before pen-up or while Tasks is hidden. Keep only the latest
+    // destination. The outgoing page must retain its own lines and completed ink.
+    private var pendingTaskRows: TaskRows? = null
+
+    /** On the main thread. True only when an already drawn page needs repainting. */
+    internal fun updateTaskRows(rows: TaskRows): Boolean {
+        if (rows.pageId != currentPageId) {
+            pendingTaskRows = rows
+            return false
+        }
+        pendingTaskRows = null
+        if (tasksRuledLines == rows.lines && completedRowIndices == rows.completed) return false
+        tasksRuledLines = rows.lines
+        completedRowIndices = rows.completed
+        return !isLoadRedrawPending && loadState == LoadState.Ready
+    }
 
     /** Page whose load (loadPage) has not yet asked for its full redraw. That redraw reads
      *  [completedRowIndices], so another full redraw asked for meanwhile only repeats it. */
@@ -337,6 +358,7 @@ class PageView(
             navigationPending = false
             currentPageId = newPageId
             loadRedrawPendingPageId = newPageId
+            pendingTaskRows?.takeIf { it.pageId == newPageId }?.let { updateTaskRows(it) }
             pageFromDb = null
             lastPersistEmitTime = 0L
             coroutineScope.launch(Dispatchers.Default) {
