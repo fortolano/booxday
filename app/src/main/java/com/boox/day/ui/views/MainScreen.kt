@@ -276,6 +276,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -661,7 +662,6 @@ fun MainScreen(
     var memoToTasksProcessingState by remember { mutableStateOf<MemoToTasksProcessingState>(MemoToTasksProcessingState.Processing("")) }
     var memoToTasksResult by remember { mutableStateOf<MemoToTasksResult?>(null) }
     var memoToTasksTargetDate by remember { mutableStateOf(selectedDate) }
-    var memoToTasksProcessingStartTime by remember { mutableStateOf(0L) }
     // The lasso conversion, which Retry runs again; null when the AI menu started it (page choice first)
     var memoToTasksSelectionRun by remember { mutableStateOf<(() -> Unit)?>(null) }
     var memoToTasksDueDate by remember { mutableStateOf<Long?>(null) } // optional due date for converted tasks
@@ -2941,7 +2941,6 @@ fun MainScreen(
                             // and AI Recognize (ML Kit read it as one line), and Retry runs this again
                             val run: () -> Unit = { scope.launch {
                                 memoToTasksProcessingState = MemoToTasksProcessingState.Processing("Starting...")
-                                memoToTasksProcessingStartTime = System.currentTimeMillis()
 
                                 // Fetch semantic context for prompt enrichment (tasks + memos only; never calendar events or BOOX notes)
                                 val dayContext = withContext(Dispatchers.IO) {
@@ -2966,13 +2965,7 @@ fun MainScreen(
                                     }
                                 )
 
-                                // Enforce minimum display time (9 seconds = 3 messages × 3 seconds)
-                                val minDisplayMs = 9000L
-                                val elapsed = System.currentTimeMillis() - memoToTasksProcessingStartTime
-                                if (elapsed < minDisplayMs) {
-                                    delay(minDisplayMs - elapsed)
-                                }
-
+                                if (!isActive) return@launch
                                 memoToTasksResult = result
                                 memoToTasksProcessingState = MemoToTasksProcessingState.of(result)
                             } }
@@ -3716,9 +3709,6 @@ fun MainScreen(
                     showSortPreviewDialog = true
 
                     scope.launch {
-                        // Track start time for minimum display duration (UX: show funny messages)
-                        val processingStartTime = System.currentTimeMillis()
-
                         // 1. Gather tasks based on scope
                         val tasksToSort = if (sortScope == SortScope.PAGE) {
                             currentTasks
@@ -3879,14 +3869,7 @@ fun MainScreen(
                             sortResult = result
                         }
 
-                        // Ensure minimum display time for processing UI (3 seconds)
-                        // This gives users time to see the funny messages and perceive AI working
-                        val minDisplayTimeMs = 3000L
-                        val elapsedMs = System.currentTimeMillis() - processingStartTime
-                        if (elapsedMs < minDisplayTimeMs) {
-                            delay(minDisplayTimeMs - elapsedMs)
-                        }
-
+                        if (!isActive) return@launch
                         sortProcessingState = SortProcessingState.Ready
                     }
                 }
@@ -4599,7 +4582,6 @@ fun MainScreen(
 
         val onMemoToTasksScopeSelected: (AiScope) -> Unit = { scopeSelection ->
             memoToTasksProcessingState = MemoToTasksProcessingState.Processing("Starting...")
-            memoToTasksProcessingStartTime = System.currentTimeMillis()
 
             scope.launch {
                 // Fetch semantic context for prompt enrichment (tasks + memos only; never calendar events or BOOX notes)
@@ -4684,13 +4666,7 @@ fun MainScreen(
                     }
                 }
 
-                // Enforce minimum display time (9 seconds = 3 messages × 3 seconds)
-                val minDisplayMs = 9000L
-                val elapsed = System.currentTimeMillis() - memoToTasksProcessingStartTime
-                if (elapsed < minDisplayMs) {
-                    delay(minDisplayMs - elapsed)
-                }
-
+                if (!isActive) return@launch
                 // Update state with result
                 // Show error only if no tasks were extracted at all;
                 // if some pages failed but others produced tasks, show the tasks

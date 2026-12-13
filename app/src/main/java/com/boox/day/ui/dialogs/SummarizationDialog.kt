@@ -29,6 +29,7 @@ import com.boox.day.ui.components.RotatingFunMessage
 import com.boox.day.ui.messages.AiFeedbackMessages
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.utils.MarkdownStripper
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -87,11 +88,7 @@ fun SummarizationDialog(
     var summaryResult by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var processingProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) } // current, total
-    var processingStartTime by remember { mutableStateOf(0L) }
     var processingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-
-    // Minimum display time for processing dialog (3 messages × 3 seconds = 9 seconds)
-    val minProcessingDisplayMs = 9000L
 
     fun onCancel() {
         processingJob?.cancel()
@@ -104,7 +101,7 @@ fun SummarizationDialog(
         selectedScope = aiScope
         dialogPhase = DialogPhase.Processing
         errorMessage = null
-        processingStartTime = System.currentTimeMillis()
+        processingProgress = null
 
         processingJob = scope.launch {
             when (aiScope) {
@@ -115,17 +112,11 @@ fun SummarizationDialog(
                         currentPageTextAnnotations
                     )
                     AiSummarizationService.summarizeContent(content) { state ->
+                        if (!isActive) return@summarizeContent
                         when (state) {
                             is AiSummarizationService.SummarizationState.Success -> {
-                                scope.launch {
-                                    // Ensure minimum display time for fun messages
-                                    val elapsed = System.currentTimeMillis() - processingStartTime
-                                    if (elapsed < minProcessingDisplayMs) {
-                                        kotlinx.coroutines.delay(minProcessingDisplayMs - elapsed)
-                                    }
-                                    summaryResult = state.summary
-                                    dialogPhase = DialogPhase.Result
-                                }
+                                summaryResult = state.summary
+                                dialogPhase = DialogPhase.Result
                             }
                             is AiSummarizationService.SummarizationState.Error -> {
                                 errorMessage = state.message
@@ -152,6 +143,7 @@ fun SummarizationDialog(
                         )
                     }
                     AiSummarizationService.summarizeMultiplePages(pages) { state ->
+                        if (!isActive) return@summarizeMultiplePages
                         when (state) {
                             is AiSummarizationService.MultiPageSummarizationState.ProcessingPage -> {
                                 processingProgress = state.current to state.total
@@ -160,15 +152,8 @@ fun SummarizationDialog(
                                 processingProgress = null // Clear page progress
                             }
                             is AiSummarizationService.MultiPageSummarizationState.Success -> {
-                                scope.launch {
-                                    // Ensure minimum display time for fun messages
-                                    val elapsed = System.currentTimeMillis() - processingStartTime
-                                    if (elapsed < minProcessingDisplayMs) {
-                                        kotlinx.coroutines.delay(minProcessingDisplayMs - elapsed)
-                                    }
-                                    summaryResult = state.finalSummary
-                                    dialogPhase = DialogPhase.Result
-                                }
+                                summaryResult = state.finalSummary
+                                dialogPhase = DialogPhase.Result
                             }
                             is AiSummarizationService.MultiPageSummarizationState.Error -> {
                                 errorMessage = state.message

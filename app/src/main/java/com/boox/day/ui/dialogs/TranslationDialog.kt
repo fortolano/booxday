@@ -31,6 +31,7 @@ import com.boox.day.ui.components.RotatingFunMessage
 import com.boox.day.ui.messages.AiFeedbackMessages
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.utils.MarkdownStripper
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -126,11 +127,7 @@ fun TranslationDialog(
     var detectedLanguages by remember { mutableStateOf("") }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var processingProgress by remember { mutableStateOf<Pair<Int, Int>?>(null) } // current, total
-    var processingStartTime by remember { mutableStateOf(0L) }
     var processingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-
-    // Minimum display time for processing dialog (3 messages × 3 seconds = 9 seconds)
-    val minProcessingDisplayMs = 9000L
 
     fun onCancel() {
         processingJob?.cancel()
@@ -149,7 +146,7 @@ fun TranslationDialog(
         selectedScope = aiScope
         dialogPhase = TranslationDialogPhase.Processing
         errorMessage = null
-        processingStartTime = System.currentTimeMillis()
+        processingProgress = null
 
         processingJob = scope.launch {
             when (aiScope) {
@@ -163,18 +160,12 @@ fun TranslationDialog(
                         content = content,
                         targetLanguage = selectedLanguage
                     ) { state ->
+                        if (!isActive) return@translateContent
                         when (state) {
                             is AiTranslationService.TranslationState.Success -> {
-                                scope.launch {
-                                    // Ensure minimum display time for fun messages
-                                    val elapsed = System.currentTimeMillis() - processingStartTime
-                                    if (elapsed < minProcessingDisplayMs) {
-                                        kotlinx.coroutines.delay(minProcessingDisplayMs - elapsed)
-                                    }
-                                    translationResult = state.translatedText
-                                    detectedLanguages = state.detectedLanguages
-                                    dialogPhase = TranslationDialogPhase.Result
-                                }
+                                translationResult = state.translatedText
+                                detectedLanguages = state.detectedLanguages
+                                dialogPhase = TranslationDialogPhase.Result
                             }
                             is AiTranslationService.TranslationState.Error -> {
                                 errorMessage = state.message
@@ -204,21 +195,15 @@ fun TranslationDialog(
                         pages = pages,
                         targetLanguage = selectedLanguage
                     ) { state ->
+                        if (!isActive) return@translateMultiplePages
                         when (state) {
                             is AiTranslationService.MultiPageTranslationState.ProcessingPage -> {
                                 processingProgress = state.current to state.total
                             }
                             is AiTranslationService.MultiPageTranslationState.Success -> {
-                                scope.launch {
-                                    // Ensure minimum display time for fun messages
-                                    val elapsed = System.currentTimeMillis() - processingStartTime
-                                    if (elapsed < minProcessingDisplayMs) {
-                                        kotlinx.coroutines.delay(minProcessingDisplayMs - elapsed)
-                                    }
-                                    translationResult = state.fullTranslation
-                                    detectedLanguages = state.detectedLanguages
-                                    dialogPhase = TranslationDialogPhase.Result
-                                }
+                                translationResult = state.fullTranslation
+                                detectedLanguages = state.detectedLanguages
+                                dialogPhase = TranslationDialogPhase.Result
                             }
                             is AiTranslationService.MultiPageTranslationState.Error -> {
                                 errorMessage = state.message
