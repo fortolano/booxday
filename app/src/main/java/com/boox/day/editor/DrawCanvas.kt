@@ -209,6 +209,28 @@ class DrawCanvas(
         java.util.WeakHashMap<EditorState, Boolean>()
     )
 
+    /**
+     * The white screen on Android 10 and 11 (issues #1, #8, #16, Dec 2026): there SurfaceView cuts
+     * its window open with drawColor(0, CLEAR), which clears everything the canvas clip allows, not
+     * just this view. The Compose host gives it no clip to its bounds, so it cleared the whole
+     * window: the calendar and toolbar were laid out but never seen. Android 12 and later cut only
+     * the view's own area. Clipping to the bounds here keeps the cut to the writing area everywhere.
+     */
+    override fun draw(canvas: android.graphics.Canvas) {
+        val saved = canvas.save()
+        canvas.clipRect(0, 0, width, height)
+        super.draw(canvas)
+        canvas.restoreToCount(saved)
+    }
+
+    /** As [draw]: SurfaceView cuts its window open here when it skips draw(). */
+    override fun dispatchDraw(canvas: android.graphics.Canvas) {
+        val saved = canvas.save()
+        canvas.clipRect(0, 0, width, height)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(saved)
+    }
+
     override fun onAttachedToWindow() {
         log.d("Attached to window")
         super.onAttachedToWindow()
