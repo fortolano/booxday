@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_status_ink_context_missing">缺少应用上下文，无法启动离线手写识别。</string>
+    <string name="ai_status_ink_download_pending">离线手写识别模型尚未下载完成，请稍候。</string>
+    <string name="ai_status_task_text_missing">请先填写待办内容。</string>
+    <string name="ai_status_answer_cut_off">回答被截断</string>
+    <string name="ai_status_empty_answer">回答为空</string>
+</resources>

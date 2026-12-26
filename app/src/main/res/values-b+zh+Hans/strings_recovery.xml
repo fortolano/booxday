@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_damaged">备份文件已损坏或不完整（%1$s）</string>
+    <string name="recovery_damaged_media">备份中的媒体压缩包已损坏（%1$s）</string>
+    <string name="recovery_drive_auth_failed">Google 云端硬盘身份验证失败</string>
+    <string name="recovery_drive_permission">需要 Google 云端硬盘访问权限</string>
+    <string name="recovery_drive_token_expired">Google 云端硬盘访问令牌已过期</string>
+    <string name="recovery_duplicate_entry">备份中有两条相同的%1$s记录“%2$s”。</string>
+    <string name="recovery_duplicate_event_link">备份中有两项日程关联到同一项 Google 日程“%1$s”。</string>
+    <string name="recovery_duplicate_repeat_exception">备份中重复待办“%1$s”在 %2$s 有两条例外记录。</string>
+    <string name="recovery_duplicate_task_link">备份中有两项待办关联到同一项已同步的待办“%1$s”。</string>
+    <string name="recovery_duplicate_task_row">备份中 %2$s 第 %3$s 页的第 %1$s 行有两项待办。</string>
+    <string name="recovery_invalid_header">无法读取备份文件头：%1$s</string>
+    <string name="recovery_invalid_points">无法读取笔画“%1$s”的坐标点：%2$s</string>
+    <string name="recovery_invalid_row">无法读取第 %2$s 条%1$s记录：%3$s</string>
+    <string name="recovery_missing_points">笔画“%1$s”没有坐标点。</string>
+    <string name="recovery_missing_reference">备份不完整，找不到引用的%1$s“%2$s”。</string>
+    <string name="recovery_note_backup_failed">替换前无法备份文件 %1$s</string>
+    <string name="recovery_note_changed_before_write">写入前笔记已被修改</string>
+    <string name="recovery_note_changed_during_recovery">恢复期间笔记已被修改</string>
+    <string name="recovery_note_not_file">下列路径没有指向文件：%1$s</string>
+    <string name="recovery_note_recovery_incomplete">笔记未能完整恢复</string>
+    <string name="recovery_note_save_failed">无法保存 %1$s</string>
+    <string name="recovery_note_write_incomplete">笔记未能完整写入</string>
+    <string name="recovery_pause_failed">无法暂停多设备同步，未恢复任何数据</string>
+    <string name="recovery_read_failed">无法读取备份文件（%1$s）</string>
+    <string name="recovery_section_attachment">附件</string>
+    <string name="recovery_section_calendar">日历</string>
+    <string name="recovery_section_event">日程</string>
+    <string name="recovery_section_folder">文件夹</string>
+    <string name="recovery_section_image">图片</string>
+    <string name="recovery_section_notebook">笔记本</string>
+    <string name="recovery_section_ocr_page">OCR 页面</string>
+    <string name="recovery_section_ocr_text">OCR 文本</string>
+    <string name="recovery_section_page">页面</string>
+    <string name="recovery_section_setting">设置项</string>
+    <string name="recovery_section_stroke">笔画</string>
+    <string name="recovery_section_summary">总结</string>
+    <string name="recovery_section_task">待办</string>
+    <string name="recovery_stroke_read_failed">无法读取手写待办的笔画“%1$s”。</string>
+    <string name="recovery_stroke_save_failed">无法保存笔画“%1$s”：%2$s</string>
+    <string name="recovery_unknown_sync_status">日程“%1$s”的同步状态“%2$s”未知。</string>
+    <string name="recovery_unsupported_version">备份版本 %1$s 高于当前支持的版本 %2$s</string>
+    <string name="recovery_writing_pending">正在保存笔迹，请在保存完成后再尝试恢复。</string>
+</resources>

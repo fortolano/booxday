@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_my_day_label">我的一天</string>
+    <string name="widget_my_day_description">查看今天的日程，勾选待办，快速打开 BooxDay 的日程、随记和待办。</string>
+    <string name="widget_my_day_compact_label">我的一天（小）</string>
+    <string name="widget_my_day_tall_label">我的一天（高）</string>
+    <string name="widget_my_day_wide_label">我的一天（宽）</string>
+    <string name="widget_my_day_compact_description">接下来两项日程、剩余待办数，以及新增日程、随记和待办入口。</string>
+    <string name="widget_my_day_wide_description">并排查看今天的日程和待办，点按方框即可完成。</string>
+    <string name="widget_action_add_event">+ 日程</string>
+    <string name="widget_action_memos">随记</string>
+    <string name="widget_action_tasks">待办</string>
+    <string name="widget_section_schedule">日程</string>
+    <string name="widget_section_tasks">待办</string>
+    <string name="widget_today_aside">今天</string>
+    <string name="widget_tap_to_tick">点方框完成</string>
+    <string name="widget_complete_task_cd">完成待办</string>
+    <string name="widget_uncomplete_task_cd">取消完成</string>
+    <string name="widget_linked_note_badge">记</string>
+    <string name="widget_nothing_scheduled">今天暂无安排</string>
+    <string name="widget_no_events_today">今天暂无日程</string>
+    <string name="widget_no_more_events">今天的日程已结束</string>
+    <string name="widget_all_day">全天</string>
+    <string name="widget_all_day_pill">全天 · %1$s</string>
+    <string name="widget_all_day_pill_more">全天 · %1$s（另有 %2$d 项）</string>
+    <string name="widget_event_now">现在</string>
+    <string name="widget_more_events">今天还有 %1$d 项</string>
+    <string name="widget_earlier_events">此前有 %1$d 项</string>
+    <string name="widget_handwritten_task">手写待办</string>
+    <string name="widget_handwritten_task_numbered">手写待办（第 %1$d 行）</string>
+    <string name="widget_no_tasks">暂无待办</string>
+    <string name="widget_all_tasks_done">全部完成</string>
+    <string name="widget_all_tasks_done_detail">今天的待办已全部完成</string>
+    <string name="widget_week_progress">第 %1$d 周 · 已完成 %2$d/%3$d 条待办</string>
+    <string name="widget_week_only">第 %1$d 周</string>
+    <plurals name="widget_events_count">
+        <item quantity="other">%1$d 项日程</item>
+    </plurals>
+    <plurals name="widget_tasks_left">
+        <item quantity="other">剩余 %1$d 条待办</item>
+    </plurals>
+    <plurals name="widget_more_tasks">
+        <item quantity="other">另有 %1$d 条待办</item>
+    </plurals>
+    <string name="widget_preview_day_num">4</string>
+    <string name="widget_preview_weekday">星期五</string>
+    <string name="widget_preview_month_year">2026年12月</string>
+    <string name="widget_preview_events_summary">4 项日程</string>
+    <string name="widget_preview_tasks_badge">剩余 3 条待办</string>
+    <string name="widget_preview_all_day">全天 · 会议准备</string>
+    <string name="widget_preview_event_1_time">下午1:30</string>
+    <string name="widget_preview_event_1_title">每周计划</string>
+    <string name="widget_preview_event_2_time">下午3:30</string>
+    <string name="widget_preview_event_2_title">看牙医</string>
+    <string name="widget_preview_task_1">准备周日的课程大纲</string>
+    <string name="widget_preview_task_2">把预算说明发给安娜</string>
+</resources>
