@@ -539,7 +539,7 @@
     <string name="label_field_caption">%1$s：</string>
     <string name="label_search_result_date">%3$s 年 %1$s %2$s 日</string>
     <string name="label_month_year">%2$s年%1$s</string>
-    <string name="label_calendar_date">%3$s年%1$s%2$s日</string>
+    <string name="label_calendar_date">%1$s%2$s日</string>
     <string name="label_title_with_detail">%1$s（%2$s）</string>
     <string name="label_count_in_parentheses">（%1$s）</string>
     <string name="label_note_link_reason">%1$s%2$s。%3$s。</string>
