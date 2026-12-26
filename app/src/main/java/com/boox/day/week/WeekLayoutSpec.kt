@@ -1,5 +1,8 @@
 package com.boox.day.week
 
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.theme.LayoutProfiles
 
 /**
@@ -72,8 +75,13 @@ data class WeekLayoutSpec(
             if (use24Hour) return "%d:%02d".format(hour, minute)
             val hour12 = if (hour % 12 == 0) 12 else hour % 12
             val morning = hour < 12
+            if (DisplayDates.chinese) {
+                val period = if (morning) uiText(R.string.label_am) else uiText(R.string.label_pm)
+                return if (compact && minute == 0) "$period${hour12}点"
+                else "%s%d:%02d".format(period, hour12, minute)
+            }
             return when {
-                !compact -> "%d:%02d %s".format(hour12, minute, if (morning) "AM" else "PM")
+                !compact -> "%d:%02d %s".format(hour12, minute, if (morning) uiText(R.string.label_am) else uiText(R.string.label_pm))
                 minute == 0 -> "$hour12${if (morning) "a" else "p"}"
                 else -> "%d:%02d%s".format(hour12, minute, if (morning) "a" else "p")
             }

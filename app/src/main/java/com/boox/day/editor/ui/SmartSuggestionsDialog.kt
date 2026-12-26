@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.ai.TaskAiService
 import com.boox.day.ui.theme.EInkTheme
@@ -91,7 +92,7 @@ fun SmartSuggestionsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Smart Suggestions",
+                        text = uiText(R.string.label_smart_suggestions),
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.ModernDialog.titleColor
@@ -107,7 +108,7 @@ fun SmartSuggestionsDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
+                                contentDescription = uiText(R.string.label_close),
                                 tint = EInkTheme.Colors.primary,
                                 modifier = Modifier.size(EInkTheme.Global.iconSize)
                             )
@@ -118,7 +119,7 @@ fun SmartSuggestionsDialog(
                 Spacer(Modifier.height(8.dp))
 
                 Text(
-                    text = "Tasks you might want to add today",
+                    text = uiText(R.string.writing_tasks_you_might_want_to_add_today),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.gray
                 )
@@ -165,7 +166,7 @@ fun SmartSuggestionsDialog(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = "Could not generate suggestions",
+                                text = uiText(R.string.writing_could_not_generate_suggestions),
                                 fontSize = EInkTheme.Typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = EInkTheme.Colors.darkGray
@@ -180,7 +181,7 @@ fun SmartSuggestionsDialog(
                             Spacer(Modifier.height(8.dp))
 
                             EinkSecondaryButton(
-                                text = "Close",
+                                text = uiText(R.string.label_close),
                                 onClick = onDismiss,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -197,7 +198,7 @@ fun SmartSuggestionsDialog(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "No suggestions available",
+                                    text = uiText(R.string.writing_no_suggestions_available),
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     color = EInkTheme.Colors.gray
                                 )
@@ -205,7 +206,7 @@ fun SmartSuggestionsDialog(
                                 Spacer(Modifier.height(16.dp))
 
                                 EinkSecondaryButton(
-                                    text = "Close",
+                                    text = uiText(R.string.label_close),
                                     onClick = onDismiss,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -309,7 +310,7 @@ private fun SmartSuggestionsContent(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "more",
+                            text = uiText(R.string.label_more),
                             fontSize = EInkTheme.Typography.labelSmall,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -326,14 +327,14 @@ private fun SmartSuggestionsContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             EinkSecondaryButton(
-                text = "Close",
+                text = uiText(R.string.label_close),
                 onClick = onDone,
                 modifier = Modifier.weight(1f)
             )
 
             if (remainingSuggestions.isNotEmpty()) {
                 EinkPrimaryButton(
-                    text = "Add All (${remainingSuggestions.size})",
+                    text = uiText(R.string.label_add_all, remainingSuggestions.size),
                     onClick = {
                         remainingSuggestions.forEach { suggestion ->
                             addedSuggestions = addedSuggestions.plus(suggestion.text)
@@ -466,7 +467,7 @@ private fun SuggestionItem(
             if (isAdded) {
                 Icon(
                     Icons.Default.Check,
-                    contentDescription = "Added",
+                    contentDescription = uiText(R.string.label_added),
                     modifier = Modifier.size(24.dp),
                     tint = EInkTheme.Colors.gray
                 )
@@ -479,7 +480,7 @@ private fun SuggestionItem(
                                         contentAlignment = Alignment.Center
                                     ) {                    Icon(
                         Icons.Default.Add,
-                        contentDescription = "Add task",
+                        contentDescription = uiText(R.string.label_add_task_2),
                         modifier = Modifier.size(20.dp),
                         tint = EInkTheme.Colors.white
                     )
@@ -498,7 +499,7 @@ sealed class SmartSuggestionsProcessingState {
      * Processing with detailed stage message for user feedback.
      * @param stageMessage Human-readable message about current stage
      */
-    data class Processing(val stageMessage: String = "Analyzing your task patterns...") : SmartSuggestionsProcessingState()
+    data class Processing(val stageMessage: String = uiText(R.string.message_analyzing_your_task_patterns)) : SmartSuggestionsProcessingState()
     data object Ready : SmartSuggestionsProcessingState()
     data class Error(val message: String) : SmartSuggestionsProcessingState()
 }

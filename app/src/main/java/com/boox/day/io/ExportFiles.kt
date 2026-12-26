@@ -1,5 +1,7 @@
 package com.boox.day.io
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -89,7 +91,7 @@ internal object ExportFiles {
         }
         val parent = DocumentsContract.buildDocumentUriUsingTree(folderUri, parentId)
         return DocumentsContract.createDocument(resolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name)
-            ?: throw IOException("Could not make the folder")
+            ?: throw IOException(uiText(R.string.message_could_not_make_the_folder))
     }
 
     /** The document [folderUri] names: a picked folder itself, or a folder inside it. */
@@ -153,11 +155,11 @@ internal object ExportFiles {
         val existingDocId = if (overwrite) existing[name] else null
         val document = existingDocId?.let { DocumentsContract.buildDocumentUriUsingTree(folderUri, it) }
             ?: DocumentsContract.createDocument(resolver, parent, mimeType, name)
-            ?: throw IOException("Could not create the file in the folder")
+            ?: throw IOException(uiText(R.string.message_could_not_create_the_file_in_the_folder))
         val createdFresh = existingDocId == null
         try {
             temp.inputStream().use { input ->
-                (resolver.openOutputStream(document, "wt") ?: throw IOException("Could not open the file"))
+                (resolver.openOutputStream(document, "wt") ?: throw IOException(uiText(R.string.message_could_not_open_the_file)))
                     .use { input.copyTo(it) }
             }
         } catch (e: Exception) {

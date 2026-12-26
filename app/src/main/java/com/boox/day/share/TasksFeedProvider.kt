@@ -9,6 +9,8 @@ import android.database.MatrixCursor
 import android.net.Uri
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.APP_SETTINGS_KEY
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
@@ -125,7 +127,7 @@ class TasksFeedProvider : ContentProvider() {
  * handwritten-row rule ([HandwrittenRows]).
  */
 internal object TasksFeedQuery {
-    const val HANDWRITTEN = "Handwritten task"
+    val HANDWRITTEN: String get() = uiText(R.string.label_handwritten_task)
 
     // Same "slot has content" rule BooxDay uses for its own task counts.
     private const val HAS_CONTENT = "(isCompleted = 1 OR priority != '' OR typedText IS NOT NULL OR convertedText IS NOT NULL " +

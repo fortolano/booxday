@@ -33,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.sync.SyncJobStatus
 import com.boox.day.sync.SyncResult
 import com.boox.day.ui.messages.AiFeedbackMessages
@@ -98,22 +100,22 @@ fun SyncStatusIndicator(
         syncJobStatus is SyncJobStatus.Running -> Triple(
             Icons.Filled.Sync,
             EInkTheme.Colors.primary,
-            "Syncing..."
+            uiText(R.string.label_syncing)
         )
         syncJobStatus is SyncJobStatus.Failed -> Triple(
             Icons.Filled.Error,
             EInkTheme.Colors.primary,
-            "Sync failed"
+            uiText(R.string.label_sync_failed)
         )
         pendingChanges > 0 -> Triple(
             Icons.Filled.CloudSync,
             EInkTheme.Colors.darkGray,
-            "$pendingChanges pending"
+            uiText(R.string.label_pending, pendingChanges)
         )
         else -> Triple(
             Icons.Filled.CheckCircle,
             EInkTheme.Colors.gray,
-            "Synced"
+            uiText(R.string.label_synced)
         )
     }
 
@@ -161,13 +163,13 @@ private fun SyncBannerContent(
             icon = Icons.Filled.Sync,
             iconTint = EInkTheme.Colors.primary,
             message = syncingFunMessage,
-            subtitle = "Fetching events from your cloud calendars...",
+            subtitle = uiText(R.string.planner_fetching_events_from_your_cloud_calendars),
             showRetry = false
         )
         is BannerState.NotSignedIn -> BannerConfig(
             icon = Icons.Filled.CloudOff,
             iconTint = EInkTheme.Colors.gray,
-            message = "Sign in to sync events",
+            message = uiText(R.string.planner_sign_in_to_sync_events),
             showRetry = false
         )
         is BannerState.Success -> BannerConfig(
@@ -187,22 +189,22 @@ private fun SyncBannerContent(
             icon = Icons.Filled.CloudOff,
             iconTint = EInkTheme.Colors.darkGray,
             message = if (state.pendingChanges > 0) {
-                "Offline - ${state.pendingChanges} change(s) pending"
+                uiText(R.string.message_offline_change_s_pending, state.pendingChanges)
             } else {
-                "No internet connection"
+                uiText(R.string.planner_no_internet_connection)
             },
             showRetry = onRetryClick != null
         )
         is BannerState.PartialSuccess -> BannerConfig(
             icon = Icons.Filled.Warning,
             iconTint = EInkTheme.Colors.primary,
-            message = "Synced ${state.successCount}, ${state.failureCount} failed",
+            message = uiText(R.string.label_synced_failed, state.successCount, state.failureCount),
             showRetry = onRetryClick != null
         )
         is BannerState.HasConflicts -> BannerConfig(
             icon = Icons.Filled.Warning,
             iconTint = EInkTheme.Colors.primary,
-            message = "${state.conflictCount} conflict(s) need resolution",
+            message = uiText(R.string.planner_conflict_s_need_resolution, state.conflictCount),
             showRetry = false
         )
     }
@@ -247,7 +249,7 @@ private fun SyncBannerContent(
 
         if (showRetry && onRetryClick != null) {
             Text(
-                text = "Retry",
+                text = uiText(R.string.label_retry),
                 fontSize = EInkTheme.Typography.labelMedium,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary,
@@ -260,7 +262,7 @@ private fun SyncBannerContent(
         if (onDismiss != null && state !is BannerState.Syncing) {
             Icon(
                 imageVector = Icons.Default.Close,
-                contentDescription = "Dismiss",
+                contentDescription = uiText(R.string.label_dismiss),
                 tint = EInkTheme.Colors.darkGray,
                 modifier = Modifier
                     .size(18.dp)

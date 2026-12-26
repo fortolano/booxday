@@ -2,6 +2,8 @@ package com.boox.day.ai
 
 import android.graphics.Bitmap
 import android.util.Base64
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.api.ModelConfigProvider
 import com.boox.day.api.ai.AiCapability
 import com.boox.day.api.ai.AiModel
@@ -342,14 +344,14 @@ Use this context to:
         }
     }
 
-    private const val NO_TEXT_IN_MEMO = "No text detected in memo. Please write some notes first."
+    private val NO_TEXT_IN_MEMO: String get() = uiText(R.string.message_no_text_detected_in_memo_please_write_some)
     private const val NO_TEXT_IN_SELECTION = "No text detected in selection. Please write some notes first."
 
     private fun noText(source: Source) = if (source == Source.SELECTION) NO_TEXT_IN_SELECTION else NO_TEXT_IN_MEMO
 
     /** A result the dialog shows as "Could not convert memo", kept as the last AI problem (2 Nov 2026). */
     private fun failed(message: String, originalText: String = ""): MemoToTasksResult {
-        LastAiProblem.noteShown("Convert to Tasks", message)
+        LastAiProblem.noteShown(uiText(R.string.message_convert_to_tasks), message)
         return MemoToTasksResult(originalText, "", emptyList(), error = message)
     }
 
@@ -361,17 +363,17 @@ Use this context to:
         onStageChange: (String) -> Unit
     ): MemoToTasksResult {
         val rawText = try {
-            onStageChange(if (source == Source.SELECTION) "Capturing your selection..." else "Capturing your memo...")
+            onStageChange(if (source == Source.SELECTION) uiText(R.string.message_capturing_your_selection) else uiText(R.string.message_capturing_your_memo))
             val base64Image = encodeBitmapToBase64(bitmap)
             log.i("Encoded bitmap: ${base64Image.length} chars")
 
-            onStageChange("Extracting text from handwriting...")
+            onStageChange(uiText(R.string.message_extracting_text_from_handwriting))
             extractTextFromImage(base64Image)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             log.e("Reading the handwriting failed: ${e.message}")
-            return failed(e.message ?: "Conversion failed. Please try again.")
+            return failed(e.message ?: uiText(R.string.message_conversion_failed_please_try_again))
         }
         if (rawText.isBlank()) {
             log.w("No text detected")
@@ -396,12 +398,12 @@ Use this context to:
         log.d("Read text: $rawText")
         return try {
             // Stage 2: Semantic correction
-            onStageChange("Cleaning up and fixing errors...")
+            onStageChange(uiText(R.string.message_cleaning_up_and_fixing_errors))
             val cleanedText = TextInferenceService.refineText(rawText = rawText, context = InferenceContext.TASK).refinedText
             log.d("Cleaned text: $cleanedText")
 
             // Stage 3: Task conversion
-            onStageChange("Converting to actionable tasks...")
+            onStageChange(uiText(R.string.message_converting_to_actionable_tasks))
             val tasks = convertTextToTasks(cleanedText, source, dayContext, existingTasks)
             log.i("Generated ${tasks.size} tasks ($source)")
             if (tasks.isNotEmpty()) return MemoToTasksResult(rawText, cleanedText, tasks)
@@ -412,14 +414,14 @@ Use this context to:
             MemoToTasksResult(
                 originalText = rawText,
                 cleanedText = cleanedText,
-                tasks = lines.map { ConvertedTask(text = it, reason = if (chosen) "Selected by you" else "", isSelected = chosen) },
+                tasks = lines.map { ConvertedTask(text = it, reason = if (chosen) uiText(R.string.message_selected_by_you) else "", isSelected = chosen) },
                 linesToPick = !chosen
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             log.e("Text to tasks conversion failed: ${e.message}")
-            failed(e.message ?: "Conversion failed. Please try again.", rawText)
+            failed(e.message ?: uiText(R.string.message_conversion_failed_please_try_again), rawText)
         }
     }
 

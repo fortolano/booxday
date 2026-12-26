@@ -1,5 +1,7 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import android.content.ContentUris
@@ -59,11 +61,13 @@ data class ImageItem(
     val path: String
 )
 
-enum class ImageFolder(val displayName: String) {
-    PICTURES("Pictures"),
-    DOWNLOADS("Downloads"),
-    DOCUMENTS("Documents"),
-    DCIM("DCIM")
+enum class ImageFolder(private val displayNameRes: Int) {
+    PICTURES(R.string.label_pictures),
+    DOWNLOADS(R.string.label_downloads),
+    DOCUMENTS(R.string.label_documents),
+    DCIM(R.string.label_dcim);
+
+    val displayName: String get() = uiText(displayNameRes)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -113,7 +117,7 @@ fun ImagePickerDialog(
             ) {
                 Spacer(modifier = Modifier.width(44.dp))
                 Text(
-                    "Select Image",
+                    uiText(R.string.label_select_image),
                     fontWeight = FontWeight.Bold,
                     fontSize = EInkTheme.PopupPanel.titleFontSize,
                     color = EInkTheme.PopupPanel.titleColor
@@ -126,7 +130,7 @@ fun ImagePickerDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = uiText(R.string.label_close),
                         modifier = Modifier.size(24.dp),
                         tint = EInkTheme.Colors.darkGray
                     )
@@ -184,7 +188,7 @@ fun ImagePickerDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Loading images...",
+                                text = uiText(R.string.label_loading_images),
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 color = EInkTheme.Colors.darkGray
                             )
@@ -203,7 +207,7 @@ fun ImagePickerDialog(
                                     tint = EInkTheme.Colors.gray
                                 )
                                 Text(
-                                    text = "No images found in ${selectedFolder.displayName}",
+                                    text = uiText(R.string.dialog_no_images_found_in, selectedFolder.displayName),
                                     color = EInkTheme.Colors.gray,
                                     textAlign = TextAlign.Center
                                 )
@@ -302,14 +306,14 @@ private fun ImageThumbnail(
                     loadFailed -> {
                         Icon(
                             Icons.Default.BrokenImage,
-                            contentDescription = "Failed to load",
+                            contentDescription = uiText(R.string.dialog_failed_to_load),
                             tint = EInkTheme.Colors.gray,
                             modifier = Modifier.size(EInkTheme.Global.iconSizeLarge)
                         )
                     }
                     else -> {
                         Text(
-                            text = "Loading...",
+                            text = uiText(R.string.label_loading),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.gray
                         )
@@ -437,7 +441,7 @@ private fun loadFromMediaStore(context: Context, folder: ImageFolder): List<Imag
 
             while (cursor.moveToNext()) {
                 val id = cursor.getLong(idColumn)
-                val name = cursor.getString(nameColumn) ?: "unknown"
+                val name = cursor.getString(nameColumn) ?: uiText(R.string.label_unknown_2)
                 val path = cursor.getString(dataColumn) ?: ""
                 val uri = ContentUris.withAppendedId(collection, id)
 

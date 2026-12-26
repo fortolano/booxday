@@ -1,5 +1,6 @@
 package com.boox.day.ui.calendar
 
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.LocalNestedPopupOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -168,16 +169,16 @@ internal fun SettingsMenuContent(
             .padding(EInkTheme.PopupMenu.padding)
     ) {
         if (onSearchClick != null || onSyncClick != null) {
-            SectionHeader("Quick Actions")
+            SectionHeader(uiText(R.string.label_quick_actions))
             if (onSearchClick != null) {
-                SettingsMenuItemWithIcon("Search", Icons.Default.Search) {
+                SettingsMenuItemWithIcon(uiText(R.string.label_search), Icons.Default.Search) {
                     onClose()
                     onSearchClick()
                 }
             }
             if (onSyncClick != null) {
                 SettingsMenuItemWithIcon(
-                    label = syncStatusLabel ?: "Sync now",
+                    label = syncStatusLabel ?: uiText(R.string.label_sync_now),
                     icon = Icons.Default.Sync
                 ) {
                     onClose()
@@ -188,9 +189,9 @@ internal fun SettingsMenuContent(
         }
 
         // GENERAL SECTION
-        SectionHeader("General")
+        SectionHeader(uiText(R.string.label_general))
         SettingsMenuItemWithIcon(
-            label = "Preferences",
+            label = uiText(R.string.label_preferences),
             icon = Icons.Default.Settings,
             reason = attention.reasonFor(SettingsPlace.PREFERENCES),
             onClick = {
@@ -202,14 +203,14 @@ internal fun SettingsMenuContent(
         MenuDivider()
 
         // SYNC & CALENDAR SECTION (P4-A: surfaces Task Sync directly via SettingsJump)
-        SectionHeader("Calendar & Sync")
+        SectionHeader(uiText(R.string.label_calendar_sync))
         SettingsMenuItemWithIcon(
-            label = "Calendar & Sync",
+            label = uiText(R.string.label_calendar_sync),
             icon = Icons.Default.CalendarToday,
             onClick = { onCalendarSettings() }
         )
         SettingsMenuItemWithIcon(
-            label = "Calendar Accounts",
+            label = uiText(R.string.label_calendar_accounts),
             icon = Icons.Default.AccountCircle,
             enabled = !isStandaloneMode,
             reason = attention.reasonFor(SettingsPlace.CALENDAR_ACCOUNTS),
@@ -222,7 +223,7 @@ internal fun SettingsMenuContent(
             }
         )
         SettingsMenuItemWithIcon(
-            label = "Task Sync",
+            label = uiText(R.string.label_task_sync),
             icon = Icons.Default.TaskAlt,
             reason = attention.reasonFor(SettingsPlace.TASK_SYNC),
             onClick = {
@@ -245,9 +246,9 @@ internal fun SettingsMenuContent(
         MenuDivider()
 
         // AI & VOICE SECTION
-        SectionHeader("AI & Voice")
+        SectionHeader(uiText(R.string.label_ai_voice))
         SettingsMenuItemWithIcon(
-            label = "AI Settings",
+            label = uiText(R.string.label_ai_settings),
             icon = Icons.Default.Psychology,
             reason = attention.reasonFor(SettingsPlace.AI_SETTINGS),
             onClick = {
@@ -255,15 +256,15 @@ internal fun SettingsMenuContent(
                 onAiSettings()
             }
         )
-        SettingsMenuItemWithIcon("Voice-to-Text", Icons.Default.Mic) { onVoiceSettings() }
+        SettingsMenuItemWithIcon(uiText(R.string.planner_voice_to_text), Icons.Default.Mic) { onVoiceSettings() }
 
         MenuDivider()
 
         // DATA SECTION (P4-A: merged BOOX Notes & Search row; Multi-Device Sync gated by BuildConfig)
-        SectionHeader("Data")
+        SectionHeader(uiText(R.string.label_data))
         if (BuildConfig.MULTI_DEVICE_SYNC_ENABLED) {
             SettingsMenuItemWithIcon(
-                label = "Multi-Device Sync",
+                label = uiText(R.string.planner_multi_device_sync),
                 icon = Icons.Default.Devices,
                 reason = attention.reasonFor(SettingsPlace.MULTI_DEVICE_SYNC),
                 onClick = {
@@ -272,9 +273,9 @@ internal fun SettingsMenuContent(
                 }
             )
         }
-        SettingsMenuItemWithIcon("Data & Backup", Icons.Default.CloudSync) { onDataBackup() }
+        SettingsMenuItemWithIcon(uiText(R.string.label_data_backup), Icons.Default.CloudSync) { onDataBackup() }
         SettingsMenuItemWithIcon(
-            label = "BOOX Notes & Search",
+            label = uiText(R.string.planner_boox_notes_search),
             icon = painterResource(R.drawable.boox_b_letter),
             reason = attention.reasonFor(SettingsPlace.BOOX_NOTES),
             onClick = {
@@ -288,17 +289,17 @@ internal fun SettingsMenuContent(
         // INFO SECTION
         if (taskStreak != null) {
             SettingsMenuItemWithIcon(
-                label = if (taskStreak > 0) "Task streak: $taskStreak" else "Task streak",
+                label = if (taskStreak > 0) uiText(R.string.label_task_streak_2, taskStreak) else uiText(R.string.label_task_streak),
                 icon = ImageVector.vectorResource(R.drawable.local_fire_department_40px),
                 onClick = onTaskStreak
             )
         }
-        SettingsMenuItemWithIcon("Help", Icons.AutoMirrored.Filled.Help) { onHelp() }
-        SettingsMenuItemWithIcon("Support BooxDay", Icons.Default.LocalCafe) {
+        SettingsMenuItemWithIcon(uiText(R.string.label_help), Icons.AutoMirrored.Filled.Help) { onHelp() }
+        SettingsMenuItemWithIcon(uiText(R.string.label_support_booxday), Icons.Default.LocalCafe) {
             SupportPopup.open()
             onClose()
         }
-        SettingsMenuItemWithIcon("About", Icons.Default.Info) { onAbout() }
+        SettingsMenuItemWithIcon(uiText(R.string.label_about_2), Icons.Default.Info) { onAbout() }
     }
 }
 
@@ -472,7 +473,7 @@ private fun StandaloneTooltip(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Private Mode",
+                        text = uiText(R.string.label_private_mode),
                         fontSize = EInkTheme.Typography.bodyLarge,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                         color = EInkTheme.Colors.primary
@@ -480,13 +481,13 @@ private fun StandaloneTooltip(
                 }
 
                 Text(
-                    text = "Calendar accounts can only be connected in Cloud Sync mode.",
+                    text = uiText(R.string.planner_calendar_accounts_can_only_be_connected_in_cloud),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
 
                 Text(
-                    text = "Private Mode keeps all calendars on your device. Enable Cloud Sync to connect external calendars.",
+                    text = uiText(R.string.planner_private_mode_keeps_all_calendars_on_your_device),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.gray,
                     lineHeight = 18.sp
@@ -511,7 +512,7 @@ private fun StandaloneTooltip(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Close",
+                            text = uiText(R.string.label_close),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.primary
@@ -531,7 +532,7 @@ private fun StandaloneTooltip(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Take me there",
+                            text = uiText(R.string.planner_take_me_there),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.white

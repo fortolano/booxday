@@ -1,5 +1,7 @@
 package com.boox.day.proposals
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ai.ConvertedTask
 import com.boox.day.data.db.TaskDueDates
 import com.boox.day.data.db.TaskRepository
@@ -103,7 +105,7 @@ object ProposalApplier {
                         if (firstSavedDay == null) firstSavedDay = item.day ?: memoDay
                     } else {
                         failedIds += item.id
-                        lastError = lastError ?: "Couldn't add task"
+                        lastError = lastError ?: uiText(R.string.writing_couldn_t_add_task)
                     }
                 }
                 is Proposal.Note -> {
@@ -113,7 +115,7 @@ object ProposalApplier {
                         if (firstSavedDay == null) firstSavedDay = memoDay
                     } else {
                         failedIds += item.id
-                        lastError = lastError ?: "Couldn't save the shared note"
+                        lastError = lastError ?: uiText(R.string.writing_couldn_t_save_the_shared_note)
                     }
                 }
             }

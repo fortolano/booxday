@@ -1,6 +1,7 @@
 package com.boox.day.editor.ui.toolbar
 
 import androidx.compose.material.icons.filled.AddTask
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.LocalNestedPopupOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -106,7 +107,7 @@ fun TaskBulkActionsButton(
                 setShowMenu(true)
             },
             hasDropdown = true,
-            contentDescription = "Task bulk actions"
+            contentDescription = uiText(R.string.writing_task_bulk_actions)
         )
 
         if (showMenu) {
@@ -160,7 +161,7 @@ fun TaskBulkActionsMenuItems(
     if (onAddTask != null) {
         TaskBulkMenuItem(
             icon = Icons.Default.AddTask,
-            label = "Add task",
+            label = uiText(R.string.label_add_task_2),
             onClick = {
                 onDone()
                 onAddTask()
@@ -172,7 +173,7 @@ fun TaskBulkActionsMenuItems(
     // Move tasks
     TaskBulkMenuItem(
         icon = Icons.AutoMirrored.Filled.DriveFileMove,
-        label = "Move tasks...",
+        label = uiText(R.string.label_move_tasks_2),
         onClick = {
             onDone()
             onMoveTasks()
@@ -184,7 +185,7 @@ fun TaskBulkActionsMenuItems(
     // Copy tasks
     TaskBulkMenuItem(
         icon = Icons.Default.ContentCopy,
-        label = "Copy tasks...",
+        label = uiText(R.string.label_copy_tasks_2),
         onClick = {
             onDone()
             onCopyTasks()
@@ -196,7 +197,7 @@ fun TaskBulkActionsMenuItems(
     // Delete tasks
     TaskBulkMenuItem(
         icon = Icons.Default.DeleteSweep,
-        label = "Delete tasks...",
+        label = uiText(R.string.label_delete_tasks_2),
         isDestructive = true,
         onClick = {
             onDone()
@@ -209,7 +210,7 @@ fun TaskBulkActionsMenuItems(
     // Convert handwriting to text
     TaskBulkMenuItem(
         icon = Icons.Default.TextFields,
-        label = "Convert to text...",
+        label = uiText(R.string.writing_convert_to_text_2),
         onClick = {
             onDone()
             onConvertHandwriting()
@@ -222,7 +223,7 @@ fun TaskBulkActionsMenuItems(
         // Start-the-day review (plan T4): unfinished tasks from earlier days
         TaskBulkMenuItem(
             icon = Icons.Default.WbSunny,
-            label = "Start-the-day review",
+            label = uiText(R.string.writing_start_the_day_review),
             onClick = {
                 onDone()
                 onStartDayReview()
@@ -237,7 +238,7 @@ fun TaskBulkActionsMenuItems(
         // open so the new state shows
         TaskBulkMenuItem(
             icon = if (crossOutEnabled) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
-            label = "Cross out = done",
+            label = uiText(R.string.writing_cross_out_done),
             onClick = { onCrossOutToggle(!crossOutEnabled) }
         )
     }

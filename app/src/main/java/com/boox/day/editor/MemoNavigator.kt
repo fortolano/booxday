@@ -5,6 +5,8 @@ import android.graphics.RectF
 import android.os.SystemClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.PageDataManager
 import com.boox.day.editor.state.PanAxis
 import com.boox.day.editor.state.constrain
@@ -176,7 +178,7 @@ class MemoNavigator(
     private suspend fun openMap() {
         if (session != null) return
         if (!measure()) {
-            SnackState.globalSnackFlow.tryEmit(SnackConf(text = "The whole page is on the screen.", duration = SnackConf.DURATION_QUICK))
+            SnackState.globalSnackFlow.tryEmit(SnackConf(text = uiText(R.string.writing_the_whole_page_is_on_the_screen), duration = SnackConf.DURATION_QUICK))
             return
         }
         if (!beginMapSessionWhenReady()) {
@@ -496,7 +498,7 @@ class MemoNavigator(
         if (prefs.getBoolean(KEY_SHRUNK_TIP_SHOWN, false)) return
         prefs.edit().putBoolean(KEY_SHRUNK_TIP_SHOWN, true).apply()
         SnackState.globalSnackFlow.tryEmit(
-            SnackConf(text = "A memo from a bigger tablet opens shrunk. Tap a spot to write there at real size.", duration = SnackConf.DURATION_STANDARD)
+            SnackConf(text = uiText(R.string.writing_a_memo_from_a_bigger_tablet_opens_shrunk), duration = SnackConf.DURATION_STANDARD)
         )
     }
 

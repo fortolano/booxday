@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.ClearedPages
 import com.boox.day.data.PagePersistenceWriter
 import com.boox.day.data.db.DayPageInfo
@@ -227,7 +229,7 @@ class EditorControlTower(
                         if (stillBound()) navigateDay(step, selectedId)
                     }
                 } else {
-                    com.boox.day.ui.showHint("The page is still busy. Please try again.", scope)
+                    com.boox.day.ui.showHint(uiText(R.string.writing_the_page_is_still_busy_please_try_again), scope)
                 }
                 return@launch
             }
@@ -253,7 +255,7 @@ class EditorControlTower(
                 }.join()
                 // No second pen wait after committing the new ID. Publish in this Main turn.
                 if (!stillBound()) return@launch
-                if (failed) com.boox.day.ui.showHint("Could not open the page. Please try again.", scope)
+                if (failed) com.boox.day.ui.showHint(uiText(R.string.writing_could_not_open_the_page_please_try_again), scope)
                 val info = result ?: return@launch
                 switchDayPage(info.openPageId ?: return@launch, info)
             } finally {
@@ -449,7 +451,7 @@ class EditorControlTower(
                 DrawCanvas.refreshUi.emit(Unit)
             }
         } else {
-            com.boox.day.ui.showHint("Page is already empty", scope)
+            com.boox.day.ui.showHint(uiText(R.string.writing_page_is_already_empty), scope)
         }
     }
 
@@ -486,7 +488,7 @@ class EditorControlTower(
                 }
             } else {
                 // Already empty - show message
-                com.boox.day.ui.showHint("Page is already empty", scope)
+                com.boox.day.ui.showHint(uiText(R.string.writing_page_is_already_empty), scope)
             }
         }
     }
@@ -598,7 +600,7 @@ class EditorControlTower(
         if (clip.isEmpty) return
         state.clipboard = clip
         deleteSelection()
-        showHint("Content cut to clipboard", scope)
+        showHint(uiText(R.string.writing_content_cut_to_clipboard), scope)
     }
 
     fun copySelectionToClipboard(context: Context) {
@@ -660,7 +662,7 @@ class EditorControlTower(
         selectImagesStrokesAndAttachments(scope, page, state, pastedImages, pastedStrokes, pastedAttachments)
         state.selectionState.placementMode = PlacementMode.Paste
 
-        showHint("Pasted content from clipboard", scope)
+        showHint(uiText(R.string.writing_pasted_content_from_clipboard), scope)
     }
 
     /**
@@ -785,7 +787,7 @@ class EditorControlTower(
             DrawCanvas.contentChanged.tryEmit(Unit)
         }
 
-        showHint("Pasted text from clipboard", scope)
+        showHint(uiText(R.string.writing_pasted_text_from_clipboard), scope)
         return true
     }
 
@@ -845,7 +847,7 @@ class EditorControlTower(
             DrawCanvas.contentChanged.tryEmit(Unit)
         }
 
-        showHint("Tap inside to add text", scope)
+        showHint(uiText(R.string.writing_tap_inside_to_add_text), scope)
     }
 
     /**

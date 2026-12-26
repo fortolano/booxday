@@ -1,5 +1,7 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -52,7 +54,7 @@ fun TextBoxContextMenu(
         ) {
             ContextMenuItem(
                 icon = Icons.Default.Edit,
-                text = "Edit",
+                text = uiText(R.string.label_edit),
                 onClick = {
                     onEdit()
                     onDismiss()
@@ -61,7 +63,7 @@ fun TextBoxContextMenu(
 
             ContextMenuItem(
                 icon = Icons.Default.ContentCopy,
-                text = "Copy",
+                text = uiText(R.string.label_copy),
                 onClick = {
                     onCopy()
                     onDismiss()
@@ -70,7 +72,7 @@ fun TextBoxContextMenu(
 
             ContextMenuItem(
                 icon = Icons.Default.ContentCut,
-                text = "Cut",
+                text = uiText(R.string.label_cut),
                 onClick = {
                     onCut()
                     onDismiss()
@@ -81,7 +83,7 @@ fun TextBoxContextMenu(
 
             ContextMenuItem(
                 icon = Icons.Default.FormatSize,
-                text = "Style",
+                text = uiText(R.string.label_style),
                 onClick = {
                     onStyle()
                     onDismiss()
@@ -92,7 +94,7 @@ fun TextBoxContextMenu(
 
             ContextMenuItem(
                 icon = Icons.Default.Delete,
-                text = "Delete",
+                text = uiText(R.string.label_delete),
                 onClick = {
                     onDelete()
                     onDismiss()

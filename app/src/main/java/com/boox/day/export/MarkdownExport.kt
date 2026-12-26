@@ -3,6 +3,8 @@ package com.boox.day.export
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.io.ExportEngine
@@ -69,9 +71,9 @@ object MarkdownExport {
         }
         if (names.isEmpty()) return@withContext ExportOutcome.Empty(ExportOutcome.emptyMessage(target))
         val where = ExportFolders.label(app, com.boox.day.io.ExportKind.MARKDOWN)
-        val what = names.singleOrNull() ?: "${names.size} notes"
+        val what = names.singleOrNull() ?: uiText(R.string.label_notes, names.size)
         // Nothing to pass to Share: a note and its pictures belong together in their folder
-        ExportOutcome.Saved(emptyList(), "text/markdown", "Saved $what to $where")
+        ExportOutcome.Saved(emptyList(), "text/markdown", uiText(R.string.label_saved_to, what, where))
     }
 
     /** Writes each shown page as a picture; the page numbers and their paths. */

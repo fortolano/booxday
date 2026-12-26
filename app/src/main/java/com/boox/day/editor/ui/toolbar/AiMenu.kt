@@ -1,5 +1,6 @@
 package com.boox.day.editor.ui.toolbar
 
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.theme.LayoutProfiles
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -112,7 +113,7 @@ fun UnifiedAiToolbarButton(
     Box(modifier = modifier) {
         ToolbarButton(
             iconId = R.drawable.ai_sparkles_text,
-            contentDescription = if (aiEnabled) "AI Tools" else "AI Tools (off)",
+            contentDescription = if (aiEnabled) uiText(R.string.label_ai_tools) else uiText(R.string.writing_ai_tools_off),
             isSelected = isActive && aiEnabled,
             enabled = true,
             muted = !aiEnabled,
@@ -228,63 +229,63 @@ fun UnifiedAiMenuItems(
     }
 
     if (tab == EditorTab.Memos) {
-        AiMenuSectionHeader("Create")
+        AiMenuSectionHeader(uiText(R.string.label_create))
         AiDrawableRow(
-            label = "Voice to Text",
+            label = uiText(R.string.writing_voice_to_text),
             iconRes = R.drawable.speech_to_text_40px,
             enabled = aiEnabled,
             onClick = { runAi { AiKeyGate.withKey(onVoiceInput) } }
         )
         AiRowDivider()
         AiDrawableRow(
-            label = "Convert Memo to Tasks",
+            label = uiText(R.string.writing_convert_memo_to_tasks),
             iconRes = R.drawable.ai_memo_to_task_lasso,
             enabled = aiEnabled && (hasPageContent || hasSelectedStrokes),
             onClick = {
                 runWhenContentReady(
                     ready = hasPageContent || hasSelectedStrokes,
-                    emptyHint = "Write on this page first to convert it to tasks",
+                    emptyHint = uiText(R.string.writing_write_on_this_page_first_to_convert_it),
                     action = onConvertMemoToTasks
                 )
             }
         )
 
         Divider(color = EInkTheme.Divider.color, thickness = EInkTheme.Divider.thickness)
-        AiMenuSectionHeader("Understand")
+        AiMenuSectionHeader(uiText(R.string.label_understand))
         AiDrawableRow(
-            label = "Recognize Handwriting",
+            label = uiText(R.string.label_recognize_handwriting),
             iconRes = R.drawable.convert_to_text,
             enabled = aiEnabled && hasPageContent,
             onClick = {
                 runWhenContentReady(
                     ready = hasPageContent,
-                    emptyHint = "Write on this page first to recognize handwriting",
+                    emptyHint = uiText(R.string.writing_write_on_this_page_first_to_recognize_handwriting),
                     action = { AiKeyGate.withKey(onRecognizePage) }
                 )
             }
         )
         AiRowDivider()
         AiVectorRow(
-            label = "Summarize",
+            label = uiText(R.string.label_summarize),
             icon = Icons.Default.Summarize,
             enabled = aiEnabled && (hasPageContent || hasTextAnnotations),
             onClick = {
                 runWhenContentReady(
                     ready = hasPageContent || hasTextAnnotations,
-                    emptyHint = "Add handwriting or text on this page first to summarize",
+                    emptyHint = uiText(R.string.writing_add_handwriting_or_text_on_this_page_first),
                     action = { AiKeyGate.withKey(onSummarize) }
                 )
             }
         )
         AiRowDivider()
         AiVectorRow(
-            label = "Translate",
+            label = uiText(R.string.label_translate),
             icon = Icons.Default.Translate,
             enabled = aiEnabled && (hasPageContent || hasTextAnnotations),
             onClick = {
                 runWhenContentReady(
                     ready = hasPageContent || hasTextAnnotations,
-                    emptyHint = "Add handwriting or text on this page first to translate",
+                    emptyHint = uiText(R.string.writing_add_handwriting_or_text_on_this_page_first_2),
                     action = { AiKeyGate.withKey(onTranslate) }
                 )
             }
@@ -299,48 +300,48 @@ fun UnifiedAiMenuItems(
             )
         }
     } else {
-        AiMenuSectionHeader("Create")
+        AiMenuSectionHeader(uiText(R.string.label_create))
         AiVectorRow(
-            label = "Smart Suggestions",
+            label = uiText(R.string.label_smart_suggestions),
             icon = Icons.Default.Lightbulb,
             enabled = aiEnabled,
             onClick = { runAi(onSmartSuggestions) }
         )
         AiRowDivider()
         AiVectorRow(
-            label = "Break Down Task",
+            label = uiText(R.string.writing_break_down_task),
             icon = Icons.AutoMirrored.Filled.CallSplit,
             enabled = aiEnabled,
             onClick = { runAi(onTaskBreakdown) }
         )
 
         Divider(color = EInkTheme.Divider.color, thickness = EInkTheme.Divider.thickness)
-        AiMenuSectionHeader("Understand")
+        AiMenuSectionHeader(uiText(R.string.label_understand))
         AiVectorRow(
-            label = "Optimize My Day",
+            label = uiText(R.string.writing_optimize_my_day),
             icon = Icons.Default.AutoAwesome,
             enabled = aiEnabled,
             onClick = { runAi(onPlanMyDay) }
         )
         AiRowDivider()
         AiVectorRow(
-            label = "Sort by Priority",
+            label = uiText(R.string.writing_sort_by_priority),
             icon = Icons.AutoMirrored.Filled.Sort,
             enabled = aiEnabled,
             onClick = { runAi(onSortByPriority) }
         )
 
         Divider(color = EInkTheme.Divider.color, thickness = EInkTheme.Divider.thickness)
-        AiMenuSectionHeader("Review")
+        AiMenuSectionHeader(uiText(R.string.label_review))
         AiVectorRow(
-            label = "Daily Summary",
+            label = uiText(R.string.label_daily_summary),
             icon = Icons.Default.Summarize,
             enabled = aiEnabled,
             onClick = { runAi(onDailySummary) }
         )
         AiRowDivider()
         AiVectorRow(
-            label = "Weekly Summary",
+            label = uiText(R.string.label_weekly_summary),
             icon = Icons.Default.DateRange,
             enabled = aiEnabled,
             onClick = { runAi(onWeeklySummary) }
@@ -358,18 +359,18 @@ private fun AiOffCallout(onOpenSettings: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "AI is off",
+            text = uiText(R.string.writing_ai_is_off),
             fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
         )
         Text(
-            text = "Turn on AI Features to use these tools on your OpenRouter account.",
+            text = uiText(R.string.writing_turn_on_ai_features_to_use_these_tools),
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.darkGray
         )
         EinkSecondaryButton(
-            text = "Open AI Settings",
+            text = uiText(R.string.writing_open_ai_settings),
             onClick = onOpenSettings,
             modifier = Modifier.fillMaxWidth()
         )
@@ -389,9 +390,9 @@ private fun UnifiedMeetingRecapSection(
     val event = meeting ?: return
 
     Divider(color = EInkTheme.Divider.color, thickness = EInkTheme.Divider.thickness)
-    AiMenuSectionHeader("Review")
+    AiMenuSectionHeader(uiText(R.string.label_review))
     AiVectorRow(
-        label = "Meeting Recap",
+        label = uiText(R.string.label_meeting_recap_2),
         icon = Icons.Default.Summarize,
         enabled = aiEnabled,
         onClick = {

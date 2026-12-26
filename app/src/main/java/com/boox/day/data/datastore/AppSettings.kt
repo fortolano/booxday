@@ -1,5 +1,7 @@
 package com.boox.day.data.datastore
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -323,12 +325,14 @@ data class AppSettings(
      * Interval for displaying tips.
      * Each value represents the time between tips in minutes.
      */
-    enum class TipInterval(val minutes: Int, val displayName: String) {
-        EVERY_15_MINUTES(15, "Every 15 minutes"),
-        EVERY_30_MINUTES(30, "Every 30 minutes"),
-        EVERY_HOUR(60, "Every hour"),
-        EVERY_4_HOURS(240, "Every 4 hours"),
-        ONCE_A_DAY(1440, "Once a day");
+    enum class TipInterval(val minutes: Int, private val displayNameRes: Int) {
+        EVERY_15_MINUTES(15, R.string.message_every_15_minutes),
+        EVERY_30_MINUTES(30, R.string.message_every_30_minutes),
+        EVERY_HOUR(60, R.string.label_every_hour),
+        EVERY_4_HOURS(240, R.string.message_every_4_hours),
+        ONCE_A_DAY(1440, R.string.message_once_a_day);
+
+        val displayName: String get() = uiText(displayNameRes)
 
         val milliseconds: Long get() = minutes * 60 * 1000L
     }

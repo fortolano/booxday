@@ -1,6 +1,8 @@
 package com.boox.day.editor.state
 
 import android.graphics.Rect
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.Attachment
 import com.boox.day.data.db.Image
 import com.boox.day.data.db.Stroke
@@ -89,7 +91,7 @@ class History(pageView: PageView) {
                     SnackState.globalSnackFlow.emit(
                         SnackConf(
                             key = "history-action",
-                            text = "Nothing to undo/redo",
+                            text = uiText(R.string.writing_nothing_to_undo_redo),
                             duration = SnackConf.DURATION_QUICK,
                         )
                     )
@@ -229,7 +231,7 @@ class History(pageView: PageView) {
                 SnackState.globalSnackFlow.emit(
                     SnackConf(
                         key = "history-action",
-                        text = "Can't move the task back: its old row isn't empty now",
+                        text = uiText(R.string.writing_can_t_move_the_task_back_its_old),
                         duration = SnackConf.DURATION_STANDARD,
                     )
                 )

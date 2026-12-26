@@ -22,6 +22,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.TextAnnotation
 
 /**
@@ -75,7 +77,7 @@ fun TextBoxEditor(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Edit Text",
+                    text = uiText(R.string.label_edit_text),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -86,7 +88,7 @@ fun TextBoxEditor(
                     ) {
                         Icon(
                             Icons.Default.Close,
-                            contentDescription = "Cancel",
+                            contentDescription = uiText(R.string.label_cancel),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -96,7 +98,7 @@ fun TextBoxEditor(
                     ) {
                         Icon(
                             Icons.Default.Check,
-                            contentDescription = "Save",
+                            contentDescription = uiText(R.string.label_save),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -126,7 +128,7 @@ fun TextBoxEditor(
                     Box {
                         if (editedText.isEmpty()) {
                             Text(
-                                text = "Enter text...",
+                                text = uiText(R.string.label_enter_text),
                                 color = Color.Gray,
                                 fontSize = editorFontSize
                             )
@@ -148,7 +150,7 @@ fun TextBoxEditor(
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.Black),
                     border = BorderStroke(1.dp, Color.Black)
                 ) {
-                    Text("Cancel", fontSize = 12.sp)
+                    Text(uiText(R.string.label_cancel), fontSize = 12.sp)
                 }
                 Spacer(Modifier.width(8.dp))
                 Button(
@@ -159,7 +161,7 @@ fun TextBoxEditor(
                     ),
                     elevation = ButtonDefaults.elevation(0.dp)
                 ) {
-                    Text("Save", fontSize = 12.sp)
+                    Text(uiText(R.string.label_save), fontSize = 12.sp)
                 }
             }
         }

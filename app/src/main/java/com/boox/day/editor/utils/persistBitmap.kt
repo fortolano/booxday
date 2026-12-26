@@ -9,6 +9,7 @@ import android.graphics.Paint
 import androidx.compose.ui.geometry.Offset
 import androidx.core.content.FileProvider
 import androidx.core.graphics.scale
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.ensurePreviewsFullFolder
@@ -298,7 +299,7 @@ private fun createPlaceholderPreview(
         textAlign = Paint.Align.CENTER
         textSize = (min(width, height) * 0.05f).coerceAtLeast(16f)
     }
-    val msg = pageNumber?.let { "Page $it — No Preview" } ?: "No Preview"
+    val msg = pageNumber?.let { uiText(R.string.writing_page_no_preview, it) } ?: uiText(R.string.label_no_preview)
 
     val fm = paint.fontMetrics
     val x = width / 2f

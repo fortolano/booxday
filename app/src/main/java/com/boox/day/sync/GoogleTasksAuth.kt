@@ -4,6 +4,8 @@ import android.accounts.Account
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
@@ -44,7 +46,7 @@ object GoogleTasksAuth {
         status(Identity.getAuthorizationClient(context).authorize(request(email)).await())
     } catch (e: ApiException) {
         Log.w(TAG, "Tasks permission check failed: status ${e.statusCode}")
-        Status.Failed("Google said no (${e.statusCode})")
+        Status.Failed(uiText(R.string.message_google_said_no, e.statusCode))
     }
 
     /** After Google's consent screen ([Status.NeedsConsent]): what the user chose. */
@@ -52,7 +54,7 @@ object GoogleTasksAuth {
         status(Identity.getAuthorizationClient(context).getAuthorizationResultFromIntent(data))
     } catch (e: ApiException) {
         Log.w(TAG, "Tasks permission not given: status ${e.statusCode}")
-        Status.Failed("Not allowed (${e.statusCode})")
+        Status.Failed(uiText(R.string.label_not_allowed, e.statusCode))
     }
 
     /** For Google Tasks calls, with [email]'s own token (as calendar calls do, GoogleAuthManager.getCredentialForAccount). */
@@ -73,7 +75,7 @@ object GoogleTasksAuth {
         return when {
             result.hasResolution() && pending != null -> Status.NeedsConsent(pending)
             TASKS_SCOPE in result.grantedScopes -> Status.Granted
-            else -> Status.Failed("Google Tasks was not allowed")
+            else -> Status.Failed(uiText(R.string.message_google_tasks_was_not_allowed))
         }
     }
 

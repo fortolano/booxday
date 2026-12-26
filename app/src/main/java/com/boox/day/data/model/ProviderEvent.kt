@@ -1,5 +1,7 @@
 package com.boox.day.data.model
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -81,7 +83,7 @@ data class ProviderEvent(
      * Get a display-friendly title (or placeholder if empty).
      */
     val displayTitle: String
-        get() = title.ifBlank { "(No title)" }
+        get() = title.ifBlank { uiText(R.string.label_no_title) }
 
     companion object {
         private val DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd")

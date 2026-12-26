@@ -24,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.StorageCalculator
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.ui.theme.EInkTheme
@@ -64,7 +66,7 @@ fun StorageInfoCard(
                     modifier = Modifier.size(24.dp)
                 )
                 Text(
-                    text = "Storage Usage",
+                    text = uiText(R.string.label_storage_usage),
                     fontSize = EInkTheme.Typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
@@ -82,7 +84,7 @@ fun StorageInfoCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Calculating storage...",
+                        text = uiText(R.string.label_calculating_storage),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         color = EInkTheme.Colors.darkGray
                     )
@@ -90,7 +92,7 @@ fun StorageInfoCard(
             } else if (storageInfo != null) {
                 // Total storage
                 Text(
-                    text = "Total: ${StorageCalculator.formatBytes(storageInfo.totalBytes)}",
+                    text = uiText(R.string.label_total, StorageCalculator.formatBytes(storageInfo.totalBytes)),
                     fontSize = EInkTheme.Typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
@@ -103,12 +105,12 @@ fun StorageInfoCard(
                 // 1. Memos & Drawings (pages, strokes, images)
                 ContentGroupRow(
                     emoji = "📝",
-                    label = "Memos & Drawings",
-                    detail = "${storageInfo.memoPagesCount} pages, ${storageInfo.strokesCount} strokes"
+                    label = uiText(R.string.label_memos_drawings),
+                    detail = uiText(R.string.label_pages_strokes, storageInfo.memoPagesCount, storageInfo.strokesCount)
                 )
                 if (storageInfo.imagesBytes > 0) {
                     Text(
-                        text = "    + ${StorageCalculator.formatBytes(storageInfo.imagesBytes)} images",
+                        text = uiText(R.string.label_images, StorageCalculator.formatBytes(storageInfo.imagesBytes)),
                         fontSize = EInkTheme.Typography.labelSmall,
                         color = EInkTheme.Colors.gray,
                         modifier = Modifier.padding(start = 36.dp)
@@ -124,9 +126,9 @@ fun StorageInfoCard(
                 // 2. Tasks
                 ContentCountRow(
                     emoji = "✓",
-                    label = "Tasks",
+                    label = uiText(R.string.label_tasks_2),
                     count = storageInfo.tasksCount,
-                    unit = "tasks"
+                    unit = uiText(R.string.label_tasks_6)
                 )
 
                 Divider(
@@ -137,14 +139,14 @@ fun StorageInfoCard(
 
                 // 3. Events & Calendars
                 val eventsLabel = if (syncMode == AppSettings.SyncMode.HYBRID) {
-                    "Events & Calendars"
+                    uiText(R.string.label_events_calendars)
                 } else {
-                    "Local Events & Calendars"
+                    uiText(R.string.planner_local_events_calendars)
                 }
                 ContentGroupRow(
                     emoji = "📅",
                     label = eventsLabel,
-                    detail = "${storageInfo.eventsCount} events, ${storageInfo.calendarsCount} calendars"
+                    detail = uiText(R.string.label_events_calendars_2, storageInfo.eventsCount, storageInfo.calendarsCount)
                 )
 
                 // 4. Notebooks & Folders (only show if there are any)
@@ -157,8 +159,8 @@ fun StorageInfoCard(
 
                     ContentGroupRow(
                         emoji = "📁",
-                        label = "Notebooks & Folders",
-                        detail = "${storageInfo.notebooksCount} notebooks, ${storageInfo.foldersCount} folders"
+                        label = uiText(R.string.label_notebooks_folders),
+                        detail = uiText(R.string.label_notebooks_folders_2, storageInfo.notebooksCount, storageInfo.foldersCount)
                     )
                 }
 
@@ -172,9 +174,9 @@ fun StorageInfoCard(
 
                     ContentCountRow(
                         emoji = "🔍",
-                        label = "OCR & Semantic Data",
+                        label = uiText(R.string.planner_ocr_semantic_data),
                         count = storageInfo.ocrIndexedCount,
-                        unit = "indexed pages"
+                        unit = uiText(R.string.label_indexed_pages)
                     )
                 }
 
@@ -188,15 +190,15 @@ fun StorageInfoCard(
 
                     ContentCountRow(
                         emoji = "📊",
-                        label = "Daily Summaries",
+                        label = uiText(R.string.label_daily_summaries),
                         count = storageInfo.summariesCount,
-                        unit = "summaries"
+                        unit = uiText(R.string.label_summaries)
                     )
                 }
             } else {
                 // Error/empty state
                 Text(
-                    text = "Unable to calculate storage",
+                    text = uiText(R.string.planner_unable_to_calculate_storage),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.gray
                 )

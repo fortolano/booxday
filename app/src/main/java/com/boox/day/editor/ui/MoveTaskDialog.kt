@@ -3,6 +3,8 @@ package com.boox.day.editor.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
@@ -40,9 +42,9 @@ fun MoveTaskDialog(
     onDismiss: () -> Unit
 ) {
     TaskDatePickerDialog(
-        title = "Task Management",
+        title = uiText(R.string.label_task_management),
         currentDate = currentDate,
-        actionButtonLabel = "Move",
+        actionButtonLabel = uiText(R.string.label_move),
         onDateSelected = onDateSelected,
         onDelete = onDelete,
         onEdit = onEdit,
@@ -112,7 +114,7 @@ internal fun ChildTaskDialogContent(
             modifier = Modifier.padding(EInkTheme.ModernDialog.padding)
         ) {
             Text(
-                text = "Subtask",
+                text = uiText(R.string.label_subtask),
                 fontSize = EInkTheme.ModernDialog.titleFontSize,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.ModernDialog.titleColor
@@ -121,7 +123,7 @@ internal fun ChildTaskDialogContent(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "This is a subtask. To move it, use the parent task's Move option.",
+                text = uiText(R.string.writing_this_is_a_subtask_to_move_it_use),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray
             )
@@ -135,13 +137,13 @@ internal fun ChildTaskDialogContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 EinkSecondaryButton(
-                    text = "Cancel",
+                    text = uiText(R.string.label_cancel),
                     onClick = onDismiss,
                     width = 0.dp,
                     modifier = Modifier.weight(1f)
                 )
                 EinkSecondaryButton(
-                    text = "Delete",
+                    text = uiText(R.string.label_delete),
                     onClick = onDelete,
                     width = 0.dp,
                     modifier = Modifier.weight(1f)
@@ -149,14 +151,14 @@ internal fun ChildTaskDialogContent(
                 if (onEdit != null) {
                     if (onCopy == null) {
                         EinkPrimaryButton(
-                            text = "Edit",
+                            text = uiText(R.string.label_edit),
                             onClick = onEdit,
                             width = 0.dp,
                             modifier = Modifier.weight(1f)
                         )
                     } else {
                         EinkSecondaryButton(
-                            text = "Edit",
+                            text = uiText(R.string.label_edit),
                             onClick = onEdit,
                             width = 0.dp,
                             modifier = Modifier.weight(1f)
@@ -165,7 +167,7 @@ internal fun ChildTaskDialogContent(
                 }
                 if (onCopy != null) {
                     EinkPrimaryButton(
-                        text = "Copy",
+                        text = uiText(R.string.label_copy),
                         onClick = onCopy,
                         width = 0.dp,
                         modifier = Modifier.weight(1f)
@@ -185,7 +187,7 @@ fun ConfirmationDialog(
     title: String,
     message: String,
     confirmText: String,
-    cancelText: String = "Cancel",
+    cancelText: String = uiText(R.string.label_cancel),
     isDestructive: Boolean = false,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
@@ -216,7 +218,7 @@ internal fun ConfirmationDialogContent(
     title: String,
     message: String,
     confirmText: String,
-    cancelText: String = "Cancel",
+    cancelText: String = uiText(R.string.label_cancel),
     isDestructive: Boolean = false,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,

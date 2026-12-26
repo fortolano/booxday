@@ -1,10 +1,12 @@
 package com.boox.day.today
 
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import android.content.Context
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -35,6 +37,12 @@ class LastWrite(private val prefsName: String) {
         private const val KEY_FAIL = "last_fail_ms"
         private const val KEY_REASON = "last_fail_reason"
 
+        private fun failureLabel(reason: String): String = when (reason) {
+            "the folder can't be written to" -> uiText(R.string.message_the_folder_can_t_be_written_to)
+            "the note couldn't be saved" -> uiText(R.string.message_the_note_couldn_t_be_saved)
+            else -> reason
+        }
+
         /** The card's line: the newer of the last success and the last failure. */
         fun statusText(
             record: Record,
@@ -43,22 +51,22 @@ class LastWrite(private val prefsName: String) {
             nowMs: Long = System.currentTimeMillis(),
             zone: ZoneId = ZoneId.systemDefault()
         ): String = when {
-            record.okMs == 0L && record.failMs == 0L -> "Not $done yet"
+            record.okMs == 0L && record.failMs == 0L -> uiText(R.string.label_not_yet, done)
             record.failMs > record.okMs ->
-                "Last try failed ${whenText(record.failMs, nowMs, zone, use24Hour)}" + (record.failReason?.let { ": $it" } ?: "")
-            else -> "Last $done ${whenText(record.okMs, nowMs, zone, use24Hour)}"
+                uiText(R.string.planner_last_try_failed, whenText(record.failMs, nowMs, zone, use24Hour)) + (record.failReason?.let { uiText(R.string.label_failure_reason_suffix, failureLabel(it)) } ?: "")
+            else -> uiText(R.string.label_last, done, whenText(record.okMs, nowMs, zone, use24Hour))
         }
 
         /** "today at 18:05", "yesterday at 00:05", "on Mon 26 Oct at 09:00". */
         internal fun whenText(ms: Long, nowMs: Long, zone: ZoneId, use24Hour: Boolean): String {
             val time = Instant.ofEpochMilli(ms).atZone(zone)
             val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
-            val clock = time.format(DateTimeFormatter.ofPattern(if (use24Hour) "HH:mm" else "h:mm a", Locale.ENGLISH))
+            val clock = time.format(DisplayDates.dateTime(if (use24Hour) "HH:mm" else "h:mm a", Locale.ENGLISH))
             val day: LocalDate = time.toLocalDate()
             return when (day) {
-                today -> "today at $clock"
-                today.minusDays(1) -> "yesterday at $clock"
-                else -> "on ${time.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH))} at $clock"
+                today -> uiText(R.string.label_today_at, clock)
+                today.minusDays(1) -> uiText(R.string.label_yesterday_at, clock)
+                else -> uiText(R.string.label_on_at, time.format(DisplayDates.dateTime("EEE d MMM", Locale.ENGLISH)), clock)
             }
         }
     }

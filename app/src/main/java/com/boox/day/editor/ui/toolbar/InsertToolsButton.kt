@@ -1,5 +1,6 @@
 package com.boox.day.editor.ui.toolbar
 
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.LocalNestedPopupOffset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -99,7 +100,7 @@ fun InsertToolsButton(
                 setShowMenu(true)  // Show dropdown immediately
             },
             hasDropdown = true,
-            contentDescription = "Insert tools"
+            contentDescription = uiText(R.string.label_insert_tools)
         )
 
         if (showMenu) {
@@ -147,7 +148,7 @@ fun InsertMenuItems(
     // Image (working) - requires file permission for Boox Notes images
     InsertMenuItem(
         icon = R.drawable.image_inset_40px,
-        label = "Image",
+        label = uiText(R.string.label_image),
         enabled = true,
         onClick = {
             onImageInsert()
@@ -159,7 +160,7 @@ fun InsertMenuItems(
     // Background (working)
     InsertMenuItem(
         icon = R.drawable.background_grid_small_40px,
-        label = "Background",
+        label = uiText(R.string.label_background),
         enabled = true,
         onClick = {
             onBackgroundSelect()
@@ -172,7 +173,7 @@ fun InsertMenuItems(
     // Table (working)
     InsertMenuItemVector(
         icon = Icons.Default.TableChart,
-        label = "Table",
+        label = uiText(R.string.label_table),
         enabled = true,
         onClick = {
             onTableInsert()
@@ -183,7 +184,7 @@ fun InsertMenuItems(
     // Attachment (working) - requires file permission for linking files
     InsertMenuItem(
         icon = R.drawable.add_link_40px,
-        label = "Link File",
+        label = uiText(R.string.label_link_file),
         enabled = true,
         onClick = {
             onAttachmentInsert()
@@ -197,7 +198,7 @@ fun InsertMenuItems(
     // Text box (working) - insert empty text box for manual entry
     InsertMenuItem(
         icon = R.drawable.text_fields_48px,
-        label = "Text",
+        label = uiText(R.string.label_text),
         enabled = true,
         onClick = {
             onTextInsert()

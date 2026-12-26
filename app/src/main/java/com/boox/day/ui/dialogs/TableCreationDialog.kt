@@ -5,6 +5,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -107,7 +109,7 @@ fun TableCreationDialog(
                 ) {
                     Spacer(modifier = Modifier.width(44.dp))
                     Text(
-                        "Insert Table",
+                        uiText(R.string.label_insert_table),
                         fontWeight = FontWeight.SemiBold,
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         color = EInkTheme.ModernDialog.titleColor
@@ -120,7 +122,7 @@ fun TableCreationDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = uiText(R.string.label_close),
                             modifier = Modifier.size(24.dp),
                             tint = EInkTheme.Colors.darkGray
                         )
@@ -189,7 +191,7 @@ fun TableCreationDialog(
 
                         // Size indicator
                         Text(
-                            text = if (canInsert) "$selectedRows × $selectedCols" else "Select size",
+                            text = if (canInsert) "$selectedRows × $selectedCols" else uiText(R.string.label_select_size),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = if (selectedRows > 0) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (canInsert) EInkTheme.Colors.darkGray else EInkTheme.Colors.gray
@@ -200,17 +202,17 @@ fun TableCreationDialog(
                 // Border colour, cell colour and thickness
                 val options: @Composable () -> Unit = {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        TableOptionRow("Border Color") {
+                        TableOptionRow(uiText(R.string.label_border_color)) {
                             BORDER_COLORS.forEach { color ->
                                 ColorChoice(color, selectedBorderColor == color) { selectedBorderColor = color }
                             }
                         }
-                        TableOptionRow("Cell Color") {
+                        TableOptionRow(uiText(R.string.label_cell_color)) {
                             CELL_COLORS.forEach { color ->
                                 ColorChoice(color, selectedCellColor == color) { selectedCellColor = color }
                             }
                         }
-                        TableOptionRow("Border Thickness") {
+                        TableOptionRow(uiText(R.string.label_border_thickness)) {
                             THICKNESS_OPTIONS.forEach { thickness ->
                                 val isThicknessSelected = selectedThickness == thickness
                                 Box(
@@ -242,7 +244,7 @@ fun TableCreationDialog(
                 val preview: @Composable () -> Unit = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "Preview",
+                            text = uiText(R.string.label_preview),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.gray
                         )
@@ -281,7 +283,7 @@ fun TableCreationDialog(
                 // Insert button: the app's disabled look and the reason until a size is picked
                 val insert: @Composable () -> Unit = {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        if (!canInsert) DisabledReason("Pick a size in the grid first.")
+                        if (!canInsert) DisabledReason(uiText(R.string.dialog_pick_a_size_in_the_grid_first))
                         val shape = RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius)
                         Box(
                             modifier = Modifier
@@ -304,7 +306,7 @@ fun TableCreationDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Insert Table",
+                                uiText(R.string.label_insert_table),
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (canInsert) EInkTheme.Colors.white else EInkTheme.Button.disabledInk

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.ui.SnackConf
@@ -267,7 +268,7 @@ private fun TipSnackContent(message: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             painter = painterResource(R.drawable.lightbulb_40px),
-            contentDescription = "Tip",
+            contentDescription = uiText(R.string.label_tip),
             modifier = Modifier.size(20.dp),
             tint = Color.White
         )

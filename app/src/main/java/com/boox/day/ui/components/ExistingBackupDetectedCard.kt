@@ -28,11 +28,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.sync.BackupType
 import com.boox.day.sync.DriveBackupService
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -55,12 +57,12 @@ fun ExistingBackupDetectedCard(
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dateFormat = remember { SimpleDateFormat("MMMM d, yyyy", Locale.getDefault()) }
+    val dateFormat = remember { DisplayDates.simple("MMMM d, yyyy", Locale.getDefault()) }
     val formattedDate = remember(backupSummary.newestBackupDate) {
         if (backupSummary.newestBackupDate > 0) {
             dateFormat.format(Date(backupSummary.newestBackupDate))
         } else {
-            "Unknown date"
+            uiText(R.string.label_unknown_date)
         }
     }
 
@@ -120,7 +122,7 @@ private fun FreshInstallContent(
             modifier = Modifier.size(24.dp)
         )
         Text(
-            text = "Restore from Backup",
+            text = uiText(R.string.planner_restore_from_backup),
             fontSize = EInkTheme.Typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
@@ -128,7 +130,7 @@ private fun FreshInstallContent(
     }
 
     Text(
-        text = "We found an existing backup from your account:",
+        text = uiText(R.string.planner_we_found_an_existing_backup_from_your_account),
         fontSize = EInkTheme.Typography.bodyMedium,
         color = EInkTheme.Colors.darkGray
     )
@@ -149,7 +151,7 @@ private fun FreshInstallContent(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "Restore This Backup",
+            text = uiText(R.string.planner_restore_this_backup),
             fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.white
@@ -169,7 +171,7 @@ private fun FreshInstallContent(
                 .background(EInkTheme.Colors.lightGray)
         )
         Text(
-            text = "  OR  ",
+            text = uiText(R.string.label_or),
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.gray
         )
@@ -187,7 +189,7 @@ private fun FreshInstallContent(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "Start fresh and enable new backups:",
+            text = uiText(R.string.planner_start_fresh_and_enable_new_backups),
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.darkGray
         )
@@ -203,7 +205,7 @@ private fun FreshInstallContent(
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = "This will DELETE your existing backup files.",
+                text = uiText(R.string.planner_this_will_delete_your_existing_backup_files),
                 fontSize = EInkTheme.Typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.darkGray
@@ -219,7 +221,7 @@ private fun FreshInstallContent(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Enable New Backup (Overwrites Old)",
+                text = uiText(R.string.planner_enable_new_backup_overwrites_old),
                 fontSize = EInkTheme.Typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.darkGray
@@ -250,7 +252,7 @@ private fun HasDataContent(
             modifier = Modifier.size(24.dp)
         )
         Text(
-            text = "Existing Backup Detected",
+            text = uiText(R.string.planner_existing_backup_detected),
             fontSize = EInkTheme.Typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
@@ -258,7 +260,7 @@ private fun HasDataContent(
     }
 
     Text(
-        text = "We found backup files from a previous installation:",
+        text = uiText(R.string.planner_we_found_backup_files_from_a_previous_installation),
         fontSize = EInkTheme.Typography.bodyMedium,
         color = EInkTheme.Colors.darkGray
     )
@@ -287,14 +289,14 @@ private fun HasDataContent(
         )
         Column {
             Text(
-                text = "Enabling backup will REPLACE these files with your current data.",
+                text = uiText(R.string.planner_enabling_backup_will_replace_these_files_with_your),
                 fontSize = EInkTheme.Typography.bodySmall,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "This action cannot be undone.",
+                text = uiText(R.string.planner_this_action_cannot_be_undone),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
@@ -316,7 +318,7 @@ private fun HasDataContent(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Cancel",
+                text = uiText(R.string.label_cancel),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
@@ -333,7 +335,7 @@ private fun HasDataContent(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Enable Backup",
+                text = uiText(R.string.label_enable_backup),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.white
@@ -391,7 +393,7 @@ private fun BackupInfoBox(
                     .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Text(
-                    text = if (backupSummary.newestBackupType == BackupType.FULL_DATABASE) "FULL" else "JSON",
+                    text = if (backupSummary.newestBackupType == BackupType.FULL_DATABASE) uiText(R.string.label_full_2) else "JSON",
                     fontSize = EInkTheme.Typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (backupSummary.newestBackupType == BackupType.FULL_DATABASE)
@@ -412,14 +414,14 @@ private fun BackupInfoBox(
             ) {
                 backupSummary.memoPageCount?.let { count ->
                     Text(
-                        text = "\u2022 $count memo pages",
+                        text = uiText(R.string.planner_u2022_memo_pages, count),
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.darkGray
                     )
                 }
                 backupSummary.taskCount?.let { count ->
                     Text(
-                        text = "\u2022 $count tasks",
+                        text = uiText(R.string.label_u2022_tasks, count),
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.darkGray
                     )
@@ -427,7 +429,7 @@ private fun BackupInfoBox(
                 backupSummary.ocrPageCount?.let { count ->
                     if (count > 0) {
                         Text(
-                            text = "\u2022 $count OCR-indexed pages",
+                            text = uiText(R.string.planner_u2022_ocr_indexed_pages, count),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -437,7 +439,7 @@ private fun BackupInfoBox(
         } else {
             // For JSON backups without metadata
             Text(
-                text = "${backupSummary.totalBackupCount} backup(s) available",
+                text = uiText(R.string.planner_backup_s_available, backupSummary.totalBackupCount),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )

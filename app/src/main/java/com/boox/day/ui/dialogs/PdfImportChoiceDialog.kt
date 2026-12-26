@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.diagnostics.Log
 
@@ -27,11 +29,11 @@ fun PdfImportChoiceDialog(
     val pathTooLong = pathLength > 100
 
     ShowConfirmationDialog(
-        title = "Import PDF Background",
+        title = uiText(R.string.dialog_import_pdf_background),
         content = {
             Column {
                 Text(
-                    text = "Do you want to copy or observe the PDF?",
+                    text = uiText(R.string.dialog_do_you_want_to_copy_or_observe_the),
                     fontWeight = FontWeight.Bold,
                     fontSize = EInkTheme.PopupOverlay.titleFontSize,
                     color = EInkTheme.PopupOverlay.titleColor
@@ -40,13 +42,13 @@ fun PdfImportChoiceDialog(
 
                 // --- Observe Option ---
                 Text(
-                    text = "• Observe:",
+                    text = uiText(R.string.label_observe),
                     fontWeight = FontWeight.SemiBold,
                     fontSize = EInkTheme.Typography.bodyLarge,
                     color = EInkTheme.Colors.primary
                 )
                 Text(
-                    text = "The app will link to the original file. This is useful for files that change often (e.g., from cloud services or LaTeX).",
+                    text = uiText(R.string.dialog_the_app_will_link_to_the_original_file),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary
                 )
@@ -54,7 +56,7 @@ fun PdfImportChoiceDialog(
                 if (pathTooLong) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Warning: The file path is very long ($pathLength characters). Observing may fail on some systems.",
+                        text = uiText(R.string.dialog_warning_the_file_path_is_very_long_characters, pathLength),
                         color = MaterialTheme.colors.error, // Use theme's error color for emphasis
                         fontWeight = FontWeight.Bold,
                         fontSize = EInkTheme.Typography.bodyLarge
@@ -65,13 +67,13 @@ fun PdfImportChoiceDialog(
 
                 // --- Copy Option ---
                 Text(
-                    text = "• Copy:",
+                    text = uiText(R.string.label_copy_2),
                     fontWeight = FontWeight.SemiBold,
                     fontSize = EInkTheme.Typography.bodyLarge,
                     color = EInkTheme.Colors.primary
                 )
                 Text(
-                    text = "The app will make its own copy of the file. Use this for safe, static storage.",
+                    text = uiText(R.string.dialog_the_app_will_make_its_own_copy_of),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary
                 )
@@ -80,7 +82,7 @@ fun PdfImportChoiceDialog(
         onConfirm = { onCopy(uri) },
         onCancel = { onObserve(uri) },
         onDismiss = { onDismiss() },
-        confirmButtonText = "Copy",
-        cancelButtonText = "Observe"
+        confirmButtonText = uiText(R.string.label_copy),
+        cancelButtonText = uiText(R.string.label_observe_2)
     )
 }

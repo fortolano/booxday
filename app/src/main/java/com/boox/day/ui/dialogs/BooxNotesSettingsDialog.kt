@@ -60,6 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.BooxNoteRepository
 import com.boox.day.data.db.CalendarEventRepository
 import com.boox.day.data.db.SmartLinkEventRepository
@@ -228,7 +230,7 @@ fun BooxNotesSettingsDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "BOOX Notes & Search",
+                            text = uiText(R.string.planner_boox_notes_search),
                             fontSize = EInkTheme.BooxNotes.titleFontSize,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.primary,
@@ -246,7 +248,7 @@ fun BooxNotesSettingsDialog(
                             shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                         ) {
                             Text(
-                                text = "Close",
+                                text = uiText(R.string.label_close),
                                 fontSize = EInkTheme.Typography.button,
                                 fontWeight = FontWeight.Medium
                             )
@@ -276,7 +278,7 @@ fun BooxNotesSettingsDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Boox Notes",
+                                text = uiText(R.string.label_boox_notes),
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = if (isSetup) FontWeight.Bold else FontWeight.Medium,
                                 color = if (isSetup) EInkTheme.Selection.foreground else EInkTheme.Colors.primary
@@ -297,7 +299,7 @@ fun BooxNotesSettingsDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Handwriting Search",
+                                text = uiText(R.string.label_handwriting_search),
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = if (!isSetup) FontWeight.Bold else FontWeight.Medium,
                                 color = if (!isSetup) EInkTheme.Selection.foreground else EInkTheme.Colors.primary
@@ -410,7 +412,7 @@ internal fun BooxNotesSetupContent(
     onSeeNotes: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)) {
-        SetupPlaceStep(number = 1, done = hasPermission, title = "Let BooxDay see your notes") {
+        SetupPlaceStep(number = 1, done = hasPermission, title = uiText(R.string.dialog_let_booxday_see_your_notes)) {
             if (hasPermission) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -419,25 +421,25 @@ internal fun BooxNotesSetupContent(
                 ) {
                     SetupStepText(
                         text = when {
-                            scanning -> "Checking for notes…"
+                            scanning -> uiText(R.string.dialog_checking_for_notes)
                             noteCount == null -> ""
-                            !notesReady -> "Ready. Tap Check Now to load your notes."
-                            else -> "${plural(noteCount, "note")} found."
+                            !notesReady -> uiText(R.string.dialog_ready_tap_check_now_to_load_your_notes)
+                            else -> uiText(R.string.label_found_2, plural(noteCount, uiText(R.string.label_note_2)))
                         },
                         modifier = Modifier.weight(1f)
                     )
-                    EinkSecondaryButton(text = "Check Now", onClick = onCheckNow, enabled = !scanning)
+                    EinkSecondaryButton(text = uiText(R.string.label_check_now), onClick = onCheckNow, enabled = !scanning)
                 }
             } else {
                 SetupStepText(
                     if (BooxNotesAccess.usesRuntimePermission) {
-                        "BooxDay reads your Boox notes from the tablet's storage, so they show on the days you wrote them. Allow storage access when Android asks."
+                        uiText(R.string.dialog_booxday_reads_your_boox_notes_from_the_tablet)
                     } else {
-                        "BooxDay reads your Boox notes from the tablet's storage, so they show on the days you wrote them. On the next screen, turn on Allow access to manage all files, then come back."
+                        uiText(R.string.dialog_booxday_reads_your_boox_notes_from_the_tablet_2)
                     }
                 )
                 ActionButton(
-                    text = if (BooxNotesAccess.usesRuntimePermission) "Allow Access" else "Open Android Settings",
+                    text = if (BooxNotesAccess.usesRuntimePermission) uiText(R.string.label_allow_access) else uiText(R.string.dialog_open_android_settings),
                     onClick = onRequestAccess,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -445,33 +447,33 @@ internal fun BooxNotesSetupContent(
         }
 
         val calendarReady = calendarState == SmartLinkPreflightState.READY || calendarState == SmartLinkPreflightState.LOCAL_ONLY_READY
-        SetupPlaceStep(number = 2, done = calendarReady, title = "Connect a calendar") {
+        SetupPlaceStep(number = 2, done = calendarReady, title = uiText(R.string.dialog_connect_a_calendar)) {
             SetupStepText(
                 when (calendarState) {
                     null -> ""
                     SmartLinkPreflightState.READY, SmartLinkPreflightState.LOCAL_ONLY_READY ->
-                        "Your events are ready to match. New notes may link themselves when the match is strong."
-                    SmartLinkPreflightState.ACCOUNTS_CONNECTED_BUT_NO_SYNCED_EVENTS -> "Your account is connected, but no events have synced yet."
-                    SmartLinkPreflightState.NO_ELIGIBLE_TIMED_EVENTS -> "Every event is all-day. Notes are matched to events with a start time."
-                    else -> "Notes are matched to calendar events. You can still read your notes without one."
+                        uiText(R.string.dialog_your_events_are_ready_to_match_new_notes)
+                    SmartLinkPreflightState.ACCOUNTS_CONNECTED_BUT_NO_SYNCED_EVENTS -> uiText(R.string.dialog_your_account_is_connected_but_no_events_have)
+                    SmartLinkPreflightState.NO_ELIGIBLE_TIMED_EVENTS -> uiText(R.string.dialog_every_event_is_all_day_notes_are_matched)
+                    else -> uiText(R.string.dialog_notes_are_matched_to_calendar_events_you_can)
                 }
             )
             if (calendarState != null && !calendarReady) {
                 EinkSecondaryButton(
-                    text = "Open Calendar Accounts",
+                    text = uiText(R.string.dialog_open_calendar_accounts),
                     onClick = onOpenCalendarAccounts,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         }
 
-        SetupPlaceStep(number = 3, done = ocrOn, title = "Read my handwriting (optional)") {
+        SetupPlaceStep(number = 3, done = ocrOn, title = uiText(R.string.dialog_read_my_handwriting_optional)) {
             SetupStepText(
                 when {
-                    ocrOn && !aiOn -> "On, paused: AI Features is off."
-                    ocrOn && !hasKey -> "On, waiting for a key."
-                    ocrOn -> "On. Pages are read while the tablet is idle."
-                    else -> "Search the words in your notes and get better suggestions. Pages are read by AI on your OpenRouter account."
+                    ocrOn && !aiOn -> uiText(R.string.dialog_on_paused_ai_features_is_off)
+                    ocrOn && !hasKey -> uiText(R.string.dialog_on_waiting_for_a_key)
+                    ocrOn -> uiText(R.string.dialog_on_pages_are_read_while_the_tablet_is)
+                    else -> uiText(R.string.dialog_search_the_words_in_your_notes_and_get)
                 }
             )
             Row(
@@ -479,13 +481,13 @@ internal fun BooxNotesSetupContent(
                 horizontalArrangement = Arrangement.spacedBy(EInkTheme.Button.spacing)
             ) {
                 EinkSecondaryButton(
-                    text = "Details",
+                    text = uiText(R.string.label_details),
                     onClick = { BooxNotesPlaces.settingsPage = BooxNotesPlaces.SettingsPage.HANDWRITING },
                     modifier = Modifier.weight(1f)
                 )
                 if (!ocrOn) {
                     EinkSecondaryButton(
-                        text = "Turn On…",
+                        text = uiText(R.string.label_turn_on),
                         onClick = { com.boox.day.ui.AiKeyGate.withKey(onTurnOnReading) },
                         modifier = Modifier.weight(1f)
                     )
@@ -494,7 +496,7 @@ internal fun BooxNotesSetupContent(
         }
 
         ActionButton(
-            text = "See My Notes",
+            text = uiText(R.string.dialog_see_my_notes),
             onClick = onSeeNotes,
             enabled = hasPermission,
             modifier = Modifier.fillMaxWidth()
@@ -528,7 +530,7 @@ private fun SetupPlaceStep(
                 contentAlignment = Alignment.Center
             ) {
                 if (done) {
-                    Icon(Icons.Default.Check, contentDescription = "Done", tint = EInkTheme.Colors.background, modifier = Modifier.size(20.dp))
+                    Icon(Icons.Default.Check, contentDescription = uiText(R.string.label_done), tint = EInkTheme.Colors.background, modifier = Modifier.size(20.dp))
                 } else {
                     Text(text = "$number", fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
                 }
@@ -607,7 +609,7 @@ internal fun OcrSettingsSection(
     }
 
     Text(
-        text = "BooxDay reads your handwritten pages with AI, so you can search them and notes can be matched to events by what they say.",
+        text = uiText(R.string.dialog_booxday_reads_your_handwritten_pages_with_ai_so),
         fontSize = EInkTheme.Preferences.explanationFontSize,
         color = EInkTheme.Colors.darkGray
     )
@@ -632,12 +634,12 @@ internal fun OcrSettingsSection(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Search,
-                        contentDescription = "OCR unavailable",
+                        contentDescription = uiText(R.string.label_ocr_unavailable),
                         modifier = Modifier.size(20.dp),
                         tint = EInkTheme.Colors.darkGray
                     )
                     Text(
-                        text = "OpenRouter Key Needed",
+                        text = uiText(R.string.dialog_openrouter_key_needed),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = EInkTheme.Colors.darkGray
@@ -645,7 +647,7 @@ internal fun OcrSettingsSection(
                 }
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacingSmall))
                 Text(
-                    text = "Pages are read by AI on your own OpenRouter key. Add one in AI Settings to read new pages. Pages already read stay searchable, and suggestions still work.",
+                    text = uiText(R.string.dialog_pages_are_read_by_ai_on_your_own),
                     fontSize = EInkTheme.Preferences.explanationFontSize,
                     color = EInkTheme.Colors.gray
                 )
@@ -658,9 +660,9 @@ internal fun OcrSettingsSection(
     // Show warning when indexing is disabled (safety net for edge cases)
     if (!ocrSettings.enabled) {
         val warningText = if (hasBooxAccess) {
-            "Turn this on to search your memos, tasks and Boox Notes."
+            uiText(R.string.dialog_turn_this_on_to_search_your_memos_tasks)
         } else {
-            "Turn this on to search your memos and tasks. Boox Notes pages are included once file access is allowed."
+            uiText(R.string.dialog_turn_this_on_to_search_your_memos_and)
         }
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -676,7 +678,7 @@ internal fun OcrSettingsSection(
             ) {
                 Icon(
                     imageVector = Icons.Default.Warning,
-                    contentDescription = "Setup incomplete",
+                    contentDescription = uiText(R.string.label_setup_incomplete),
                     modifier = Modifier.size(20.dp),
                     tint = EInkTheme.Colors.primary
                 )
@@ -692,11 +694,11 @@ internal fun OcrSettingsSection(
 
     // OCR Enable toggle
     SettingCard(
-        title = "Read my handwriting",
+        title = uiText(R.string.dialog_read_my_handwriting),
         description = if (isStandaloneWithoutOcrKey) {
-            "Reads pages with AI on your OpenRouter key, while AI Features is on: add a key in AI Settings"
+            uiText(R.string.dialog_reads_pages_with_ai_on_your_openrouter_key)
         } else {
-            "Reads notes, memos and tasks while the tablet is idle"
+            uiText(R.string.dialog_reads_notes_memos_and_tasks_while_the_tablet)
         }
     ) {
         Row(
@@ -707,11 +709,11 @@ internal fun OcrSettingsSection(
             Text(
                 text = when {
                     // Oct 2026: AI Features off pauses page reading (UnifiedOcrPipeline.aiReadWaitReason)
-                    ocrSettings.enabled && !GlobalAppSettings.current.aiEnabled -> "On, paused: AI Features is off"
-                    isStandaloneWithoutOcrKey && ocrSettings.enabled -> "On, waiting for a key"
-                    isStandaloneWithoutOcrKey -> "Off, needs a key"
-                    ocrSettings.enabled -> "On"
-                    else -> "Off"
+                    ocrSettings.enabled && !GlobalAppSettings.current.aiEnabled -> uiText(R.string.dialog_on_paused_ai_features_is_off_2)
+                    isStandaloneWithoutOcrKey && ocrSettings.enabled -> uiText(R.string.dialog_on_waiting_for_a_key_2)
+                    isStandaloneWithoutOcrKey -> uiText(R.string.dialog_off_needs_a_key)
+                    ocrSettings.enabled -> uiText(R.string.label_on_4)
+                    else -> uiText(R.string.label_off_2)
                 },
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray
@@ -739,7 +741,7 @@ internal fun OcrSettingsSection(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "Loading stats...",
+                text = uiText(R.string.label_loading_stats),
                 fontSize = EInkTheme.Preferences.explanationFontSize,
                 color = EInkTheme.Colors.gray
             )
@@ -766,7 +768,7 @@ internal fun OcrSettingsSection(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         imageVector = Icons.Default.Description,
-                        contentDescription = "Notes",
+                        contentDescription = uiText(R.string.label_notes_2),
                         modifier = Modifier.size(20.dp),
                         tint = EInkTheme.Colors.darkGray
                     )
@@ -778,7 +780,7 @@ internal fun OcrSettingsSection(
                         color = EInkTheme.Colors.darkGray
                     )
                     Text(
-                        text = "Note pages read",
+                        text = uiText(R.string.dialog_note_pages_read),
                         fontSize = EInkTheme.Preferences.subLabelFontSize,
                         color = EInkTheme.Colors.gray
                     )
@@ -788,7 +790,7 @@ internal fun OcrSettingsSection(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         imageVector = Icons.Default.Edit,
-                        contentDescription = "Memos",
+                        contentDescription = uiText(R.string.label_memos_2),
                         modifier = Modifier.size(20.dp),
                         tint = EInkTheme.Colors.darkGray
                     )
@@ -800,7 +802,7 @@ internal fun OcrSettingsSection(
                         color = EInkTheme.Colors.darkGray
                     )
                     Text(
-                        text = "Memo pages read",
+                        text = uiText(R.string.dialog_memo_pages_read),
                         fontSize = EInkTheme.Preferences.subLabelFontSize,
                         color = EInkTheme.Colors.gray
                     )
@@ -810,7 +812,7 @@ internal fun OcrSettingsSection(
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         imageVector = Icons.Default.CheckBox,
-                        contentDescription = "Tasks",
+                        contentDescription = uiText(R.string.label_tasks_2),
                         modifier = Modifier.size(20.dp),
                         tint = EInkTheme.Colors.darkGray
                     )
@@ -822,7 +824,7 @@ internal fun OcrSettingsSection(
                         color = EInkTheme.Colors.darkGray
                     )
                     Text(
-                        text = "Task pages read",
+                        text = uiText(R.string.dialog_task_pages_read),
                         fontSize = EInkTheme.Preferences.subLabelFontSize,
                         color = EInkTheme.Colors.gray
                     )
@@ -846,7 +848,7 @@ internal fun OcrSettingsSection(
                         color = EInkTheme.Colors.darkGray
                     )
                     Text(
-                        text = "Pages read",
+                        text = uiText(R.string.label_pages_read),
                         fontSize = EInkTheme.Preferences.infoLabelFontSize,
                         color = EInkTheme.Colors.gray
                     )
@@ -860,7 +862,7 @@ internal fun OcrSettingsSection(
                         color = EInkTheme.Colors.darkGray
                     )
                     Text(
-                        text = "Waiting",
+                        text = uiText(R.string.label_waiting),
                         fontSize = EInkTheme.Preferences.infoLabelFontSize,
                         color = EInkTheme.Colors.gray
                     )
@@ -874,7 +876,7 @@ internal fun OcrSettingsSection(
                         color = EInkTheme.Colors.darkGray
                     )
                     Text(
-                        text = "Failed",
+                        text = uiText(R.string.label_failed),
                         fontSize = EInkTheme.Preferences.infoLabelFontSize,
                         color = EInkTheme.Colors.gray
                     )
@@ -884,9 +886,9 @@ internal fun OcrSettingsSection(
             // AI page reads on the user's OpenRouter credit (Oct 2026): about $0.0005 a page
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "AI page reads this month: $aiReadsUsed of ${OcrQuotaManager.MONTHLY_AI_READ_LIMIT}, " +
-                    "about \$" + String.format(java.util.Locale.US, "%.2f", aiReadsUsed * 0.0005) +
-                    " of your OpenRouter credit",
+                text = uiText(R.string.dialog_ai_page_reads_this_month_of, aiReadsUsed, OcrQuotaManager.MONTHLY_AI_READ_LIMIT) +
+                    uiText(R.string.label_about_3) + String.format(java.util.Locale.US, "%.2f", aiReadsUsed * 0.0005) +
+                    uiText(R.string.dialog_of_your_openrouter_credit),
                 fontSize = EInkTheme.Preferences.explanationFontSize,
                 color = EInkTheme.Colors.darkGray
             )
@@ -904,7 +906,7 @@ internal fun OcrSettingsSection(
             // Index Now button
             if (onIndexNow != null) {
                 EinkSecondaryButton(
-                    text = if (isProcessing) "Reading…" else "Read Now",
+                    text = if (isProcessing) uiText(R.string.label_reading_2) else uiText(R.string.label_read_now),
                     onClick = { if (!isProcessing) onIndexNow() },
                     enabled = !isProcessing && indexingControlsEnabled,
                     modifier = Modifier.weight(1f)
@@ -914,7 +916,7 @@ internal fun OcrSettingsSection(
             // Clear Index button (asks first)
             if (onClearIndex != null) {
                 EinkSecondaryButton(
-                    text = "Clear Read Text",
+                    text = uiText(R.string.dialog_clear_read_text),
                     onClick = { if (!isProcessing) showClearIndexConfirmation = true },
                     enabled = !isProcessing && indexingControlsEnabled,
                     modifier = Modifier.weight(1f)
@@ -940,22 +942,22 @@ internal fun OcrSettingsSection(
             text = when {
                 isProcessing -> {
                     // processingState is guaranteed non-null when isProcessing is true
-                    val source = processingState!!.currentSource ?: "Processing"
-                    "$source • Page ${processingState.currentPage}/${processingState.totalPages}"
+                    val source = processingState!!.currentSource ?: uiText(R.string.label_processing_2)
+                    uiText(R.string.label_page_4, source, processingState.currentPage, processingState.totalPages)
                 }
                 ocrStats != null && ocrStats!!.totalPending == 0 && ocrStats!!.totalIndexed > 0 -> {
                     // Index is complete - show friendly message
-                    "All pages read • New pages are read while the tablet is idle"
+                    uiText(R.string.dialog_all_pages_read_new_pages_are_read_while)
                 }
                 indexingWaitsFor != null && ocrStats != null && ocrStats!!.totalPending > 0 -> {
                     // Pages wait for internet, OpenRouter, a key or credit (Oct 2026)
-                    "Waiting: ${indexingWaitsFor!!.shortText} • ${ocrStats!!.totalPending} items will be read later"
+                    uiText(R.string.dialog_waiting_items_will_be_read_later, indexingWaitsFor!!.shortText, ocrStats!!.totalPending)
                 }
                 ocrStats != null && ocrStats!!.totalPending > 0 -> {
                     // Items pending
-                    "${ocrStats!!.totalPending} items waiting • Read while the tablet is idle"
+                    uiText(R.string.dialog_items_waiting_read_while_the_tablet_is_idle, ocrStats!!.totalPending)
                 }
-                else -> "Pages are read while the tablet is idle"
+                else -> uiText(R.string.dialog_pages_are_read_while_the_tablet_is_idle)
             },
             fontSize = EInkTheme.Preferences.infoLabelFontSize,
             color = EInkTheme.Colors.gray
@@ -1010,7 +1012,7 @@ private fun ClearIndexConfirmationPopup(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
                 Text(
-                    text = "Clear Read Text?",
+                    text = uiText(R.string.dialog_clear_read_text_2),
                     fontSize = EInkTheme.Typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary,
@@ -1020,10 +1022,10 @@ private fun ClearIndexConfirmationPopup(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacingLarge))
 
                 Text(
-                    text = "This removes what BooxDay has read from your handwritten pages:\n\n" +
-                            "• Recognized text from your handwriting\n" +
-                            "• Discovered keywords and topics\n" +
-                            "• Smart summaries and insights",
+                    text = uiText(R.string.dialog_this_removes_what_booxday_has_read_from_your) +
+                            uiText(R.string.dialog_recognized_text_from_your_handwriting_n) +
+                            uiText(R.string.dialog_discovered_keywords_and_topics_n) +
+                            uiText(R.string.dialog_smart_summaries_and_insights),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary,
                     textAlign = TextAlign.Start,
@@ -1033,7 +1035,7 @@ private fun ClearIndexConfirmationPopup(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
                 Text(
-                    text = "Your notes and drawings are safe. Only the read text is cleared, and you can read the pages again with Read Now.",
+                    text = uiText(R.string.dialog_your_notes_and_drawings_are_safe_only_the),
                     fontSize = EInkTheme.Preferences.explanationFontSize,
                     color = EInkTheme.Colors.darkGray,
                     textAlign = TextAlign.Center
@@ -1046,9 +1048,9 @@ private fun ClearIndexConfirmationPopup(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                 ) {
-                    EinkSecondaryButton(text = "Cancel", onClick = onDismiss, modifier = Modifier.weight(1f))
+                    EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onDismiss, modifier = Modifier.weight(1f))
                     // The confirmation's only action, so it may sit on the right (DIALOG_RULEBOOK rule 5)
-                    ActionButton(text = "Clear Read Text", onClick = onConfirm, modifier = Modifier.weight(1f))
+                    ActionButton(text = uiText(R.string.dialog_clear_read_text), onClick = onConfirm, modifier = Modifier.weight(1f))
                 }
             }
         }

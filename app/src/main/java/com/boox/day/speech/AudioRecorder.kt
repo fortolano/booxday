@@ -7,6 +7,8 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.util.Base64
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -184,7 +186,7 @@ class AudioRecorder(private val context: Context) {
         Log.i(TAG, "████ Checking permission...")
         if (!isAvailable(context)) {
             Log.e(TAG, "████ Permission NOT granted!")
-            _state.value = State.Error("Audio permission not granted")
+            _state.value = State.Error(uiText(R.string.writing_audio_permission_not_granted))
             return false
         }
         Log.i(TAG, "████ Permission granted ✓")
@@ -206,7 +208,7 @@ class AudioRecorder(private val context: Context) {
             Log.i(TAG, "████ minBufferSize = $minBufferSize")
             if (minBufferSize == AudioRecord.ERROR || minBufferSize == AudioRecord.ERROR_BAD_VALUE) {
                 Log.e(TAG, "████ Failed to calculate buffer size!")
-                _state.value = State.Error("Failed to calculate buffer size")
+                _state.value = State.Error(uiText(R.string.writing_failed_to_calculate_buffer_size))
                 return false
             }
 
@@ -227,7 +229,7 @@ class AudioRecorder(private val context: Context) {
 
             if (recorder.state != AudioRecord.STATE_INITIALIZED) {
                 Log.e(TAG, "████ AudioRecord NOT initialized! state=${recorder.state}")
-                _state.value = State.Error("Failed to initialize AudioRecord")
+                _state.value = State.Error(uiText(R.string.writing_failed_to_initialize_audiorecord))
                 recorder.release()
                 audioRecord = null
                 return false
@@ -252,7 +254,7 @@ class AudioRecorder(private val context: Context) {
             // ═══════════════════════════════════════════════════════════════════
             if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 Log.e(TAG, "████ AudioRecord.startRecording() FAILED! recordingState is ${recorder.recordingState}, expected RECORDSTATE_RECORDING (3)")
-                _state.value = State.Error("Microphone busy or unavailable")
+                _state.value = State.Error(uiText(R.string.writing_microphone_busy_or_unavailable))
                 recorder.release()
                 audioRecord = null
                 return false
@@ -291,7 +293,7 @@ class AudioRecorder(private val context: Context) {
                                 consecutiveReadErrors >= 5
                             ) {
                                 Log.e(TAG, "Fatal AudioRecord read error ($readCount, consecutive=$consecutiveReadErrors)")
-                                _state.value = State.Error("Microphone stopped responding")
+                                _state.value = State.Error(uiText(R.string.writing_microphone_stopped_responding))
                                 break
                             }
                             continue
@@ -398,11 +400,11 @@ class AudioRecorder(private val context: Context) {
             return true
         } catch (e: SecurityException) {
             Log.e(TAG, "Security exception starting recording", e)
-            _state.value = State.Error("Permission denied")
+            _state.value = State.Error(uiText(R.string.label_permission_denied))
             return false
         } catch (e: Exception) {
             Log.e(TAG, "Error starting recording", e)
-            _state.value = State.Error("Failed to start recording: ${e.javaClass.simpleName}")
+            _state.value = State.Error(uiText(R.string.writing_failed_to_start_recording, e.javaClass.simpleName))
             return false
         }
     }
@@ -471,7 +473,7 @@ class AudioRecorder(private val context: Context) {
             return base64
         } catch (e: Exception) {
             Log.e(TAG, "Error stopping recording", e)
-            _state.value = State.Error("Failed to process audio: ${e.message}")
+            _state.value = State.Error(uiText(R.string.writing_failed_to_process_audio, e.message))
             return null
         }
     }

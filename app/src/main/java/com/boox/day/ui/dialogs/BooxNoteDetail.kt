@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.booxnotes.BooxNotePreviewResult
 import com.boox.day.booxnotes.CrossDayLinkSuggestion
 import com.boox.day.booxnotes.LinkConfidence
@@ -102,7 +104,7 @@ internal fun BooxNotePane(
     if (note == null) {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
             Text(
-                text = "Select a note",
+                text = uiText(R.string.dialog_select_a_note),
                 fontSize = EInkTheme.Typography.bodyLarge,
                 color = EInkTheme.Colors.darkGray
             )
@@ -118,7 +120,7 @@ internal fun BooxNotePane(
             bar()
         } else {
             Text(
-                text = note.title.ifBlank { "Untitled note" },
+                text = note.title.ifBlank { uiText(R.string.label_untitled_note_2) },
                 fontSize = theme.paneTitleFontSize,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary,
@@ -174,7 +176,7 @@ internal fun PageRow(
         }
         Spacer(modifier = Modifier.weight(1f))
         if (onOpenInBooxNotes != null) {
-            EinkSecondaryButton(text = "Open in Notes App", onClick = onOpenInBooxNotes, width = 156.dp)
+            EinkSecondaryButton(text = uiText(R.string.dialog_open_in_notes_app), onClick = onOpenInBooxNotes, width = 156.dp)
         }
     }
 }
@@ -198,7 +200,7 @@ private fun NoteLinkZone(note: BooxNoteIndex, link: NoteLinkUi, actions: NoteLin
         when (link) {
             is NoteLinkUi.Suggested -> {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ZoneLabel(icon = Icons.Default.Star, tint = ScreenColour.starTint, text = "Is this the event?", modifier = Modifier.weight(1f))
+                    ZoneLabel(icon = Icons.Default.Star, tint = ScreenColour.starTint, text = uiText(R.string.dialog_is_this_the_event), modifier = Modifier.weight(1f))
                     ConfidenceTag(link.suggestion.confidence)
                 }
                 val event = link.suggestion.event
@@ -206,53 +208,53 @@ private fun NoteLinkZone(note: BooxNoteIndex, link: NoteLinkUi, actions: NoteLin
                 ZoneText(listOfNotNull(eventWhen(event, withDay = true), link.reason).joinToString(" · "), lines = 2)
                 Spacer(modifier = Modifier.weight(1f))
                 ZoneButtons {
-                    EinkSecondaryButton(text = "Other Event…", onClick = actions.onChooseEvent, modifier = Modifier.weight(1.3f))
+                    EinkSecondaryButton(text = uiText(R.string.label_other_event), onClick = actions.onChooseEvent, modifier = Modifier.weight(1.3f))
                     if (actions.undo != null) {
-                        EinkSecondaryButton(text = "Undo", onClick = actions.undo, modifier = Modifier.weight(1f))
+                        EinkSecondaryButton(text = uiText(R.string.label_undo_2), onClick = actions.undo, modifier = Modifier.weight(1f))
                     } else {
-                        EinkSecondaryButton(text = "Reject", onClick = { actions.onReject(link.suggestion) }, modifier = Modifier.weight(1f))
+                        EinkSecondaryButton(text = uiText(R.string.label_reject), onClick = { actions.onReject(link.suggestion) }, modifier = Modifier.weight(1f))
                     }
-                    ActionButton(text = "Link", onClick = { actions.onLink(link.suggestion) }, modifier = Modifier.weight(1f))
+                    ActionButton(text = uiText(R.string.label_link_2), onClick = { actions.onLink(link.suggestion) }, modifier = Modifier.weight(1f))
                 }
             }
 
             is NoteLinkUi.Linked -> {
-                ZoneLabel(icon = Icons.Default.Link, text = "Linked to")
+                ZoneLabel(icon = Icons.Default.Link, text = uiText(R.string.label_linked_to))
                 val event = link.event
                 if (event != null) {
                     ZoneTitle(event.title)
                     ZoneText(listOfNotNull(eventWhen(event, withDay = true), eventRelationToNote(note, event)).joinToString(" · "))
                 } else {
-                    ZoneText("An event that is no longer in your calendar")
+                    ZoneText(uiText(R.string.dialog_an_event_that_is_no_longer_in_your))
                 }
-                if (!link.byUser) ZoneText("Linked automatically", muted = true)
+                if (!link.byUser) ZoneText(uiText(R.string.label_linked_automatically), muted = true)
                 Spacer(modifier = Modifier.weight(1f))
                 ZoneButtons {
                     if (actions.undo != null) {
-                        EinkSecondaryButton(text = "Undo", onClick = actions.undo, modifier = Modifier.weight(1f))
+                        EinkSecondaryButton(text = uiText(R.string.label_undo_2), onClick = actions.undo, modifier = Modifier.weight(1f))
                     } else {
-                        EinkSecondaryButton(text = "Unlink", onClick = actions.onUnlink, modifier = Modifier.weight(1f))
+                        EinkSecondaryButton(text = uiText(R.string.label_unlink), onClick = actions.onUnlink, modifier = Modifier.weight(1f))
                     }
-                    EinkSecondaryButton(text = "Change Event…", onClick = actions.onChooseEvent, modifier = Modifier.weight(1f))
+                    EinkSecondaryButton(text = uiText(R.string.label_change_event), onClick = actions.onChooseEvent, modifier = Modifier.weight(1f))
                 }
             }
 
             NoteLinkUi.Checking, is NoteLinkUi.NotLinked -> {
-                ZoneLabel(icon = null, text = "Not linked")
+                ZoneLabel(icon = null, text = uiText(R.string.label_not_linked))
                 val late = actions.lateSuggestion
                 when {
                     late != null -> LateSuggestionLine(late, actions.onShowLate)
                     link is NoteLinkUi.NotLinked -> ZoneText(
-                        if (link.sameDayEventCount > 0) "No suggestion" else "No events on ${formatDayShort(note.originalDate)}"
+                        if (link.sameDayEventCount > 0) uiText(R.string.label_no_suggestion) else uiText(R.string.dialog_no_events_on, formatDayShort(note.originalDate))
                     )
-                    else -> ZoneText("Looking for a suggestion…", muted = true)
+                    else -> ZoneText(uiText(R.string.dialog_looking_for_a_suggestion), muted = true)
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 ZoneButtons {
                     if (actions.undo != null) {
-                        EinkSecondaryButton(text = "Undo", onClick = actions.undo, modifier = Modifier.weight(1f))
+                        EinkSecondaryButton(text = uiText(R.string.label_undo_2), onClick = actions.undo, modifier = Modifier.weight(1f))
                     }
-                    EinkSecondaryButton(text = "Choose Event…", onClick = actions.onChooseEvent, modifier = Modifier.weight(1f))
+                    EinkSecondaryButton(text = uiText(R.string.label_choose_event), onClick = actions.onChooseEvent, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -268,7 +270,7 @@ private fun LateSuggestionLine(title: String, onShow: () -> Unit) {
     ) {
         Icon(Icons.Default.Star, contentDescription = null, tint = ScreenColour.starTint, modifier = Modifier.size(18.dp))
         Text(
-            text = "Suggested: $title",
+            text = uiText(R.string.label_suggested_2, title),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary,
             maxLines = 1,
@@ -276,7 +278,7 @@ private fun LateSuggestionLine(title: String, onShow: () -> Unit) {
             modifier = Modifier.weight(1f)
         )
         Text(
-            text = "Show",
+            text = uiText(R.string.label_show),
             fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary,
@@ -372,10 +374,10 @@ internal fun NotePageView(
             contentAlignment = Alignment.Center
         ) {
             when {
-                page.loading -> PageMessage("Loading page…")
+                page.loading -> PageMessage(uiText(R.string.label_loading_page))
                 imageBitmap != null -> Image(
                     bitmap = imageBitmap,
-                    contentDescription = "Note page. Tap to read it full size.",
+                    contentDescription = uiText(R.string.dialog_note_page_tap_to_read_it_full_size),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxSize()
@@ -404,7 +406,7 @@ internal fun NotePageView(
 
 /** Plain words: this is a note with no pages, or a page that can't be drawn */
 private fun pageUnavailableText(result: BooxNotePreviewResult?): String =
-    if (result?.totalPages == 0) "This note has no pages yet." else "This page can't be shown."
+    if (result?.totalPages == 0) uiText(R.string.dialog_this_note_has_no_pages_yet) else uiText(R.string.dialog_this_page_can_t_be_shown)
 
 @Composable
 private fun PageMessage(text: String) {
@@ -433,20 +435,20 @@ private fun PageArrows(
     ) {
         PageArrow(
             icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-            description = "Previous page",
+            description = uiText(R.string.label_previous_page),
             enabled = pageIndex > 0,
             size = buttonSize,
             onClick = { onPageChange(pageIndex - 1) }
         )
         Text(
-            text = "Page ${pageIndex + 1} of $pageCount",
+            text = uiText(R.string.label_page_of, pageIndex + 1, pageCount),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary,
             maxLines = 1
         )
         PageArrow(
             icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            description = "Next page",
+            description = uiText(R.string.label_next_page),
             enabled = pageIndex < pageCount - 1,
             size = buttonSize,
             onClick = { onPageChange(pageIndex + 1) }
@@ -489,7 +491,7 @@ internal fun BooxNoteReader(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)
     ) {
-        BooxNotesBar(title = note.title.ifBlank { "Untitled note" }, onClose = onClose, onBack = onBack)
+        BooxNotesBar(title = note.title.ifBlank { uiText(R.string.label_untitled_note_2) }, onClose = onClose, onBack = onBack)
         Text(
             text = noteMetaLine(note, withDay = true),
             fontSize = EInkTheme.Typography.bodyMedium,

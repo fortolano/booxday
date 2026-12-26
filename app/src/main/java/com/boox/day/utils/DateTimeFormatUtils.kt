@@ -1,5 +1,8 @@
 package com.boox.day.utils
 
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
 import java.time.Instant
@@ -31,7 +34,7 @@ object DateTimeFormatUtils {
             AppSettings.TimeFormat.TwelveHour -> "h:mm a"
             AppSettings.TimeFormat.TwentyFourHour -> "HH:mm"
         }
-        return time.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+        return time.format(DisplayDates.dateTime(pattern, Locale.getDefault()))
     }
 
     /**
@@ -75,7 +78,7 @@ object DateTimeFormatUtils {
                 startTime
             }
         } catch (e: Exception) {
-            "Unknown time"
+            uiText(R.string.label_unknown_time)
         }
     }
 
@@ -125,7 +128,9 @@ object DateTimeFormatUtils {
         timeFormat: AppSettings.TimeFormat = GlobalAppSettings.current.timeFormat
     ): String {
         return when (timeFormat) {
-            AppSettings.TimeFormat.TwelveHour -> if (hour < 12) "AM" else "PM"
+            AppSettings.TimeFormat.TwelveHour ->
+                if (DisplayDates.chinese) LocalTime.of(hour, 0).format(DisplayDates.dateTime("a"))
+                else if (hour < 12) "AM" else "PM"
             AppSettings.TimeFormat.TwentyFourHour -> ""
         }
     }
@@ -174,7 +179,7 @@ object DateTimeFormatUtils {
             AppSettings.DateFormat.MDY -> "EEEE, MMMM d, yyyy"
             AppSettings.DateFormat.DMY -> "EEEE, d MMMM yyyy"
         }
-        return date.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+        return date.format(DisplayDates.dateTime(pattern, Locale.getDefault()))
     }
 
     /**
@@ -209,6 +214,6 @@ object DateTimeFormatUtils {
             AppSettings.DateFormat.MDY -> "MMM d"
             AppSettings.DateFormat.DMY -> "d MMM"
         }
-        return date.format(DateTimeFormatter.ofPattern(pattern, Locale.getDefault()))
+        return date.format(DisplayDates.dateTime(pattern, Locale.getDefault()))
     }
 }

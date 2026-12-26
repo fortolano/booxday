@@ -1,5 +1,8 @@
 package com.boox.day.data.model
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
+
 /**
  * Represents a calendar as returned from a provider's API.
  * This is a provider-agnostic model that both Google and Outlook responses
@@ -26,11 +29,11 @@ data class ProviderCalendar(
      * Get a user-friendly access role description.
      */
     fun getAccessRoleDisplay(): String = when {
-        accessRole == null -> if (isWritable) "Can edit" else "View only"
-        accessRole.equals("owner", ignoreCase = true) -> "Owner"
-        accessRole.equals("writer", ignoreCase = true) -> "Can edit"
-        accessRole.equals("reader", ignoreCase = true) -> "View only"
-        accessRole.equals("freeBusyReader", ignoreCase = true) -> "Free/busy only"
+        accessRole == null -> if (isWritable) uiText(R.string.label_can_edit) else uiText(R.string.label_view_only)
+        accessRole.equals("owner", ignoreCase = true) -> uiText(R.string.label_owner)
+        accessRole.equals("writer", ignoreCase = true) -> uiText(R.string.label_can_edit)
+        accessRole.equals("reader", ignoreCase = true) -> uiText(R.string.label_view_only)
+        accessRole.equals("freeBusyReader", ignoreCase = true) -> uiText(R.string.message_free_busy_only)
         else -> accessRole
     }
 

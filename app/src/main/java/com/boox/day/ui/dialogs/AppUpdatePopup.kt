@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.uiText
 import com.boox.day.BuildConfig
 import com.boox.day.ProjectInfo
 import com.boox.day.R
@@ -85,17 +86,17 @@ private fun AppUpdatePopup(state: State) {
                 when (state) {
                     State.Idle -> Unit
                     State.Checking -> {
-                        Title("Checking for updates")
-                        Body("Asking for the latest version of BooxDay…")
-                        Buttons(escape = "Close" to { AppUpdateGate.close() })
+                        Title(uiText(R.string.dialog_checking_for_updates))
+                        Body(uiText(R.string.dialog_asking_for_the_latest_version_of_booxday))
+                        Buttons(escape = uiText(R.string.label_close) to { AppUpdateGate.close() })
                     }
                     State.UpToDate -> {
-                        Title("BooxDay is up to date")
-                        Body(stringResource(R.string.app_latest_version) + " (version ${BuildConfig.VERSION_NAME})")
-                        Buttons(main = "Close" to { AppUpdateGate.close() })
+                        Title(uiText(R.string.dialog_booxday_is_up_to_date))
+                        Body(stringResource(R.string.app_latest_version) + uiText(R.string.label_version_2, BuildConfig.VERSION_NAME))
+                        Buttons(main = uiText(R.string.label_close) to { AppUpdateGate.close() })
                     }
                     is State.Available -> {
-                        Title("Update available")
+                        Title(uiText(R.string.label_update_available))
                         val notesScroll = rememberScrollState()
                         Box(modifier = Modifier.weight(1f, fill = false)) {
                             Column(
@@ -104,50 +105,50 @@ private fun AppUpdatePopup(state: State) {
                             ) {
                                 // Oct 2026: the notes below say what changed (it said "performance improvements
                         // and bug fixes" for every release)
-                        Body("BooxDay ${state.info.version} is ready.")
+                        Body(uiText(R.string.dialog_booxday_is_ready, state.info.version))
                                 if (state.info.notes.isNotEmpty()) {
                                     Text(
-                                        text = "What's new",
+                                        text = uiText(R.string.dialog_what_s_new),
                                         fontSize = EInkTheme.Typography.bodyMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = EInkTheme.Colors.primary
                                     )
                                     state.info.notes.forEach { Bullet(it) }
                                 }
-                                Body("${megabytes(state.info)} download. Your memos, tasks and settings stay as they are.")
+                                Body(uiText(R.string.dialog_download_your_memos_tasks_and_settings_stay_as, megabytes(state.info)))
                             }
                             ScrollMoreBar(notesScroll)
                         }
                         Buttons(
-                            escape = "Not Now" to { AppUpdateGate.notNow(context) },
-                            main = "Update Now" to { AppUpdateGate.updateNow(context) }
+                            escape = uiText(R.string.label_not_now) to { AppUpdateGate.notNow(context) },
+                            main = uiText(R.string.label_update_now) to { AppUpdateGate.updateNow(context) }
                         )
                     }
                     is State.NeedsPermission -> {
-                        Title("One-time permission")
-                        Body("To install updates, BooxDay needs your permission once:")
-                        Bullet("Tap Open Settings.")
-                        Bullet("Turn on \"Allow from this source\".")
-                        Bullet("Come back to BooxDay. The update then starts by itself.")
+                        Title(uiText(R.string.dialog_one_time_permission))
+                        Body(uiText(R.string.dialog_to_install_updates_booxday_needs_your_permission_once))
+                        Bullet(uiText(R.string.dialog_tap_open_settings))
+                        Bullet(uiText(R.string.dialog_turn_on_allow_from_this_source))
+                        Bullet(uiText(R.string.dialog_come_back_to_booxday_the_update_then_starts))
                         Buttons(
-                            escape = "Not Now" to { AppUpdateGate.notNow(context) },
-                            main = "Open Settings" to { AppUpdateGate.openInstallPermission(context) }
+                            escape = uiText(R.string.label_not_now) to { AppUpdateGate.notNow(context) },
+                            main = uiText(R.string.label_open_settings) to { AppUpdateGate.openInstallPermission(context) }
                         )
                     }
                     is State.Downloading -> {
-                        Title("Downloading update")
-                        Body("BooxDay ${state.info.version}: ${state.percent}%")
+                        Title(uiText(R.string.label_downloading_update))
+                        Body(uiText(R.string.label_booxday, state.info.version, state.percent))
                         ProgressBar(state.percent)
-                        Body("This takes a minute or two on Wi-Fi.")
-                        Buttons(escape = "Cancel" to { AppUpdateGate.cancel() })
+                        Body(uiText(R.string.dialog_this_takes_a_minute_or_two_on_wi))
+                        Buttons(escape = uiText(R.string.label_cancel) to { AppUpdateGate.cancel() })
                     }
                     is State.Installing -> {
-                        Title("Installing update")
+                        Title(uiText(R.string.label_installing_update))
                         Body(
-                            "BooxDay will close and update itself. If Android asks, tap Update. " +
-                                "Then open BooxDay again."
+                            uiText(R.string.dialog_booxday_will_close_and_update_itself_if_android) +
+                                uiText(R.string.dialog_then_open_booxday_again)
                         )
-                        Buttons(escape = "Close" to { AppUpdateGate.close() })
+                        Buttons(escape = uiText(R.string.label_close) to { AppUpdateGate.close() })
                     }
                     is State.WhatsNew -> {
                         // The first start after an update (Oct 2026): that release's notes, once
@@ -159,7 +160,7 @@ private fun AppUpdatePopup(state: State) {
                                 verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                             ) {
                                 Text(
-                                    text = "What's new",
+                                    text = uiText(R.string.dialog_what_s_new),
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = EInkTheme.Colors.primary
@@ -169,7 +170,7 @@ private fun AppUpdatePopup(state: State) {
                             ScrollMoreBar(notesScroll)
                         }
                         // Buy Me a Coffee (Oct 2026): one plain line, Close stays the main button
-                        TextLink("Enjoying BooxDay? Buy me a coffee") {
+                        TextLink(uiText(R.string.dialog_enjoying_booxday_buy_me_a_coffee)) {
                             runCatching {
                                 context.startActivity(
                                     Intent(Intent.ACTION_VIEW, Uri.parse(ProjectInfo.SUPPORT_URL))
@@ -178,15 +179,15 @@ private fun AppUpdatePopup(state: State) {
                             }
                             AppUpdateGate.close()
                         }
-                        Buttons(main = "Close" to { AppUpdateGate.close() })
+                        Buttons(main = uiText(R.string.label_close) to { AppUpdateGate.close() })
                     }
                     is State.Failed -> {
-                        Title(if (state.info == null) "Couldn't check for updates" else "Update not installed")
+                        Title(if (state.info == null) uiText(R.string.dialog_couldn_t_check_for_updates) else uiText(R.string.dialog_update_not_installed))
                         Body(state.message)
                         if (state.info != null) {
                             Buttons(
-                                escape = "Close" to { AppUpdateGate.close() },
-                                main = "Try Again" to { AppUpdateGate.updateNow(context) }
+                                escape = uiText(R.string.label_close) to { AppUpdateGate.close() },
+                                main = uiText(R.string.label_try_again) to { AppUpdateGate.updateNow(context) }
                             )
                             WebsiteLink {
                                 runCatching {
@@ -197,7 +198,7 @@ private fun AppUpdatePopup(state: State) {
                                 }
                             }
                         } else {
-                            Buttons(main = "Close" to { AppUpdateGate.close() })
+                            Buttons(main = uiText(R.string.label_close) to { AppUpdateGate.close() })
                         }
                     }
                 }
@@ -284,7 +285,7 @@ private fun ProgressBar(percent: Int) {
 }
 
 @Composable
-private fun WebsiteLink(onClick: () -> Unit) = TextLink("Download it from the website instead", onClick)
+private fun WebsiteLink(onClick: () -> Unit) = TextLink(uiText(R.string.dialog_download_it_from_the_website_instead), onClick)
 
 @Composable
 private fun TextLink(text: String, onClick: () -> Unit) {

@@ -27,9 +27,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -73,7 +75,7 @@ fun LocalBackupCard(
                     modifier = Modifier.size(24.dp)
                 )
                 Text(
-                    text = "Local Backup",
+                    text = uiText(R.string.label_local_backup),
                     fontSize = EInkTheme.Typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
@@ -83,7 +85,7 @@ fun LocalBackupCard(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "Save to and restore from device storage",
+                text = uiText(R.string.planner_save_to_and_restore_from_device_storage),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.gray
             )
@@ -133,20 +135,20 @@ private fun WhatsIncludedSection() {
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
-            text = "What's included:",
+            text = uiText(R.string.planner_what_s_included),
             fontSize = EInkTheme.Typography.bodySmall,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
         )
 
         val items = listOf(
-            "Memos & Drawings (pages, strokes, images)",
-            "Tasks & Due Dates",
-            "Local Events & Calendars",
-            "Notebooks & Folders",
-            "OCR Data & Semantic Analysis",
-            "Daily Summaries",
-            "App Settings"
+            uiText(R.string.planner_memos_drawings_pages_strokes_images),
+            uiText(R.string.planner_tasks_due_dates),
+            uiText(R.string.planner_local_events_calendars),
+            uiText(R.string.label_notebooks_folders),
+            uiText(R.string.planner_ocr_data_semantic_analysis),
+            uiText(R.string.label_daily_summaries),
+            uiText(R.string.label_app_settings)
         )
 
         items.forEach { item ->
@@ -185,7 +187,7 @@ private fun SaveToDeviceSection(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Save to Device",
+                text = uiText(R.string.planner_save_to_device),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
@@ -193,9 +195,9 @@ private fun SaveToDeviceSection(
 
             Text(
                 text = if (lastBackupTime > 0) {
-                    "Last: ${formatBackupTime(lastBackupTime)}"
+                    uiText(R.string.label_last_2, formatBackupTime(lastBackupTime))
                 } else {
-                    "Never backed up"
+                    uiText(R.string.planner_never_backed_up)
                 },
                 fontSize = EInkTheme.Typography.labelSmall,
                 color = EInkTheme.Colors.gray
@@ -223,14 +225,14 @@ private fun SaveToDeviceSection(
         ) {
             if (isInProgress) {
                 Text(
-                    text = "Creating backup...",
+                    text = uiText(R.string.label_creating_backup),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
                 )
             } else {
                 Text(
-                    text = "Save Backup to Device",
+                    text = uiText(R.string.planner_save_backup_to_device),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.white
@@ -250,14 +252,14 @@ private fun RestoreFromFileSection(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "Restore from File",
+            text = uiText(R.string.planner_restore_from_file),
             fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = EInkTheme.Colors.primary
         )
 
         Text(
-            text = "Select a backup file from your device",
+            text = uiText(R.string.planner_select_a_backup_file_from_your_device),
             fontSize = EInkTheme.Typography.labelSmall,
             color = EInkTheme.Colors.gray
         )
@@ -281,7 +283,7 @@ private fun RestoreFromFileSection(
         ) {
             if (isInProgress) {
                 Text(
-                    text = "Restoring...",
+                    text = uiText(R.string.label_restoring),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -298,7 +300,7 @@ private fun RestoreFromFileSection(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Select Backup File",
+                        text = uiText(R.string.planner_select_backup_file),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary
@@ -311,8 +313,9 @@ private fun RestoreFromFileSection(
 
 @Composable
 private fun StatusMessage(status: String) {
-    val isSuccess = status.startsWith("\u2713") || status.startsWith("Restored")
-    val isError = status.contains("failed", ignoreCase = true) || status.contains("error", ignoreCase = true)
+    val isSuccess = status.startsWith("\u2713") || status.startsWith("Restored") || status.startsWith("已恢复")
+    val isError = status.contains("failed", ignoreCase = true) || status.contains("error", ignoreCase = true) ||
+        status.contains("失败") || status.contains("错误")
     val isLoading = status.contains("Creating") || status.contains("Restoring") || status.contains("...")
 
     Row(
@@ -358,12 +361,12 @@ private fun formatBackupTime(timestamp: Long): String {
     val diff = now - timestamp
 
     return when {
-        diff < 60 * 1000 -> "Just now"
-        diff < 60 * 60 * 1000 -> "${diff / (60 * 1000)} min ago"
-        diff < 24 * 60 * 60 * 1000 -> "${diff / (60 * 60 * 1000)}h ago"
-        diff < 7 * 24 * 60 * 60 * 1000 -> "${diff / (24 * 60 * 60 * 1000)}d ago"
+        diff < 60 * 1000 -> uiText(R.string.label_just_now_2)
+        diff < 60 * 60 * 1000 -> uiText(R.string.label_min_ago, diff / (60 * 1000))
+        diff < 24 * 60 * 60 * 1000 -> uiText(R.string.label_h_ago, diff / (60 * 60 * 1000))
+        diff < 7 * 24 * 60 * 60 * 1000 -> uiText(R.string.label_d_ago, diff / (24 * 60 * 60 * 1000))
         else -> {
-            val sdf = SimpleDateFormat("MMM d", Locale.getDefault())
+            val sdf = DisplayDates.simple("MMM d", Locale.getDefault())
             sdf.format(Date(timestamp))
         }
     }

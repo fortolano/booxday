@@ -52,6 +52,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.navigation.NavController
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.BuildConfig
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.getDbDir
@@ -165,10 +167,10 @@ class ReportData(
             // Take the most recent logs and reverse order (newest first)
             val recentLines = allLines.takeLast(MAX_LOG_LINES).reversed()
 
-            if (recentLines.isEmpty()) "No recent logs found"
+            if (recentLines.isEmpty()) uiText(R.string.planner_no_recent_logs_found)
             else recentLines.joinToString("\n")
         } catch (e: Exception) {
-            "Error reading logs: ${e.message}"
+            uiText(R.string.planner_error_reading_logs, e.message)
         }
     }
 
@@ -351,11 +353,11 @@ class ReportData(
             context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(
             ClipData.newPlainText(
-                "BooxDay Report",
-                rapportMarkdown(includeLogs, description.ifBlank { "_No description provided_" })
+                uiText(R.string.label_booxday_report),
+                rapportMarkdown(includeLogs, description.ifBlank { uiText(R.string.planner_no_description_provided) })
             )
         )
-        Toast.makeText(context, "Report copied to clipboard", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, uiText(R.string.planner_report_copied_to_clipboard), Toast.LENGTH_SHORT).show()
     }
 
 
@@ -367,7 +369,7 @@ class ReportData(
 
             context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
         } catch (e: Exception) {
-            Toast.makeText(context, "Failed to submit report", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, uiText(R.string.planner_failed_to_submit_report), Toast.LENGTH_LONG).show()
         }
     }
 }
@@ -394,9 +396,9 @@ fun BugReportScreen(navController: NavController) {
         // Header
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { navController.popBackStack() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, uiText(R.string.label_back))
             }
-            Text("Report an Issue", style = MaterialTheme.typography.h6)
+            Text(uiText(R.string.planner_report_an_issue), style = MaterialTheme.typography.h6)
         }
 
         Spacer(Modifier.height(16.dp))
@@ -405,7 +407,7 @@ fun BugReportScreen(navController: NavController) {
         OutlinedTextField(
             value = description,
             onValueChange = { description = it },
-            label = { Text("Issue description") },
+            label = { Text(uiText(R.string.label_issue_description)) },
             modifier = Modifier.fillMaxWidth(),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() })
@@ -418,12 +420,12 @@ fun BugReportScreen(navController: NavController) {
                 onCheckedChange = { includeLogs = it }
             )
             Spacer(Modifier.width(8.dp))
-            Text("Include diagnostic logs")
+            Text(uiText(R.string.planner_include_diagnostic_logs))
         }
         if (includeLogs) {
             Spacer(Modifier.height(8.dp))
             Text(
-                "Include logs from(leave default if unsure):",
+                uiText(R.string.planner_include_logs_from_leave_default_if_unsure),
                 style = MaterialTheme.typography.caption
             )
             Row(
@@ -450,7 +452,7 @@ fun BugReportScreen(navController: NavController) {
                             includeLibrariesLogs = checked
                         }
                     )
-                    Text("Include libraries logs", modifier = Modifier.padding(end = 8.dp))
+                    Text(uiText(R.string.planner_include_libraries_logs), modifier = Modifier.padding(end = 8.dp))
                 }
             }
         }
@@ -460,7 +462,7 @@ fun BugReportScreen(navController: NavController) {
         // Report Preview Card
         ReportPreviewCard(
             reportData,
-            description.ifBlank { "_No description provided_" },
+            description.ifBlank { uiText(R.string.planner_no_description_provided) },
             includeLogs
         )
 
@@ -472,7 +474,7 @@ fun BugReportScreen(navController: NavController) {
                 onClick = { reportData.copyReportToClipboard(context, description, includeLogs) },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Copy Report")
+                Text(uiText(R.string.label_copy_report))
             }
 
             Spacer(Modifier.width(16.dp))
@@ -484,7 +486,7 @@ fun BugReportScreen(navController: NavController) {
                 modifier = Modifier.weight(1f),
                 enabled = description.isNotBlank()
             ) {
-                Text("Submit via GitHub")
+                Text(uiText(R.string.planner_submit_via_github))
             }
         }
     }
@@ -512,12 +514,12 @@ private fun ReportPreviewCard(
             modifier = Modifier
                 .padding(16.dp)
         ) {
-            Text("📋 Report Preview", style = MaterialTheme.typography.subtitle1)
+            Text(uiText(R.string.label_report_preview), style = MaterialTheme.typography.subtitle1)
             Spacer(Modifier.height(8.dp))
 
             // Description
             Text(
-                "📝 Description:",
+                uiText(R.string.label_description_3),
                 style = MaterialTheme.typography.caption,
                 color = MaterialTheme.colors.primary
             )
@@ -525,7 +527,7 @@ private fun ReportPreviewCard(
 
             // Device Info
             Text(
-                "📱 Device Info:",
+                uiText(R.string.label_device_info),
                 style = MaterialTheme.typography.caption,
                 color = MaterialTheme.colors.primary
             )
@@ -534,7 +536,7 @@ private fun ReportPreviewCard(
             // Logs - only this section should be scrollable
             if (includeLogs) {
                 Text(
-                    "📋 Logs:",
+                    uiText(R.string.label_logs),
                     style = MaterialTheme.typography.caption,
                     color = MaterialTheme.colors.primary
                 )

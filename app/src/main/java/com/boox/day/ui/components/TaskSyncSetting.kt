@@ -16,6 +16,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.BuildConfig
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.AppDatabase
@@ -36,7 +39,6 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -79,7 +81,7 @@ fun TaskSyncSetting(modifier: Modifier = Modifier) {
 
     fun syncNow() {
         scope.launch {
-            working = "Syncing…"
+            working = uiText(R.string.label_syncing_4)
             message = null
             withContext(Dispatchers.IO) { TaskSyncRun.run(context, changedAt = System.currentTimeMillis(), handwritingNow = true) }
             working = null
@@ -89,10 +91,10 @@ fun TaskSyncSetting(modifier: Modifier = Modifier) {
     }
 
     suspend fun turnOn(target: TaskSyncTarget) {
-        working = "Connecting to ${target.shortName}…"
+        working = uiText(R.string.label_connecting_to, target.shortName)
         message = TaskSyncStart.turnOn(context, target) {
             serviceLists = null
-            working = "Syncing…"
+            working = uiText(R.string.label_syncing_4)
         }
         working = null
         reloads++
@@ -105,14 +107,14 @@ fun TaskSyncSetting(modifier: Modifier = Modifier) {
             scope.launch { next() }
         } else {
             working = null
-            message = "Google Tasks wasn't allowed, so Task Sync stays off."
+            message = uiText(R.string.planner_google_tasks_wasn_t_allowed_so_task_sync)
         }
     }
 
     /** Google's Tasks permission for [email], then [then]; its consent screen first if Google asks. */
     fun withPermission(email: String, then: suspend () -> Unit) {
         scope.launch {
-            working = "Connecting to Google…"
+            working = uiText(R.string.planner_connecting_to_google)
             message = null
             when (val status = GoogleTasksAuth.check(context, email)) {
                 is GoogleTasksAuth.Status.Granted -> then()
@@ -122,7 +124,7 @@ fun TaskSyncSetting(modifier: Modifier = Modifier) {
                 }
                 is GoogleTasksAuth.Status.Failed -> {
                     working = null
-                    message = "Google said no: ${status.reason}."
+                    message = uiText(R.string.planner_google_said_no, status.reason)
                 }
             }
         }
@@ -135,7 +137,7 @@ fun TaskSyncSetting(modifier: Modifier = Modifier) {
     fun withMicrosoftPermission(target: TaskSyncTarget, turningOn: Boolean, then: suspend () -> Unit) {
         val accountId = target.accountId ?: return
         scope.launch {
-            working = "Connecting to Microsoft…"
+            working = uiText(R.string.planner_connecting_to_microsoft)
             message = null
             val result = MicrosoftTodoAccess.ensure(context, context.findActivity(), accountId)
             if (result == MicrosoftTodoAccess.Result.Granted) {
@@ -194,7 +196,7 @@ fun TaskSyncSetting(modifier: Modifier = Modifier) {
         reconnect = {
             val target = loaded?.chosenTarget
             val afterReconnect: suspend () -> Unit = {
-                working = "Syncing…"
+                working = uiText(R.string.label_syncing_4)
                 withContext(Dispatchers.IO) { TaskSyncRun.run(context, changedAt = System.currentTimeMillis()) }
                 working = null
                 serviceLists = null  // read while the access was gone: only the ticked lists
@@ -222,7 +224,7 @@ fun TaskSyncSetting(modifier: Modifier = Modifier) {
     )
 
     SettingCard(
-        title = "Task Sync",
+        title = uiText(R.string.label_task_sync),
         description = TASK_SYNC_DESCRIPTION,
         modifier = modifier
     ) {
@@ -231,18 +233,17 @@ fun TaskSyncSetting(modifier: Modifier = Modifier) {
 }
 
 /** The card's description (Microsoft To Do added Nov 2026). */
-internal const val TASK_SYNC_DESCRIPTION =
-    "Keep your tasks in step with Google Tasks, Microsoft To Do or a CalDAV server (Nextcloud, Fastmail and others). Off until you turn it on."
+internal val TASK_SYNC_DESCRIPTION: String get() = uiText(R.string.planner_keep_your_tasks_in_step_with_google_tasks)
 
 /** Why Microsoft's Tasks permission wasn't given, in plain words; [turningOn]: not on Reconnect. */
 private fun microsoftRefusal(result: MicrosoftTodoAccess.Result, email: String, turningOn: Boolean): String = when (result) {
     MicrosoftTodoAccess.Result.Cancelled ->
-        if (turningOn) "Microsoft To Do wasn't allowed, so Task Sync stays off."
-        else "Microsoft To Do wasn't allowed, so tasks can't sync yet."
-    MicrosoftTodoAccess.Result.OtherAccount -> "Microsoft answered for another account. Try again and choose $email."
-    MicrosoftTodoAccess.Result.SignInGone -> "Sign in to $email again in Settings → Calendar Accounts, then try again."
-    MicrosoftTodoAccess.Result.Offline -> "No connection to Microsoft. Try again when the tablet is online."
-    else -> "Microsoft didn't answer as expected. Try again in a moment."
+        if (turningOn) uiText(R.string.planner_microsoft_to_do_wasn_t_allowed_so_task)
+        else uiText(R.string.planner_microsoft_to_do_wasn_t_allowed_so_tasks)
+    MicrosoftTodoAccess.Result.OtherAccount -> uiText(R.string.planner_microsoft_answered_for_another_account_try_again_and, email)
+    MicrosoftTodoAccess.Result.SignInGone -> uiText(R.string.planner_sign_in_to_again_in_settings_calendar_accounts, email)
+    MicrosoftTodoAccess.Result.Offline -> uiText(R.string.planner_no_connection_to_microsoft_try_again_when_the)
+    else -> uiText(R.string.planner_microsoft_didn_t_answer_as_expected_try_again)
 }
 
 /** The screen a Compose context belongs to (Microsoft's page opens from it). */
@@ -278,10 +279,10 @@ internal suspend fun loadTaskSyncCard(context: Context, serviceLists: List<Remot
     // While on, the one in use (even if its account is gone); while off, the one picked if it is still there
     val chosen = saved?.takeIf { on || it.key in targets }?.let { targets[it.key] ?: it } ?: targets.values.firstOrNull()
     val cantTurnOn = when {
-        settings.syncMode != AppSettings.SyncMode.HYBRID -> "Task Sync works with Cloud Sync. Turn on Cloud Sync in the Settings menu first."
-        targets.isEmpty() && iCloud -> "iCloud can't be used: Apple doesn't share Reminders with other apps. " +
-            "Connect Google, Outlook, Nextcloud, Fastmail or another CalDAV server in Settings → Calendar Accounts."
-        targets.isEmpty() -> "Connect Google, Outlook, Nextcloud, Fastmail or another CalDAV server first: Settings → Calendar Accounts."
+        settings.syncMode != AppSettings.SyncMode.HYBRID -> uiText(R.string.message_task_sync_works_with_cloud_sync_turn_on)
+        targets.isEmpty() && iCloud -> uiText(R.string.planner_icloud_can_t_be_used_apple_doesn_t) +
+            uiText(R.string.planner_connect_google_outlook_nextcloud_fastmail_or_another_caldav)
+        targets.isEmpty() -> uiText(R.string.planner_connect_google_outlook_nextcloud_fastmail_or_another_caldav_2)
         else -> null
     }
     val sync = db.taskSyncDao()
@@ -297,10 +298,10 @@ internal suspend fun loadTaskSyncCard(context: Context, serviceLists: List<Remot
         cantTurnOn = cantTurnOn,
         chosen = chosen?.let(::choiceOf),
         choices = targets.values.map(::choiceOf),
-        notListed = if (iCloud) "iCloud isn't listed: Apple doesn't share Reminders with other apps." else null,
+        notListed = if (iCloud) uiText(R.string.planner_icloud_isn_t_listed_apple_doesn_t_share) else null,
         lists = lists,
         newTasksListId = rows.firstOrNull { it.isDefaultForNew }?.listId,
-        status = override ?: if (on) statusLine(status, use24Hour, chosen?.shortName ?: "The service") else null,
+        status = override ?: if (on) statusLine(status, use24Hour, chosen?.shortName ?: uiText(R.string.label_the_service_2)) else null,
         needsReconnect = status.needsReconnect,
         // Removed in Calendar Accounts while on (owner decision 41)
         accountGone = on && chosen != null && chosen.key !in targets,
@@ -315,25 +316,25 @@ private fun choiceOf(target: TaskSyncTarget) =
     TaskSyncChoice(target.key, target.serviceName, target.accountEmail, target.isGoogle, isMicrosoft = target.isMicrosoft)
 
 private fun statusLine(status: TaskSync.Status, use24Hour: Boolean, service: String): String = when (status.lastRun) {
-    null -> "Not synced yet"
+    null -> uiText(R.string.planner_not_synced_yet)
     TaskSyncRun.Result.DONE, TaskSyncRun.Result.OFF ->
-        status.lastSyncedAt?.let { "Last synced ${whenLabel(it, use24Hour)}" } ?: "Not synced yet"
-    TaskSyncRun.Result.OFFLINE -> "Waiting for a connection"
-    TaskSyncRun.Result.BUSY -> "$service is busy; sync tries again soon"
-    TaskSyncRun.Result.NEEDS_RECONNECT, TaskSyncRun.Result.PAUSED_FOR_DELETES -> "Waiting for you"
-    TaskSyncRun.Result.NO_LIST -> "No list ticked"
-    TaskSyncRun.Result.WAITING_FOR_ACCOUNT -> "Some task changes belong to a different account"
-    TaskSyncRun.Result.FAILED -> "The last sync didn't finish; it tries again"
+        status.lastSyncedAt?.let { uiText(R.string.label_last_synced, whenLabel(it, use24Hour)) } ?: uiText(R.string.planner_not_synced_yet)
+    TaskSyncRun.Result.OFFLINE -> uiText(R.string.planner_waiting_for_a_connection)
+    TaskSyncRun.Result.BUSY -> uiText(R.string.planner_is_busy_sync_tries_again_soon, service)
+    TaskSyncRun.Result.NEEDS_RECONNECT, TaskSyncRun.Result.PAUSED_FOR_DELETES -> uiText(R.string.planner_waiting_for_you)
+    TaskSyncRun.Result.NO_LIST -> uiText(R.string.planner_no_list_ticked)
+    TaskSyncRun.Result.WAITING_FOR_ACCOUNT -> uiText(R.string.planner_some_task_changes_belong_to_a_different_account)
+    TaskSyncRun.Result.FAILED -> uiText(R.string.planner_the_last_sync_didn_t_finish_it_tries)
 }
 
 /** "today at 10:42", "Mon 3 Nov at 10:42". */
 private fun whenLabel(at: Long, use24Hour: Boolean): String {
     val time = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
-    val clock = time.format(DateTimeFormatter.ofPattern(if (use24Hour) "HH:mm" else "h:mm a", Locale.ENGLISH))
-    val day = if (time.toLocalDate() == LocalDate.now()) "today" else dayLabel(time.toLocalDate().toString())
-    return "$day at $clock"
+    val clock = time.format(DisplayDates.dateTime(if (use24Hour) "HH:mm" else "h:mm a", Locale.ENGLISH))
+    val day = if (time.toLocalDate() == LocalDate.now()) uiText(R.string.label_today_2) else dayLabel(time.toLocalDate().toString())
+    return uiText(R.string.label_at_2, day, clock)
 }
 
-/** "Mon 3 Nov" (the app is in English). */
+/** "Mon 3 Nov". */
 private fun dayLabel(day: String): String =
-    runCatching { LocalDate.parse(day).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)) }.getOrDefault(day)
+    runCatching { LocalDate.parse(day).format(DisplayDates.dateTime("EEE d MMM", Locale.ENGLISH)) }.getOrDefault(day)

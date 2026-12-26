@@ -2,6 +2,9 @@ package com.boox.day.io
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.BuildConfig
 import android.content.Context
 import android.graphics.Bitmap
@@ -175,21 +178,21 @@ class ExportEngine(
     }
 
     private fun pdfTitleOf(target: ExportTarget): String? = when (target) {
-        is ExportTarget.Days -> "BooxDay notes, ${datesLabel(target.from, target.to)}"
-        is ExportTarget.DayPages -> "BooxDay notes, ${longDate(target.date)}"
-        is ExportTarget.Page -> dayPageRepo.getDateByPageId(target.pageId)?.let { "BooxDay notes, ${longDate(it)}" }
+        is ExportTarget.Days -> uiText(R.string.label_booxday_notes_2, datesLabel(target.from, target.to))
+        is ExportTarget.DayPages -> uiText(R.string.label_booxday_notes_2, longDate(target.date))
+        is ExportTarget.Page -> dayPageRepo.getDateByPageId(target.pageId)?.let { uiText(R.string.label_booxday_notes_2, longDate(it)) }
         is ExportTarget.Book -> null
     }
 
     private fun longDate(date: String): String =
-        LocalDate.parse(date).format(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH))
+        LocalDate.parse(date).format(DisplayDates.dateTime("MMMM d, yyyy", Locale.ENGLISH))
 
     /** "October 26 to November 1, 2026". */
     private fun datesLabel(from: String, to: String): String {
         val first = LocalDate.parse(from)
         val last = LocalDate.parse(to)
-        val start = if (first.year == last.year) first.format(DateTimeFormatter.ofPattern("MMMM d", Locale.ENGLISH)) else longDate(from)
-        return "$start to ${longDate(to)}"
+        val start = if (first.year == last.year) first.format(DisplayDates.dateTime("MMMM d", Locale.ENGLISH)) else longDate(from)
+        return uiText(R.string.label_to, start, longDate(to))
     }
 
     /* -------------------- IMAGE EXPORT (PNG / JPEG) -------------------- */
@@ -204,7 +207,7 @@ class ExportEngine(
         val (ext, mime, compressFormat) = when (format) {
             ExportFormat.PNG -> Triple("png", "image/png", Bitmap.CompressFormat.PNG)
             ExportFormat.JPEG -> Triple("jpg", "image/jpeg", Bitmap.CompressFormat.JPEG)
-            else -> error("Unsupported image format")
+            else -> error(uiText(R.string.message_unsupported_image_format))
         }
 
         // Several days go in a folder of their own, named after the export
@@ -261,7 +264,7 @@ class ExportEngine(
 
     /** The pages of [target], in order. */
     private fun pagesOf(target: ExportTarget): List<String> = when (target) {
-        is ExportTarget.Book -> bookRepo.getById(target.bookId)?.pageIds ?: throw IOException("Book ID not found")
+        is ExportTarget.Book -> bookRepo.getById(target.bookId)?.pageIds ?: throw IOException(uiText(R.string.message_book_id_not_found))
         is ExportTarget.Page -> listOf(target.pageId)
         is ExportTarget.DayPages -> target.pageIds
         is ExportTarget.Days -> target.days.flatMap { it.pageIds }
@@ -326,7 +329,7 @@ class ExportEngine(
         options.targetFolderUri?.let { provided ->
             if (!isDirectoryUri(provided) && !isFileDirectory(provided)) {
                 throw IllegalArgumentException(
-                    "ExportOptions.targetFolderUri must point to a directory (SAF tree/document folder or file:// directory). Maybe folder was deleted?"
+                    uiText(R.string.message_exportoptions_targetfolderuri_must_point_to_a_directory_saf)
                 )
             }
             return provided to fileName
@@ -365,7 +368,7 @@ class ExportEngine(
         return when (target) {
             is ExportTarget.Book -> {
                 val book = bookRepo.getById(target.bookId)
-                    ?: run { log.e("Book ID not found"); return "" }
+                    ?: run { log.e(uiText(R.string.message_book_id_not_found)); return "" }
 
                 val basePath = buildFolderPath(book.parentFolderId)
                 val bookTitleFolder = sanitizeFileName(book.title)
@@ -443,7 +446,7 @@ class ExportEngine(
         return when (target) {
             is ExportTarget.Book -> {
                 val book =
-                    bookRepo.getById(target.bookId) ?: run { log.e("Book ID not found"); return "" }
+                    bookRepo.getById(target.bookId) ?: run { log.e(uiText(R.string.message_book_id_not_found)); return "" }
                 sanitizeFileName(book.title)
             }
 
@@ -593,7 +596,7 @@ class ExportEngine(
 
     /** The page as it is now: what's on screen and not saved yet included. */
     private suspend fun fetchPageData(pageId: String): PageData {
-        val page = pageRepo.getById(pageId) ?: throw IOException("Page not found")
+        val page = pageRepo.getById(pageId) ?: throw IOException(uiText(R.string.message_page_not_found))
         return PageData(page, MemoPageContent.load(context, pageId))
     }
 
@@ -605,7 +608,7 @@ class ExportEngine(
             [[../attachments/BooxDay/Pages/booxday-page-$pageId.png]]
             [[BooxDay Link][booxday://page-$pageId]]
         """.trimIndent()
-        clipboard.setPrimaryClip(ClipData.newPlainText("BooxDay Page Link", text))
+        clipboard.setPrimaryClip(ClipData.newPlainText(uiText(R.string.message_booxday_page_link), text))
     }
 
     private fun copyBookPdfLink(context: Context, bookId: String, bookName: String) {
@@ -614,7 +617,7 @@ class ExportEngine(
             [[../attachments/BooxDay/Notebooks/$bookName.pdf]]
             [[BooxDay Book Link][booxday://book-$bookId]]
         """.trimIndent()
-        clipboard.setPrimaryClip(ClipData.newPlainText("BooxDay Book PDF Link", text))
+        clipboard.setPrimaryClip(ClipData.newPlainText(uiText(R.string.message_booxday_book_pdf_link), text))
     }
 
     /* -------------------- Utilities -------------------- */

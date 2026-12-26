@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.core.net.toUri
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.SCREEN_HEIGHT
 import com.boox.day.SCREEN_WIDTH
 import com.boox.day.data.PageDataManager
@@ -206,7 +208,7 @@ private fun ShareFlow(item: SharedInbox.Item) {
             preview = item.text,
             modifier = Modifier.width(sheet),
             picture = picture?.let { bitmap ->
-                { Image(bitmap = bitmap.asImageBitmap(), contentDescription = "Shared image", modifier = Modifier.fillMaxWidth().height(180.dp)) }
+                { Image(bitmap = bitmap.asImageBitmap(), contentDescription = uiText(R.string.label_shared_image), modifier = Modifier.fillMaxWidth().height(180.dp)) }
             },
             onCancel = { done() },
             onSave = {
@@ -219,15 +221,15 @@ private fun ShareFlow(item: SharedInbox.Item) {
                             done()
                             SnackState.globalSnackFlow.tryEmit(
                                 SnackConf(
-                                    text = "Saved to today's Memos",
+                                    text = uiText(R.string.writing_saved_to_today_s_memos),
                                     duration = SnackConf.DURATION_STANDARD,
-                                    actions = listOf("Open" to { MeetingNotesUi.showPage(saved.day, saved.pageId) })
+                                    actions = listOf(uiText(R.string.label_open) to { MeetingNotesUi.showPage(saved.day, saved.pageId) })
                                 )
                             )
                         } else {
                             saving = false
                             SnackState.globalSnackFlow.tryEmit(
-                                SnackConf(text = "This picture can't be opened.", duration = SnackConf.DURATION_ERROR)
+                                SnackConf(text = uiText(R.string.writing_this_picture_can_t_be_opened), duration = SnackConf.DURATION_ERROR)
                             )
                         }
                     }

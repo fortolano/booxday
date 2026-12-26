@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.ui.components.EinkLoadingDotsInline
 import com.boox.day.ui.components.EinkPrimaryButton
@@ -84,7 +86,7 @@ fun ConvertHandwritingDialog(
             ) {
                 // Header
                 Text(
-                    text = "Convert Handwriting",
+                    text = uiText(R.string.label_convert_handwriting),
                     fontSize = EInkTheme.ModernDialog.titleFontSize,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.ModernDialog.titleColor,
@@ -95,7 +97,7 @@ fun ConvertHandwritingDialog(
                 Spacer(Modifier.height(12.dp))
 
                 Text(
-                    text = "Replace handwriting with recognized text",
+                    text = uiText(R.string.writing_replace_handwriting_with_recognized_text),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.gray,
                     modifier = Modifier.fillMaxWidth(),
@@ -109,8 +111,8 @@ fun ConvertHandwritingDialog(
                         // Option: Current Page
                         ConvertScopeOption(
                             icon = Icons.Default.Description,
-                            title = "Current Page",
-                            subtitle = "Page $currentPage only",
+                            title = uiText(R.string.label_current_page),
+                            subtitle = uiText(R.string.label_page_only, currentPage),
                             onClick = { onConvert(ConvertScope.CURRENT_PAGE) }
                         )
 
@@ -120,8 +122,8 @@ fun ConvertHandwritingDialog(
                         if (totalPages > 1) {
                             ConvertScopeOption(
                                 icon = Icons.AutoMirrored.Filled.LibraryBooks,
-                                title = "All Pages",
-                                subtitle = "All $totalPages task pages for today",
+                                title = uiText(R.string.label_all_pages),
+                                subtitle = uiText(R.string.writing_all_task_pages_for_today, totalPages),
                                 onClick = { onConvert(ConvertScope.ALL_PAGES) }
                             )
 
@@ -131,8 +133,8 @@ fun ConvertHandwritingDialog(
                         // Option: This Week
                         ConvertScopeOption(
                             icon = Icons.Default.DateRange,
-                            title = "This Week",
-                            subtitle = "Monday to Sunday",
+                            title = uiText(R.string.label_this_week),
+                            subtitle = uiText(R.string.writing_monday_to_sunday),
                             onClick = { onConvert(ConvertScope.THIS_WEEK) }
                         )
 
@@ -141,8 +143,8 @@ fun ConvertHandwritingDialog(
                         // Option: This Month
                         ConvertScopeOption(
                             icon = Icons.Default.CalendarMonth,
-                            title = "This Month",
-                            subtitle = "All tasks this month",
+                            title = uiText(R.string.label_this_month),
+                            subtitle = uiText(R.string.writing_all_tasks_this_month),
                             onClick = { onConvert(ConvertScope.THIS_MONTH) }
                         )
 
@@ -150,7 +152,7 @@ fun ConvertHandwritingDialog(
 
                         // Cancel button
                         EinkSecondaryButton(
-                            text = "Cancel",
+                            text = uiText(R.string.label_cancel),
                             onClick = onDismiss,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -183,7 +185,7 @@ fun ConvertHandwritingDialog(
 
                                 if (processingState.progress != null) {
                                     Text(
-                                        text = "Page ${processingState.progress.first} of ${processingState.progress.second}",
+                                        text = uiText(R.string.label_page_of, processingState.progress.first, processingState.progress.second),
                                         fontSize = EInkTheme.Typography.bodyLarge,
                                         color = EInkTheme.Colors.darkGray
                                     )
@@ -202,7 +204,7 @@ fun ConvertHandwritingDialog(
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Text(
-                                text = "Conversion Complete",
+                                text = uiText(R.string.label_conversion_complete),
                                 fontSize = EInkTheme.Typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = EInkTheme.Colors.primary
@@ -218,7 +220,7 @@ fun ConvertHandwritingDialog(
                             Spacer(Modifier.height(12.dp))
 
                             EinkPrimaryButton(
-                                text = "Close",
+                                text = uiText(R.string.label_close),
                                 onClick = onDismiss,
                                 modifier = Modifier.fillMaxWidth(),
                                 height = 52.dp
@@ -236,7 +238,7 @@ fun ConvertHandwritingDialog(
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Text(
-                                text = "Conversion Failed",
+                                text = uiText(R.string.label_conversion_failed),
                                 fontSize = EInkTheme.Typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = EInkTheme.Colors.darkGray
@@ -252,7 +254,7 @@ fun ConvertHandwritingDialog(
                             Spacer(Modifier.height(12.dp))
 
                             EinkSecondaryButton(
-                                text = "Close",
+                                text = uiText(R.string.label_close),
                                 onClick = onDismiss,
                                 modifier = Modifier.fillMaxWidth(),
                                 height = 52.dp

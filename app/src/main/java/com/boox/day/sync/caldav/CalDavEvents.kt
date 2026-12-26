@@ -1,5 +1,7 @@
 package com.boox.day.sync.caldav
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.data.model.ProviderEvent
 import com.boox.day.data.model.timedEventLastDay
@@ -36,7 +38,7 @@ import java.time.temporal.TemporalAmount
  */
 internal object CalDavEvents {
     private const val TAG = "CalDavEvents"
-    private const val UNTITLED = "Untitled Event"
+    private val UNTITLED: String get() = uiText(R.string.label_untitled_event)
     private const val DAY_MS = 86_400_000L
 
     /** Rows per repeating event at most: a window holds ~150 days, so only a broken rule gets near it. */

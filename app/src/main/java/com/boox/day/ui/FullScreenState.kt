@@ -3,6 +3,8 @@ package com.boox.day.ui
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.tasks.TaskPagination
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +93,7 @@ object FullScreenState {
                 then?.invoke()
             } else {
                 SnackState.globalSnackFlow.tryEmit(
-                    SnackConf(text = "Tasks couldn't go back to the normal view. Try again.", duration = SnackConf.DURATION_ERROR)
+                    SnackConf(text = uiText(R.string.planner_tasks_couldn_t_go_back_to_the_normal), duration = SnackConf.DURATION_ERROR)
                 )
             }
         }

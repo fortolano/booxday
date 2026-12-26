@@ -39,13 +39,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.components.ScrollMoreIndicator
 import com.boox.day.ui.theme.EInkTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -58,9 +60,11 @@ private data class BackupFileItem(
     val lastModified: Long
 )
 
-private enum class BackupFolder(val displayName: String) {
-    DOCUMENTS("Documents"),
-    DOWNLOADS("Downloads")
+private enum class BackupFolder(private val displayNameRes: Int) {
+    DOCUMENTS(R.string.label_documents),
+    DOWNLOADS(R.string.label_downloads);
+
+    val displayName: String get() = uiText(displayNameRes)
 }
 
 @Composable
@@ -119,7 +123,7 @@ fun BackupFilePickerDialog(
                     Spacer(modifier = Modifier.width(44.dp))
 
                     Text(
-                        "Select Backup File",
+                        uiText(R.string.planner_select_backup_file),
                         fontWeight = FontWeight.SemiBold,
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         color = EInkTheme.ModernDialog.titleColor
@@ -133,7 +137,7 @@ fun BackupFilePickerDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = uiText(R.string.label_close),
                             modifier = Modifier.size(28.dp),
                             tint = EInkTheme.Colors.darkGray
                         )
@@ -204,7 +208,7 @@ fun BackupFilePickerDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    "Scanning for backups...",
+                                    uiText(R.string.dialog_scanning_for_backups),
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     color = EInkTheme.Colors.darkGray
                                 )
@@ -217,13 +221,13 @@ fun BackupFilePickerDialog(
                             ) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                     Text(
-                                        "No backup files found",
+                                        uiText(R.string.dialog_no_backup_files_found),
                                         fontSize = EInkTheme.Typography.bodyMedium,
                                         color = EInkTheme.Colors.gray
                                     )
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        "Backups are saved as ${BACKUP_FILE_PREFIX}*.zip or *.json",
+                                        uiText(R.string.dialog_backups_are_saved_as_zip_or_json, BACKUP_FILE_PREFIX),
                                         fontSize = EInkTheme.Typography.bodySmall,
                                         color = EInkTheme.Colors.gray
                                     )
@@ -269,7 +273,7 @@ private fun BackupFileRow(
     ) {
         Icon(
             imageVector = Icons.Default.Description,
-            contentDescription = "Backup file",
+            contentDescription = uiText(R.string.label_backup_file),
             modifier = Modifier.size(32.dp),
             tint = EInkTheme.Colors.darkGray
         )
@@ -344,6 +348,6 @@ private fun formatFileSize(bytes: Long): String {
 }
 
 private fun formatDate(epochMs: Long): String {
-    val format = SimpleDateFormat("MMM d, yyyy h:mm a", Locale.US)
+    val format = DisplayDates.simple("MMM d, yyyy h:mm a", Locale.US)
     return format.format(Date(epochMs))
 }

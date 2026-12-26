@@ -1,5 +1,7 @@
 package com.boox.day.api.ai
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.api.ExtraBody
 import com.boox.day.api.OpenRouterAccount
@@ -85,7 +87,7 @@ object AiClient {
         } catch (e: Exception) {
             Log.e(TAG, "Network error during AI request: ${e.javaClass.simpleName}")
             AiResponse.Error.NetworkError(
-                message = "Network error (${e.javaClass.simpleName})",
+                message = uiText(R.string.label_network_error_3, e.javaClass.simpleName),
                 cause = e
             )
         }
@@ -237,10 +239,10 @@ object AiClient {
             "No endpoints found matching data policy (HTTP 404)"
         code == 404 && raw?.contains("No endpoints found", ignoreCase = true) == true ->
             "No endpoints found (HTTP 404)"
-        code == 404 -> "Model not found (HTTP 404)"
-        code == 429 -> "Rate limit exceeded (HTTP 429)"
-        code == 400 -> "Invalid request (HTTP 400)"
-        code == 403 -> "Authentication error (HTTP 403)"
+        code == 404 -> uiText(R.string.message_model_not_found_http_404)
+        code == 429 -> uiText(R.string.message_rate_limit_exceeded_http_429)
+        code == 400 -> uiText(R.string.message_invalid_request_http_400)
+        code == 403 -> uiText(R.string.message_authentication_error_http_403)
         code != null -> "API error (HTTP $code)"
         else -> "API error"
     }

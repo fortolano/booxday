@@ -1,6 +1,8 @@
 package com.boox.day.sync
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.devicesync.transport.DriveFolderRoles
 import com.google.api.client.googleapis.json.GoogleJsonResponseException
 import com.google.api.client.http.FileContent
@@ -63,12 +65,12 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             val drive = getDriveService()
             if (drive == null) {
                 Log.e(TAG, "Drive service unavailable - not signed in")
-                return@withContext FolderResult.Error("Not signed in to Google")
+                return@withContext FolderResult.Error(uiText(R.string.message_not_signed_in_to_google))
             }
             findOrCreateBackupFolder(drive, authManager.getBackupFolderId(), authManager::setBackupFolderId)
         } catch (e: Exception) {
             Log.e(TAG, "Error ensuring backup folder: ${e.javaClass.simpleName}")
-            FolderResult.Error(e.message ?: "Unknown error")
+            FolderResult.Error(e.message ?: uiText(R.string.label_unknown_error))
         }
     }
 
@@ -103,7 +105,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             if (!stillWanted()) return@withContext UploadResult.Stopped
             val drive = getDriveService()
             if (drive == null) {
-                return@withContext UploadResult.Error("Not signed in to Google", retryable = false)
+                return@withContext UploadResult.Error(uiText(R.string.message_not_signed_in_to_google), retryable = false)
             }
 
             // Found or made here (Oct 2026): only some setup steps in the backup dialog made the
@@ -126,7 +128,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 name = localFile.name
                 parents = listOf(folderId)
                 mimeType = uploadMimeType
-                description = "BooxDay backup - ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())}"
+                description = uiText(R.string.label_booxday_backup, java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date()))
             }
 
             // Upload the file (one request: the last moment it can still be called off)
@@ -141,18 +143,18 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 authManager.setLastBackupTime(System.currentTimeMillis())
                 UploadResult.Success(uploadedFile.id, uploadedFile.name)
             } else {
-                UploadResult.Error("Upload returned no file ID")
+                UploadResult.Error(uiText(R.string.message_upload_returned_no_file_id))
             }
         } catch (e: com.google.api.client.googleapis.extensions.android.gms.auth.UserRecoverableAuthIOException) {
             Log.e(TAG, "Upload requires re-auth: ${e.javaClass.simpleName}")
-            UploadResult.Error("Google Drive permission needed — please sign in again", retryable = false)
+            UploadResult.Error(uiText(R.string.message_google_drive_permission_needed_please_sign_in_again), retryable = false)
         } catch (e: com.google.api.client.googleapis.json.GoogleJsonResponseException) {
             val retryable = e.statusCode >= 500 || e.statusCode == 429
             Log.e(TAG, "Upload HTTP ${e.statusCode} (retryable=$retryable)")
-            UploadResult.Error(e.details?.message ?: "Drive error (HTTP ${e.statusCode})", retryable = retryable)
+            UploadResult.Error(e.details?.message ?: uiText(R.string.message_drive_error_http, e.statusCode), retryable = retryable)
         } catch (e: Exception) {
             Log.e(TAG, "Upload failed: ${e.javaClass.simpleName}")
-            UploadResult.Error(e.message ?: "Unknown upload error", retryable = true)
+            UploadResult.Error(e.message ?: uiText(R.string.message_unknown_upload_error), retryable = true)
         }
     }
 
@@ -185,12 +187,12 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
         try {
             val drive = getDriveService()
             if (drive == null) {
-                return@withContext ListResult.Error("Not signed in to Google")
+                return@withContext ListResult.Error(uiText(R.string.message_not_signed_in_to_google))
             }
             listBackupsFromDrive(drive, authManager.getBackupFolderId(), authManager::setBackupFolderId)
         } catch (e: Exception) {
             Log.e(TAG, "List backups failed: ${e.javaClass.simpleName}")
-            ListResult.Error(e.message ?: "Unknown error listing backups")
+            ListResult.Error(e.message ?: uiText(R.string.message_unknown_error_listing_backups))
         }
     }
 
@@ -226,7 +228,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                     dir.mkdirs()
                     val drive = getDriveService()
                     if (drive == null) {
-                        return@withContext FileDownloadResult.Error("Not signed in to Google")
+                        return@withContext FileDownloadResult.Error(uiText(R.string.message_not_signed_in_to_google))
                     }
                     Log.i(TAG, "Streaming backup download to file")
                     java.io.FileOutputStream(tempFile).buffered().use { out ->
@@ -236,7 +238,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                     FileDownloadResult.Success(tempFile)
                 } catch (e: Exception) {
                     Log.e(TAG, "Streaming download failed: ${e.javaClass.simpleName}")
-                    FileDownloadResult.Error(e.message ?: "Unknown download error")
+                    FileDownloadResult.Error(e.message ?: uiText(R.string.message_unknown_download_error))
                 }
             }.also { handedOver = it is FileDownloadResult.Success }
         } finally {
@@ -254,7 +256,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
         try {
             val drive = getDriveService()
             if (drive == null) {
-                return@withContext DownloadResult.Error("Not signed in to Google")
+                return@withContext DownloadResult.Error(uiText(R.string.message_not_signed_in_to_google))
             }
 
             Log.i(TAG, "Downloading backup")
@@ -269,7 +271,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             DownloadResult.Success(content)
         } catch (e: Exception) {
             Log.e(TAG, "Download failed: ${e.javaClass.simpleName}")
-            DownloadResult.Error(e.message ?: "Unknown download error")
+            DownloadResult.Error(e.message ?: uiText(R.string.message_unknown_download_error))
         }
     }
 
@@ -528,7 +530,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
         try {
             val drive = getDriveService()
             if (drive == null) {
-                return@withContext FullUploadResult.Error("Not signed in to Google")
+                return@withContext FullUploadResult.Error(uiText(R.string.message_not_signed_in_to_google))
             }
 
             val folderId = when (val folder = findOrCreateBackupFolder(drive, authManager.getBackupFolderId(), authManager::setBackupFolderId)) {
@@ -543,7 +545,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 name = databaseFile.name
                 parents = listOf(folderId)
                 mimeType = MIME_TYPE_SQLITE
-                description = "BooxDay full database backup"
+                description = uiText(R.string.message_booxday_full_database_backup)
             }
             val dbMediaContent = FileContent(MIME_TYPE_SQLITE, databaseFile)
             val uploadedDb = drive.files().create(dbMetadata, dbMediaContent)
@@ -551,7 +553,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 .execute()
 
             if (uploadedDb?.id == null) {
-                return@withContext FullUploadResult.Error("Database upload returned no file ID")
+                return@withContext FullUploadResult.Error(uiText(R.string.message_database_upload_returned_no_file_id))
             }
 
             // Upload metadata file
@@ -559,7 +561,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 name = metadataFile.name
                 parents = listOf(folderId)
                 mimeType = "application/json"
-                description = "BooxDay full backup metadata"
+                description = uiText(R.string.message_booxday_full_backup_metadata)
             }
             val metaMediaContent = FileContent("application/json", metadataFile)
             val uploadedMeta = drive.files().create(metaMetadata, metaMediaContent)
@@ -569,7 +571,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             if (uploadedMeta?.id == null) {
                 // Cleanup: delete the database file if metadata upload failed
                 try { drive.files().delete(uploadedDb.id).execute() } catch (_: Exception) {}
-                return@withContext FullUploadResult.Error("Metadata upload returned no file ID")
+                return@withContext FullUploadResult.Error(uiText(R.string.message_metadata_upload_returned_no_file_id))
             }
 
             Log.i(TAG, "Full backup uploaded (${uploadedDb.getSize()} bytes)")
@@ -582,7 +584,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
             )
         } catch (e: Exception) {
             Log.e(TAG, "Full backup upload failed: ${e.javaClass.simpleName}")
-            FullUploadResult.Error(e.message ?: "Unknown upload error")
+            FullUploadResult.Error(e.message ?: uiText(R.string.message_unknown_upload_error))
         }
     }
 
@@ -822,7 +824,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                 return FolderResult.Success(it, wasCreated = false)
             }
             val newFolderId = createUnifiedBackupFolder(drive)
-                ?: return FolderResult.Error("Failed to create backup folder")
+                ?: return FolderResult.Error(uiText(R.string.message_failed_to_create_backup_folder))
             Log.i(TAG, "Created new BooxDay/Backup folder")
             saveFolderId(newFolderId)
             return FolderResult.Success(newFolderId, wasCreated = true)
@@ -929,7 +931,7 @@ class DriveBackupService(private val context: Context) : CloudBackupService {
                     name = BACKUP_SUBFOLDER_NAME
                     mimeType = FOLDER_MIME_TYPE
                     parents = listOf(rootId)
-                    description = "Backup folder for BooxDay app data"
+                    description = uiText(R.string.message_backup_folder_for_booxday_app_data)
                     appProperties = mapOf(DriveFolderRoles.KEY_ROLE to DriveFolderRoles.ROLE_BACKUP)
                 }
                 drive.files().create(backupMeta).setFields("id").execute()?.id

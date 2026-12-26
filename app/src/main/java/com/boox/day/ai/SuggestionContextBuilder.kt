@@ -1,6 +1,8 @@
 package com.boox.day.ai
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.ai.AiPreferencesRepository
@@ -62,7 +64,7 @@ object SuggestionContextBuilder {
         // ─────────────────────────────────────────────────────────────────────
         // STAGE 1: Load preferences (fast, synchronous)
         // ─────────────────────────────────────────────────────────────────────
-        onStageChange("Loading your preferences...")
+        onStageChange(uiText(R.string.message_loading_your_preferences))
         val preferencesRepo = AiPreferencesRepository(context)
         val preferences = preferencesRepo.getPreferences()
         Log.d(TAG, "Preferences loaded: setupComplete=${preferences.setupComplete}")
@@ -70,7 +72,7 @@ object SuggestionContextBuilder {
         // ─────────────────────────────────────────────────────────────────────
         // STAGE 2: Parallel context loading
         // ─────────────────────────────────────────────────────────────────────
-        onStageChange("Gathering context from your calendar and tasks...")
+        onStageChange(uiText(R.string.message_gathering_context_from_your_calendar_and_tasks))
 
         // Launch parallel loaders
         val calendarDeferred = async {
@@ -108,7 +110,7 @@ object SuggestionContextBuilder {
         val patternsDeferred = if (includePatternAnalysis) {
             async {
                 try {
-                    onStageChange("Analyzing your task patterns...")
+                    onStageChange(uiText(R.string.message_analyzing_your_task_patterns))
                     ExtendedContextLoaders.analyzeUserPatterns(context, currentDate)
                 } catch (e: Exception) {
                     Log.e(TAG, "Pattern analysis failed", e)
@@ -130,13 +132,13 @@ object SuggestionContextBuilder {
         val memoDeferred = if (includeMemoContext && pageDataManager != null && !semanticAvailable) {
             async {
                 try {
-                    onStageChange("Reading your recent memos...")
+                    onStageChange(uiText(R.string.message_reading_your_recent_memos))
                     MemoContextExtractor.extractMemoContext(
                         context = context,
                         currentDate = currentDate,
                         pageDataManager = pageDataManager,
                         onProgress = { current, total ->
-                            onStageChange("Reading memos ($current/$total)...")
+                            onStageChange(uiText(R.string.label_reading_memos, current, total))
                         }
                     )
                 } catch (e: Exception) {

@@ -1,5 +1,7 @@
 package com.boox.day.ocr
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
@@ -309,16 +311,16 @@ object DigitalInkModelManager {
      */
     fun getAvailableLanguages(): List<LanguageInfo> {
         val allLanguages = listOf(
-            "en-US" to "English (US)",
-            "de-DE" to "German",
-            "es-ES" to "Spanish",
-            "fr-FR" to "French",
-            "it-IT" to "Italian",
-            "ru-RU" to "Russian",
-            "ja" to "Japanese",
-            "ko" to "Korean",
-            "zh-Hans" to "Simplified Chinese"
-        ) + listOfNotNull(_otherLanguage.value?.let { it to HandwritingLanguages.nameOf(it) })
+            "en-US" to uiText(R.string.label_english_us),
+            "de-DE" to uiText(R.string.label_german),
+            "es-ES" to uiText(R.string.label_spanish),
+            "fr-FR" to uiText(R.string.label_french),
+            "it-IT" to uiText(R.string.label_italian),
+            "ru-RU" to uiText(R.string.label_russian),
+            "ja" to uiText(R.string.label_japanese),
+            "ko" to uiText(R.string.label_korean),
+            "zh-Hans" to uiText(R.string.label_simplified_chinese)
+        ) + listOfNotNull(_otherLanguage.value?.let { it to HandwritingLanguages.displayName(it) })
 
         return allLanguages.map { (tag, displayName) ->
             val state = downloadStates[tag]?.value ?: DownloadState.NOT_DOWNLOADED

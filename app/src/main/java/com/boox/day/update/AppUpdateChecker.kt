@@ -1,5 +1,7 @@
 package com.boox.day.update
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import kotlinx.coroutines.Dispatchers
@@ -74,12 +76,12 @@ object AppUpdateChecker {
             client.newCall(gitHubRequest(LATEST_URL)).execute().use { response ->
                 if (!response.isSuccessful) return@withContext Result.Failed("HTTP ${response.code}")
                 val info = parseRelease(response.body?.string().orEmpty())
-                    ?: return@withContext Result.Failed("no usable release")
+                    ?: return@withContext Result.Failed(uiText(R.string.message_no_usable_release))
                 if (isNewer(info.version, currentVersion)) Result.Available(info) else Result.UpToDate
             }
         } catch (e: Exception) {
             Log.w(TAG, "Update check failed: ${e.message}")
-            Result.Failed(e.message ?: "network error")
+            Result.Failed(e.message ?: uiText(R.string.label_network_error_2))
         }
     }
 

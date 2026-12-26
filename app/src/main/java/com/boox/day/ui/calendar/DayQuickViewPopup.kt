@@ -26,11 +26,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.data.db.CalendarEvent
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -107,7 +108,7 @@ fun DayQuickViewPopup(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = uiText(R.string.label_close),
                             tint = EInkTheme.Colors.primary
                         )
                     }
@@ -162,7 +163,7 @@ private fun SummarySection(
                     modifier = Modifier.size(18.dp)
                 )
             },
-            label = if (eventCount == 1) "1 calendar event" else "$eventCount calendar events",
+            label = if (eventCount == 1) uiText(R.string.planner_1_calendar_event) else uiText(R.string.label_calendar_events, eventCount),
             showViewButton = eventCount > 0,
             onViewClick = onNavigateToEvents
         )
@@ -177,7 +178,7 @@ private fun SummarySection(
                     modifier = Modifier.size(18.dp)
                 )
             },
-            label = if (tasksDueCount == 1) "1 task due" else "$tasksDueCount tasks due",
+            label = if (tasksDueCount == 1) uiText(R.string.planner_1_task_due) else uiText(R.string.label_tasks_due, tasksDueCount),
             showViewButton = tasksDueCount > 0,
             onViewClick = onNavigateToTasksDue
         )
@@ -233,14 +234,14 @@ private fun SummaryRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "View",
+                    text = uiText(R.string.label_view),
                     fontSize = EInkTheme.Typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.background
                 )
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                    contentDescription = "View",
+                    contentDescription = uiText(R.string.label_view),
                     tint = EInkTheme.Colors.background,
                     modifier = Modifier.size(16.dp)
                 )
@@ -268,7 +269,7 @@ private fun BooxNotesSection(
                 modifier = Modifier.size(16.dp)
             )
             Text(
-                text = "Boox Notes (${booxNotes.size})",
+                text = uiText(R.string.label_boox_notes_2, booxNotes.size),
                 fontSize = EInkTheme.Typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = EInkTheme.Colors.primary
@@ -287,7 +288,7 @@ private fun BooxNotesSection(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No Boox Notes for this day",
+                    text = uiText(R.string.planner_no_boox_notes_for_this_day),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.gray
                 )
@@ -324,14 +325,14 @@ private fun BooxNoteRow(
     // Format linked event date/time: "Dec 18, 2025 at 10:00 AM"
     val linkedEventDisplay = remember(linkedEvent) {
         linkedEvent?.let { event ->
-            val dateFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-            val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
+            val dateFormat = DisplayDates.simple("MMM d, yyyy", Locale.getDefault())
+            val timeFormat = DisplayDates.simple("h:mm a", Locale.getDefault())
             val dateStr = dateFormat.format(Date(event.startTime))
             if (event.isAllDay) {
                 "${event.title} • $dateStr"
             } else {
                 val timeStr = timeFormat.format(Date(event.startTime))
-                "${event.title} • $dateStr at $timeStr"
+                uiText(R.string.label_at, event.title, dateStr, timeStr)
             }
         }
     }
@@ -353,7 +354,7 @@ private fun BooxNoteRow(
                 modifier = Modifier.weight(1f)
             ) {
                 Text(
-                    text = note.title.ifEmpty { "Untitled Note" },
+                    text = note.title.ifEmpty { uiText(R.string.label_untitled_note) },
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary,
@@ -362,7 +363,7 @@ private fun BooxNoteRow(
                 )
                 if (note.pageCount > 1) {
                     Text(
-                        text = "${note.pageCount} pages",
+                        text = uiText(R.string.label_pages, note.pageCount),
                         fontSize = EInkTheme.Typography.labelSmall,
                         color = EInkTheme.Colors.gray
                     )
@@ -388,12 +389,12 @@ private fun BooxNoteRow(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Link,
-                        contentDescription = "Link this note to an event",
+                        contentDescription = uiText(R.string.planner_link_this_note_to_an_event),
                         tint = EInkTheme.Colors.primary,
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = "Link…",
+                        text = uiText(R.string.label_link),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary
@@ -411,14 +412,14 @@ private fun BooxNoteRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "Open",
+                        text = uiText(R.string.label_open),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary
                     )
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = "Open in the Notes app",
+                        contentDescription = uiText(R.string.planner_open_in_the_notes_app),
                         tint = EInkTheme.Colors.primary,
                         modifier = Modifier.size(18.dp)
                     )
@@ -435,7 +436,7 @@ private fun BooxNoteRow(
             ) {
                 Icon(
                     imageVector = Icons.Default.Link,
-                    contentDescription = "Linked to event",
+                    contentDescription = uiText(R.string.planner_linked_to_event),
                     tint = EInkTheme.Colors.gray,
                     modifier = Modifier.size(12.dp)
                 )

@@ -1,5 +1,7 @@
 package com.boox.day.editor.ui.toolbar
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.LocalNestedPopupOffset
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -272,17 +274,17 @@ private fun ColorPicker(
 
 private fun colorName(color: Color): String {
     return when (color) {
-        Color.Black -> "Black"
-        Color.DarkGray -> "Dark"
-        Color.Gray -> "Gray"
-        Color.LightGray -> "Light"
-        Color.Red -> "Red"
-        Color.Green -> "Green"
-        Color.Blue -> "Blue"
-        Color.Cyan -> "Cyan"
-        Color.Magenta -> "Magenta"
-        Color.Yellow -> "Yellow"
-        else -> "Color"
+        Color.Black -> uiText(R.string.label_black)
+        Color.DarkGray -> uiText(R.string.label_dark)
+        Color.Gray -> uiText(R.string.label_gray)
+        Color.LightGray -> uiText(R.string.label_light)
+        Color.Red -> uiText(R.string.label_red)
+        Color.Green -> uiText(R.string.label_green)
+        Color.Blue -> uiText(R.string.label_blue)
+        Color.Cyan -> uiText(R.string.label_cyan)
+        Color.Magenta -> uiText(R.string.label_magenta)
+        Color.Yellow -> uiText(R.string.label_yellow)
+        else -> uiText(R.string.label_color)
     }
 }
 
@@ -304,7 +306,7 @@ private fun ThicknessPicker(
         sizeOptions.forEach { (iconId, size) ->
             ToolbarButton(
                 iconId = iconId,
-                contentDescription = "size $size",
+                contentDescription = uiText(R.string.label_size, size),
                 isSelected = value.strokeSize == size,
                 onSelect = {
                     onChange(

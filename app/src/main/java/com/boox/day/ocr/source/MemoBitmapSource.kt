@@ -2,6 +2,8 @@ package com.boox.day.ocr.source
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.DayPageRepository
@@ -117,7 +119,7 @@ class MemoBitmapSource(
 
         } catch (e: Exception) {
             Log.e(TAG, "Failed to load memo bitmap $pageId: ${e.javaClass.simpleName}", e)
-            OcrRenderOutcome.RenderFailed("memo bitmap load error: ${e.javaClass.simpleName}")
+            OcrRenderOutcome.RenderFailed(uiText(R.string.message_memo_bitmap_load_error, e.javaClass.simpleName))
         }
     }
 

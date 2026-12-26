@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.os.PowerManager
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -66,7 +68,7 @@ object AppUpdateDownloader {
             if (alreadyHave == 0L) partFile.delete()
             if (dir.usableSpace < info.sizeBytes - alreadyHave + SPARE_BYTES) {
                 val neededMb = (info.sizeBytes - alreadyHave + SPARE_BYTES) / (1024 * 1024)
-                return@withContext Result.Failed("Not enough free space. Free about $neededMb MB, then try again.")
+                return@withContext Result.Failed(uiText(R.string.message_not_enough_free_space_free_about_mb_then, neededMb))
             }
 
             val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
@@ -81,16 +83,16 @@ object AppUpdateDownloader {
                 client.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) {
                         partFile.delete()
-                        return@withContext Result.Failed("The download did not start (error ${response.code}). Try again later.")
+                        return@withContext Result.Failed(uiText(R.string.message_the_download_did_not_start_error_try_again, response.code))
                     }
                     // 206 = the server continued where we stopped; 200 = it sent the whole file again
                     val resumed = response.code == 206
-                    val body = response.body ?: return@withContext Result.Failed("The download did not start. Try again later.")
+                    val body = response.body ?: return@withContext Result.Failed(uiText(R.string.message_the_download_did_not_start_try_again_later))
                     val startOffset = if (resumed) alreadyHave else 0L
                     val contentLength = body.contentLength()
                     if (contentLength >= 0L && startOffset + contentLength > info.sizeBytes) {
                         partFile.delete()
-                        return@withContext Result.Failed("The download was larger than expected. Try again.")
+                        return@withContext Result.Failed(uiText(R.string.message_the_download_was_larger_than_expected_try_again))
                     }
                     body.byteStream().use { input ->
                         FileOutputStream(partFile, resumed).use { output ->
@@ -104,7 +106,7 @@ object AppUpdateDownloader {
                             )
                             if (copied < 0L) {
                                 partFile.delete()
-                                return@withContext Result.Failed("The download was larger than expected. Try again.")
+                                return@withContext Result.Failed(uiText(R.string.message_the_download_was_larger_than_expected_try_again))
                             }
                             output.fd.sync()
                         }
@@ -114,22 +116,22 @@ object AppUpdateDownloader {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Download stopped: ${e.message}")
-                return@withContext Result.Failed("The download stopped. Check the Wi-Fi connection and try again; it continues where it stopped.")
+                return@withContext Result.Failed(uiText(R.string.message_the_download_stopped_check_the_wi_fi_connection))
             } finally {
                 if (wakeLock.isHeld) wakeLock.release()
             }
 
             if (partFile.length() != info.sizeBytes) {
                 partFile.delete()
-                return@withContext Result.Failed("The download was incomplete. Try again.")
+                return@withContext Result.Failed(uiText(R.string.message_the_download_was_incomplete_try_again))
             }
             if (sha256Of(partFile) != info.sha256) {
                 partFile.delete()
-                return@withContext Result.Failed("The download was damaged. Try again.")
+                return@withContext Result.Failed(uiText(R.string.message_the_download_was_damaged_try_again))
             }
             if (!partFile.renameTo(finalFile)) {
                 partFile.delete()
-                return@withContext Result.Failed("The update could not be saved. Try again.")
+                return@withContext Result.Failed(uiText(R.string.message_the_update_could_not_be_saved_try_again))
             }
             checkPackage(context, finalFile)
         }
@@ -186,16 +188,16 @@ object AppUpdateDownloader {
         @Suppress("DEPRECATION")
         val flags = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
         val archive = pm.getPackageArchiveInfo(apk.path, flags)
-            ?: return "The downloaded file is not a valid app. Try again."
-        if (archive.packageName != context.packageName) return "The downloaded file is not BooxDay."
+            ?: return uiText(R.string.message_the_downloaded_file_is_not_a_valid_app)
+        if (archive.packageName != context.packageName) return uiText(R.string.message_the_downloaded_file_is_not_booxday)
         val installed = pm.getPackageInfo(context.packageName, flags)
         if (archive.longVersionCode <= installed.longVersionCode) {
-            return "This update is not newer than the version you have."
+            return uiText(R.string.message_this_update_is_not_newer_than_the_version)
         }
         val archiveSigners = signerDigests(archive)
         val installedSigners = signerDigests(installed)
         if (archiveSigners.isEmpty() || archiveSigners != installedSigners) {
-            return "This update is not signed like your installed BooxDay, so it was not installed."
+            return uiText(R.string.message_this_update_is_not_signed_like_your_installed)
         }
         return null
     }

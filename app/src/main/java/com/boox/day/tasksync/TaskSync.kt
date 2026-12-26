@@ -1,6 +1,8 @@
 package com.boox.day.tasksync
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import com.boox.day.data.db.AppDatabase
@@ -82,7 +84,7 @@ object TaskSync {
         return com.boox.day.editor.ui.TaskCardList(
             lists = lists.map { it.listId to it.title },
             currentId = current,
-            fixedReason = if (subtask) "with its main task" else null,
+            fixedReason = if (subtask) uiText(R.string.message_with_its_main_task) else null,
             serviceName = target.serviceName
         )
     }
@@ -295,9 +297,9 @@ object TaskSync {
         val status = status(context)
         return when {
             status.needsReconnect && prefs(context).getBoolean(KEY_ACCOUNT_GONE, false) ->
-                "Task Sync's ${target(context)?.shortName ?: "Google"} account isn't connected"
-            status.needsReconnect -> "Task Sync needs you to sign in again"
-            status.deletesWaiting > 0 -> "Task Sync is waiting for your OK to delete tasks"
+                uiText(R.string.message_task_sync_s_account_isn_t_connected, target(context)?.shortName ?: "Google")
+            status.needsReconnect -> uiText(R.string.message_task_sync_needs_you_to_sign_in_again)
+            status.deletesWaiting > 0 -> uiText(R.string.message_task_sync_is_waiting_for_your_ok_to)
             else -> null
         }
     }

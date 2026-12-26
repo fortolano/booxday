@@ -37,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.utils.TextSplitUtils
@@ -121,7 +123,7 @@ fun AiResultDialog(
                             color = EInkTheme.PopupOverlay.titleColor
                         )
                         Text(
-                            "AI-generated result ready for use",
+                            uiText(R.string.dialog_ai_generated_result_ready_for_use),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.gray
                         )
@@ -129,7 +131,7 @@ fun AiResultDialog(
                     IconButton(onClick = onDismiss, modifier = Modifier.size(EInkTheme.Global.touchTarget)) {
                         Icon(
                             Icons.Default.Close,
-                            "Close",
+                            uiText(R.string.label_close),
                             modifier = Modifier.size(24.dp),
                             tint = EInkTheme.Colors.primary
                         )
@@ -146,7 +148,7 @@ fun AiResultDialog(
                         .fillMaxWidth()
                         .heightIn(min = 220.dp, max = 320.dp),
                     readOnly = true,
-                    label = { Text("${title} result") },
+                    label = { Text(uiText(R.string.label_result, title)) },
                     colors = TextFieldDefaults.outlinedTextFieldColors(
                         focusedBorderColor = EInkTheme.TextField.borderColor,
                         unfocusedBorderColor = EInkTheme.TextField.borderColor,
@@ -160,7 +162,7 @@ fun AiResultDialog(
                 // Helper text below field
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "This text is ready for use. If you place it on a page, you can edit it there.",
+                    uiText(R.string.dialog_this_text_is_ready_for_use_if_you),
                     fontSize = EInkTheme.Typography.labelSmall,
                     color = EInkTheme.Colors.gray
                 )
@@ -169,7 +171,7 @@ fun AiResultDialog(
                 if (requiredPages > 1) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "This content will be split across $requiredPages memo pages",
+                        uiText(R.string.dialog_this_content_will_be_split_across_memo_pages, requiredPages),
                         fontSize = EInkTheme.Typography.labelSmall,
                         color = EInkTheme.Colors.darkGray,
                         fontWeight = FontWeight.Medium
@@ -180,14 +182,14 @@ fun AiResultDialog(
 
                 // Action section
                 Text(
-                    "Choose an action",
+                    uiText(R.string.dialog_choose_an_action),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Select what to do with your ${title.lowercase()}",
+                    uiText(R.string.dialog_select_what_to_do_with_your, title.lowercase()),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.gray
                 )
@@ -196,8 +198,8 @@ fun AiResultDialog(
                 // Copy to clipboard - uses clean displayText (no markdown symbols)
                 AiResultActionRow(
                     icon = Icons.Default.ContentCopy,
-                    text = "Copy to clipboard",
-                    description = "Copy the clean text to paste elsewhere",
+                    text = uiText(R.string.dialog_copy_to_clipboard),
+                    description = uiText(R.string.dialog_copy_the_clean_text_to_paste_elsewhere),
                     enabled = true,
                     onClick = { onAction(AiResultAction.CopyToClipboard(displayText)) }
                 )
@@ -207,8 +209,8 @@ fun AiResultDialog(
                 // Place on New Memo Page - uses markdownText for formatting support
                 AiResultActionRow(
                     icon = Icons.Default.NoteAdd,
-                    text = "Place on new memo page",
-                    description = "Create a new page with formatted content",
+                    text = uiText(R.string.dialog_place_on_new_memo_page),
+                    description = uiText(R.string.dialog_create_a_new_page_with_formatted_content),
                     enabled = true,
                     onClick = { onAction(AiResultAction.PlaceOnNewPage(markdownText)) }
                 )

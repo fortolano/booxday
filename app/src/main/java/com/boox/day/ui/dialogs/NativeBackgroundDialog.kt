@@ -1,5 +1,7 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -150,7 +152,7 @@ internal fun PageBackgroundCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "Page background",
+                uiText(R.string.label_page_background),
                 fontWeight = FontWeight.Bold,
                 fontSize = EInkTheme.ModernDialog.titleFontSize,
                 color = EInkTheme.Colors.primary,
@@ -231,7 +233,7 @@ private fun BackgroundSwatch(
                 role = Role.RadioButton
                 this.selected = selected
                 contentDescription = choice.name
-                if (selected) stateDescription = "Selected"
+                if (selected) stateDescription = uiText(R.string.label_selected_3)
             }
     ) {
         Box(modifier = Modifier.size(width, height)) {
@@ -277,8 +279,8 @@ private fun BackgroundSwatch(
 
 @Composable
 private fun NewPagesRow(checked: Boolean, newPageBackground: String, onToggle: () -> Unit) {
-    val note = if (newPageBackground == "blank") "New memo pages start blank."
-    else "New memo pages start with ${PageBackgrounds.nameOf(newPageBackground)}."
+    val note = if (newPageBackground == "blank") uiText(R.string.dialog_new_memo_pages_start_blank)
+    else uiText(R.string.dialog_new_memo_pages_start_with, PageBackgrounds.nameOf(newPageBackground))
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -286,7 +288,7 @@ private fun NewPagesRow(checked: Boolean, newPageBackground: String, onToggle: (
             .noRippleClickable(onClick = onToggle)
             .semantics(mergeDescendants = true) {
                 role = Role.Checkbox
-                stateDescription = if (checked) "On" else "Off"
+                stateDescription = if (checked) uiText(R.string.label_on_4) else uiText(R.string.label_off_2)
             }
             .padding(
                 start = EInkTheme.ModernDialog.padding,
@@ -315,7 +317,7 @@ private fun NewPagesRow(checked: Boolean, newPageBackground: String, onToggle: (
         Spacer(Modifier.width(14.dp))
         Column {
             Text(
-                text = "Also use for new pages",
+                text = uiText(R.string.dialog_also_use_for_new_pages),
                 fontSize = EInkTheme.Typography.bodyLarge,
                 color = EInkTheme.Colors.primary
             )

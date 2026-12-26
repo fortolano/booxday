@@ -44,6 +44,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.api.OpenRouterConnect
 import com.boox.day.api.OpenRouterKeyCheck
 import com.boox.day.data.datastore.GlobalAppSettings
@@ -144,10 +146,10 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
             val result = OpenRouterKeyCheck.check(key)
             if (result is OpenRouterKeyCheck.Result.Rejected) {
                 entryMessage = if (OpenRouterConnect.looksLikeKey(key)) {
-                    "OpenRouter did not accept this key. Check that you copied all of it."
+                    uiText(R.string.planner_openrouter_did_not_accept_this_key_check_that)
                 } else {
                     // Not a key: most likely a connection code that expired or was already used
-                    "That isn't a working key. If it's a connection code, it may have expired: tap Connect OpenRouter again."
+                    uiText(R.string.planner_that_isn_t_a_working_key_if_it)
                 }
             } else {
                 val saved = withContext(Dispatchers.IO) { UserOpenRouterKey.save(context, key) }
@@ -158,7 +160,7 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
                     replacing = false
                     entryMessage = null
                 } else {
-                    entryMessage = "This tablet's encrypted storage isn't available right now, so BooxDay couldn't save your key safely. Restart the tablet and try again."
+                    entryMessage = uiText(R.string.planner_this_tablet_s_encrypted_storage_isn_t_available)
                 }
             }
             checking = false
@@ -166,8 +168,8 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
     }
 
     SettingCard(
-        title = "OpenRouter key",
-        description = "Every AI feature runs on your own OpenRouter account.",
+        title = uiText(R.string.label_openrouter_key),
+        description = uiText(R.string.planner_every_ai_feature_runs_on_your_own_openrouter),
         modifier = modifier
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
@@ -177,19 +179,19 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
                 when {
                     check is OpenRouterKeyCheck.Result.Accepted && check.isFreeTier -> StatusLine(
                         Icons.Default.Check,
-                        "Connected. No credit yet: AI uses free models, up to 50 requests a day. " +
-                            "Search indexing starts when you add credit."
+                        uiText(R.string.planner_connected_no_credit_yet_ai_uses_free_models) +
+                            uiText(R.string.planner_search_indexing_starts_when_you_add_credit)
                     )
-                    check is OpenRouterKeyCheck.Result.Accepted -> StatusLine(Icons.Default.Check, "Connected. AI is ready.")
-                    check == OpenRouterKeyCheck.Result.Rejected -> StatusLine(Icons.Default.Info, "OpenRouter did not accept this key. Replace it with a working one.", bold = true)
-                    check is OpenRouterKeyCheck.Result.Unreachable -> StatusLine(Icons.Default.Info, "Connected (not checked yet). OpenRouter couldn't be reached; BooxDay checks again next time.")
-                    else -> StatusLine(Icons.Default.Info, "Key saved. Checking with OpenRouter...")
+                    check is OpenRouterKeyCheck.Result.Accepted -> StatusLine(Icons.Default.Check, uiText(R.string.planner_connected_ai_is_ready))
+                    check == OpenRouterKeyCheck.Result.Rejected -> StatusLine(Icons.Default.Info, uiText(R.string.planner_openrouter_did_not_accept_this_key_replace_it), bold = true)
+                    check is OpenRouterKeyCheck.Result.Unreachable -> StatusLine(Icons.Default.Info, uiText(R.string.planner_connected_not_checked_yet_openrouter_couldn_t_be))
+                    else -> StatusLine(Icons.Default.Info, uiText(R.string.planner_key_saved_checking_with_openrouter))
                 }
                 if (!GlobalAppSettings.current.aiEnabled) {
-                    StatusLine(Icons.Default.Info, "AI Features is off, so nothing is sent to OpenRouter.", bold = true)
+                    StatusLine(Icons.Default.Info, uiText(R.string.planner_ai_features_is_off_so_nothing_is_sent), bold = true)
                 }
                 if (check is OpenRouterKeyCheck.Result.Accepted && check.isFreeTier) {
-                    OpenRouterLink("Add credit: openrouter.ai/settings/credits") {
+                    OpenRouterLink(uiText(R.string.planner_add_credit_openrouter_ai_settings_credits)) {
                         OpenRouterLinks.open(context, OpenRouterLinks.CREDITS)
                     }
                 }
@@ -209,23 +211,23 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
                 }
                 if (confirmingRemove) {
                     Text(
-                        text = "Remove the key from this tablet? AI features stop until you add one again. " +
-                            "The key stays in your OpenRouter account: delete it there if you no longer need it.",
+                        text = uiText(R.string.planner_remove_the_key_from_this_tablet_ai_features) +
+                            uiText(R.string.planner_the_key_stays_in_your_openrouter_account_delete),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         color = EInkTheme.Colors.primary
                     )
-                    OpenRouterLink("Your keys: openrouter.ai/settings/keys") {
+                    OpenRouterLink(uiText(R.string.planner_your_keys_openrouter_ai_settings_keys)) {
                         OpenRouterLinks.open(context, OpenRouterLinks.KEYS)
                     }
                     Row(modifier = Modifier.fillMaxWidth()) {
                         EinkSecondaryButton(
-                            text = "Cancel",
+                            text = uiText(R.string.label_cancel),
                             onClick = { confirmingRemove = false },
                             modifier = Modifier.weight(0.4f)
                         )
                         Spacer(modifier = Modifier.weight(0.2f))
                         ActionButton(
-                            text = "Remove Key",
+                            text = uiText(R.string.label_remove_key),
                             onClick = {
                                 confirmingRemove = false
                                 scope.launch { withContext(Dispatchers.IO) { UserOpenRouterKey.save(context, null) } }
@@ -239,12 +241,12 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                     ) {
                         EinkSecondaryButton(
-                            text = "Remove Key",
+                            text = uiText(R.string.label_remove_key),
                             onClick = { confirmingRemove = true },
                             modifier = Modifier.weight(1f)
                         )
                         EinkSecondaryButton(
-                            text = "Replace Key",
+                            text = uiText(R.string.label_replace_key),
                             onClick = {
                                 replacing = true
                                 manualEntry = true
@@ -258,9 +260,9 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
             } else {
                 // ── No key (or replacing it) ──
                 when (connectStatus) {
-                    OpenRouterConnect.Status.Connecting -> StatusLine(Icons.Default.Info, "Connecting to OpenRouter...")
+                    OpenRouterConnect.Status.Connecting -> StatusLine(Icons.Default.Info, uiText(R.string.message_connecting_to_openrouter))
                     is OpenRouterConnect.Status.Failed -> StatusLine(Icons.Default.Info, connectStatus.message, bold = true)
-                    else -> StatusLine(Icons.Default.Info, if (replacing) "Connect again, or paste the new key" else "No key saved")
+                    else -> StatusLine(Icons.Default.Info, if (replacing) uiText(R.string.planner_connect_again_or_paste_the_new_key) else uiText(R.string.planner_no_key_saved))
                 }
 
                 // Oct 2026: OpenRouter's sign-in for apps, so nothing has to be copied on e-ink.
@@ -273,19 +275,19 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
                         horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                     ) {
                         EinkSecondaryButton(
-                            text = "Start Again",
+                            text = uiText(R.string.label_start_again),
                             onClick = { startConnect() },
                             modifier = Modifier.weight(0.4f)
                         )
                         ActionButton(
-                            text = "Try Again",
+                            text = uiText(R.string.label_try_again),
                             onClick = { retryConnect() },
                             modifier = Modifier.weight(0.6f)
                         )
                     }
                 } else {
                     ActionButton(
-                        text = if (busy) "Connecting…" else "Connect OpenRouter",
+                        text = if (busy) uiText(R.string.label_connecting) else uiText(R.string.label_connect_openrouter),
                         onClick = { if (!busy) showIntro = true },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -310,7 +312,7 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "I already have a key",
+                            text = uiText(R.string.planner_i_already_have_a_key),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.primary,
                             textDecoration = TextDecoration.Underline
@@ -320,7 +322,7 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
             }
             if ((savedKey.isNullOrBlank() || replacing) && manualEntry) {
                 Text(
-                    text = "Or paste a key or connection code",
+                    text = uiText(R.string.planner_or_paste_a_key_or_connection_code),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
@@ -347,7 +349,7 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
                             decorationBox = { innerTextField ->
                                 if (input.isEmpty()) {
                                     Text(
-                                        text = "sk-or-v1-... or a code",
+                                        text = uiText(R.string.planner_sk_or_v1_or_a_code),
                                         fontSize = EInkTheme.Typography.bodyMedium,
                                         color = EInkTheme.Colors.gray
                                     )
@@ -356,7 +358,7 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
                             }
                         )
                     }
-                    SquareIconButton(Icons.Default.ContentPaste, "Paste") {
+                    SquareIconButton(Icons.Default.ContentPaste, uiText(R.string.label_paste)) {
                         clipboardManager.getText()?.let { text ->
                             input = text.toString().trim()
                             entryMessage = null
@@ -364,7 +366,7 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
                     }
                     SquareIconButton(
                         if (showKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        if (showKey) "Hide key" else "Show key"
+                        if (showKey) uiText(R.string.label_hide_key) else uiText(R.string.label_show_key)
                     ) { showKey = !showKey }
                 }
                 entryMessage?.let {
@@ -376,11 +378,11 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
                     )
                 }
                 // Connect OpenRouter is the main button now, so Save Key is the outlined one
-                val saveLabel = if (checking) "Checking..." else "Save Key"
+                val saveLabel = if (checking) uiText(R.string.label_checking_2) else uiText(R.string.label_save_key)
                 if (replacing) {
                     Row(modifier = Modifier.fillMaxWidth()) {
                         EinkSecondaryButton(
-                            text = "Cancel",
+                            text = uiText(R.string.label_cancel),
                             onClick = {
                                 replacing = false
                                 manualEntry = false
@@ -408,15 +410,15 @@ fun ApiKeySettingsCard(modifier: Modifier = Modifier) {
 
                 Divider(color = EInkTheme.Divider.subtleColor, thickness = EInkTheme.Divider.subtleThickness)
                 Text(
-                    text = "How to get a key by hand",
+                    text = uiText(R.string.planner_how_to_get_a_key_by_hand),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
                 )
                 OpenRouterKeySteps(
                     context = context,
-                    lastStepTitle = "Paste it above",
-                    lastStepDetail = " and tap Save Key."
+                    lastStepTitle = uiText(R.string.planner_paste_it_above),
+                    lastStepDetail = uiText(R.string.planner_and_tap_save_key)
                 )
             }
         }
@@ -488,7 +490,7 @@ private fun OpenRouterLink(text: String, onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Default.OpenInNew,
-            contentDescription = "Open in browser",
+            contentDescription = uiText(R.string.planner_open_in_browser),
             tint = EInkTheme.Colors.primary,
             modifier = Modifier.size(20.dp)
         )
@@ -506,7 +508,7 @@ private fun limitText(check: OpenRouterKeyCheck.Result.Accepted): String {
     fun dollars(v: Double) = "$" + String.format(Locale.US, "%.2f", v)
     return when {
         check.limit != null && check.limitRemaining != null ->
-            "Spending limit on this key: ${dollars(check.limitRemaining)} left of ${dollars(check.limit)}."
-        else -> "No spending limit on this key."
+            uiText(R.string.planner_spending_limit_on_this_key_left_of, dollars(check.limitRemaining), dollars(check.limit))
+        else -> uiText(R.string.planner_no_spending_limit_on_this_key)
     }
 }

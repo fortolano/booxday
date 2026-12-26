@@ -6,6 +6,8 @@ import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import java.security.KeyStore
 import java.security.MessageDigest
@@ -454,7 +456,7 @@ class DeviceIdentityStore internal constructor(
 
         internal fun friendlyModelName(rawModel: String?): String {
             val model = rawModel?.trim().orEmpty()
-            if (model.isEmpty()) return "BOOX Tablet"
+            if (model.isEmpty()) return uiText(R.string.label_boox_tablet)
             val code = model.replace(" ", "").lowercase()
             // Later BOOX runs carry a suffix in Build.MODEL: the Go 10.3 says "Go103_2Lumi", the Go 6
             // "Go6_2" (read with getprop, 8 Dec 2026, Palma 3 audit). Without this they showed raw.

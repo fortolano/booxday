@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.Task
@@ -55,7 +58,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** The Week page, opened from the day header. MainScreen knows it only through AppOverlays. */
@@ -214,7 +216,7 @@ private fun WeekSheet(
         moving = null
         pickDate = null
         if (TaskPagination.isReflowed(task.dayDate) || TaskPagination.isReflowed(target)) {
-            message = "Close full screen to move this task."
+            message = uiText(R.string.planner_close_full_screen_to_move_this_task)
             return
         }
         FullScreenState.exitThen {
@@ -228,7 +230,7 @@ private fun WeekSheet(
                 )
                 if (result.success) repository.recordTaskMigration(result.movedTaskId ?: task.id, task.dayDate)
                 withContext(Dispatchers.Main) {
-                    if (result.success) moved[task.id] = target else message = "Couldn't move the task."
+                    if (result.success) moved[task.id] = target else message = uiText(R.string.planner_couldn_t_move_the_task_2)
                 }
             }
         }
@@ -236,7 +238,7 @@ private fun WeekSheet(
 
     Popup(popupPositionProvider = ScreenCentre, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
         WeekDaySheetCard(
-            title = day?.date?.let { WeekPresenter.formatter("EEEE, MMM d", Locale.getDefault()).format(it) } ?: "Overdue",
+            title = day?.date?.let { WeekPresenter.formatter(DisplayDates.pattern("EEEE, MMM d"), DisplayDates.locale(Locale.getDefault())).format(it) } ?: uiText(R.string.label_overdue_2),
             rows = shown.map { item ->
                 when (item) {
                     is SheetItem.Event -> WeekSheetRow(item.item.event.title, time = eventTime(item.item, use24))
@@ -246,9 +248,9 @@ private fun WeekSheet(
                             text = item.item.text ?: WeekPresenter.HANDWRITTEN,
                             ticked = task?.id?.let { ticked[it] } ?: item.done,
                             note = when {
-                                task != null && moved[task.id] != null -> "Moved"
-                                item.item.due -> "Due"
-                                item.item.repeat -> "Repeats"
+                                task != null && moved[task.id] != null -> uiText(R.string.label_moved)
+                                item.item.due -> uiText(R.string.label_due_3)
+                                item.item.repeat -> uiText(R.string.label_repeats)
                                 day == null -> task?.dueDay?.let { shortDate(it) }
                                 else -> null
                             },
@@ -293,9 +295,9 @@ private fun WeekSheet(
     }
     pickDate?.let { task ->
         TaskDatePickerDialog(
-            title = "Move to day",
+            title = uiText(R.string.planner_move_to_day),
             currentDate = task.dayDate,
-            actionButtonLabel = "Move",
+            actionButtonLabel = uiText(R.string.label_move),
             onDateSelected = { moveTo(task, it) },
             onDismiss = { pickDate = null }
         )
@@ -303,18 +305,19 @@ private fun WeekSheet(
 }
 
 private fun eventTime(item: WeekEventItem, use24: Boolean): String {
-    val minute = item.minute ?: return "All day"
+    val minute = item.minute ?: return uiText(R.string.label_all_day)
     val start = WeekLayoutSpec.timeText(minute, use24, compact = false)
     val endMs = item.event.endTime ?: return start
     val end = java.time.Instant.ofEpochMilli(endMs).atZone(java.time.ZoneId.systemDefault())
     val endText = WeekLayoutSpec.timeText(end.hour * 60 + end.minute, use24, compact = false)
     // "10:00 – 10:45 AM": one AM or PM when both ends share it
     val sameHalf = !use24 && (minute < 720) == (end.hour < 12)
+    if (sameHalf && DisplayDates.chinese) return "$start – ${end.format(DisplayDates.dateTime("h:mm"))}"
     return "${if (sameHalf) start.substringBefore(' ') else start} – $endText"
 }
 
 private fun shortDate(day: String): String? =
-    runCatching { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()).format(LocalDate.parse(day)) }.getOrNull()
+    runCatching { DisplayDates.dateTime("MMM d", Locale.getDefault()).format(LocalDate.parse(day)) }.getOrNull()
 
 /** The week's days to move a task to, and Pick a Date for any other. */
 @Composable
@@ -334,10 +337,10 @@ private fun WeekMovePicker(
                 .padding(EInkTheme.PopupOverlay.padding),
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)
         ) {
-            Text(text = "Move to", fontSize = EInkTheme.Typography.titleMedium, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
+            Text(text = uiText(R.string.label_move_to), fontSize = EInkTheme.Typography.titleMedium, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
             week.days.filter { it.date.toString() != task.dayDate }.forEach { day ->
                 Text(
-                    text = DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault()).format(day.date),
+                    text = DisplayDates.dateTime("EEEE, MMM d", Locale.getDefault()).format(day.date),
                     fontSize = EInkTheme.Typography.bodyLarge,
                     color = EInkTheme.Colors.primary,
                     modifier = Modifier.fillMaxWidth().height(44.dp).noRippleClickable { onMove(day.date) }.padding(vertical = 10.dp)
@@ -347,8 +350,8 @@ private fun WeekMovePicker(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                EinkSecondaryButton(text = "Close", onClick = onClose)
-                EinkSecondaryButton(text = "Pick a Date", onClick = onPickDate, width = 130.dp)
+                EinkSecondaryButton(text = uiText(R.string.label_close), onClick = onClose)
+                EinkSecondaryButton(text = uiText(R.string.planner_pick_a_date), onClick = onPickDate, width = 130.dp)
             }
         }
     }

@@ -1,6 +1,8 @@
 package com.boox.day.api
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.APP_SETTINGS_KEY
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.KvProxy
@@ -263,8 +265,8 @@ object OpenRouterModelCatalog {
 
     /** "Google · $0.25 in · $1.50 out per 1M tokens", or "Google · Free". */
     fun priceLine(model: CatalogModel): String =
-        if (model.isFree) "${model.lab} · Free"
-        else "${model.lab} · ${perMillion(model.promptPrice)} in · ${perMillion(model.completionPrice)} out per 1M tokens"
+        if (model.isFree) uiText(R.string.label_free, model.lab)
+        else uiText(R.string.message_in_out_per_1m_tokens, model.lab, perMillion(model.promptPrice), perMillion(model.completionPrice))
 
     // ═══════════════════════════════════════════════════════════════════════════
     // STATE AND DOWNLOAD
@@ -402,7 +404,7 @@ object OpenRouterModelCatalog {
                 true
             } catch (e: Exception) {
                 Log.w(TAG, "Model list download failed: ${e.message}")
-                error = "Can't load the model list. Check the connection, then tap Refresh."
+                error = uiText(R.string.dialog_can_t_load_the_model_list_check_the)
                 false
             } finally {
                 loading = false

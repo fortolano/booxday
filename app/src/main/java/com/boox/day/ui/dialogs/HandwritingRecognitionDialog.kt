@@ -1,5 +1,7 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,13 +112,13 @@ fun HandwritingRecognitionDialog(
                 ) {
                     Column {
                         Text(
-                            "Recognize Handwriting",
+                            uiText(R.string.label_recognize_handwriting),
                             fontSize = EInkTheme.PopupOverlay.titleFontSize,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.PopupOverlay.titleColor
                         )
                         Text(
-                            "AI-powered text extraction from your handwriting",
+                            uiText(R.string.dialog_ai_powered_text_extraction_from_your_handwriting),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.gray
                         )
@@ -125,7 +127,7 @@ fun HandwritingRecognitionDialog(
                         modifier = Modifier.size(EInkTheme.Global.touchTarget).noRippleClickable { onDismiss() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Default.Close, "Close", modifier = Modifier.size(24.dp), tint = EInkTheme.Colors.primary)
+                        Icon(Icons.Default.Close, uiText(R.string.label_close), modifier = Modifier.size(24.dp), tint = EInkTheme.Colors.primary)
                     }
                 }
 
@@ -135,19 +137,19 @@ fun HandwritingRecognitionDialog(
                 when (val state = recognitionState) {
                     is AiHandwritingService.RecognitionState.Idle,
                     is AiHandwritingService.RecognitionState.CapturingImage -> {
-                        ProgressContent("Preparing image...")
+                        ProgressContent(uiText(R.string.label_preparing_image))
                     }
 
                     is AiHandwritingService.RecognitionState.ExtractingText -> {
-                        ProgressContent("Extracting text from handwriting...")
+                        ProgressContent(uiText(R.string.dialog_extracting_text_from_handwriting))
                     }
 
                     is AiHandwritingService.RecognitionState.InferringMeaning -> {
-                        ProgressContent("Understanding handwritten content...")
+                        ProgressContent(uiText(R.string.dialog_understanding_handwritten_content))
                     }
 
                     is AiHandwritingService.RecognitionState.FormattingText -> {
-                        ProgressContent("Formatting and cleaning up text...")
+                        ProgressContent(uiText(R.string.dialog_formatting_and_cleaning_up_text))
                     }
 
                     is AiHandwritingService.RecognitionState.NoTextFound -> {
@@ -206,8 +208,8 @@ fun HandwritingRecognitionDialog(
                         val aiOff = !com.boox.day.data.datastore.GlobalAppSettings.current.aiEnabled
                         if (aiOff || !com.boox.day.security.UserOpenRouterKey.hasKey) {
                             Text(
-                                text = if (aiOff) "Read on the tablet, because AI Features is off."
-                                    else "Read on the tablet. Add an OpenRouter key in AI Settings for better results.",
+                                text = if (aiOff) uiText(R.string.dialog_read_on_the_tablet_because_ai_features_is)
+                                    else uiText(R.string.dialog_read_on_the_tablet_add_an_openrouter_key),
                                 fontSize = EInkTheme.Typography.bodySmall,
                                 color = EInkTheme.Colors.darkGray
                             )
@@ -253,7 +255,7 @@ private fun ProgressContent(technicalMessage: String) {
 
             // Helpful info text
             Text(
-                "This may take a moment. Please wait...",
+                uiText(R.string.dialog_this_may_take_a_moment_please_wait),
                 fontSize = EInkTheme.AiProcessingFeedback.helperFontSize,
                 color = EInkTheme.AiProcessingFeedback.helperColor
             )
@@ -293,7 +295,7 @@ private fun NoTextContent(
             border = BorderStroke(EInkTheme.Button.borderWidth, EInkTheme.Button.borderColor),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = EInkTheme.Colors.primary)
         ) {
-            Text("Close")
+            Text(uiText(R.string.label_close))
         }
     }
 }
@@ -326,7 +328,7 @@ private fun ErrorContent(
         )
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onRetry) {
-            Text("Retry", color = EInkTheme.Colors.primary)
+            Text(uiText(R.string.label_retry), color = EInkTheme.Colors.primary)
         }
     }
 }
@@ -357,7 +359,7 @@ private fun SuccessContent(
             .fillMaxWidth()
             .heightIn(min = 140.dp, max = 220.dp), // Larger for tablet
         readOnly = true,
-        label = { Text("Recognized text") },
+        label = { Text(uiText(R.string.label_recognized_text_2)) },
         colors = TextFieldDefaults.outlinedTextFieldColors(
             focusedBorderColor = EInkTheme.TextField.borderColor,
             unfocusedBorderColor = EInkTheme.TextField.borderColor,
@@ -371,7 +373,7 @@ private fun SuccessContent(
     // Helper text below field
     Spacer(Modifier.height(8.dp))
     Text(
-        "This text is ready for use. If you place it on a page, you can edit it there.",
+        uiText(R.string.dialog_this_text_is_ready_for_use_if_you),
         fontSize = EInkTheme.Typography.labelSmall,
         color = EInkTheme.Colors.gray
     )
@@ -379,7 +381,7 @@ private fun SuccessContent(
     if (hasFormatting) {
         Spacer(Modifier.height(4.dp))
         Text(
-            "The AI has formatted and cleaned up your text",
+            uiText(R.string.dialog_the_ai_has_formatted_and_cleaned_up_your),
             fontSize = EInkTheme.Typography.labelSmall,
             color = EInkTheme.Colors.darkGray,
             fontWeight = FontWeight.Medium
@@ -390,14 +392,14 @@ private fun SuccessContent(
 
     // Action section
     Text(
-        "Choose an action",
+        uiText(R.string.dialog_choose_an_action),
         fontSize = EInkTheme.Typography.bodyMedium,
         fontWeight = FontWeight.Medium,
         color = EInkTheme.Colors.primary
     )
     Spacer(Modifier.height(4.dp))
     Text(
-        "Select what to do with the recognized text",
+        uiText(R.string.dialog_select_what_to_do_with_the_recognized_text),
         fontSize = EInkTheme.Typography.bodySmall,
         color = EInkTheme.Colors.gray
     )
@@ -406,8 +408,8 @@ private fun SuccessContent(
     // Copy to clipboard - uses clean displayText
     RecognitionActionRow(
         icon = Icons.Default.ContentCopy,
-        text = "Copy to clipboard",
-        description = "Copy the clean text to paste elsewhere",
+        text = uiText(R.string.dialog_copy_to_clipboard),
+        description = uiText(R.string.dialog_copy_the_clean_text_to_paste_elsewhere),
         onClick = onCopy
     )
 
@@ -416,8 +418,8 @@ private fun SuccessContent(
     // Replace handwriting with text - uses markdownText
     RecognitionActionRow(
         icon = Icons.Default.SwapHoriz,
-        text = "Replace handwriting with text",
-        description = "Removes the handwriting and inserts formatted text",
+        text = uiText(R.string.dialog_replace_handwriting_with_text),
+        description = uiText(R.string.dialog_removes_the_handwriting_and_inserts_formatted_text),
         onClick = onReplace
     )
 
@@ -426,8 +428,8 @@ private fun SuccessContent(
     // Place on current page (below strokes) - uses markdownText
     RecognitionActionRow(
         icon = Icons.Default.NoteAdd,
-        text = "Place below handwriting",
-        description = "Adds formatted text below your original notes",
+        text = uiText(R.string.dialog_place_below_handwriting),
+        description = uiText(R.string.dialog_adds_formatted_text_below_your_original_notes),
         onClick = onPlaceBelow
     )
 }

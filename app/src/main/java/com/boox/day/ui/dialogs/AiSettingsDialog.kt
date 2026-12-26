@@ -36,6 +36,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.SetupChecklistStore
 import com.boox.day.ui.components.AiModelsCard
 import com.boox.day.ui.components.AiOptionsCard
@@ -115,7 +117,7 @@ fun AiSettingsDialog(
                             tint = EInkTheme.Colors.primary
                         )
                         Text(
-                            text = "AI Settings",
+                            text = uiText(R.string.label_ai_settings),
                             fontSize = EInkTheme.PopupOverlay.titleFontSize,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.PopupOverlay.titleColor
@@ -132,7 +134,7 @@ fun AiSettingsDialog(
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
                         Text(
-                            text = "Close",
+                            text = uiText(R.string.label_close),
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Medium
                         )
@@ -153,8 +155,8 @@ fun AiSettingsDialog(
 
                         // AI Features Master Toggle
                         SettingCard(
-                            title = "AI Features",
-                            description = "Voice input, the AI tools in Memos and Tasks (such as Recognize Handwriting, Summarize, Translate and Smart Suggestions), and reading pages for search."
+                            title = uiText(R.string.label_ai_features),
+                            description = uiText(R.string.dialog_voice_input_the_ai_tools_in_memos_and)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -163,16 +165,16 @@ fun AiSettingsDialog(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (aiEnabled) "On" else "Off",
+                                        text = if (aiEnabled) uiText(R.string.label_on_4) else uiText(R.string.label_off_2),
                                         fontSize = EInkTheme.Typography.bodyMedium,
                                         color = EInkTheme.Colors.darkGray
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = if (aiEnabled)
-                                            "When you use an AI tool, its page images, text or voice clip are sent to OpenRouter, on your own account, to be read or answered."
+                                            uiText(R.string.dialog_when_you_use_an_ai_tool_its_page)
                                         else
-                                            "Voice input, the AI tools and reading pages for search are off. None of your data goes to OpenRouter.",
+                                            uiText(R.string.dialog_voice_input_the_ai_tools_and_reading_pages),
                                         fontSize = EInkTheme.Preferences.explanationFontSize,
                                         color = EInkTheme.Colors.gray
                                     )
@@ -192,8 +194,8 @@ fun AiSettingsDialog(
 
                         // Privacy (Oct 2026): where AI requests go. Getting a key is the key card's job
                         SettingCard(
-                            title = "Privacy",
-                            description = "BooxDay sends nothing to its developer. AI requests go from this tablet to OpenRouter, on your own account, and to the company that runs the model. Reading pages for search also sends memo and Boox Notes pages, while Settings → BOOX Notes & Search → Handwriting Search → Read my handwriting is on. Smart Suggestions and Optimize My Day also send your AI options. With AI Features off, none of your data goes to OpenRouter."
+                            title = uiText(R.string.label_privacy),
+                            description = uiText(R.string.dialog_booxday_sends_nothing_to_its_developer_ai_requests)
                         ) {}
                     }
                 }

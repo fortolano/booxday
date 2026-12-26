@@ -2,6 +2,8 @@ package com.boox.day.sync
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.InkRecovery
 import com.boox.day.data.UnsavedStrokes
 import com.boox.day.data.db.AppDatabase
@@ -123,28 +125,28 @@ private val CASCADES = listOf(
 )
 
 private val SECTION_LABELS = mapOf(
-    "folders" to "folder",
-    "notebooks" to "notebook",
-    "pages" to "page",
-    "dayPages" to "day page",
-    "recurringTaskTemplates" to "repeating task",
-    "recurringTaskExceptions" to "repeating task exception",
-    "tasks" to "task",
-    "taskSyncLinks" to "task sync link",
-    "strokes" to "stroke",
-    "taskInkOrigins" to "handwritten task stroke",
-    "textAnnotations" to "text box",
-    "images" to "image",
-    "attachments" to "attachment",
-    "localCalendars" to "calendar",
-    "localEvents" to "event",
-    "settings" to "setting",
-    "ocrPages" to "OCR page",
-    "ocrTexts" to "OCR text",
-    "summaryCache" to "summary"
+    "folders" to R.string.recovery_section_folder,
+    "notebooks" to R.string.recovery_section_notebook,
+    "pages" to R.string.recovery_section_page,
+    "dayPages" to R.string.label_day_page,
+    "recurringTaskTemplates" to R.string.label_repeating_task,
+    "recurringTaskExceptions" to R.string.message_repeating_task_exception,
+    "tasks" to R.string.recovery_section_task,
+    "taskSyncLinks" to R.string.message_task_sync_link,
+    "strokes" to R.string.recovery_section_stroke,
+    "taskInkOrigins" to R.string.message_handwritten_task_stroke,
+    "textAnnotations" to R.string.label_text_box,
+    "images" to R.string.recovery_section_image,
+    "attachments" to R.string.recovery_section_attachment,
+    "localCalendars" to R.string.recovery_section_calendar,
+    "localEvents" to R.string.recovery_section_event,
+    "settings" to R.string.recovery_section_setting,
+    "ocrPages" to R.string.recovery_section_ocr_page,
+    "ocrTexts" to R.string.recovery_section_ocr_text,
+    "summaryCache" to R.string.recovery_section_summary
 )
 
-private fun label(section: String) = SECTION_LABELS[section] ?: section
+private fun label(section: String) = SECTION_LABELS[section]?.let { uiText(it) } ?: section
 
 /** Anything in the file that would stop it from restoring completely. */
 private class BackupRejected(message: String) : Exception(message)
@@ -236,9 +238,11 @@ class ImportService(
                     else -> reader.skipValue()
                 }
             }
-            val meta = metadata ?: throw BackupRejected("This file is not a BooxDay backup.")
+            val meta = metadata ?: throw BackupRejected(uiText(R.string.message_this_file_is_not_a_booxday_backup))
             if (meta.version > BackupData.CURRENT_VERSION) {
-                throw BackupRejected("Backup version ${meta.version} is newer than supported version ${BackupData.CURRENT_VERSION}")
+                throw BackupRejected(
+                    uiText(R.string.recovery_unsupported_version, meta.version, BackupData.CURRENT_VERSION)
+                )
             }
             Result.success(
                 BackupPreview(
@@ -308,7 +312,7 @@ class ImportService(
             spooled = try {
                 BackupArchive.spoolToTempFile(context, source)
             } catch (e: IOException) {
-                throw BackupRejected("Could not read backup file (${e.message})")
+                throw BackupRejected(uiText(R.string.recovery_read_failed, e.message))
             }
 
             // 1. Validate archive manifest (if ZIP) and the whole JSON payload before touching DB or files.
@@ -316,7 +320,7 @@ class ImportService(
             try {
                 readBackupFile({ BackupArchive.openJsonStream(spooled) }) { key, reader -> check.read(key, reader) }
             } catch (e: IOException) {
-                throw BackupRejected("The backup file is damaged or incomplete (${e.message})")
+                throw BackupRejected(uiText(R.string.recovery_damaged, e.message))
             }
             check.finish()
             Log.i(TAG, "Backup checked: version ${check.version}, sections ${check.present}")
@@ -325,7 +329,7 @@ class ImportService(
             extractedMedia = try {
                 BackupArchive.extractBundledImagesToStaging(context, spooled)
             } catch (e: IOException) {
-                throw BackupRejected("Backup media archive is damaged (${e.message})")
+                throw BackupRejected(uiText(R.string.recovery_damaged_media, e.message))
             }
 
             // 1c. Multi-Device Sync stands still before a row changes: paused on disk, and a round that
@@ -339,7 +343,7 @@ class ImportService(
             val counts = db.withTransaction {
                 if (("pages" in check.present || "strokes" in check.present || "tasks" in check.present) &&
                     UnsavedStrokes.hasOutstandingEdits()) {
-                    throw BackupRejected("Writing is still being saved. Try restoring again once your writing is saved.")
+                    throw BackupRejected(uiText(R.string.recovery_writing_pending))
                 }
                 val sql = db.openHelper.writableDatabase
                 sql.execSQL("PRAGMA defer_foreign_keys = ON")
@@ -395,7 +399,7 @@ class ImportService(
                         sql.query("PRAGMA foreign_key_check(`${SECTION_TABLES.getValue(section)}`)").use { cursor ->
                             if (cursor.moveToFirst()) {
                                 throw IllegalStateException(
-                                    "Restored ${cursor.getString(0)} rows reference missing ${cursor.getString(2)} rows"
+                                    uiText(R.string.message_restored_rows_reference_missing_rows, cursor.getString(0), cursor.getString(2))
                                 )
                             }
                         }
@@ -451,11 +455,11 @@ class ImportService(
         } catch (e: BackupRejected) {
             Log.e(TAG, "Backup not restored: ${e.message}")
             if (!rowsReplaced) syncPause?.cancel()
-            ImportResult.Error(e.message ?: "The backup can't be restored")
+            ImportResult.Error(e.message ?: uiText(R.string.message_the_backup_can_t_be_restored))
         } catch (e: Exception) {
             Log.e(TAG, "Backup restore failed: ${e.javaClass.simpleName}", e)
             if (!rowsReplaced) syncPause?.cancel()
-            ImportResult.Error(e.message ?: "Unknown error during restore")
+            ImportResult.Error(e.message ?: uiText(R.string.message_unknown_error_during_restore))
         } finally {
             extractedMedia?.discard()
             spooled?.delete()
@@ -520,21 +524,25 @@ class ImportService(
                     id(key, it.id)
                     ref("recurringTaskTemplates", it.templateId)
                     if (!exceptionSlots.add("${it.templateId}|${it.occurrenceDate}")) {
-                        throw BackupRejected("The backup has two exceptions for repeating task '${it.templateId}' on ${it.occurrenceDate}.")
+                        throw BackupRejected(
+                            uiText(R.string.recovery_duplicate_repeat_exception, it.templateId, it.occurrenceDate)
+                        )
                     }
                 }
                 "tasks" -> forEachElement(reader, key, BackupTask.serializer()) {
                     id(key, it.id)
                     ref("pages", it.pageId)
                     if (!taskSlots.add("${it.dayDate}|${it.taskPageIndex}|${it.rowIndex}")) {
-                        throw BackupRejected("The backup has two tasks in row ${it.rowIndex + 1} of ${it.dayDate} page ${it.taskPageIndex + 1}.")
+                        throw BackupRejected(
+                            uiText(R.string.recovery_duplicate_task_row, it.rowIndex + 1, it.dayDate, it.taskPageIndex + 1)
+                        )
                     }
                 }
                 "taskSyncLinks" -> forEachElement(reader, key, BackupTaskSyncLink.serializer()) {
                     id(key, it.taskId)
                     ref("tasks", it.taskId)
                     if (!remoteTaskIds.add("${it.provider}|${it.accountEmail}|${it.serverUrl}|${it.listId}|${it.remoteId}")) {
-                        throw BackupRejected("The backup links two tasks to the same synced task '${it.remoteId}'.")
+                        throw BackupRejected(uiText(R.string.recovery_duplicate_task_link, it.remoteId))
                     }
                 }
                 "strokes" -> forEachElement(reader, key, BackupStroke.serializer()) {
@@ -544,13 +552,13 @@ class ImportService(
                     try {
                         encodeStrokePoints(points)
                     } catch (e: Exception) {
-                        throw BackupRejected("Stroke '${it.id}' can't be stored: ${e.message}")
+                        throw BackupRejected(uiText(R.string.recovery_stroke_save_failed, it.id, e.message))
                     }
                 }
                 "taskInkOrigins" -> forEachElement(reader, key, BackupTaskInkOrigin.serializer()) {
                     id(key, it.strokeId)
                     ref("tasks", it.taskId)
-                    if (decodeTaskInk(it) == null) throw BackupRejected("Handwritten task stroke '${it.strokeId}' can't be read.")
+                    if (decodeTaskInk(it) == null) throw BackupRejected(uiText(R.string.recovery_stroke_read_failed, it.strokeId))
                 }
                 "textAnnotations" -> forEachElement(reader, key, BackupTextAnnotation.serializer()) {
                     id(key, it.id); ref("pages", it.pageId)
@@ -565,11 +573,11 @@ class ImportService(
                 "localEvents" -> forEachElement(reader, key, BackupLocalEvent.serializer()) {
                     id(key, it.id)
                     if (SyncStatus.entries.none { status -> status.name == it.syncStatus }) {
-                        throw BackupRejected("Event '${it.id}' has an unknown sync status '${it.syncStatus}'.")
+                        throw BackupRejected(uiText(R.string.recovery_unknown_sync_status, it.id, it.syncStatus))
                     }
                     val googleId = it.googleEventId
                     if (googleId != null && !googleEventIds.add(googleId)) {
-                        throw BackupRejected("The backup has two events linked to Google event '$googleId'.")
+                        throw BackupRejected(uiText(R.string.recovery_duplicate_event_link, googleId))
                     }
                 }
                 "settings" -> forEachElement(reader, key, BackupSetting.serializer()) { id(key, it.key) }
@@ -580,10 +588,10 @@ class ImportService(
         }
 
         fun finish() {
-            if (!sawMetadata) throw BackupRejected("This file is not a BooxDay backup.")
+            if (!sawMetadata) throw BackupRejected(uiText(R.string.message_this_file_is_not_a_booxday_backup))
             if (version > BackupData.CURRENT_VERSION) {
                 throw BackupRejected(
-                    "Backup version $version is newer than this app supports (${BackupData.CURRENT_VERSION}). Please update BooxDay."
+                    uiText(R.string.message_backup_version_is_newer_than_this_app_supports, version, BackupData.CURRENT_VERSION)
                 )
             }
             for ((parent, referenced) in references) {
@@ -593,14 +601,14 @@ class ImportService(
                 for (id in referenced) {
                     if (id in inFile) continue
                     if (tableIsKept && existsInDatabase(parent, id)) continue
-                    throw BackupRejected("The backup is incomplete: it refers to ${label(parent)} '$id', which isn't in the file.")
+                    throw BackupRejected(uiText(R.string.recovery_missing_reference, label(parent), id))
                 }
             }
             if (clearExisting) {
                 for ((parent, child, column) in CASCADES) {
                     if (parent in present && child !in present && hasRows(child, column)) {
                         throw BackupRejected(
-                            "This backup has no ${label(child)} data; restoring it would delete the ${label(child)}s on this device."
+                            uiText(R.string.message_this_backup_has_no_data_restoring_it_would, label(child), label(child))
                         )
                     }
                 }
@@ -609,7 +617,7 @@ class ImportService(
 
         private fun id(section: String, value: String) {
             if (!ids.getOrPut(section) { HashSet() }.add(value)) {
-                throw BackupRejected("The backup lists ${label(section)} '$value' twice.")
+                throw BackupRejected(uiText(R.string.recovery_duplicate_entry, label(section), value))
             }
         }
 
@@ -797,9 +805,13 @@ private inline fun <T> forEachElement(
         val item = try {
             json.decodeFromJsonElement(serializer, element)
         } catch (e: SerializationException) {
-            throw BackupRejected("${label(section).replaceFirstChar { it.uppercase() }} #${count + 1} can't be read: ${e.message}")
+            throw BackupRejected(
+                uiText(R.string.recovery_invalid_row, label(section).replaceFirstChar { it.uppercase() }, count + 1, e.message)
+            )
         } catch (e: IllegalArgumentException) {
-            throw BackupRejected("${label(section).replaceFirstChar { it.uppercase() }} #${count + 1} can't be read: ${e.message}")
+            throw BackupRejected(
+                uiText(R.string.recovery_invalid_row, label(section).replaceFirstChar { it.uppercase() }, count + 1, e.message)
+            )
         }
         action(item)
         count++
@@ -811,7 +823,7 @@ private inline fun <T> forEachElement(
 private fun <T> decodeValue(reader: JsonReader, serializer: KSerializer<T>): T = try {
     json.decodeFromJsonElement(serializer, readJsonElement(reader))
 } catch (e: SerializationException) {
-    throw BackupRejected("The backup header can't be read: ${e.message}")
+    throw BackupRejected(uiText(R.string.recovery_invalid_header, e.message))
 }
 
 private fun countElements(reader: JsonReader): Int {
@@ -848,16 +860,16 @@ private fun readJsonElement(reader: JsonReader): JsonElement = when (reader.peek
         reader.nextNull()
         JsonNull
     }
-    else -> throw BackupRejected("Unexpected ${reader.peek()} at ${reader.path}")
+    else -> throw BackupRejected(uiText(R.string.label_unexpected_at, reader.peek(), reader.path))
 }
 
 private fun decodePoints(stroke: BackupStroke): List<StrokePoint> {
     val points = try {
         strokePointsJson.decodeFromString(ListSerializer(StrokePoint.serializer()), stroke.pointsJson)
     } catch (e: Exception) {
-        throw BackupRejected("Stroke '${stroke.id}' has unreadable points: ${e.message}")
+        throw BackupRejected(uiText(R.string.recovery_invalid_points, stroke.id, e.message))
     }
-    if (points.isEmpty()) throw BackupRejected("Stroke '${stroke.id}' has no points.")
+    if (points.isEmpty()) throw BackupRejected(uiText(R.string.recovery_missing_points, stroke.id))
     return points
 }
 

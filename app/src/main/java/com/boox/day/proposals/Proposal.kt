@@ -1,5 +1,7 @@
 package com.boox.day.proposals
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -59,7 +61,7 @@ data class ScheduleItemAnswer(
 
 /** Checks an AI answer against what was written. Pure; the memo's day is the anchor, not today. */
 object ProposalValidator {
-    const val CHECK_DATE = "Check the date"
+    val CHECK_DATE: String get() = uiText(R.string.writing_check_the_date)
     private const val DEFAULT_LENGTH_MINUTES = 60
     private const val LAST_MINUTE = 24 * 60 - 1
     private val slashDate = Regex("""\b\d{1,2}/\d{1,2}(/\d{2,4})?\b""")
@@ -113,8 +115,8 @@ object ProposalValidator {
         val written = weekdays.entries.firstOrNull { it.key.containsMatchIn(source) }?.value
         return when {
             written != null && written != date.dayOfWeek ->
-                "$CHECK_DATE: you wrote ${written.getDisplayName(TextStyle.FULL, Locale.getDefault())}"
-            date.isBefore(today) -> "$CHECK_DATE: it's in the past"
+                uiText(R.string.label_you_wrote, CHECK_DATE, written.getDisplayName(TextStyle.FULL, Locale.getDefault()))
+            date.isBefore(today) -> uiText(R.string.writing_it_s_in_the_past, CHECK_DATE)
             // 12/11 reads as two dates, and which one depends on the region
             slashDate.containsMatchIn(source) -> CHECK_DATE
             else -> null

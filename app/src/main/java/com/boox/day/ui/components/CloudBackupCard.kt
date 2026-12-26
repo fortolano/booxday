@@ -1,5 +1,9 @@
 package com.boox.day.ui.components
 
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
+import com.boox.day.ui.dialogs.frequencyLabel
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,7 +39,6 @@ import com.boox.day.sync.BackupType
 import com.boox.day.sync.GoogleAuthManager
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -90,7 +93,7 @@ fun CloudBackupCard(
                     modifier = Modifier.size(24.dp)
                 )
                 Text(
-                    text = "Cloud Backup",
+                    text = uiText(R.string.label_cloud_backup),
                     fontSize = EInkTheme.Typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
@@ -100,7 +103,7 @@ fun CloudBackupCard(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "Backup your data to Google Drive",
+                text = uiText(R.string.planner_backup_your_data_to_google_drive),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.gray
             )
@@ -120,7 +123,7 @@ fun CloudBackupCard(
                 Spacer(modifier = Modifier.height(8.dp))
                 val isSuccess = statusMessage.startsWith("✓")
                 val isLoading = statusMessage.startsWith("Setting up") || statusMessage.startsWith("Verifying")
-                val isError = statusMessage.contains("failed")
+                val isError = statusMessage.contains("failed") || statusMessage.contains("失败")
 
                 Row(
                     modifier = Modifier
@@ -224,13 +227,13 @@ private fun AccountSection(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Google Account",
+                text = uiText(R.string.label_google_account),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
             )
             Text(
-                text = if (isSignedIn && userEmail != null) userEmail else "Not connected",
+                text = if (isSignedIn && userEmail != null) userEmail else uiText(R.string.label_not_connected),
                 fontSize = EInkTheme.Typography.labelSmall,
                 color = if (isSignedIn) EInkTheme.Colors.gray else EInkTheme.Colors.darkGray
             )
@@ -246,7 +249,7 @@ private fun AccountSection(
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 Text(
-                    text = "Sign Out",
+                    text = uiText(R.string.label_sign_out),
                     fontSize = EInkTheme.Typography.labelSmall,
                     color = EInkTheme.Colors.gray
                 )
@@ -260,7 +263,7 @@ private fun AccountSection(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = "Connect",
+                    text = uiText(R.string.label_connect),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.white
@@ -282,13 +285,13 @@ private fun BackupToggleRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Auto Backup",
+                text = uiText(R.string.label_auto_backup),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
             )
             Text(
-                text = "Automatically backup your data to Google Drive",
+                text = uiText(R.string.planner_automatically_backup_your_data_to_google_drive),
                 fontSize = EInkTheme.Typography.labelSmall,
                 color = EInkTheme.Colors.gray
             )
@@ -312,7 +315,7 @@ private fun BackupFrequencyRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Frequency",
+            text = uiText(R.string.label_frequency),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
         )
@@ -337,7 +340,7 @@ private fun BackupFrequencyRow(
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(
-                        text = frequency,
+                        text = frequencyLabel(frequency),
                         fontSize = EInkTheme.Typography.labelSmall,
                         color = if (isSelected) EInkTheme.Colors.white else EInkTheme.Colors.primary
                     )
@@ -362,7 +365,7 @@ private fun BackupTypeRow(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "Backup Type",
+            text = uiText(R.string.label_backup_type),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
         )
@@ -375,8 +378,8 @@ private fun BackupTypeRow(
             BackupTypeOption(
                 type = BackupType.JSON,
                 isSelected = selectedType == BackupType.JSON,
-                title = "Basic",
-                subtitle = "Events, Tasks, Strokes",
+                title = uiText(R.string.label_basic),
+                subtitle = uiText(R.string.planner_events_tasks_strokes),
                 onSelect = { onTypeChanged(BackupType.JSON) },
                 modifier = Modifier.weight(1f)
             )
@@ -385,11 +388,11 @@ private fun BackupTypeRow(
             BackupTypeOption(
                 type = BackupType.FULL_DATABASE,
                 isSelected = selectedType == BackupType.FULL_DATABASE,
-                title = "Full",
+                title = uiText(R.string.label_full),
                 subtitle = if (estimatedFullSize > 0) {
-                    "All data • ${formatFileSize(estimatedFullSize)}"
+                    uiText(R.string.label_all_data, formatFileSize(estimatedFullSize))
                 } else {
-                    "All data + OCR"
+                    uiText(R.string.planner_all_data_ocr)
                 },
                 onSelect = { onTypeChanged(BackupType.FULL_DATABASE) },
                 modifier = Modifier.weight(1f)
@@ -413,9 +416,9 @@ private fun BackupTypeRow(
             )
             Text(
                 text = if (selectedType == BackupType.JSON) {
-                    "Basic backup includes events, tasks, pages, strokes, and text annotations."
+                    uiText(R.string.planner_basic_backup_includes_events_tasks_pages_strokes_and)
                 } else {
-                    "Full backup includes everything: OCR data, Boox Notes links, settings, and all app data. Restoring requires app restart."
+                    uiText(R.string.planner_full_backup_includes_everything_ocr_data_boox_notes)
                 },
                 fontSize = EInkTheme.Typography.labelSmall,
                 color = EInkTheme.Colors.gray
@@ -471,7 +474,7 @@ private fun LastBackupRow(lastBackupTime: Long) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "Last Backup",
+            text = uiText(R.string.label_last_backup),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
         )
@@ -480,7 +483,7 @@ private fun LastBackupRow(lastBackupTime: Long) {
             text = if (lastBackupTime > 0) {
                 formatBackupTime(lastBackupTime)
             } else {
-                "Never"
+                uiText(R.string.label_never_2)
             },
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.gray
@@ -509,14 +512,14 @@ private fun BackupNowButton(
     ) {
         if (isInProgress) {
             Text(
-                text = "Backing up...",
+                text = uiText(R.string.label_backing_up),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
             )
         } else {
             Text(
-                text = if (backupType == BackupType.FULL_DATABASE) "Create Full Backup" else "Backup Now",
+                text = if (backupType == BackupType.FULL_DATABASE) uiText(R.string.planner_create_full_backup) else uiText(R.string.label_backup_now),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.white
@@ -533,12 +536,12 @@ private fun formatBackupTime(timestamp: Long): String {
     val diff = now - timestamp
 
     return when {
-        diff < 60 * 1000 -> "Just now"
-        diff < 60 * 60 * 1000 -> "${diff / (60 * 1000)} minutes ago"
-        diff < 24 * 60 * 60 * 1000 -> "${diff / (60 * 60 * 1000)} hours ago"
-        diff < 7 * 24 * 60 * 60 * 1000 -> "${diff / (24 * 60 * 60 * 1000)} days ago"
+        diff < 60 * 1000 -> uiText(R.string.label_just_now_2)
+        diff < 60 * 60 * 1000 -> uiText(R.string.label_minutes_ago, diff / (60 * 1000))
+        diff < 24 * 60 * 60 * 1000 -> uiText(R.string.label_hours_ago, diff / (60 * 60 * 1000))
+        diff < 7 * 24 * 60 * 60 * 1000 -> uiText(R.string.label_days_ago, diff / (24 * 60 * 60 * 1000))
         else -> {
-            val sdf = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+            val sdf = DisplayDates.simple("MMM d, yyyy", Locale.getDefault())
             sdf.format(Date(timestamp))
         }
     }
@@ -552,6 +555,6 @@ private fun formatFileSize(bytes: Long): String {
         bytes >= 1_000_000_000 -> String.format("%.1f GB", bytes / 1_000_000_000.0)
         bytes >= 1_000_000 -> String.format("%.1f MB", bytes / 1_000_000.0)
         bytes >= 1_000 -> String.format("%.1f KB", bytes / 1_000.0)
-        else -> "$bytes bytes"
+        else -> uiText(R.string.label_bytes, bytes)
     }
 }

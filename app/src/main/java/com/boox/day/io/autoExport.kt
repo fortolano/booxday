@@ -2,6 +2,8 @@ package com.boox.day.io
 
 import android.content.Context
 import androidx.core.net.toUri
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.TAG
 import com.boox.day.data.db.BookRepository
 import com.boox.day.ui.SnackState.Companion.logAndShowError
@@ -49,7 +51,7 @@ fun exportToLinkedFile(
             } catch (e: Exception) {
                 logAndShowError(
                     "exportToLinkedFile",
-                    "Error when exporting page to linked file: ${e.message}"
+                    uiText(R.string.message_error_when_exporting_page_to_linked_file, e.message)
                 )
             }
         }

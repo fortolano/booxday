@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.startup.StartupFailureReport
 
 @Composable
@@ -53,21 +55,21 @@ fun StartupFailureScreen(
         verticalArrangement = Arrangement.Center
     ) {
         Text(
-            text = "BooxDay couldn't finish opening on this device.",
+            text = uiText(R.string.planner_booxday_couldn_t_finish_opening_on_this_device),
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(12.dp))
-        Text(text = "Stage: ${report.stage.label}")
+        Text(text = uiText(R.string.label_stage, report.stage.label))
         Spacer(modifier = Modifier.height(8.dp))
         Text(text = report.summary)
         Spacer(modifier = Modifier.height(8.dp))
-        Text(text = "Exception: ${report.throwableClass}")
+        Text(text = uiText(R.string.label_exception, report.throwableClass))
         report.throwableMessage?.takeIf { it.isNotBlank() }?.let {
             Spacer(modifier = Modifier.height(4.dp))
-            Text(text = "Message: $it")
+            Text(text = uiText(R.string.label_message, it))
         }
         Spacer(modifier = Modifier.height(16.dp))
-        Text(text = "BooxDay is free, open-source software provided as is, with no support service. You can copy this report and post it on the project's GitHub Issues page.")
+        Text(text = uiText(R.string.planner_booxday_is_free_open_source_software_provided_as))
         Spacer(modifier = Modifier.height(20.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -79,7 +81,7 @@ fun StartupFailureScreen(
                 },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Copy Report")
+                Text(uiText(R.string.label_copy_report))
             }
             Button(
                 onClick = {
@@ -95,7 +97,7 @@ fun StartupFailureScreen(
                 },
                 modifier = Modifier.weight(1f)
             ) {
-                Text("Open GitHub Issues")
+                Text(uiText(R.string.planner_open_github_issues))
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
@@ -103,7 +105,7 @@ fun StartupFailureScreen(
             onClick = onRetry,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("Retry")
+            Text(uiText(R.string.label_retry))
         }
     }
 }

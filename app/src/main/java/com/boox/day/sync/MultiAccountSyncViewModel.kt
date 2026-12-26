@@ -10,6 +10,8 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.CalendarEventRepository
 import com.boox.day.data.model.AccountType
@@ -502,7 +504,7 @@ class MultiAccountSyncViewModel(
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
-                                error = error?.message ?: "Microsoft sign-in failed"
+                                error = error?.message ?: uiText(R.string.message_microsoft_sign_in_failed)
                             )
                         }
                     }
@@ -863,7 +865,13 @@ class MultiAccountSyncViewModel(
                 Log.e(TAG, "Error syncing account (${e.javaClass.simpleName})")
                 // Check if the exception indicates auth error
                 val isAuthError = e.message?.contains("auth", ignoreCase = true) == true ||
-                        e.message?.contains("sign in", ignoreCase = true) == true
+                        e.message?.contains("sign in", ignoreCase = true) == true ||
+                        (com.boox.day.i18n.isSimplifiedChinese() && e.message?.let { message ->
+                            message.contains(uiText(R.string.label_authentication_failed)) ||
+                                message.contains(uiText(R.string.label_authentication_expired)) ||
+                                message.contains(uiText(R.string.message_account_needs_re_authentication)) ||
+                                message.contains(uiText(R.string.message_sign_in_again))
+                        } == true)
                 updateAccount(accountId) {
                     it.copy(
                         isSyncing = false,

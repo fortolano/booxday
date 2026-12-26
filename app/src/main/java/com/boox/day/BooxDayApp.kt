@@ -3,6 +3,7 @@ package com.boox.day
 import android.app.Application
 import android.content.Context
 import android.os.Build
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.ai.TaskAiContextBuilderV1
 import com.boox.day.data.datastore.AppSettings
@@ -49,6 +50,7 @@ class BooxDayApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.boox.day.i18n.installUiResources(resources)
         // First, so a crash anywhere after this leaves a report for the next start
         com.boox.day.diagnostics.CrashReporter.install(this)
         com.boox.day.diagnostics.StartReport.begin(this)
@@ -68,14 +70,14 @@ class BooxDayApp : Application() {
     private fun initializeApplication() {
         if (!runFatalStartupStep(
                 stage = StartupStage.HIDDEN_API,
-                summary = "Failed to enable Onyx hidden API access."
+                summary = uiText(R.string.message_failed_to_enable_onyx_hidden_api_access)
             ) { enableHiddenApiBypass() }) {
             return
         }
 
         if (!runFatalStartupStep(
                 stage = StartupStage.RX_MANAGER,
-                summary = "Failed to initialize the Onyx SDK app context."
+                summary = uiText(R.string.message_failed_to_initialize_the_onyx_sdk_app_context)
             ) { OnyxCompat.initRxManager(this) }) {
             return
         }
@@ -162,8 +164,8 @@ class BooxDayApp : Application() {
         com.boox.day.data.UnsavedStrokes.tell = { saved ->
             com.boox.day.ui.SnackState.globalSnackFlow.tryEmit(
                 com.boox.day.ui.SnackConf(
-                    text = if (saved) "Your writing is saved now."
-                    else "Writing isn't saved yet. Keep BooxDay open and free up storage. We'll keep trying.",
+                    text = if (saved) uiText(R.string.message_your_writing_is_saved_now)
+                    else uiText(R.string.message_writing_isn_t_saved_yet_keep_booxday_open),
                     duration = com.boox.day.ui.SnackConf.DURATION_ERROR
                 )
             )

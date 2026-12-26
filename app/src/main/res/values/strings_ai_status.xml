@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_status_ink_context_missing">Context required for Digital Ink recognition</string>
+    <string name="ai_status_ink_download_pending">Digital Ink model not downloaded. Please wait for model download to complete.</string>
+    <string name="ai_status_task_text_missing">No task text provided</string>
+    <string name="ai_status_answer_cut_off">answer cut off</string>
+    <string name="ai_status_empty_answer">empty answer</string>
+</resources>

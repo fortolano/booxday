@@ -19,6 +19,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.AppRepository
 import com.boox.day.ui.noRippleClickable
 import compose.icons.FeatherIcons
@@ -53,12 +55,12 @@ fun Anchor(
         modifier = Modifier
             .offset(x = 0.dp, y = yOffset)
             .size(width = totalWidth, height = circleDiameter)
-            .semantics { contentDescription = "Return to previous page" }
+            .semantics { contentDescription = uiText(R.string.planner_return_to_previous_page) }
             .noRippleClickable {
                 val notebookId = runCatching {
                     appRepository.pageRepository.getById(quickNavSourcePageId)?.notebookId
                 }.onFailure {
-                    logAnchor.w("Failed to load page $quickNavSourcePageId", it)
+                    logAnchor.w(uiText(R.string.planner_failed_to_load_page, quickNavSourcePageId), it)
                 }.getOrNull()
 
                 val route = if (notebookId == null) {
@@ -117,7 +119,7 @@ fun drawAnchorLabel(totalWidth: Dp, circleDiameter: Dp, extensionWidthDp: Dp) {
     // Place anchor icon roughly centered over the semicircle portion (shift right a bit)
     Icon(
         imageVector = FeatherIcons.Anchor,
-        contentDescription = "Go back",
+        contentDescription = uiText(R.string.label_go_back),
         tint = Color.White,
         modifier = Modifier
             .offset(x = (extensionWidthDp / 2)) // nudge right so it’s visually centered in curved area

@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.ai.AiPreferences
 import com.boox.day.data.ai.AiPreferencesRepository
 import com.boox.day.ui.theme.EInkTheme
@@ -47,8 +49,8 @@ fun VacationNotice(modifier: Modifier = Modifier) {
 /** The notice's words: the last day when there is one. */
 internal fun vacationNoticeText(until: String?, today: LocalDate = LocalDate.now()): String {
     val last = until?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
-    val period = if (last != null) "until ${vacationDayLabel(last, today)}" else "until you turn it off"
-    return "Vacation mode is on $period: lighter plans and suggestions. Change it in AI Settings → AI options."
+    val period = if (last != null) uiText(R.string.label_until_3, vacationDayLabel(last, today)) else uiText(R.string.planner_until_you_turn_it_off)
+    return uiText(R.string.planner_vacation_mode_is_on_lighter_plans_and_suggestions, period)
 }
 
 @Composable

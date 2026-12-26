@@ -1,6 +1,8 @@
 package com.boox.day.tasksync.caldav
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.CalDavTaskFile
 import com.boox.day.data.db.TaskSyncLink
@@ -306,7 +308,7 @@ internal class CalDavTasksProvider(
             }
             throw e
         }
-        val file = saved(listId, href, ics, etag) ?: throw IllegalStateException("The new task isn't on the server")
+        val file = saved(listId, href, ics, etag) ?: throw IllegalStateException(uiText(R.string.message_the_new_task_isn_t_on_the_server))
         return RemoteTask(listId, href, file.etag)
     }
 

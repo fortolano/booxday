@@ -8,6 +8,9 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.BuildConfig
 import com.boox.day.api.AiPickStatus
 import kotlinx.coroutines.CoroutineScope
@@ -120,22 +123,22 @@ object LastAiProblem {
 
     /** [problem] in one line for AI Settings: which feature, when, and what it said. */
     fun summary(problem: Problem): String =
-        "${problem.feature}, ${SimpleDateFormat("d MMM, h:mm a", Locale.US).format(Date(problem.atMs))}: ${problem.message}"
+        uiText(R.string.label_ai_problem_detail, problem.feature, DisplayDates.simple("d MMM, h:mm a", Locale.US).format(Date(problem.atMs)), problem.message)
 
     /** Puts [text] of [problem] on the clipboard (AI Settings → AI Models, owner's choice). */
     fun copy(context: Context, problem: Problem) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("BooxDay AI problem", text(problem)))
-        Toast.makeText(context, "Details copied", Toast.LENGTH_SHORT).show()
+        clipboard.setPrimaryClip(ClipData.newPlainText(uiText(R.string.message_booxday_ai_problem), text(problem)))
+        Toast.makeText(context, uiText(R.string.label_details_copied), Toast.LENGTH_SHORT).show()
     }
 
     /** [problem] as plain lines, to copy into a report. */
     fun text(problem: Problem): String = buildString {
         val time = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-        appendLine("Last AI problem: ${problem.feature}, ${time.format(Date(problem.atMs))}, BooxDay ${problem.appVersion}")
-        appendLine("It said: ${problem.message}")
+        appendLine(uiText(R.string.message_last_ai_problem_booxday, problem.feature, time.format(Date(problem.atMs)), problem.appVersion))
+        appendLine(uiText(R.string.label_it_said, problem.message))
         if (problem.tries.isEmpty()) {
-            appendLine("Every AI request before it answered.")
+            appendLine(uiText(R.string.message_every_ai_request_before_it_answered))
         } else {
             problem.tries.forEach { appendLine("- ${it.step}, ${it.model}: ${it.why}") }
         }
@@ -150,12 +153,12 @@ object LastAiProblem {
 
     // Answer formats, as the step they belong to
     private val STEPS = mapOf(
-        "ocr_text" to "reading handwriting",
-        "schedule_items" to "finding dates",
-        "meeting_recap" to "meeting recap",
-        "meeting_brief" to "meeting brief",
-        "ocr_text_with_language" to "reading handwriting",
+        "ocr_text" to uiText(R.string.label_reading_handwriting),
+        "schedule_items" to uiText(R.string.label_finding_dates),
+        "meeting_recap" to uiText(R.string.label_meeting_recap),
+        "meeting_brief" to uiText(R.string.label_meeting_brief),
+        "ocr_text_with_language" to uiText(R.string.label_reading_handwriting),
         "text_inference" to "clean-up",
-        "memo_to_tasks" to "making tasks"
+        "memo_to_tasks" to uiText(R.string.label_making_tasks)
     )
 }

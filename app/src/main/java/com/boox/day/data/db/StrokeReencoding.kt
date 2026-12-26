@@ -3,6 +3,8 @@ package com.boox.day.data.db
 import android.content.Context
 import android.database.sqlite.SQLiteBlobTooBigException
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.SnackConf
 import com.boox.day.ui.SnackState
 import com.boox.day.ui.views.hasFilePermission
@@ -26,7 +28,7 @@ fun reencodeStrokePointsToSB1(appContext: Context) {
         SnackState.globalSnackFlow.tryEmit(
             SnackConf(
                 id = "FilePermissions",
-                text = "No file permissions! Please grant file permissions and restart the app",
+                text = uiText(R.string.message_no_file_permissions_please_grant_file_permissions_and),
                 duration = 10000  // Special: longer for permission notice
             )
         )
@@ -55,7 +57,7 @@ fun reencodeStrokePointsToSB1(appContext: Context) {
             SnackState.globalSnackFlow.tryEmit(
                 SnackConf(
                     id = progressSnackId,
-                    text = "Stroke migration complete.",
+                    text = uiText(R.string.message_stroke_migration_complete),
                     duration = SnackConf.DURATION_QUICK
                 )
             )
@@ -66,7 +68,7 @@ fun reencodeStrokePointsToSB1(appContext: Context) {
         SnackState.globalSnackFlow.tryEmit(
             SnackConf(
                 id = progressSnackId,
-                text = "Migrating strokes: ${"%.1f".format(percent)}% (${totalInitial - remaining}/$totalInitial) batch=$batchSize",
+                text = uiText(R.string.message_migrating_strokes_batch, "%.1f".format(percent), totalInitial - remaining, totalInitial, batchSize),
                 duration = null
             )
         )
@@ -191,7 +193,7 @@ fun reencodeStrokePointsToSB1(appContext: Context) {
                 SnackState.globalSnackFlow.tryEmit(
                     SnackConf(
                         id = "oversize_$batchSize",
-                        text = "Migration failed due to oversized stroke data.",
+                        text = uiText(R.string.message_migration_failed_due_to_oversized_stroke_data),
                         duration = SnackConf.DURATION_STANDARD
                     )
                 )

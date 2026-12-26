@@ -3,6 +3,8 @@ package com.boox.day.ui.dialogs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -193,7 +195,7 @@ fun SummarizationDialog(
     when (dialogPhase) {
         DialogPhase.ScopeSelection -> {
             AiScopeSelectionDialog(
-                featureName = "Summarize",
+                featureName = uiText(R.string.label_summarize),
                 totalPages = totalPages,
                 onScopeSelected = { onScopeSelected(it) },
                 onDismiss = onDismiss
@@ -210,7 +212,7 @@ fun SummarizationDialog(
 
         DialogPhase.Error -> {
             SummarizationErrorDialog(
-                message = errorMessage ?: "An error occurred",
+                message = errorMessage ?: uiText(R.string.dialog_an_error_occurred),
                 onRetry = { onRetry() },
                 onDismiss = onDismiss
             )
@@ -222,7 +224,7 @@ fun SummarizationDialog(
                 MarkdownStripper.strip(summaryResult)
             }
             AiResultDialog(
-                title = "Summary",
+                title = uiText(R.string.label_summary_2),
                 markdownText = summaryResult,
                 displayText = displayText,
                 onAction = { onResultAction(it) },
@@ -283,7 +285,7 @@ private fun SummarizationProcessingDialog(
                 ) {
                     // Title
                     Text(
-                        text = "Summarizing Your Notes",
+                        text = uiText(R.string.dialog_summarizing_your_notes),
                         fontSize = EInkTheme.PopupOverlay.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.PopupOverlay.titleColor,
@@ -294,9 +296,9 @@ private fun SummarizationProcessingDialog(
 
                     // Scope indicator with more context
                     val scopeText = when (scope) {
-                        is AiScope.CurrentPage -> "Analyzing the current memo page"
-                        is AiScope.AllPages -> "Analyzing all memo pages for today"
-                        null -> "Preparing analysis..."
+                        is AiScope.CurrentPage -> uiText(R.string.dialog_analyzing_the_current_memo_page)
+                        is AiScope.AllPages -> uiText(R.string.dialog_analyzing_all_memo_pages_for_today)
+                        null -> uiText(R.string.label_preparing_analysis)
                     }
                     Text(
                         text = scopeText,
@@ -331,7 +333,7 @@ private fun SummarizationProcessingDialog(
                                 color = EInkTheme.Colors.gray
                             ) {}
                             Text(
-                                text = "Processing page ${progress.first} of ${progress.second}",
+                                text = uiText(R.string.dialog_processing_page_of, progress.first, progress.second),
                                 fontSize = EInkTheme.Typography.bodyLarge,
                                 color = EInkTheme.Colors.gray
                             )
@@ -342,7 +344,7 @@ private fun SummarizationProcessingDialog(
 
                     // Cancel button
                     EinkSecondaryButton(
-                        text = "Cancel",
+                        text = uiText(R.string.label_cancel),
                         onClick = onCancel,
                         modifier = Modifier.fillMaxWidth(0.5f)
                     )
@@ -417,7 +419,7 @@ private fun SummarizationErrorDialog(
                             .noRippleClickable { onDismiss() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Close", color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
+                        Text(uiText(R.string.label_close), color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
                     }
 
                     // Retry button (primary — rightmost)
@@ -440,7 +442,7 @@ private fun SummarizationErrorDialog(
                                 tint = EInkTheme.Button.primaryTextColor
                             )
                             Text(
-                                "Retry",
+                                uiText(R.string.label_retry),
                                 color = EInkTheme.Button.primaryTextColor,
                                 fontSize = EInkTheme.Typography.bodyMedium
                             )

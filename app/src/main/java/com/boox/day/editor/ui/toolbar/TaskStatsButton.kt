@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.data.db.TaskRepository
 import com.boox.day.ui.noRippleClickable
@@ -59,7 +61,6 @@ import com.boox.day.ui.theme.LayoutProfiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 /**
@@ -69,13 +70,13 @@ import java.time.temporal.ChronoUnit
  */
 private fun getStreakFeedback(streak: Int): Pair<ImageVector, String> {
     return when {
-        streak == 0 -> Icons.Default.AcUnit to "Complete a task today!"
-        streak == 1 -> Icons.Default.LocalFireDepartment to "Keep it up!"
-        streak in 2..4 -> Icons.Default.LocalFireDepartment to "Building momentum!"
-        streak in 5..9 -> Icons.Default.LocalFireDepartment to "On fire!"
-        streak in 10..19 -> Icons.Default.Bolt to "Unstoppable!"
-        streak in 20..29 -> Icons.Default.Star to "Productivity star!"
-        else -> Icons.Default.EmojiEvents to "Legendary!"
+        streak == 0 -> Icons.Default.AcUnit to uiText(R.string.writing_complete_a_task_today)
+        streak == 1 -> Icons.Default.LocalFireDepartment to uiText(R.string.writing_keep_it_up)
+        streak in 2..4 -> Icons.Default.LocalFireDepartment to uiText(R.string.label_building_momentum)
+        streak in 5..9 -> Icons.Default.LocalFireDepartment to uiText(R.string.label_on_fire)
+        streak in 10..19 -> Icons.Default.Bolt to uiText(R.string.label_unstoppable)
+        streak in 20..29 -> Icons.Default.Star to uiText(R.string.label_productivity_star)
+        else -> Icons.Default.EmojiEvents to uiText(R.string.label_legendary)
     }
 }
 
@@ -222,7 +223,7 @@ private fun CompactBestRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Best $category",
+                text = uiText(R.string.label_best_2, category),
                 fontSize = theme.bestLabelFontSize,
                 color = EInkTheme.Colors.gray
             )
@@ -275,7 +276,7 @@ private fun PeriodStatsSection(
     Column(modifier = modifier) {
         StatsSectionTitle(
             Icons.AutoMirrored.Filled.TrendingUp,
-            if (isCurrentMonth) "Current Progress" else "Period Stats",
+            if (isCurrentMonth) uiText(R.string.label_current_progress) else uiText(R.string.label_period_stats),
             theme
         )
 
@@ -287,14 +288,14 @@ private fun PeriodStatsSection(
         Spacer(modifier = Modifier.height(theme.periodRowSpacing))
 
         weekStats?.let { stats ->
-            val weekLabel = if (isCurrentMonth) "This Week" else stats.periodLabel
+            val weekLabel = if (isCurrentMonth) uiText(R.string.label_this_week) else stats.periodLabel
             CompactPeriodRow(weekLabel, stats.completedCount, stats.totalWithContent, theme)
         }
         Spacer(modifier = Modifier.height(theme.periodRowSpacing))
 
         monthStats?.let { stats ->
-            val monthLabel = if (isCurrentMonth) "This Month" else
-                selectedDate.format(DateTimeFormatter.ofPattern("MMM yyyy"))
+            val monthLabel = if (isCurrentMonth) uiText(R.string.label_this_month) else
+                selectedDate.format(DisplayDates.dateTime("MMM yyyy"))
             CompactPeriodRow(monthLabel, stats.completedCount, stats.totalWithContent, theme)
         }
     }
@@ -308,16 +309,16 @@ private fun PersonalBestsSection(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
-        StatsSectionTitle(Icons.Default.MilitaryTech, "Personal Bests", theme)
+        StatsSectionTitle(Icons.Default.MilitaryTech, uiText(R.string.label_personal_bests), theme)
 
         Spacer(modifier = Modifier.height(theme.sectionSpacing))
 
         engagementStats?.let { stats ->
-            CompactBestRow(Icons.Default.Star, "Day", stats.bestDay?.label, stats.bestDay?.count, theme)
+            CompactBestRow(Icons.Default.Star, uiText(R.string.label_day), stats.bestDay?.label, stats.bestDay?.count, theme)
             Spacer(modifier = Modifier.height(theme.bestRowSpacing))
-            CompactBestRow(Icons.AutoMirrored.Filled.TrendingUp, "Week", stats.bestWeek?.label, stats.bestWeek?.count, theme)
+            CompactBestRow(Icons.AutoMirrored.Filled.TrendingUp, uiText(R.string.label_week), stats.bestWeek?.label, stats.bestWeek?.count, theme)
             Spacer(modifier = Modifier.height(theme.bestRowSpacing))
-            CompactBestRow(Icons.Default.Celebration, "Month", stats.bestMonth?.label, stats.bestMonth?.count, theme)
+            CompactBestRow(Icons.Default.Celebration, uiText(R.string.label_month), stats.bestMonth?.label, stats.bestMonth?.count, theme)
         }
     }
 }
@@ -361,10 +362,10 @@ fun TaskStatsPopup(
 
             // Day label - contextual
             val dayLabel = when {
-                selectedDate == today -> "Today"
-                selectedDate == today.minusDays(1) -> "Yesterday"
-                selectedDate == today.plusDays(1) -> "Tomorrow"
-                else -> selectedDate.format(DateTimeFormatter.ofPattern("MMM d"))
+                selectedDate == today -> uiText(R.string.label_today)
+                selectedDate == today.minusDays(1) -> uiText(R.string.label_yesterday_2)
+                selectedDate == today.plusDays(1) -> uiText(R.string.label_tomorrow)
+                else -> selectedDate.format(DisplayDates.dateTime("MMM d"))
             }
             todayStats = taskRepo.getStatsForDateRange(
                 selectedDate.toString(),
@@ -424,7 +425,7 @@ fun TaskStatsPopup(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Loading statistics...",
+                        text = uiText(R.string.label_loading_statistics),
                         fontSize = theme.labelFontSize,
                         color = EInkTheme.Colors.gray
                     )
@@ -445,11 +446,11 @@ fun TaskStatsPopup(
                     Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
                     Text(
                         text = when {
-                            isCurrentMonth -> "Your Progress"
-                            isFarFuture -> "Planning Ahead"
-                            isFarPast -> "Looking Back"
-                            isFuture -> "Future Tasks"
-                            else -> selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
+                            isCurrentMonth -> uiText(R.string.label_your_progress)
+                            isFarFuture -> uiText(R.string.label_planning_ahead)
+                            isFarPast -> uiText(R.string.label_looking_back)
+                            isFuture -> uiText(R.string.label_future_tasks)
+                            else -> selectedDate.format(DisplayDates.dateTime("MMMM yyyy"))
                         },
                         fontSize = theme.titleFontSize,
                         fontWeight = FontWeight.Bold,
@@ -462,10 +463,10 @@ fun TaskStatsPopup(
                     Spacer(modifier = Modifier.height(theme.headerSpacing))
                     Text(
                         text = when {
-                            isFarFuture -> "Tasks you're planning for ${selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy"))}"
-                            isFarPast -> "Your task history from ${selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy"))}"
-                            isFuture -> "Upcoming tasks for ${selectedDate.format(DateTimeFormatter.ofPattern("MMM d, yyyy"))}"
-                            else -> "Viewing ${selectedDate.format(DateTimeFormatter.ofPattern("MMMM yyyy"))}"
+                            isFarFuture -> uiText(R.string.writing_tasks_you_re_planning_for, selectedDate.format(DisplayDates.dateTime("MMMM yyyy")))
+                            isFarPast -> uiText(R.string.writing_your_task_history_from, selectedDate.format(DisplayDates.dateTime("MMMM yyyy")))
+                            isFuture -> uiText(R.string.writing_upcoming_tasks_for, selectedDate.format(DisplayDates.dateTime("MMM d, yyyy")))
+                            else -> uiText(R.string.label_viewing, selectedDate.format(DisplayDates.dateTime("MMMM yyyy")))
                         },
                         fontSize = theme.hintFontSize,
                         color = EInkTheme.Colors.gray,
@@ -506,7 +507,7 @@ fun TaskStatsPopup(
                             Spacer(modifier = Modifier.width(theme.columnSpacing))
                             Column {
                                 Text(
-                                    text = if (stats.currentStreak > 0) "${stats.currentStreak} Day Streak" else "No Streak",
+                                    text = if (stats.currentStreak > 0) uiText(R.string.label_day_streak, stats.currentStreak) else uiText(R.string.label_no_streak),
                                     fontSize = theme.streakTitleFontSize,
                                     fontWeight = FontWeight.Bold,
                                     color = EInkTheme.Colors.primary
@@ -525,9 +526,9 @@ fun TaskStatsPopup(
                             modifier = Modifier.width(theme.miniStatColumnWidth),
                             verticalArrangement = Arrangement.spacedBy(theme.miniStatRowSpacing)
                         ) {
-                            MiniStatRow(Icons.Default.LocalFireDepartment, "Best Streak", "${stats.longestStreak}", theme)
-                            MiniStatRow(Icons.Default.Check, "Total Done", "${stats.totalCompleted}", theme)
-                            MiniStatRow(Icons.Default.Bolt, "Days Active", "${stats.totalDaysActive}", theme)
+                            MiniStatRow(Icons.Default.LocalFireDepartment, uiText(R.string.label_best_streak), "${stats.longestStreak}", theme)
+                            MiniStatRow(Icons.Default.Check, uiText(R.string.label_total_done), "${stats.totalCompleted}", theme)
+                            MiniStatRow(Icons.Default.Bolt, uiText(R.string.label_days_active), "${stats.totalDaysActive}", theme)
                         }
                     }
                 }
@@ -581,7 +582,7 @@ fun TaskStatsPopup(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Close",
+                        text = uiText(R.string.label_close),
                         fontSize = theme.buttonFontSize,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.white

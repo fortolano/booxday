@@ -1,6 +1,8 @@
 package com.boox.day.ai
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.aventrix.jnanoid.jnanoid.NanoIdUtils
 import com.boox.day.api.ModelConfigProvider
@@ -151,7 +153,7 @@ object AgenticPlanningService {
 
         return try {
             val parsed = gson.fromJson(cleanJson, AgenticPlanResponse::class.java)
-            val summary = collapseWhitespace(parsed.summary).ifBlank { "A focused plan for today." }
+            val summary = collapseWhitespace(parsed.summary).ifBlank { uiText(R.string.message_a_focused_plan_for_today) }
             val capacityStatus = collapseWhitespace(parsed.capacityStatus)
                 .ifBlank { context.todayCapacity.getCapacityStatus() }
             val existingTaskTexts = (context.todayTasks + context.overdueTasks + context.zombieTasks)
@@ -395,7 +397,7 @@ object AgenticPlanningService {
     ): AgenticPlanResult = withContext(Dispatchers.IO) {
         Log.d(TAG, "Starting agentic planning V3 for ${context.planningDate}")
 
-        onStageChange("Analyzing your day...")
+        onStageChange(uiText(R.string.message_analyzing_your_day))
 
         // Build enhanced AI request with pre-computed scores
         val systemPrompt = buildSystemPromptV3(context, scoredContext)
@@ -406,7 +408,7 @@ object AgenticPlanningService {
         // Model fallback chain (text + JSON output)
         val models = ModelConfigProvider.getReasoningFallbackChain()
 
-        onStageChange("Generating personalized proposals...")
+        onStageChange(uiText(R.string.message_generating_personalized_proposals))
 
         when (val result = AiRetryExecutor.execute(
             models = models,
@@ -432,7 +434,7 @@ object AgenticPlanningService {
             }
         )) {
             is AiRetryExecutor.RetryResult.Success -> {
-                onStageChange("Processing recommendations...")
+                onStageChange(uiText(R.string.label_processing_recommendations))
                 Log.d(TAG, "Generated ${result.data.proposals.size} proposals")
                 result.data
             }

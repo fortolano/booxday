@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.data.model.CalendarSelection
 import com.boox.day.data.model.ConnectedAccount
@@ -174,7 +175,7 @@ fun AccountCalendarList(
 
                     // Calendars to sync label
                     Text(
-                        text = "Calendars to sync:",
+                        text = uiText(R.string.planner_calendars_to_sync),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.darkGray
@@ -193,7 +194,7 @@ fun AccountCalendarList(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isLoadingCalendars) "Loading calendars..." else "No calendars found",
+                            text = if (isLoadingCalendars) uiText(R.string.label_loading_calendars) else uiText(R.string.planner_no_calendars_found),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.gray
                         )
@@ -206,7 +207,7 @@ fun AccountCalendarList(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Refresh,
-                                    contentDescription = "Refresh calendars",
+                                    contentDescription = uiText(R.string.label_refresh_calendars),
                                     tint = EInkTheme.Colors.primary,
                                     modifier = Modifier.size(EInkTheme.Global.iconSize)
                                 )
@@ -291,7 +292,7 @@ private fun AccountHeader(
                         painter = painterResource(
                             if (account.providerId == ProviderId.GOOGLE) R.drawable.ic_google_calendar else R.drawable.ic_outlook
                         ),
-                        contentDescription = "${account.providerId.displayName} account",
+                        contentDescription = uiText(R.string.label_account, account.providerId.displayName),
                         modifier = Modifier.size(24.dp),
                         tint = androidx.compose.ui.graphics.Color.Unspecified // Preserve original icon colors
                     )
@@ -299,7 +300,7 @@ private fun AccountHeader(
                     if (needsReauth) {
                         Icon(
                             imageVector = Icons.Default.Warning,
-                            contentDescription = "Re-authentication required",
+                            contentDescription = uiText(R.string.planner_re_authentication_required),
                             modifier = Modifier.size(14.dp),
                             tint = EInkTheme.Colors.primary
                         )
@@ -330,7 +331,7 @@ private fun AccountHeader(
                         when {
                             isSyncing -> {
                                 Text(
-                                    text = "• Syncing...",
+                                    text = uiText(R.string.label_syncing_2),
                                     fontSize = EInkTheme.Typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = EInkTheme.Colors.darkGray
@@ -338,7 +339,7 @@ private fun AccountHeader(
                             }
                             needsReauth -> {
                                 Text(
-                                    text = "• Sign-in expired",
+                                    text = uiText(R.string.planner_sign_in_expired),
                                     fontSize = EInkTheme.Typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     color = EInkTheme.Colors.primary
@@ -366,7 +367,7 @@ private fun AccountHeader(
                             }
                             !isExpanded && calendarCount > 0 -> {
                                 Text(
-                                    text = "• $calendarCount calendar${if (calendarCount > 1) "s" else ""}",
+                                    text = uiText(R.string.label_calendar_2, calendarCount, if (calendarCount > 1) "s" else ""),
                                     fontSize = EInkTheme.Typography.bodySmall,
                                     color = EInkTheme.Colors.gray
                                 )
@@ -403,7 +404,7 @@ private fun AccountHeader(
                             modifier = Modifier.size(14.dp)
                         )
                         Text(
-                            text = "Re-auth",
+                            text = uiText(R.string.label_re_auth),
                             fontSize = EInkTheme.Typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.white
@@ -435,7 +436,7 @@ private fun AccountHeader(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (isExpanded) "Hide" else "Show",
+                            text = if (isExpanded) uiText(R.string.label_hide) else uiText(R.string.label_show),
                             fontSize = EInkTheme.Typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.primary
@@ -460,7 +461,7 @@ private fun AccountHeader(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Disconnect",
+                    text = uiText(R.string.label_disconnect),
                     fontSize = EInkTheme.Typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -539,10 +540,10 @@ private fun AccountHeader(
                             Text(
                                 text = when (syncProgress?.phase) {
                                     com.boox.day.sync.MultiAccountSyncViewModel.SyncPhase.INDEXING ->
-                                        "Indexing ${syncProgress.current} of ${syncProgress.total} events"
+                                        uiText(R.string.planner_indexing_of_events, syncProgress.current, syncProgress.total)
                                     com.boox.day.sync.MultiAccountSyncViewModel.SyncPhase.FETCHING ->
-                                        "Fetching events..."
-                                    null -> "Fetching events..."
+                                        uiText(R.string.label_fetching_events)
+                                    null -> uiText(R.string.label_fetching_events)
                                 },
                                 fontSize = EInkTheme.Typography.bodySmall,
                                 color = EInkTheme.Colors.gray,
@@ -621,7 +622,7 @@ private fun DisconnectAccountConfirmation(
         ) {
             // Title
             Text(
-                text = "Disconnect Account?",
+                text = uiText(R.string.label_disconnect_account),
                 fontSize = EInkTheme.Typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
@@ -643,8 +644,8 @@ private fun DisconnectAccountConfirmation(
             Text(
                 // What really happens (owner, 2 Nov 2026): it said the events stay, but removing an
                 // account deletes them (MultiAccountSyncManager.removeAccount)
-                text = "Its events are removed from BooxDay. Your calendars online don't change." +
-                    if (com.boox.day.BuildConfig.TASK_SYNC_ENABLED && mayRunTaskSync) " If Task Sync uses this account, it stops." else "",
+                text = uiText(R.string.planner_its_events_are_removed_from_booxday_your_calendars) +
+                    if (com.boox.day.BuildConfig.TASK_SYNC_ENABLED && mayRunTaskSync) uiText(R.string.planner_if_task_sync_uses_this_account_it_stops) else "",
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray,
                 lineHeight = 18.sp
@@ -672,7 +673,7 @@ private fun DisconnectAccountConfirmation(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Cancel",
+                        text = uiText(R.string.label_cancel),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary
@@ -692,7 +693,7 @@ private fun DisconnectAccountConfirmation(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Disconnect",
+                        text = uiText(R.string.label_disconnect),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.white
@@ -718,7 +719,7 @@ private fun DefaultCalendarSelector(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = "Default calendar for new events:",
+            text = uiText(R.string.planner_default_calendar_for_new_events),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.darkGray
         )
@@ -747,7 +748,7 @@ private fun DefaultCalendarSelector(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = defaultCalendar?.calendarName ?: "Select calendar",
+                        text = defaultCalendar?.calendarName ?: uiText(R.string.label_select_calendar),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         color = if (defaultCalendar != null) EInkTheme.Colors.primary else EInkTheme.Colors.gray,
                         maxLines = 1,
@@ -755,7 +756,7 @@ private fun DefaultCalendarSelector(
                     )
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Select",
+                        contentDescription = uiText(R.string.label_select),
                         tint = EInkTheme.Colors.darkGray,
                         modifier = Modifier.size(EInkTheme.Global.iconSizeSmall)
                     )
@@ -789,7 +790,7 @@ private fun DefaultCalendarSelector(
                                 if (calendar.isDefaultForAccount) {
                                     Icon(
                                         imageVector = Icons.Default.Star,
-                                        contentDescription = "Current default",
+                                        contentDescription = uiText(R.string.label_current_default),
                                         tint = EInkTheme.Colors.primary,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -814,7 +815,7 @@ private fun DefaultCalendarSelector(
             ) {
                 Icon(
                     imageVector = Icons.Default.Refresh,
-                    contentDescription = "Refresh calendars",
+                    contentDescription = uiText(R.string.label_refresh_calendars),
                     tint = if (isLoading) EInkTheme.Colors.gray else EInkTheme.Colors.primary,
                     modifier = Modifier.size(EInkTheme.Global.iconSize)
                 )
@@ -890,7 +891,7 @@ private fun CalendarCheckboxRow(
         if (calendar.isDefaultForAccount) {
             Icon(
                 imageVector = Icons.Default.Star,
-                contentDescription = "Default calendar",
+                contentDescription = uiText(R.string.label_default_calendar),
                 tint = EInkTheme.Colors.primary,
                 modifier = Modifier
                     .size(EInkTheme.Global.iconSizeSmall)

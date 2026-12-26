@@ -1,5 +1,8 @@
 package com.boox.day.data.model
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
+
 /**
  * Specific account type within a provider.
  * Distinguishes between personal and workspace/enterprise accounts.
@@ -12,7 +15,7 @@ package com.boox.day.data.model
  *   decision 59); null where the user types it (Nextcloud, Other)
  */
 enum class AccountType(
-    val displayName: String,
+    private val label: () -> String,
     val key: String,
     val providerId: ProviderId,
     val authority: String? = null,
@@ -22,7 +25,7 @@ enum class AccountType(
      * Personal Gmail account (e.g., user@gmail.com)
      */
     GOOGLE_PERSONAL(
-        displayName = "Gmail",
+        label = { "Gmail" },
         key = "GOOGLE_PERSONAL",
         providerId = ProviderId.GOOGLE
     ),
@@ -31,7 +34,7 @@ enum class AccountType(
      * Google Workspace account (e.g., user@company.com with Google Workspace)
      */
     GOOGLE_WORKSPACE(
-        displayName = "Google Workspace",
+        label = { "Google Workspace" },
         key = "GOOGLE_WORKSPACE",
         providerId = ProviderId.GOOGLE
     ),
@@ -40,7 +43,7 @@ enum class AccountType(
      * Personal Microsoft account (Outlook.com, Hotmail, Live)
      */
     OUTLOOK_PERSONAL(
-        displayName = "Outlook.com",
+        label = { "Outlook.com" },
         key = "OUTLOOK_PERSONAL",
         providerId = ProviderId.OUTLOOK,
         authority = "https://login.microsoftonline.com/consumers"
@@ -50,7 +53,7 @@ enum class AccountType(
      * Work or school Office 365 account
      */
     OUTLOOK_WORK_SCHOOL(
-        displayName = "Work/School",
+        label = { uiText(R.string.label_work_school) },
         key = "OUTLOOK_WORK_SCHOOL",
         providerId = ProviderId.OUTLOOK,
         authority = "https://login.microsoftonline.com/organizations"
@@ -59,14 +62,14 @@ enum class AccountType(
     // CalDAV (plan stage 3, owner decision 59, Oct 2026). Sign-in finds the calendars from the
     // address (RFC 6764 well-known first), so these are starting points, not exact paths.
     CALDAV_ICLOUD(
-        displayName = "iCloud",
+        label = { "iCloud" },
         key = "CALDAV_ICLOUD",
         providerId = ProviderId.CALDAV,
         serverAddress = "https://caldav.icloud.com/"
     ),
 
     CALDAV_FASTMAIL(
-        displayName = "Fastmail",
+        label = { "Fastmail" },
         key = "CALDAV_FASTMAIL",
         providerId = ProviderId.CALDAV,
         serverAddress = "https://caldav.fastmail.com/dav/"
@@ -74,17 +77,19 @@ enum class AccountType(
 
     /** The user's own Nextcloud: its address is asked for. */
     CALDAV_NEXTCLOUD(
-        displayName = "Nextcloud",
+        label = { "Nextcloud" },
         key = "CALDAV_NEXTCLOUD",
         providerId = ProviderId.CALDAV
     ),
 
     /** Any other CalDAV server (https only, owner decision 5). */
     CALDAV_OTHER(
-        displayName = "Other",
+        label = { uiText(R.string.label_other) },
         key = "CALDAV_OTHER",
         providerId = ProviderId.CALDAV
     );
+
+    val displayName: String get() = label()
 
     companion object {
         /**

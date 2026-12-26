@@ -1,5 +1,7 @@
 package com.boox.day.ai
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.api.ModelConfigProvider
 import com.boox.day.api.ai.aiRequest
@@ -56,7 +58,7 @@ object TextFormattingService {
      */
     suspend fun formatText(rawText: String): FormattingResult {
         if (rawText.isBlank()) {
-            return FormattingResult.empty("No text to format")
+            return FormattingResult.empty(uiText(R.string.message_no_text_to_format))
         }
 
         // Short text (< 20 chars) doesn't benefit much from formatting
@@ -101,7 +103,7 @@ object TextFormattingService {
                     plainText = capitalized,
                     markdownText = capitalized,
                     success = true, // Partial success - we have usable text
-                    errorMessage = "Formatting unavailable, using original text"
+                    errorMessage = uiText(R.string.message_formatting_unavailable_using_original_text)
                 )
             }
         }
@@ -165,7 +167,7 @@ RULES:
         val trimmedResponse = response.trim()
 
         if (trimmedResponse.isEmpty()) {
-            return FormattingResult.empty("Empty response from AI")
+            return FormattingResult.empty(uiText(R.string.message_empty_response_from_ai))
         }
 
         // Check for error responses

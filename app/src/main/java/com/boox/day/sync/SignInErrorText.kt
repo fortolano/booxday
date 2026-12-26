@@ -1,5 +1,7 @@
 package com.boox.day.sync
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.api.NetworkState
 import com.boox.day.api.NetworkStatus
 import com.boox.day.api.ai.AiProblem
@@ -19,19 +21,19 @@ object SignInErrorText {
 
     /** The text for a Google sign-in that ended with [statusCode] (null: no code, an unexpected error). */
     fun google(statusCode: Int?, network: NetworkState = NetworkStatus.current()): String = when {
-        statusCode == CANCELLED -> "Sign-in was cancelled."
-        statusCode == IN_PROGRESS -> "Sign-in is already in progress."
+        statusCode == CANCELLED -> uiText(R.string.message_sign_in_was_cancelled)
+        statusCode == IN_PROGRESS -> uiText(R.string.message_sign_in_is_already_in_progress)
         // Offline, any other failure is about the connection: the same words as the AI features
         network == NetworkState.NONE -> AiProblem.NO_NETWORK.message
         network == NetworkState.NO_INTERNET -> AiProblem.NO_INTERNET.message
-        statusCode == NETWORK_ERROR -> "Couldn't reach Google. Check the internet connection, then try again."
+        statusCode == NETWORK_ERROR -> uiText(R.string.message_couldn_t_reach_google_check_the_internet_connection)
         statusCode == DEVELOPER_ERROR ->
-            "Google didn't accept BooxDay's sign-in (code 10). This is a setup problem in BooxDay, " +
-                "not your account. Please report it on GitHub."
+            uiText(R.string.message_google_didn_t_accept_booxday_s_sign_in) +
+                uiText(R.string.message_not_your_account_please_report_it_on_github)
         statusCode == SIGN_IN_FAILED ->
-            "Google sign-in failed. Turn on Google Play in the BOOX settings and make sure Google Play " +
-                "services is up to date, then try again."
-        statusCode == null -> "Google sign-in failed."
-        else -> "Google sign-in failed (code $statusCode)."
+            uiText(R.string.message_google_sign_in_failed_turn_on_google_play) +
+                uiText(R.string.message_services_is_up_to_date_then_try_again)
+        statusCode == null -> uiText(R.string.message_google_sign_in_failed)
+        else -> uiText(R.string.message_google_sign_in_failed_code, statusCode)
     }
 }

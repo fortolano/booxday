@@ -1,4 +1,5 @@
 package com.boox.day.ui
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.sp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.api.OpenRouterClient
 import com.boox.day.data.AppRepository
@@ -285,7 +287,7 @@ fun Router(preloadStartTab: Boolean) {
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.splash_icon),
-                            contentDescription = "BooxDay Logo",
+                            contentDescription = uiText(R.string.label_booxday_logo),
                             modifier = Modifier.size(248.dp)
                         )
                         Spacer(modifier = Modifier.height(28.dp))
@@ -315,14 +317,14 @@ fun Router(preloadStartTab: Boolean) {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "An independent app for Boox devices",
+                            text = uiText(R.string.planner_an_independent_app_for_boox_devices),
                             fontSize = 14.sp,
                             color = Color.Black,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "Made for Boox lovers, by Boox lovers",
+                            text = uiText(R.string.planner_made_for_boox_lovers_by_boox_lovers),
                             fontSize = 14.sp,
                             color = Color.Black,
                             textAlign = TextAlign.Center

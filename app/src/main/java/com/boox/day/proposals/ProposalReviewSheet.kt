@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.dialogs.ActionButton
 import com.boox.day.ui.noRippleClickable
@@ -80,9 +82,9 @@ fun ProposalReviewCard(
     onAdd: () -> Unit = {}
 ) {
     SheetFrame(modifier) {
-        SheetTitle("Add to your calendar")
+        SheetTitle(uiText(R.string.writing_add_to_your_calendar))
         Text(
-            text = "Read as: \"$readAs\"",
+            text = uiText(R.string.label_read_as, readAs),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = Ink,
             maxLines = 2,
@@ -95,18 +97,18 @@ fun ProposalReviewCard(
         if (pages > 1) {
             Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).noRippleClickable { onPage(page - 1) }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.ChevronLeft, contentDescription = "Previous page", tint = Ink)
+                    Icon(Icons.Default.ChevronLeft, contentDescription = uiText(R.string.label_previous_page), tint = Ink)
                 }
-                Text(text = "$page of $pages", fontSize = EInkTheme.Typography.bodyMedium, color = Ink)
+                Text(text = uiText(R.string.label_of, page, pages), fontSize = EInkTheme.Typography.bodyMedium, color = Ink)
                 Box(Modifier.size(44.dp).noRippleClickable { onPage(page + 1) }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.ChevronRight, contentDescription = "Next page", tint = Ink)
+                    Icon(Icons.Default.ChevronRight, contentDescription = uiText(R.string.label_next_page), tint = Ink)
                 }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing), verticalAlignment = Alignment.CenterVertically) {
-            EinkSecondaryButton(text = "Cancel", onClick = onCancel)
+            EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel)
             Spacer(Modifier.weight(1f))
-            if (showMoreDetails) EinkSecondaryButton(text = "More Details", onClick = onMore, width = 130.dp)
+            if (showMoreDetails) EinkSecondaryButton(text = uiText(R.string.label_more_details), onClick = onMore, width = 130.dp)
             ActionButton(text = mainLabel, enabled = canAdd, onClick = onAdd)
         }
     }
@@ -120,7 +122,7 @@ private fun Card(card: ProposalCardUi, withTick: Boolean, onTick: () -> Unit, on
     ) {
         if (withTick) {
             Box(Modifier.size(24.dp).border(1.dp, Ink).noRippleClickable(onClick = onTick), contentAlignment = Alignment.Center) {
-                if (card.ticked) Icon(Icons.Default.Check, contentDescription = "Will be added", tint = Ink, modifier = Modifier.size(22.dp))
+                if (card.ticked) Icon(Icons.Default.Check, contentDescription = uiText(R.string.writing_will_be_added), tint = Ink, modifier = Modifier.size(22.dp))
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -144,11 +146,11 @@ private fun Card(card: ProposalCardUi, withTick: Boolean, onTick: () -> Unit, on
 
 /** While the AI reads: one static message, so the panel updates once. */
 @Composable
-fun ProposalReadingCard(modifier: Modifier = Modifier, message: String = "Your AI is reading the selected writing…", onCancel: () -> Unit = {}) {
+fun ProposalReadingCard(modifier: Modifier = Modifier, message: String = uiText(R.string.writing_your_ai_is_reading_the_selected_writing), onCancel: () -> Unit = {}) {
     SheetFrame(modifier) {
-        SheetTitle("Add to your calendar")
+        SheetTitle(uiText(R.string.writing_add_to_your_calendar))
         Text(text = message, fontSize = EInkTheme.Typography.bodyLarge, color = Ink)
-        Row(Modifier.fillMaxWidth()) { EinkSecondaryButton(text = "Cancel", onClick = onCancel) }
+        Row(Modifier.fillMaxWidth()) { EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel) }
     }
 }
 
@@ -156,12 +158,12 @@ fun ProposalReadingCard(modifier: Modifier = Modifier, message: String = "Your A
 @Composable
 fun ProposalNothingCard(message: String, modifier: Modifier = Modifier, onClose: () -> Unit = {}, onByHand: () -> Unit = {}) {
     SheetFrame(modifier) {
-        SheetTitle("Add to your calendar")
+        SheetTitle(uiText(R.string.writing_add_to_your_calendar))
         Text(text = message, fontSize = EInkTheme.Typography.bodyLarge, color = Ink)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            EinkSecondaryButton(text = "Close", onClick = onClose)
+            EinkSecondaryButton(text = uiText(R.string.label_close), onClick = onClose)
             Spacer(Modifier.weight(1f))
-            ActionButton(text = "Add Event Myself", modifier = Modifier.width(180.dp), onClick = onByHand)
+            ActionButton(text = uiText(R.string.writing_add_event_myself), modifier = Modifier.width(180.dp), onClick = onByHand)
         }
     }
 }
@@ -170,12 +172,12 @@ fun ProposalNothingCard(message: String, modifier: Modifier = Modifier, onClose:
 @Composable
 fun ProposalFailedCard(message: String, modifier: Modifier = Modifier, onClose: () -> Unit = {}, onRetry: () -> Unit = {}) {
     SheetFrame(modifier) {
-        SheetTitle("Add to your calendar")
+        SheetTitle(uiText(R.string.writing_add_to_your_calendar))
         Text(text = message, fontSize = EInkTheme.Typography.bodyLarge, color = Ink)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            EinkSecondaryButton(text = "Close", onClick = onClose)
+            EinkSecondaryButton(text = uiText(R.string.label_close), onClick = onClose)
             Spacer(Modifier.weight(1f))
-            ActionButton(text = "Retry", onClick = onRetry)
+            ActionButton(text = uiText(R.string.label_retry), onClick = onRetry)
         }
     }
 }

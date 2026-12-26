@@ -1,5 +1,7 @@
 package com.boox.day.ai
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.ai.BlockedSlot
 import com.boox.day.data.ai.CapacityAnalysis
 import com.boox.day.data.ai.FreeSlot
@@ -270,11 +272,11 @@ object CapacityAnalyzer {
         val freeMinutesRemainder = capacity.freeMinutes % 60
 
         return when {
-            percentage >= 120 -> "Severely overbooked at $percentage% capacity"
-            percentage >= 100 -> "Overbooked at $percentage% capacity"
-            percentage >= 80 -> "Busy day at $percentage% capacity (~${freeHours}h ${freeMinutesRemainder}m free)"
-            percentage >= 50 -> "Moderate load at $percentage% capacity (~${freeHours}h ${freeMinutesRemainder}m free)"
-            else -> "Light day at $percentage% capacity (~${freeHours}h ${freeMinutesRemainder}m free)"
+            percentage >= 120 -> uiText(R.string.message_severely_overbooked_at_capacity, percentage)
+            percentage >= 100 -> uiText(R.string.message_overbooked_at_capacity, percentage)
+            percentage >= 80 -> uiText(R.string.message_busy_day_at_capacity_h_m_free, percentage, freeHours, freeMinutesRemainder)
+            percentage >= 50 -> uiText(R.string.message_moderate_load_at_capacity_h_m_free, percentage, freeHours, freeMinutesRemainder)
+            else -> uiText(R.string.message_light_day_at_capacity_h_m_free, percentage, freeHours, freeMinutesRemainder)
         }
     }
 

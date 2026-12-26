@@ -7,6 +7,8 @@ import at.bitfire.dav4jvm.exception.HttpException
 import at.bitfire.dav4jvm.property.GetContentLength
 import at.bitfire.dav4jvm.property.GetETag
 import at.bitfire.dav4jvm.property.ResourceType
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.devicesync.SyncBatchCodec
 import com.boox.day.devicesync.SyncManifest
 import com.boox.day.devicesync.SyncProviderId
@@ -111,7 +113,7 @@ class WebDavSyncTransport(
                 // Previously synced device: verify BooxDay/Sync/manifest.json exists before any MKCOL (AC-9)
                 val manifest = readManifest()
                     ?: return@withContext SyncRootState.TrashedOrMissing(
-                        "BooxDay/Sync folder or manifest.json was removed from WebDAV server."
+                        uiText(R.string.message_booxday_sync_folder_or_manifest_json_was_removed)
                     )
                 ensureSyncSubfolders()
                 return@withContext SyncRootState.Ready(manifest.content.syncSpaceId, syncUrl().toString())
@@ -130,7 +132,7 @@ class WebDavSyncTransport(
                 SyncRootState.FreshEmpty(syncUrl().toString())
             }
         } catch (e: SyncTransportException.AuthExpired) {
-            SyncRootState.AuthRequired(e.message ?: "WebDAV credentials rejected")
+            SyncRootState.AuthRequired(e.message ?: uiText(R.string.message_webdav_credentials_rejected))
         }
     }
 
@@ -155,7 +157,7 @@ class WebDavSyncTransport(
         when {
             status.first in 200..299 -> RemoteWriteResult.Written("BooxDay/Sync/manifest.json", status.second)
             status.first == 412 || status.first == 409 -> RemoteWriteResult.AlreadyExists
-            else -> throw SyncTransportException.ServerError(status.first, "WebDAV manifest write failed (${status.first})")
+            else -> throw SyncTransportException.ServerError(status.first, uiText(R.string.message_webdav_manifest_write_failed, status.first))
         }
     }
 
@@ -167,7 +169,7 @@ class WebDavSyncTransport(
             when {
                 status.first in 200..299 -> RemoteWriteResult.Written("BooxDay/Sync/manifest.json", status.second)
                 status.first == 412 -> RemoteWriteResult.PreconditionFailed
-                else -> throw SyncTransportException.ServerError(status.first, "WebDAV manifest update failed (${status.first})")
+                else -> throw SyncTransportException.ServerError(status.first, uiText(R.string.message_webdav_manifest_update_failed, status.first))
             }
         }
 
@@ -416,14 +418,14 @@ class WebDavSyncTransport(
     private fun handleHttpStatus(code: Int, payloadSizeBytes: Long) {
         when (code) {
             in 200..299 -> return
-            401, 403 -> throw SyncTransportException.AuthExpired("WebDAV refused the username or password ($code)")
+            401, 403 -> throw SyncTransportException.AuthExpired(uiText(R.string.message_webdav_refused_the_username_or_password, code))
             413 -> throw SyncTransportException.PayloadTooLarge(
                 payloadSizeBytes,
-                "Upload exceeds WebDAV server size limit (HTTP 413). Increase client_max_body_size / upload_max_filesize or reduce attachment size."
+                uiText(R.string.message_upload_exceeds_webdav_server_size_limit_http_413)
             )
             429, 503 -> throw RetryableDavException(code)
             in 500..599 -> throw RetryableDavException(code)
-            else -> throw SyncTransportException.ServerError(code, "WebDAV server answered HTTP $code")
+            else -> throw SyncTransportException.ServerError(code, uiText(R.string.message_webdav_server_answered_http, code))
         }
     }
 
@@ -445,7 +447,7 @@ class WebDavSyncTransport(
                 attempt++
             } catch (e: HttpException) {
                 if (e.code == 401 || e.code == 403) {
-                    throw SyncTransportException.AuthExpired("WebDAV refused the username or password (${e.code})", e)
+                    throw SyncTransportException.AuthExpired(uiText(R.string.message_webdav_refused_the_username_or_password, e.code), e)
                 }
                 if (e.code == 413) {
                     throw SyncTransportException.PayloadTooLarge(0L)
@@ -457,10 +459,10 @@ class WebDavSyncTransport(
                 }
                 throw SyncTransportException.ServerError(e.code, "WebDAV HTTP ${e.code}", e)
             } catch (e: SSLHandshakeException) {
-                val cert = rejectedCert ?: throw SyncTransportException.Offline("TLS handshake failed", e)
+                val cert = rejectedCert ?: throw SyncTransportException.Offline(uiText(R.string.message_tls_handshake_failed), e)
                 throw WebDavUntrustedCertificateException(CalDavConnection.sha256(cert), cert.subjectX500Principal.name)
             } catch (e: SSLPeerUnverifiedException) {
-                val cert = rejectedCert ?: throw SyncTransportException.Offline("TLS host verification failed", e)
+                val cert = rejectedCert ?: throw SyncTransportException.Offline(uiText(R.string.message_tls_host_verification_failed), e)
                 throw WebDavUntrustedCertificateException(CalDavConnection.sha256(cert), cert.subjectX500Principal.name)
             } catch (e: SyncTransportException) {
                 throw e
@@ -517,7 +519,7 @@ class WebDavSyncTransport(
             val trimmed = raw.trim()
             val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
             val parsed = withScheme.toHttpUrlOrNull()
-                ?: throw IllegalArgumentException("Invalid WebDAV URL")
+                ?: throw IllegalArgumentException(uiText(R.string.message_invalid_webdav_url))
             if (!parsed.isHttps) throw WebDavNotHttpsException()
             return if (parsed.encodedPath.endsWith("/")) parsed
             else parsed.newBuilder().addPathSegment("").build()

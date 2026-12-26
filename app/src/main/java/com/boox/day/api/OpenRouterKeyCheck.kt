@@ -1,5 +1,7 @@
 package com.boox.day.api
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,7 +63,7 @@ object OpenRouterKeyCheck {
             }
         } catch (e: Exception) {
             Log.w(TAG, "Key check failed: ${e.message}")
-            Result.Unreachable(e.message ?: "network error")
+            Result.Unreachable(e.message ?: uiText(R.string.label_network_error_2))
         }
     }
 

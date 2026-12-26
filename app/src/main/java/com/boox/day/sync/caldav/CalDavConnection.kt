@@ -1,5 +1,7 @@
 package com.boox.day.sync.caldav
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import at.bitfire.dav4jvm.BasicDigestAuthHandler
 import at.bitfire.dav4jvm.DavCalendar
 import at.bitfire.dav4jvm.DavResource
@@ -54,13 +56,13 @@ internal class CalDavConnection(
 ) {
     /** Why a connection failed, in the words the sign-in screen needs. */
     sealed class Failure(message: String, cause: Throwable? = null) : IOException(message, cause) {
-        class NotHttps : Failure("Not an https address")
-        class BadAddress : Failure("Not a server address")
-        class WrongPassword : Failure("The server refused the name or password")
-        class NoCalendars : Failure("No calendars found at this address")
-        class UntrustedCertificate(val sha256: String, val subject: String) : Failure("The server's certificate isn't trusted")
-        class Offline(cause: Throwable) : Failure("No connection", cause)
-        class Server(val code: Int) : Failure("The server answered $code")
+        class NotHttps : Failure(uiText(R.string.message_not_an_https_address))
+        class BadAddress : Failure(uiText(R.string.message_not_a_server_address))
+        class WrongPassword : Failure(uiText(R.string.message_the_server_refused_the_name_or_password))
+        class NoCalendars : Failure(uiText(R.string.message_no_calendars_found_at_this_address))
+        class UntrustedCertificate(val sha256: String, val subject: String) : Failure(uiText(R.string.message_the_server_s_certificate_isn_t_trusted))
+        class Offline(cause: Throwable) : Failure(uiText(R.string.label_no_connection), cause)
+        class Server(val code: Int) : Failure(uiText(R.string.message_the_server_answered, code))
     }
 
     /** What the account's server has: its calendars and its task lists (owner decision 78: either may be empty, not both). */
@@ -361,7 +363,7 @@ internal class CalDavConnection(
             RemoteCalendar(
                 href = response.href.encodedPath,
                 name = response[DisplayName::class.java]?.displayName?.takeIf { it.isNotBlank() }
-                    ?: response.href.pathSegments.lastOrNull { it.isNotBlank() } ?: "Calendar",
+                    ?: response.href.pathSegments.lastOrNull { it.isNotBlank() } ?: uiText(R.string.label_calendar),
                 colorHex = response[CalendarColor::class.java]?.color?.let { "#%06X".format(it and 0xFFFFFF) },
                 readOnly = privileges != null && !privileges.mayWriteContent,
                 ctag = response[GetCTag::class.java]?.cTag,

@@ -1,6 +1,8 @@
 package com.boox.day.ai
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.data.ai.AgenticContext
 import com.boox.day.data.ai.AiPreferences
@@ -82,13 +84,13 @@ class AgenticContextBuilder(private val context: Context) {
         val rangeEnd = planningDate.plusDays(PLAN_CONTEXT_FUTURE_DAYS.toLong())
 
         // Load preferences
-        onStageChange("Loading your preferences...")
+        onStageChange(uiText(R.string.message_loading_your_preferences))
         val preferences = loadPreferences()
         val constraints = PreferenceInterpreter.interpret(preferences)
         val currentHour = resolvePlanningHour(planningDate, constraints)
 
         // Load events from BOTH repositories (synced calendar + local) in parallel with tasks
-        onStageChange("Loading your schedule...")
+        onStageChange(uiText(R.string.message_loading_your_schedule))
         val calendarEventsDeferred = async { loadCalendarEventsForRange(rangeStart, rangeEnd) }
         val localEventsDeferred = async { loadEventsForRange(rangeStart, rangeEnd) }
         val rangeTasksDeferred = async { loadTasksForRange(rangeStart, rangeEnd) }
@@ -115,7 +117,7 @@ class AgenticContextBuilder(private val context: Context) {
         }
 
         // Analyze capacity
-        onStageChange("Analyzing your capacity...")
+        onStageChange(uiText(R.string.message_analyzing_your_capacity))
         val taskLoadEstimate = taskRepository.getTotalEstimatedMinutesForDate(planningDateStr)
         val timedTodayEvents = todayEvents.filterNot { it.isAllDay }
         val timedTomorrowEvents = tomorrowEvents.filterNot { it.isAllDay }
@@ -137,22 +139,22 @@ class AgenticContextBuilder(private val context: Context) {
         )
 
         // Load tasks
-        onStageChange("Gathering your tasks...")
+        onStageChange(uiText(R.string.message_gathering_your_tasks))
         val todayTasks = loadTasksForDate(planningDate)
         val overdueTasks = loadOverdueTasks(planningDate)
         val zombieTasks = loadZombieTasks()
 
         // Build OCR map for handwritten tasks
-        onStageChange("Processing handwritten tasks...")
+        onStageChange(uiText(R.string.message_processing_handwritten_tasks))
         val tasksForOcr = (todayTasks + overdueTasks + zombieTasks + rangeTasks).distinctBy { it.id }
         val taskOcrMap = buildTaskOcrMap(tasksForOcr)
 
         // Calculate pattern insights
-        onStageChange("Analyzing your patterns...")
+        onStageChange(uiText(R.string.message_analyzing_your_patterns))
         val patternInsights = calculatePatternInsights(planningDate)
 
         // Build nearby context summary (past 2 / next 5 days)
-        onStageChange("Summarizing surrounding days...")
+        onStageChange(uiText(R.string.message_summarizing_surrounding_days))
         val nearbyContextSummary = buildNearbyContextSummary(
             planningDate = planningDate,
             rangeStart = rangeStart,
@@ -163,7 +165,7 @@ class AgenticContextBuilder(private val context: Context) {
         )
 
         // Find task-event relationships for scheduling hints
-        onStageChange("Finding task-event relationships...")
+        onStageChange(uiText(R.string.message_finding_task_event_relationships))
         val taskEventRelations = findTaskEventRelationships(
             tasks = todayTasks + overdueTasks,
             events = todayEvents,

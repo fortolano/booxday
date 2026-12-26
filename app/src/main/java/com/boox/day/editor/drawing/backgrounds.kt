@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.SCREEN_HEIGHT
 import com.boox.day.SCREEN_WIDTH
@@ -538,7 +539,7 @@ fun drawPaginationLine(canvas: Canvas, scroll: Offset, scale: Float) {
 
             // Draw page number label (offset slightly below the line)
             canvas.drawText(
-                "Subpage ${pageNum + 1}", 20f - scroll.x, yPosScaled + 30f, textPaint
+                uiText(R.string.label_subpage, pageNum + 1), 20f - scroll.x, yPosScaled + 30f, textPaint
             )
         } else {
             backgroundsLog.d("Skipping line at $yPos (above visible area)")

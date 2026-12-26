@@ -1,5 +1,7 @@
 ﻿package com.boox.day.editor.ui
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -47,14 +49,14 @@ fun <T> SelectMenu(options: List<Pair<T, String>>, value: T, onChange: (T) -> Un
     Box {
         Row {
             Text(
-                text = options.find { it.first == value }?.second ?: "Undefined",
+                text = options.find { it.first == value }?.second ?: uiText(R.string.label_undefined),
                 fontWeight = FontWeight.Light,
                 color = EInkTheme.MenuItem.textColor,
                 fontSize = EInkTheme.MenuItem.fontSize,
                 modifier = Modifier.noRippleClickable { isExpanded = true })
 
             Icon(
-                Icons.Rounded.ArrowDropDown, contentDescription = "open select",
+                Icons.Rounded.ArrowDropDown, contentDescription = uiText(R.string.label_open_select),
                 tint = EInkTheme.MenuItem.iconColor,
                 modifier = Modifier.height(20.dp)
             )

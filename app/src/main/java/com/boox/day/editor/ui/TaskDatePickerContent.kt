@@ -1,5 +1,8 @@
 package com.boox.day.editor.ui
 
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.disabledButtonLook
 import com.boox.day.ui.components.dashedBorder
 import com.boox.day.ui.components.DisabledReason
@@ -60,7 +63,7 @@ fun TaskDatePickerContent(
 ) {
     val theme = EInkTheme.TaskDatePickerDialog
     val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-    val monthYearFormat = SimpleDateFormat("MMMM yyyy", Locale.US)
+    val monthYearFormat = DisplayDates.simple("MMMM yyyy", Locale.US)
 
     val initialCalendar = remember {
         Calendar.getInstance().apply {
@@ -93,7 +96,7 @@ fun TaskDatePickerContent(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "Previous month",
+                    contentDescription = uiText(R.string.label_previous_month),
                     tint = theme.navIconColor,
                     modifier = Modifier.size(theme.navIconSize)
                 )
@@ -123,7 +126,7 @@ fun TaskDatePickerContent(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "Next month",
+                    contentDescription = uiText(R.string.label_next_month),
                     tint = theme.navIconColor,
                     modifier = Modifier.size(theme.navIconSize)
                 )
@@ -194,7 +197,9 @@ private fun AppSettings.FirstDayOfWeek.calendarDay(): Int = when (this) {
 
 /** One-letter weekday headers, starting on the week start setting's day. */
 internal fun weekdayInitials(firstDayOfWeek: AppSettings.FirstDayOfWeek): List<String> {
-    val sundayFirst = listOf("S", "M", "T", "W", "T", "F", "S")
+    val sundayFirst = if (com.boox.day.i18n.isSimplifiedChinese()) {
+        listOf("日", "一", "二", "三", "四", "五", "六")
+    } else listOf("S", "M", "T", "W", "T", "F", "S")
     val shift = firstDayOfWeek.calendarDay() - Calendar.SUNDAY
     return sundayFirst.drop(shift) + sundayFirst.take(shift)
 }
@@ -389,7 +394,7 @@ fun TaskDatePickerDialog(
 
                 // Why Move/Copy can't be used yet (owner, 8 Dec 2026: small black words)
                 if (selectedDate == null || selectedDate == currentDate) {
-                    DisabledReason("Tap a day first.")
+                    DisabledReason(uiText(R.string.writing_tap_a_day_first))
                 }
 
                 // Action buttons
@@ -411,7 +416,7 @@ fun TaskDatePickerDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    "Delete",
+                                    uiText(R.string.label_delete),
                                     color = theme.deleteButtonTextColor,
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
@@ -434,7 +439,7 @@ fun TaskDatePickerDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    "Edit",
+                                    uiText(R.string.label_edit),
                                     color = EInkTheme.Button.textColor,
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
@@ -456,7 +461,7 @@ fun TaskDatePickerDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                "Cancel",
+                                uiText(R.string.label_cancel),
                                 color = EInkTheme.Button.textColor,
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
@@ -484,7 +489,7 @@ fun TaskDatePickerDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    "Copy",
+                                    uiText(R.string.label_copy),
                                     color = if (canAct) EInkTheme.Button.textColor else EInkTheme.Button.disabledTextColor,
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     fontWeight = FontWeight.Medium

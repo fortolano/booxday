@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -34,7 +35,7 @@ class ShareReceiverActivity : ComponentActivity() {
                     false
                 }
             }
-            if (!kept) Toast.makeText(applicationContext, "BooxDay couldn't read this. Pictures can be up to 20 MB.", Toast.LENGTH_LONG).show()
+            if (!kept) Toast.makeText(applicationContext, uiText(R.string.message_booxday_couldn_t_read_this_pictures_can_be), Toast.LENGTH_LONG).show()
             startActivity(backToApp())
             finish()
         }

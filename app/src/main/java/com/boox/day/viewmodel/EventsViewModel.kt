@@ -6,6 +6,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.CalendarEvent
 import com.boox.day.data.db.CalendarEventRepository
 import com.boox.day.data.db.DueTasksData
@@ -359,7 +361,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         viewModelScope.launch {
             _operationInProgress.value = true
-            _lastOperationMessage.value = "Creating event..."
+            _lastOperationMessage.value = uiText(R.string.label_creating_event)
 
             val shouldSyncToCloud = syncEnabled && syncProviderId != null && syncAccountId != null
             val resolvedLocalCalendarId = if (!shouldSyncToCloud) {
@@ -387,7 +389,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                         localCalendarId = resolvedLocalCalendarId
                     )
 
-                    _lastOperationMessage.value = "Event created"
+                    _lastOperationMessage.value = uiText(R.string.label_event_created)
                     _lastOperationSuccess.value = true
                     Log.i(TAG, "Local event created: ${localEvent.id}")
 
@@ -399,10 +401,10 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
 
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to create local event", e)
-                    _lastOperationMessage.value = "Failed: ${e.message}"
+                    _lastOperationMessage.value = uiText(R.string.label_failed_3, e.message)
                     _lastOperationSuccess.value = false
                     _operationInProgress.value = false
-                    onResult(EventOperationResult.Error(e.message ?: "Unknown error", e))
+                    onResult(EventOperationResult.Error(e.message ?: uiText(R.string.label_unknown_error), e))
                     return@launch
                 }
             }
@@ -462,13 +464,13 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
 
                     localEventRepository.createEvent(pendingEvent)
                     syncScheduler.requestPendingPush()
-                    _lastOperationMessage.value = "Event created (will sync when online)"
+                    _lastOperationMessage.value = uiText(R.string.message_event_created_will_sync_when_online)
                     _lastOperationSuccess.value = true
                     _operationInProgress.value = false
                     onResult(EventOperationResult.Success(pendingEvent.toCalendarEvent()))
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to save offline pending event", e)
-                    val message = "Failed: ${e.message ?: "Unknown error"}"
+                    val message = uiText(R.string.label_failed_3, e.message ?: uiText(R.string.label_unknown_error))
                     _lastOperationMessage.value = message
                     _lastOperationSuccess.value = false
                     _operationInProgress.value = false
@@ -533,7 +535,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                     )
 
                     localEventRepository.createEvent(localEvent)
-                    _lastOperationMessage.value = "Event created"
+                    _lastOperationMessage.value = uiText(R.string.label_event_created)
                     _lastOperationSuccess.value = true
                     _operationInProgress.value = false
                     onResult(EventOperationResult.Success(cloudEvent))
@@ -542,12 +544,12 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                     _operationInProgress.value = false
                     val message = when (e) {
                         is CalendarProviderException.AuthenticationException ->
-                            "Please sign in to ${AccountServiceNames.of(syncProviderId, syncAccountId)} again"
+                            uiText(R.string.message_please_sign_in_to_again, AccountServiceNames.of(syncProviderId, syncAccountId))
                         is CalendarProviderException.PermissionException ->
-                            "No permission for this ${AccountServiceNames.of(syncProviderId, syncAccountId)} calendar"
+                            uiText(R.string.message_no_permission_for_this_calendar, AccountServiceNames.of(syncProviderId, syncAccountId))
                         is CalendarProviderException.NetworkException ->
-                            "No internet connection"
-                        else -> "Create failed: ${e.message}"
+                            uiText(R.string.message_no_internet_connection)
+                        else -> uiText(R.string.label_create_failed_2, e.message)
                     }
                     _lastOperationMessage.value = message
                     _lastOperationSuccess.value = false
@@ -660,7 +662,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
             Log.d(TAG, "syncProviderId: $syncProviderId")
             Log.d(TAG, "syncAccountId: $syncAccountId")
             _operationInProgress.value = true
-            _lastOperationMessage.value = "Updating event..."
+            _lastOperationMessage.value = uiText(R.string.label_updating_event)
 
             val cloudEvent = withContext(Dispatchers.IO) {
                 eventRepository.getEventById(eventId)
@@ -690,7 +692,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                     val edited = editedCopy(cloudEvent, title, date, startMillis, endMillis, isAllDay, location, description, attendees)
                     withContext(Dispatchers.IO) { offlineChanges.keepEdit(cloudEvent, edited) }
                     syncScheduler.requestPendingPush()
-                    _lastOperationMessage.value = "Event updated (will sync when online)"
+                    _lastOperationMessage.value = uiText(R.string.message_event_updated_will_sync_when_online)
                     _lastOperationSuccess.value = true
                     _selectedEvent.value = edited
                     _operationInProgress.value = false
@@ -766,7 +768,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                             }
                         }
 
-                        _lastOperationMessage.value = "Event updated"
+                        _lastOperationMessage.value = uiText(R.string.label_event_updated_2)
                         _lastOperationSuccess.value = true
                         _selectedEvent.value = updatedEvent
                         _operationInProgress.value = false
@@ -780,10 +782,10 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                         val providerName = AccountServiceNames.of(ProviderId.fromKeyOrNull(cloudEvent.providerId), cloudEvent.accountId)
                         val message = when (e) {
                             is CalendarProviderException.AuthenticationException ->
-                                "Please sign in to $providerName again"
+                                uiText(R.string.message_please_sign_in_to_again, providerName)
                             is CalendarProviderException.PermissionException ->
-                                "No permission for this $providerName calendar"
-                            else -> "Update failed: ${e.message}"
+                                uiText(R.string.message_no_permission_for_this_calendar, providerName)
+                            else -> uiText(R.string.label_update_failed_2, e.message)
                         }
                         _lastOperationMessage.value = message
                         _lastOperationSuccess.value = false
@@ -852,7 +854,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                         localCalendarId = resolvedLocalCalendarId
                     )
 
-                    _lastOperationMessage.value = "Event updated"
+                    _lastOperationMessage.value = uiText(R.string.label_event_updated_2)
                     _lastOperationSuccess.value = true
                     Log.i(TAG, "Local event updated: ${updatedEvent.id}")
 
@@ -864,18 +866,18 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
 
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to update local event", e)
-                    _lastOperationMessage.value = "Failed: ${e.message}"
+                    _lastOperationMessage.value = uiText(R.string.label_failed_3, e.message)
                     _lastOperationSuccess.value = false
                     _operationInProgress.value = false
-                    onResult(EventOperationResult.Error(e.message ?: "Unknown error", e))
+                    onResult(EventOperationResult.Error(e.message ?: uiText(R.string.label_unknown_error), e))
                     return@launch
                 }
             }
 
-            _lastOperationMessage.value = "Event not found"
+            _lastOperationMessage.value = uiText(R.string.message_event_not_found)
             _lastOperationSuccess.value = false
             _operationInProgress.value = false
-            onResult(EventOperationResult.Error("Event not found"))
+            onResult(EventOperationResult.Error(uiText(R.string.message_event_not_found)))
             return@launch
         }
     }
@@ -900,7 +902,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
     ): LocalEvent = withContext(Dispatchers.IO) {
         // Get existing event
         val existingEvent = localEventRepository.getEventById(eventId)
-            ?: throw IllegalStateException("Event not found: $eventId")
+            ?: throw IllegalStateException(uiText(R.string.message_event_not_found_2, eventId))
 
         val now = System.currentTimeMillis()
 
@@ -965,7 +967,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
         onResult: (EventOperationResult<CalendarEvent>) -> Unit
     ) {
         try {
-            _lastOperationMessage.value = "Syncing to ${AccountServiceNames.of(providerId, accountId)}..."
+            _lastOperationMessage.value = uiText(R.string.label_syncing_to, AccountServiceNames.of(providerId, accountId))
 
             // Create the event data
             val createData = NewEventData(
@@ -1050,7 +1052,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                         }
                     }
 
-                    _lastOperationMessage.value = "Event synced to ${AccountServiceNames.of(providerId, accountId)}"
+                    _lastOperationMessage.value = uiText(R.string.message_event_synced_to, AccountServiceNames.of(providerId, accountId))
                     _lastOperationSuccess.value = true
                     _selectedEvent.value = cloudEvent
                     _operationInProgress.value = false
@@ -1060,24 +1062,24 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                     Log.e(TAG, "Failed to create event on ${providerId.displayName}", e)
                     _lastOperationMessage.value = when (e) {
                         is CalendarProviderException.AuthenticationException ->
-                            "Please sign in to ${AccountServiceNames.of(providerId, accountId)} again"
+                            uiText(R.string.message_please_sign_in_to_again, AccountServiceNames.of(providerId, accountId))
                         is CalendarProviderException.PermissionException ->
-                            "No permission for this ${AccountServiceNames.of(providerId, accountId)} calendar"
+                            uiText(R.string.message_no_permission_for_this_calendar, AccountServiceNames.of(providerId, accountId))
                         is CalendarProviderException.NetworkException ->
-                            "No internet connection"
-                        else -> "Sync failed: ${e.message}"
+                            uiText(R.string.message_no_internet_connection)
+                        else -> uiText(R.string.label_sync_failed_2, e.message)
                     }
                     _lastOperationSuccess.value = false
                     _operationInProgress.value = false
-                    onResult(EventOperationResult.Error(e.message ?: "Unknown error", e as? Exception))
+                    onResult(EventOperationResult.Error(e.message ?: uiText(R.string.label_unknown_error), e as? Exception))
                 }
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to upgrade event to sync", e)
-            _lastOperationMessage.value = "Sync failed: ${e.message}"
+            _lastOperationMessage.value = uiText(R.string.label_sync_failed_2, e.message)
             _lastOperationSuccess.value = false
             _operationInProgress.value = false
-            onResult(EventOperationResult.Error(e.message ?: "Unknown error", e))
+            onResult(EventOperationResult.Error(e.message ?: uiText(R.string.label_unknown_error), e))
         }
     }
 
@@ -1101,7 +1103,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
     ) {
         viewModelScope.launch {
             _operationInProgress.value = true
-            _lastOperationMessage.value = "Deleting event..."
+            _lastOperationMessage.value = uiText(R.string.label_deleting_event)
 
             // STEP 1: Check if this is a cloud event (CalendarEvent cache)
             val cloudEvent = withContext(Dispatchers.IO) {
@@ -1113,7 +1115,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                 val keepOffline: suspend () -> Unit = {
                     withContext(Dispatchers.IO) { offlineChanges.keepDelete(cloudEvent) }
                     syncScheduler.requestPendingPush()
-                    _lastOperationMessage.value = "Event will be deleted when online"
+                    _lastOperationMessage.value = uiText(R.string.message_event_will_be_deleted_when_online)
                     _lastOperationSuccess.value = true
                     _selectedEvent.value = null
                     _operationInProgress.value = false
@@ -1140,7 +1142,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                             // Clean up semantic profile for the cloud event
                             semanticGeniusService.deleteEventProfile(OcrSource.CALENDAR_EVENT, eventId)
                         }
-                        _lastOperationMessage.value = "Event deleted"
+                        _lastOperationMessage.value = uiText(R.string.label_event_deleted_2)
                         _lastOperationSuccess.value = true
                         _selectedEvent.value = null
                         _operationInProgress.value = false
@@ -1154,10 +1156,10 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                         val providerName = AccountServiceNames.of(ProviderId.fromKeyOrNull(cloudEvent.providerId), cloudEvent.accountId)
                         val message = when (e) {
                             is CalendarProviderException.AuthenticationException ->
-                                "Please sign in to $providerName again"
+                                uiText(R.string.message_please_sign_in_to_again, providerName)
                             is CalendarProviderException.PermissionException ->
-                                "No permission for this $providerName calendar"
-                            else -> "Delete failed: ${e.message}"
+                                uiText(R.string.message_no_permission_for_this_calendar, providerName)
+                            else -> uiText(R.string.label_delete_failed_3, e.message)
                         }
                         _lastOperationMessage.value = message
                         _lastOperationSuccess.value = false
@@ -1181,10 +1183,10 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
 
-            _lastOperationMessage.value = "Event not found"
+            _lastOperationMessage.value = uiText(R.string.message_event_not_found)
             _lastOperationSuccess.value = false
             _operationInProgress.value = false
-            onResult(EventOperationResult.Error("Event not found"))
+            onResult(EventOperationResult.Error(uiText(R.string.message_event_not_found)))
         }
     }
 
@@ -1225,7 +1227,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                         withContext(Dispatchers.IO) {
                             localEventRepository.permanentlyDelete(event.id)
                         }
-                        _lastOperationMessage.value = "Event deleted"
+                        _lastOperationMessage.value = uiText(R.string.label_event_deleted_2)
                         _lastOperationSuccess.value = true
                         _selectedEvent.value = null
                         Log.i(TAG, "Synced event deleted (${deleteProvider.displayName} + local): ${event.id}")
@@ -1239,7 +1241,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                                     localEventRepository.deleteEvent(event)
                                 }
                                 syncScheduler.requestPendingPush()
-                                _lastOperationMessage.value = "Event will be deleted when online"
+                                _lastOperationMessage.value = uiText(R.string.message_event_will_be_deleted_when_online)
                                 _lastOperationSuccess.value = true
                                 _selectedEvent.value = null
                                 Log.i(TAG, "Synced event marked PENDING_DELETE for ${deleteProvider.displayName} (offline): ${event.id}")
@@ -1247,21 +1249,21 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                                 onResult(EventOperationResult.Success(Unit))
                             }
                             is CalendarProviderException.AuthenticationException -> {
-                                _lastOperationMessage.value = "Please sign in to ${deleteProvider.displayName} again"
+                                _lastOperationMessage.value = uiText(R.string.message_please_sign_in_to_again, deleteProvider.displayName)
                                 _lastOperationSuccess.value = false
                                 Log.e(TAG, "Failed to delete synced ${deleteProvider.displayName} event (auth): ${event.id}", e)
                                 _operationInProgress.value = false
                                 onResult(EventOperationResult.Error(_lastOperationMessage.value!!, e))
                             }
                             is CalendarProviderException.PermissionException -> {
-                                _lastOperationMessage.value = "No permission for this ${deleteProvider.displayName} calendar"
+                                _lastOperationMessage.value = uiText(R.string.message_no_permission_for_this_calendar, deleteProvider.displayName)
                                 _lastOperationSuccess.value = false
                                 Log.e(TAG, "Failed to delete synced ${deleteProvider.displayName} event (permission): ${event.id}", e)
                                 _operationInProgress.value = false
                                 onResult(EventOperationResult.Error(_lastOperationMessage.value!!, e))
                             }
                             else -> {
-                                _lastOperationMessage.value = "Delete failed: ${e.message}"
+                                _lastOperationMessage.value = uiText(R.string.label_delete_failed_3, e.message)
                                 _lastOperationSuccess.value = false
                                 Log.e(TAG, "Failed to delete synced ${deleteProvider.displayName} event: ${event.id}", e)
                                 _operationInProgress.value = false
@@ -1291,7 +1293,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                         withContext(Dispatchers.IO) {
                             localEventRepository.permanentlyDelete(event.id)
                         }
-                        _lastOperationMessage.value = "Event deleted"
+                        _lastOperationMessage.value = uiText(R.string.label_event_deleted_2)
                         _lastOperationSuccess.value = true
                         _selectedEvent.value = null
                         Log.i(TAG, "Synced event deleted (Google + local): ${event.id}")
@@ -1304,7 +1306,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                             localEventRepository.deleteEvent(event)
                         }
                         syncScheduler.requestPendingPush()
-                        _lastOperationMessage.value = "Event will be deleted when online"
+                        _lastOperationMessage.value = uiText(R.string.message_event_will_be_deleted_when_online)
                         _lastOperationSuccess.value = true
                         _selectedEvent.value = null
                         Log.i(TAG, "Synced event marked PENDING_DELETE (offline): ${event.id}")
@@ -1316,7 +1318,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                         withContext(Dispatchers.IO) {
                             localEventRepository.permanentlyDelete(event.id)
                         }
-                        _lastOperationMessage.value = "Event deleted"
+                        _lastOperationMessage.value = uiText(R.string.label_event_deleted_2)
                         _lastOperationSuccess.value = true
                         _selectedEvent.value = null
                         Log.i(TAG, "Synced event deleted locally (not signed in): ${event.id}")
@@ -1326,9 +1328,9 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                     else -> {
                         // Other errors (permission denied, API error, etc.)
                         _lastOperationMessage.value = when (googleResult) {
-                            is EventOperationResult.PermissionDenied -> "No permission to delete this event"
-                            is EventOperationResult.Error -> "Delete failed: ${googleResult.message}"
-                            else -> "Delete failed"
+                            is EventOperationResult.PermissionDenied -> uiText(R.string.message_no_permission_to_delete_this_event)
+                            is EventOperationResult.Error -> uiText(R.string.label_delete_failed_3, googleResult.message)
+                            else -> uiText(R.string.label_delete_failed_2)
                         }
                         _lastOperationSuccess.value = false
                         Log.e(TAG, "Failed to delete synced event from Google: ${event.id}")
@@ -1342,7 +1344,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
                 withContext(Dispatchers.IO) {
                     localEventRepository.deleteEvent(event)
                 }
-                _lastOperationMessage.value = "Event deleted"
+                _lastOperationMessage.value = uiText(R.string.label_event_deleted_2)
                 _lastOperationSuccess.value = true
                 _selectedEvent.value = null
                 Log.i(TAG, "Local event deleted: ${event.id}")
@@ -1351,10 +1353,10 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to delete local event: ${event.id}", e)
-            _lastOperationMessage.value = "Delete failed: ${e.message}"
+            _lastOperationMessage.value = uiText(R.string.label_delete_failed_3, e.message)
             _lastOperationSuccess.value = false
             _operationInProgress.value = false
-            onResult(EventOperationResult.Error(e.message ?: "Unknown error", e))
+            onResult(EventOperationResult.Error(e.message ?: uiText(R.string.label_unknown_error), e))
         }
     }
 
@@ -1371,7 +1373,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
         return try {
             withContext(Dispatchers.IO) {
                 if (!isOnline()) {
-                    _lastOperationMessage.value = "Requires internet connection"
+                    _lastOperationMessage.value = uiText(R.string.message_requires_internet_connection)
                     _lastOperationSuccess.value = false
                     return@withContext Result.failure(IllegalStateException("No internet connection"))
                 }
@@ -1450,9 +1452,9 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
 
                 if (deleteResult.isFailure) {
                     Log.w(TAG, "Cloud delete failed for ${cloudEvent.id}: ${deleteResult.exceptionOrNull()?.message}")
-                    _lastOperationMessage.value = "Moved locally, but cloud delete failed"
+                    _lastOperationMessage.value = uiText(R.string.message_moved_locally_but_cloud_delete_failed)
                 } else {
-                    _lastOperationMessage.value = "Event moved to local only"
+                    _lastOperationMessage.value = uiText(R.string.message_event_moved_to_local_only)
                 }
                 _lastOperationSuccess.value = true
 
@@ -1467,7 +1469,7 @@ class EventsViewModel(application: Application) : AndroidViewModel(application) 
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to move cloud event to local", e)
-            _lastOperationMessage.value = "Failed to move event: ${e.message}"
+            _lastOperationMessage.value = uiText(R.string.message_failed_to_move_event, e.message)
             _lastOperationSuccess.value = false
             Result.failure(e)
         } finally {

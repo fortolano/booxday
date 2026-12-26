@@ -1,5 +1,7 @@
 package com.boox.day.api.ai
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.api.NetworkState
 import com.boox.day.api.NetworkStatus
 import com.boox.day.ocr.OcrQuotaManager
@@ -17,56 +19,59 @@ private const val MONTHLY_READS = OcrQuotaManager.MONTHLY_AI_READ_LIMIT
  * [indexingWaits]: search indexing waits and tries again later instead of counting a page failure,
  * because the problem is not the page's.
  */
-enum class AiProblem(val message: String, val shortText: String, val indexingWaits: Boolean) {
+enum class AiProblem(private val full: () -> String, private val short: () -> String, val indexingWaits: Boolean) {
     NO_NETWORK(
-        "No internet. Turn on Wi-Fi, then try again.",
-        "no internet (Wi-Fi is off)",
+        { uiText(R.string.message_no_internet_turn_on_wi_fi_then_try) },
+        { uiText(R.string.message_no_internet_wi_fi_is_off) },
         indexingWaits = true
     ),
     NO_INTERNET(
-        "Wi-Fi is connected, but there is no internet. Check the network, then try again.",
-        "no internet (Wi-Fi has no connection)",
+        { uiText(R.string.message_wi_fi_is_connected_but_there_is_no) },
+        { uiText(R.string.message_no_internet_wi_fi_has_no_connection) },
         indexingWaits = true
     ),
     OPENROUTER_UNREACHABLE(
-        "Can't reach OpenRouter. Check the internet connection, then try again.",
-        "can't reach OpenRouter",
+        { uiText(R.string.message_can_t_reach_openrouter_check_the_internet_connection) },
+        { uiText(R.string.message_can_t_reach_openrouter) },
         indexingWaits = true
     ),
     OPENROUTER_DOWN(
-        "OpenRouter isn't answering right now. Try again in a few minutes.",
-        "OpenRouter isn't answering",
+        { uiText(R.string.message_openrouter_isn_t_answering_right_now_try_again) },
+        { uiText(R.string.message_openrouter_isn_t_answering) },
         indexingWaits = true
     ),
     OPENROUTER_BUSY(
-        "OpenRouter is busy. Try again in a minute.",
-        "OpenRouter is busy",
+        { uiText(R.string.message_openrouter_is_busy_try_again_in_a_minute) },
+        { uiText(R.string.message_openrouter_is_busy) },
         indexingWaits = true
     ),
-    NO_KEY(AiResponse.Error.NoApiKey().message, "no OpenRouter key", indexingWaits = true),
-    KEY_REJECTED(AiResponse.Error.KeyRejected().message, "OpenRouter key not accepted", indexingWaits = true),
-    NO_CREDIT(AiResponse.Error.OutOfCredit.NO_CREDIT_MESSAGE, "no OpenRouter credit", indexingWaits = true),
+    NO_KEY({ AiResponse.Error.NoApiKey().message }, { uiText(R.string.message_no_openrouter_key) }, indexingWaits = true),
+    KEY_REJECTED({ AiResponse.Error.KeyRejected().message }, { uiText(R.string.message_openrouter_key_not_accepted) }, indexingWaits = true),
+    NO_CREDIT({ AiResponse.Error.OutOfCredit.NO_CREDIT_MESSAGE }, { uiText(R.string.message_no_openrouter_credit) }, indexingWaits = true),
 
     /** The AI Features switch is off (Oct 2026): nothing goes to OpenRouter, page reading included */
     AI_OFF(
-        "AI Features is off. Turn it on in Settings → AI Settings.",
-        "AI Features is off",
+        { uiText(R.string.message_ai_features_is_off_turn_it_on_in) },
+        { uiText(R.string.message_ai_features_is_off) },
         indexingWaits = true
     ),
 
     /** BooxDay's own cap on AI page reads for search (OcrQuotaManager): the rest wait for next month */
     MONTHLY_LIMIT(
-        "BooxDay reads up to $MONTHLY_READS pages a month with AI. The rest are read next month.",
-        "monthly limit of $MONTHLY_READS AI page reads reached",
+        { uiText(R.string.message_booxday_reads_up_to_pages_a_month_with, MONTHLY_READS) },
+        { uiText(R.string.message_monthly_limit_of_ai_page_reads_reached, MONTHLY_READS) },
         indexingWaits = true
     ),
 
     /** The request reached a model, which refused it or gave no usable answer */
     MODEL_FAILED(
-        "The AI model couldn't answer this. Try again, or pick another model in AI Settings.",
-        "the AI model couldn't read it",
+        { uiText(R.string.message_the_ai_model_couldn_t_answer_this_try) },
+        { uiText(R.string.message_the_ai_model_couldn_t_read_it) },
         indexingWaits = false
     );
+
+    val message: String get() = full()
+    val shortText: String get() = short()
 
     companion object {
 

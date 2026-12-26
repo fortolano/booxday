@@ -2,6 +2,8 @@ package com.boox.day.devicesync
 
 import android.content.Context
 import android.os.Build
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import com.boox.day.data.db.AppDatabase
@@ -171,7 +173,7 @@ class DeviceSyncEngine(
 
         return try {
             // 1-2. Ensure cloud BooxDay/Sync/ root, read manifest (zero duplicate reads), and list peer descriptors
-            onProgress("Checking ${transport.providerId.displayName}")
+            onProgress(uiText(R.string.label_checking, transport.providerId.displayName))
             val rootInit = ensureRootAndManifest(deviceId)
             val (syncSpaceId, manifest) = when (rootInit) {
                 is RootInitResult.Abort -> return rootInit.result
@@ -187,7 +189,7 @@ class DeviceSyncEngine(
                 val descriptor = SyncBatchCodec.readCompatibleDescriptor(remote)
                 if (descriptor == null && remote.deviceId == deviceId) {
                     check(SyncBatchCodec.isMalformedJson(remote.jsonBytes)) {
-                        "Could not read this device's sync information"
+                        uiText(R.string.message_could_not_read_this_device_s_sync_information)
                     }
                     // Rebuild only our own broken JSON. With queued edits, pushOutboxBatches
                     // already lists the files and verifies any interrupted upload.
@@ -195,7 +197,7 @@ class DeviceSyncEngine(
                         recoveredOwnSeq = transport.listOpFiles(deviceId, 0L).maxOfOrNull { it.seq } ?: 0L
                     }
                 } else if (descriptor == null) {
-                    pulled.peerProblem = "Could not read another device's sync information"
+                    pulled.peerProblem = uiText(R.string.message_could_not_read_another_device_s_sync_information)
                 }
                 descriptor
             }
@@ -245,7 +247,7 @@ class DeviceSyncEngine(
                     reminders = pulled.reminders
                 )
                 if (combinedSummary.hasChanges) {
-                    onProgress("Updating your pages")
+                    onProgress(uiText(R.string.message_updating_your_pages))
                     reloadedImmediately = reloader.onRemoteApplyCommitted(combinedSummary)
                 }
             }
@@ -318,20 +320,20 @@ class DeviceSyncEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: SyncTransportException.AuthExpired) {
-            identityStore.recordSyncFailure(e.message ?: "Sign in again", SyncPausedReason.AUTH_EXPIRED)
+            identityStore.recordSyncFailure(e.message ?: uiText(R.string.message_sign_in_again), SyncPausedReason.AUTH_EXPIRED)
             SyncRunResult.Paused(SyncPausedReason.AUTH_EXPIRED, message = e.message)
         } catch (e: SyncTransportException.TrashedRoot) {
-            identityStore.recordSyncFailure(e.message ?: "BooxDay/Sync folder missing", SyncPausedReason.TRASHED_FOLDER)
+            identityStore.recordSyncFailure(e.message ?: uiText(R.string.message_booxday_sync_folder_missing), SyncPausedReason.TRASHED_FOLDER)
             SyncRunResult.Paused(SyncPausedReason.TRASHED_FOLDER, message = e.message)
         } catch (e: SyncTransportException.UnsupportedAccount) {
-            identityStore.recordSyncFailure(e.message ?: "Unsupported account")
-            SyncRunResult.UnsupportedAccount(e.message ?: "Unsupported account")
+            identityStore.recordSyncFailure(e.message ?: uiText(R.string.label_unsupported_account))
+            SyncRunResult.UnsupportedAccount(e.message ?: uiText(R.string.label_unsupported_account))
         } catch (e: SyncTransportException.Offline) {
             // No network is normal on a tablet: the edits wait in the outbox. It is not counted
             // toward the "couldn't reach your cloud" badge.
             Log.i(TAG, "Sync postponed: offline")
-            identityStore.lastSyncError = "Offline"
-            SyncRunResult.Failed(e.message ?: "Offline", e)
+            identityStore.lastSyncError = uiText(R.string.label_offline)
+            SyncRunResult.Failed(e.message ?: uiText(R.string.label_offline), e)
         } catch (e: Exception) {
             Log.w(TAG, "Sync failed: ${e.javaClass.simpleName}")
             identityStore.recordSyncFailure(e.message ?: e.javaClass.simpleName)
@@ -344,7 +346,7 @@ class DeviceSyncEngine(
             is SyncRootState.Ready -> {
                 val manifest = rootState.manifest
                     ?: transport.readManifest()?.content
-                    ?: error("Waiting for the sync folder information")
+                    ?: error(uiText(R.string.message_waiting_for_the_sync_folder_information))
                 check(manifest.syncSpaceId == rootState.syncSpaceId) { "Sync folder changed during the check" }
                 check(SyncBatchCodec.supportsManifest(manifest)) { "Update BooxDay to read this sync folder" }
                 adoptSpace(rootState.syncSpaceId)
@@ -369,7 +371,7 @@ class DeviceSyncEngine(
                     is RemoteWriteResult.AlreadyExists, is RemoteWriteResult.PreconditionFailed -> {
                         val existing = transport.readManifest()?.content
                             ?: return RootInitResult.Abort(
-                                SyncRunResult.Failed("Cloud manifest unreadable after concurrent init")
+                                SyncRunResult.Failed(uiText(R.string.message_cloud_manifest_unreadable_after_concurrent_init))
                             )
                         check(SyncBatchCodec.supportsManifest(existing)) { "Update BooxDay to read this sync folder" }
                         adoptSpace(existing.syncSpaceId)
@@ -428,16 +430,16 @@ class DeviceSyncEngine(
         val snapFile = snapshots.firstOrNull {
             it.epoch == manifest.latestSnapshotEpoch &&
                 (manifest.latestSnapshotFile.isNullOrBlank() || it.fileName == manifest.latestSnapshotFile)
-        } ?: error("Waiting for the latest sync snapshot")
+        } ?: error(uiText(R.string.message_waiting_for_the_latest_sync_snapshot))
 
-        onProgress("Downloading notes from ${transport.providerId.displayName}")
+        onProgress(uiText(R.string.message_downloading_notes_from, transport.providerId.displayName))
         val localTmp = File(tempDir, "snap_${UUID.randomUUID()}.json.gz")
         try {
             transport.downloadFile(snapFile.remoteIdOrPath, localTmp)
             val snapshot = SyncBatchCodec.decodeSnapshotFromFile(localTmp)
             check(snapshot.syncSpaceId == manifest.syncSpaceId && snapshot.epoch == manifest.latestSnapshotEpoch &&
                 snapshot.restoreEpoch == manifest.restoreEpoch && snapshot.vectorClock == manifest.vectorClock) {
-                "Waiting for a matching sync snapshot"
+                uiText(R.string.message_waiting_for_a_matching_sync_snapshot)
             }
             val cursorsFromSnapshot = buildSnapshotCursors(snapshot, peerDescriptors, deviceId)
             val out = runWithRemoteApplyFlag {
@@ -491,7 +493,7 @@ class DeviceSyncEngine(
             val retryAt = peerRetryNotBefore[peer.deviceId]
             if (retryAt != null && clock() < retryAt) {
                 allPeersRead = false
-                pulled.peerProblem = "Waiting to retry updates from ${peer.displayName.ifBlank { peer.model }}"
+                pulled.peerProblem = uiText(R.string.message_waiting_to_retry_updates_from, peer.displayName.ifBlank { peer.model })
                 continue
             }
             try {
@@ -521,7 +523,7 @@ class DeviceSyncEngine(
                 val failures = (peerFailures[peer.deviceId] ?: 0) + 1
                 peerFailures[peer.deviceId] = failures
                 Log.w(TAG, "Could not read a peer's batch (try $failures): ${e.javaClass.simpleName}")
-                pulled.peerProblem = "Couldn't read updates from ${peer.displayName.ifBlank { peer.model }}"
+                pulled.peerProblem = uiText(R.string.message_couldn_t_read_updates_from, peer.displayName.ifBlank { peer.model })
                 if (failures > PEER_FAILURES_BEFORE_BACKOFF) {
                     val at = clock() + PEER_RETRY_BACKOFF_MS
                     peerRetryNotBefore[peer.deviceId] = at
@@ -600,7 +602,7 @@ class DeviceSyncEngine(
                 }
                 if (!announcedPeerDownload && filesToApply.isNotEmpty()) {
                     announcedPeerDownload = true
-                    onProgress("Getting updates from $peerFriendlyName")
+                    onProgress(uiText(R.string.message_getting_updates_from, peerFriendlyName))
                 }
                 for ((idx, opFile) in filesToApply.withIndex()) {
                     val isLastInGroup = idx == filesToApply.lastIndex
@@ -609,7 +611,7 @@ class DeviceSyncEngine(
                         transport.downloadFile(opFile.remoteIdOrPath, localTmp)
                         val envelope = SyncBatchCodec.decodeBatchFromFile(localTmp)
                         check(envelope.syncSpaceId == identityStore.syncSpaceId && envelope.deviceId == peer.deviceId &&
-                            envelope.seq == seq) { "Unexpected sync batch" }
+                            envelope.seq == seq) { uiText(R.string.message_unexpected_sync_batch) }
                         // The file is always replayed in sequence once the gap closes. While it
                         // remains open, never speculate on deletes or missing parent identities.
                         if (firstGap != null && !applier.canStage(envelope)) continue
@@ -666,7 +668,7 @@ class DeviceSyncEngine(
             }
             if (firstGap != null || currentSeq < peer.lastSeq) {
                 if (staged != identityStore.stagedFiles(peer.deviceId)) identityStore.rememberStagedFiles(peer.deviceId, staged)
-                pulled.peerProblem = "Waiting for update ${firstGap ?: currentSeq + 1} from $peerFriendlyName"
+                pulled.peerProblem = uiText(R.string.message_waiting_for_update_from, firstGap ?: currentSeq + 1, peerFriendlyName)
                 pulled.peerNeedsRetry = true
                 blockedBatch?.let { throw it }
             } else {
@@ -694,7 +696,7 @@ class DeviceSyncEngine(
         val syncDao = db.deviceSyncDao()
         if (syncDao.countOutboxOps() == 0) return PushStats(0, 0)
 
-        onProgress("Sending your latest edits")
+        onProgress(uiText(R.string.message_sending_your_latest_edits))
         val remoteOwn = transport.listOpFiles(deviceId, afterSeq = 0L)
         val remoteByName = remoteOwn.associateBy { it.fileName }
         var lastSeq = maxOf(
@@ -749,7 +751,7 @@ class DeviceSyncEngine(
                         val queued = expected[i]
                         sent.copy(fieldHlcs = null) == queued.copy(fieldHlcs = null)
                     }
-                ) { "An existing sync file did not match. Your edits are still queued." }
+                ) { uiText(R.string.message_an_existing_sync_file_did_not_match_your) }
                 if (identityStore.damagedUpload != null) identityStore.damagedUpload = null
                 return true
             } finally {

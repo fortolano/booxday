@@ -1,5 +1,7 @@
 package com.boox.day.data.ai
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ai.TaskEventMatcher
 import com.boox.day.data.db.LocalEvent
 import com.boox.day.data.db.Task
@@ -22,39 +24,43 @@ import java.time.LocalTime
 /**
  * Types of actions the Agentic Planning System can propose.
  */
-enum class ProposalAction(val displayName: String, val emoji: String) {
+enum class ProposalAction(private val displayNameRes: Int, val emoji: String) {
     /** Reschedule a task to a different day */
-    MOVE_TASK("Move Task", ">>>"),
+    MOVE_TASK(R.string.label_move_task, ">>>"),
 
     /** Create a calendar event for focused work time */
-    CREATE_TIMEBLOCK("Block Time", "[+]"),
+    CREATE_TIMEBLOCK(R.string.label_block_time, "[+]"),
 
     /** Add a new task to the user's list */
-    ADD_TASK("Add Task", "[+]"),
+    ADD_TASK(R.string.label_add_task, "[+]"),
 
     /** Suggest breaking a complex task into subtasks */
-    BREAK_DOWN_TASK("Break Down", "[/]"),
+    BREAK_DOWN_TASK(R.string.label_break_down, "[/]"),
 
     /** Highlight a task that has been deferred 3+ times */
-    FLAG_ZOMBIE("Zombie Alert", "[!]"),
+    FLAG_ZOMBIE(R.string.label_zombie_alert, "[!]"),
 
     /** Add buffer time between events */
-    SCHEDULE_BUFFER("Add Buffer", "~~~"),
+    SCHEDULE_BUFFER(R.string.label_add_buffer, "~~~"),
 
     /** Suggest task may not be user's responsibility */
-    DELEGATE_OR_DROP("Delegate/Drop", "[?]"),
+    DELEGATE_OR_DROP(R.string.label_delegate_drop, "[?]"),
 
     /** Group similar small tasks for efficiency */
-    BATCH_SIMILAR("Batch Tasks", "[=]")
+    BATCH_SIMILAR(R.string.label_batch_tasks, "[=]");
+
+    val displayName: String get() = uiText(displayNameRes)
 }
 
 /**
  * Priority level for proposals.
  */
-enum class ProposalPriority(val displayName: String) {
-    HIGH("High Priority"),
-    MEDIUM("Medium"),
-    LOW("Low Priority")
+enum class ProposalPriority(private val displayNameRes: Int) {
+    HIGH(R.string.label_high_priority_2),
+    MEDIUM(R.string.label_medium),
+    LOW(R.string.label_low_priority);
+
+    val displayName: String get() = uiText(displayNameRes)
 }
 
 /**
@@ -202,21 +208,23 @@ data class ZombieInfo(
 /**
  * Suggested actions for zombie tasks.
  */
-enum class ZombieSuggestion(val displayName: String) {
+enum class ZombieSuggestion(private val displayNameRes: Int) {
     /** Task seems too big - break it down */
-    BREAK_DOWN("Break it down into smaller steps"),
+    BREAK_DOWN(R.string.message_break_it_down_into_smaller_steps),
 
     /** Schedule specific time to tackle it today */
-    SCHEDULE_TODAY("Block time to do it today"),
+    SCHEDULE_TODAY(R.string.message_block_time_to_do_it_today),
 
     /** Move to a specific future date with commitment */
-    COMMIT_DATE("Commit to a specific date"),
+    COMMIT_DATE(R.string.message_commit_to_a_specific_date),
 
     /** Consider delegating to someone else */
-    DELEGATE("Consider delegating"),
+    DELEGATE(R.string.label_consider_delegating),
 
     /** The task may no longer be relevant */
-    DROP("Consider dropping it")
+    DROP(R.string.message_consider_dropping_it);
+
+    val displayName: String get() = uiText(displayNameRes)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -269,7 +277,7 @@ data class CapacityAnalysis(
     fun getCapacityStatus(): String = when {
         // Oct 2026: over the whole remaining day (6:00-22:00, from now for today), not an 8-hour
         // "work day"; half that day in events is busy
-        capacityPercentage >= 100 -> "Fully booked"
+        capacityPercentage >= 100 -> uiText(R.string.label_fully_booked)
         capacityPercentage >= 50 -> "Busy"
         capacityPercentage >= 25 -> "Moderate"
         else -> "Light"
@@ -309,11 +317,11 @@ data class FreeSlot(
     companion object {
         /** Get label for a time slot based on start hour */
         fun getLabelForHour(hour: Int): String = when {
-            hour < 9 -> "Early Morning"
+            hour < 9 -> uiText(R.string.label_early_morning)
             hour < 12 -> "Morning"
-            hour < 14 -> "Early Afternoon"
+            hour < 14 -> uiText(R.string.label_early_afternoon)
             hour < 17 -> "Afternoon"
-            hour < 19 -> "Late Afternoon"
+            hour < 19 -> uiText(R.string.label_late_afternoon)
             else -> "Evening"
         }
     }
@@ -398,10 +406,13 @@ data class BlockedSlot(
 /**
  * Special modes that affect planning behavior.
  */
-enum class SpecialMode(val displayName: String, val description: String) {
-    VACATION("Vacation Mode", "Minimal suggestions, relaxation focus"),
-    CRUNCH("Crunch Mode", "Maximize work, minimize breaks"),
-    HOLIDAY("Holiday Mode", "Balance family time with light tasks")
+enum class SpecialMode(private val displayNameRes: Int, private val descriptionRes: Int) {
+    VACATION(R.string.label_vacation_mode, R.string.message_minimal_suggestions_relaxation_focus),
+    CRUNCH(R.string.label_crunch_mode, R.string.message_maximize_work_minimize_breaks),
+    HOLIDAY(R.string.label_holiday_mode, R.string.message_balance_family_time_with_light_tasks);
+
+    val displayName: String get() = uiText(displayNameRes)
+    val description: String get() = uiText(descriptionRes)
 }
 
 /**
@@ -667,22 +678,22 @@ data class AgenticPlanResult(
         val hours = totalEstimatedMinutes / 60
         val minutes = totalEstimatedMinutes % 60
         val timeStr = if (hours > 0) {
-            if (minutes > 0) "${hours}h ${minutes}m" else "${hours}h"
+            if (minutes > 0) uiText(R.string.label_h_m, hours, minutes) else uiText(R.string.label_h, hours)
         } else {
-            "${minutes}m"
+            uiText(R.string.label_m, minutes)
         }
 
         return if (availableFreeMinutes > 0) {
             val availHours = availableFreeMinutes / 60
             val availMins = availableFreeMinutes % 60
             val availStr = if (availHours > 0) {
-                if (availMins > 0) "${availHours}h ${availMins}m" else "${availHours}h"
+                if (availMins > 0) uiText(R.string.label_h_m, availHours, availMins) else uiText(R.string.label_h, availHours)
             } else {
-                "${availMins}m"
+                uiText(R.string.label_m, availMins)
             }
-            "${proposals.size} tasks (est. $timeStr of $availStr free)"
+            uiText(R.string.message_tasks_est_of_free, proposals.size, timeStr, availStr)
         } else {
-            "${proposals.size} tasks (est. $timeStr)"
+            uiText(R.string.label_tasks_est, proposals.size, timeStr)
         }
     }
 

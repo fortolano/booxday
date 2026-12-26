@@ -36,6 +36,8 @@ import android.content.Intent
 import android.widget.Toast
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
@@ -244,7 +246,7 @@ fun EditorGestureReceiver(
                                             coroutineScope.launch {
                                                 DrawCanvas.selectSingleAttachment.emit(attachmentAtPoint)
                                             }
-                                            showHint("Attachment selected!", coroutineScope, 1500)
+                                            showHint(uiText(R.string.label_attachment_selected), coroutineScope, 1500)
                                             return@awaitEachGesture
                                         }
 
@@ -257,7 +259,7 @@ fun EditorGestureReceiver(
                                             coroutineScope.launch {
                                                 DrawCanvas.selectSingleImage.emit(imageAtPoint)
                                             }
-                                            showHint("Image selected!", coroutineScope, 1500)
+                                            showHint(uiText(R.string.label_image_selected), coroutineScope, 1500)
                                             return@awaitEachGesture
                                         }
 
@@ -272,7 +274,7 @@ fun EditorGestureReceiver(
                                             coroutineScope.launch {
                                                 DrawCanvas.forceUpdate.emit(null)
                                             }
-                                            showHint("Text box selected!", coroutineScope, 1500)
+                                            showHint(uiText(R.string.writing_text_box_selected), coroutineScope, 1500)
                                             return@awaitEachGesture
                                         }
                                     }
@@ -281,7 +283,7 @@ fun EditorGestureReceiver(
                                     controlTower.setIsDrawing(false) // unfreeze the screen
                                     crossPosition = gestureState.getLastPositionIO()
                                     rectangleBounds = gestureState.calculateRectangleBounds()
-                                    showHint("Selection mode!", coroutineScope, 1500)
+                                    showHint(uiText(R.string.label_selection_mode), coroutineScope, 1500)
                                 }
                                 gestureState.checkSmoothScrolling()
                                 gestureState.checkContinuousZoom()
@@ -308,7 +310,7 @@ fun EditorGestureReceiver(
                                         }
                                     }
                                 } else if (gestureState.checkHoldingTwoFingers()) {
-                                    showHint("Drag mode!", coroutineScope, 1500)
+                                    showHint(uiText(R.string.label_drag_mode), coroutineScope, 1500)
                                 }
 
                             }
@@ -451,7 +453,7 @@ fun EditorGestureReceiver(
                                         log.v("Second down detected: ${secondDown.type}, position: ${secondDown.position}, deltaTime: $deltaTime")
                                         if (deltaTime < DOUBLE_TAP_MIN_MS) {
                                             showHint(
-                                                text = "Too quick for double click! time between: $deltaTime",
+                                                text = uiText(R.string.writing_too_quick_for_double_click_time_between, deltaTime),
                                                 coroutineScope
                                             )
                                             return@withTimeoutOrNull null
@@ -840,7 +842,7 @@ private fun openAttachmentFile(context: Context, attachment: Attachment) {
 
     if (!file.exists()) {
         log.w("Attachment file not found: id=${attachment.id} (${attachment.fileType})")
-        Toast.makeText(context, "File not found: ${attachment.displayName}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, uiText(R.string.writing_file_not_found, attachment.displayName), Toast.LENGTH_SHORT).show()
         return
     }
 
@@ -863,10 +865,10 @@ private fun openAttachmentFile(context: Context, attachment: Attachment) {
         log.i("Opened attachment: id=${attachment.id} (${attachment.fileType})")
     } catch (e: ActivityNotFoundException) {
         log.e("No app found to open attachment: id=${attachment.id} (${attachment.fileType})")
-        Toast.makeText(context, "No app found to open this file", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, uiText(R.string.writing_no_app_found_to_open_this_file), Toast.LENGTH_SHORT).show()
     } catch (e: Exception) {
         log.e("Failed to open attachment: id=${attachment.id} (${e.javaClass.simpleName})")
-        Toast.makeText(context, "Failed to open file: ${e.message}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, uiText(R.string.writing_failed_to_open_file, e.message), Toast.LENGTH_SHORT).show()
     }
 }
 

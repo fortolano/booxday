@@ -2,6 +2,7 @@ package com.boox.day.sync.outlook
 
 import android.app.Activity
 import android.content.Context
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.data.model.AccountType
 import com.boox.day.data.model.ConnectedAccount
@@ -266,7 +267,7 @@ class OutlookAuthManager(private val context: Context) {
         scopes: List<String>,
         forceRefresh: Boolean
     ): IAuthenticationResult {
-        val app = msalApp ?: throw IllegalStateException("MSAL not initialized")
+        val app = msalApp ?: throw IllegalStateException(uiText(R.string.message_msal_not_initialized))
 
         return suspendCancellableCoroutine { continuation ->
             val params = AcquireTokenSilentParameters.Builder()
@@ -311,7 +312,7 @@ class OutlookAuthManager(private val context: Context) {
         )
         try {
             val account = withContext(Dispatchers.IO) { app.accounts.find { it.id == msalAccountId } }
-                ?: return@withContext Result.failure(AccountNotFoundException("Account not found: $msalAccountId"))
+                ?: return@withContext Result.failure(AccountNotFoundException(uiText(R.string.message_account_not_found, msalAccountId)))
             val result = suspendCancellableCoroutine<IAuthenticationResult> { continuation ->
                 val params = AcquireTokenParameters.Builder()
                     .startAuthorizationFromActivity(activity)

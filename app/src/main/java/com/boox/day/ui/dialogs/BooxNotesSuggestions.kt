@@ -31,6 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.booxnotes.BooxNoteIndexer
 import com.boox.day.booxnotes.CrossDayLinkSuggestion
 import com.boox.day.booxnotes.LinkConfidence
@@ -103,13 +105,13 @@ internal fun BooxNotesSuggestionsView(
     val likely = host.items.filter { it.suggestion.confidence == LinkConfidence.HIGH }
     var confirmBulk by remember { mutableStateOf(false) }
     val ready = host.content == SuggestionsContent.Ready && host.items.isNotEmpty()
-    val title = if (ready && !listView) "Suggestions · $position of $total" else "Suggestions"
+    val title = if (ready && !listView) uiText(R.string.label_suggestions_of, position, total) else uiText(R.string.label_suggestions)
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)) {
         BooxNotesBar(title = title, onClose = host.onClose, onBack = host.onBack) {
             if (ready) {
                 EinkSecondaryButton(
-                    text = if (listView) "One at a Time" else "List",
+                    text = if (listView) uiText(R.string.dialog_one_at_a_time) else uiText(R.string.label_list),
                     onClick = { onListViewChange(!listView) },
                     width = if (listView) 136.dp else 100.dp
                 )
@@ -117,7 +119,7 @@ internal fun BooxNotesSuggestionsView(
         }
 
         when (val content = host.content) {
-            SuggestionsContent.Checking -> CenterMessage("Checking your calendar…")
+            SuggestionsContent.Checking -> CenterMessage(uiText(R.string.dialog_checking_your_calendar))
 
             is SuggestionsContent.Blocked -> SuggestionsBlocked(
                 status = content.status,
@@ -133,22 +135,22 @@ internal fun BooxNotesSuggestionsView(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Finding suggestions… ${(content.progress * 100).toInt()}%",
+                    text = uiText(R.string.label_finding_suggestions, (content.progress * 100).toInt()),
                     fontSize = EInkTheme.Typography.bodyLarge,
                     color = EInkTheme.Colors.primary
                 )
                 BooxNotesProgressBar(progress = content.progress, modifier = Modifier.fillMaxWidth(0.7f))
                 Text(text = content.step, fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.darkGray)
-                EinkSecondaryButton(text = "Stop", onClick = host.onStop)
+                EinkSecondaryButton(text = uiText(R.string.label_stop), onClick = host.onStop)
             }
 
             SuggestionsContent.Ready -> when {
                 host.items.isEmpty() -> {
                     ScopeRow(host)
                     CenterMessage(
-                        "No suggestions right now. BooxDay looks for events within " +
-                            "${BooxNoteIndexer.BULK_MODE_SEARCH_DAYS} days of each note. You can still link a note " +
-                            "yourself: open it and tap Choose Event."
+                        uiText(R.string.dialog_no_suggestions_right_now_booxday_looks_for_events) +
+                            uiText(R.string.dialog_days_of_each_note_you_can_still_link, BooxNoteIndexer.BULK_MODE_SEARCH_DAYS) +
+                            uiText(R.string.dialog_yourself_open_it_and_tap_choose_event)
                     )
                     host.message?.let { BooxNotesMessageBar(it, host.onUndo) }
                 }
@@ -159,9 +161,9 @@ internal fun BooxNotesSuggestionsView(
                     val without = (host.unlinkedCount - host.items.size).coerceAtLeast(0)
                     Text(
                         text = listOfNotNull(
-                            if (likely.isNotEmpty()) "${likely.size} likely" else null,
-                            if (maybe > 0) "$maybe maybe" else null,
-                            if (without > 0) "${plural(without, "note")} without a suggestion" else null
+                            if (likely.isNotEmpty()) uiText(R.string.label_likely_2, likely.size) else null,
+                            if (maybe > 0) uiText(R.string.label_maybe_2, maybe) else null,
+                            if (without > 0) uiText(R.string.dialog_without_a_suggestion, plural(without, uiText(R.string.label_note_2))) else null
                         ).joinToString(" · "),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         color = EInkTheme.Colors.darkGray
@@ -221,7 +223,7 @@ private fun BulkOrMessageRow(host: SuggestionsHost, likelyCount: Int, keepRoom: 
     when {
         message != null -> BooxNotesMessageBar(message, host.onUndo)
         likelyCount > 0 -> EinkSecondaryButton(
-            text = if (likelyCount == 1) "Link 1 Likely…" else "Link All $likelyCount Likely…",
+            text = if (likelyCount == 1) uiText(R.string.dialog_link_1_likely) else uiText(R.string.dialog_link_all_likely, likelyCount),
             onClick = onLinkAll,
             modifier = Modifier.fillMaxWidth()
         )
@@ -233,7 +235,7 @@ private fun BulkOrMessageRow(host: SuggestionsHost, likelyCount: Int, keepRoom: 
 @Composable
 private fun ScopeRow(host: SuggestionsHost) {
     BooxNotesSegmented(
-        options = listOf(host.dayLabel, "All notes"),
+        options = listOf(host.dayLabel, uiText(R.string.label_all_notes)),
         selectedIndex = if (host.scopeAll) 1 else 0,
         onSelect = { host.onScopeChange(it == 1) }
     )
@@ -263,7 +265,7 @@ private fun ReviewZone(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = item.note.title.ifBlank { "Untitled note" },
+                text = item.note.title.ifBlank { uiText(R.string.label_untitled_note_2) },
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray,
                 maxLines = 1,
@@ -292,9 +294,9 @@ private fun ReviewZone(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(EInkTheme.Button.spacing)
         ) {
-            EinkSecondaryButton(text = "Decide Later", onClick = onDecideLater, modifier = Modifier.weight(1.3f))
-            EinkSecondaryButton(text = "Reject", onClick = onReject, modifier = Modifier.weight(1f))
-            ActionButton(text = "Link", onClick = onLink, modifier = Modifier.weight(1f))
+            EinkSecondaryButton(text = uiText(R.string.label_decide_later), onClick = onDecideLater, modifier = Modifier.weight(1.3f))
+            EinkSecondaryButton(text = uiText(R.string.label_reject), onClick = onReject, modifier = Modifier.weight(1f))
+            ActionButton(text = uiText(R.string.label_link_2), onClick = onLink, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -390,7 +392,7 @@ private fun SuggestionCard(
             NotePageThumbnail(note = item.note, onClick = onOpenNote)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = item.note.title.ifBlank { "Untitled note" },
+                    text = item.note.title.ifBlank { uiText(R.string.label_untitled_note_2) },
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray,
                     maxLines = 1,
@@ -431,8 +433,8 @@ private fun SuggestionCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(EInkTheme.Button.spacing)
         ) {
-            EinkSecondaryButton(text = "Reject", onClick = onReject, modifier = Modifier.weight(1f))
-            ActionButton(text = "Link", onClick = onLink, modifier = Modifier.weight(1f))
+            EinkSecondaryButton(text = uiText(R.string.label_reject), onClick = onReject, modifier = Modifier.weight(1f))
+            ActionButton(text = uiText(R.string.label_link_2), onClick = onLink, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -454,21 +456,21 @@ private fun BulkLinkConfirm(count: Int, onCancel: () -> Unit, onConfirm: () -> U
             verticalArrangement = Arrangement.spacedBy(EInkTheme.ModernDialog.contentSpacing)
         ) {
             Text(
-                text = "Link ${plural(count, "note")}?",
+                text = uiText(R.string.label_link_3, plural(count, uiText(R.string.label_note_2))),
                 fontSize = EInkTheme.ModernDialog.titleFontSize,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
             )
             Text(
-                text = "Each note is linked to its likely event. You can undo this right after, " +
-                    "or unlink any note later.",
+                text = uiText(R.string.dialog_each_note_is_linked_to_its_likely_event) +
+                    uiText(R.string.dialog_or_unlink_any_note_later),
                 fontSize = EInkTheme.Typography.bodyLarge,
                 color = EInkTheme.Colors.primary
             )
             Row(modifier = Modifier.fillMaxWidth()) {
-                EinkSecondaryButton(text = "Cancel", onClick = onCancel, modifier = Modifier.weight(0.4f))
+                EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel, modifier = Modifier.weight(0.4f))
                 Spacer(modifier = Modifier.weight(0.2f))
-                ActionButton(text = "Link ${plural(count, "Note")}", onClick = onConfirm, modifier = Modifier.weight(0.4f))
+                ActionButton(text = uiText(R.string.label_link_4, plural(count, uiText(R.string.label_note_3))), onClick = onConfirm, modifier = Modifier.weight(0.4f))
             }
         }
     }
@@ -479,24 +481,24 @@ private fun BulkLinkConfirm(count: Int, onCancel: () -> Unit, onConfirm: () -> U
 private fun SuggestionsBlocked(status: SmartLinkPreflightStatus, onBack: () -> Unit, onOpenCalendarAccounts: () -> Unit) {
     val (title, body, hint) = when (status.state) {
         SmartLinkPreflightState.FILTERS_HIDE_ALL_ELIGIBLE_EVENTS -> Triple(
-            "Your calendar filters hide every event",
-            "The calendar filters in the events panel hide all the events a note could be matched to.",
-            "Events panel › turn on a calendar that has events"
+            uiText(R.string.dialog_your_calendar_filters_hide_every_event),
+            uiText(R.string.dialog_the_calendar_filters_in_the_events_panel_hide),
+            uiText(R.string.dialog_events_panel_turn_on_a_calendar_that_has)
         )
         SmartLinkPreflightState.NO_ELIGIBLE_TIMED_EVENTS -> Triple(
-            "Only all-day events",
-            "Every event in your calendar is all-day. Notes are matched to events with a start time.",
-            "Add or sync events that have a start time"
+            uiText(R.string.dialog_only_all_day_events),
+            uiText(R.string.dialog_every_event_in_your_calendar_is_all_day),
+            uiText(R.string.dialog_add_or_sync_events_that_have_a_start)
         )
         SmartLinkPreflightState.ACCOUNTS_CONNECTED_BUT_NO_SYNCED_EVENTS -> Triple(
-            "No synced events yet",
-            "Your calendar account is connected, but no events have synced yet.",
-            "Open Calendar Accounts, sync, and turn on at least one calendar"
+            uiText(R.string.dialog_no_synced_events_yet),
+            uiText(R.string.dialog_your_calendar_account_is_connected_but_no_events),
+            uiText(R.string.dialog_open_calendar_accounts_sync_and_turn_on_at)
         )
         else -> Triple(
-            "No calendar events",
-            "Suggestions match your Boox Notes to calendar events. Connect a calendar account (Google, Outlook, iCloud and more), or add events in BooxDay.",
-            "Open Calendar Accounts and tap Add Account"
+            uiText(R.string.dialog_no_calendar_events),
+            uiText(R.string.dialog_suggestions_match_your_boox_notes_to_calendar_events),
+            uiText(R.string.dialog_open_calendar_accounts_and_tap_add_account)
         )
     }
     // Missing or unsynced events are fixed in Calendar Accounts, so take the user straight there
@@ -515,12 +517,12 @@ private fun SuggestionsBlocked(status: SmartLinkPreflightStatus, onBack: () -> U
         Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
         if (accountsFix) {
             Row(modifier = Modifier.fillMaxWidth()) {
-                EinkSecondaryButton(text = "Back", onClick = onBack, modifier = Modifier.weight(0.4f))
+                EinkSecondaryButton(text = uiText(R.string.label_back), onClick = onBack, modifier = Modifier.weight(0.4f))
                 Spacer(modifier = Modifier.weight(0.1f))
-                ActionButton(text = "Open Calendar Accounts", onClick = onOpenCalendarAccounts, modifier = Modifier.weight(0.5f))
+                ActionButton(text = uiText(R.string.dialog_open_calendar_accounts), onClick = onOpenCalendarAccounts, modifier = Modifier.weight(0.5f))
             }
         } else {
-            EinkSecondaryButton(text = "Back", onClick = onBack)
+            EinkSecondaryButton(text = uiText(R.string.label_back), onClick = onBack)
         }
     }
 }

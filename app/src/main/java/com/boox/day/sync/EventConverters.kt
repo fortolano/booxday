@@ -1,5 +1,7 @@
 package com.boox.day.sync
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.LocalEvent
 import com.boox.day.data.db.SyncStatus
 import com.boox.day.data.model.timedEventLastDay
@@ -113,7 +115,7 @@ fun Event.toLocalEvent(
         id = existingLocalEvent?.id ?: UUID.randomUUID().toString(),
 
         // Core event data
-        title = this.summary ?: "Untitled Event",
+        title = this.summary ?: uiText(R.string.label_untitled_event),
         dayId = timing.dayId,
         endDayId = timing.endDayId,
         startTime = timing.startTimeMillis,
@@ -219,7 +221,7 @@ fun LocalEvent.mergeWithRemote(remoteEvent: Event, calendarInfo: GoogleCalendarI
 
     return this.copy(
         // Update from remote
-        title = remoteEvent.summary ?: "Untitled Event",
+        title = remoteEvent.summary ?: uiText(R.string.label_untitled_event),
         dayId = timing.dayId,
         endDayId = timing.endDayId,
         startTime = timing.startTimeMillis,
@@ -365,13 +367,13 @@ fun LocalEvent.canAutoMergeWith(remoteEvent: Event): Boolean {
  */
 fun LocalEvent.getSyncStatusDisplay(): String {
     return when {
-        !syncEnabled -> "Local only"
-        syncStatus == SyncStatus.SYNCED -> "Synced"
-        syncStatus == SyncStatus.PENDING_CREATE -> "Pending upload"
-        syncStatus == SyncStatus.PENDING_UPDATE -> "Pending update"
-        syncStatus == SyncStatus.PENDING_DELETE -> "Pending deletion"
-        syncStatus == SyncStatus.CONFLICT -> "Conflict"
-        syncStatus == SyncStatus.LOCAL_ONLY -> "Local only"
-        else -> "Unknown"
+        !syncEnabled -> uiText(R.string.label_local_only)
+        syncStatus == SyncStatus.SYNCED -> uiText(R.string.label_synced)
+        syncStatus == SyncStatus.PENDING_CREATE -> uiText(R.string.label_pending_upload)
+        syncStatus == SyncStatus.PENDING_UPDATE -> uiText(R.string.label_pending_update)
+        syncStatus == SyncStatus.PENDING_DELETE -> uiText(R.string.label_pending_deletion)
+        syncStatus == SyncStatus.CONFLICT -> uiText(R.string.label_conflict)
+        syncStatus == SyncStatus.LOCAL_ONLY -> uiText(R.string.label_local_only)
+        else -> uiText(R.string.label_unknown)
     }
 }

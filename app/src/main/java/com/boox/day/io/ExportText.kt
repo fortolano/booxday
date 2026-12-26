@@ -1,6 +1,8 @@
 package com.boox.day.io
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.actionitems.MemoPageText
 import com.boox.day.ai.MemoPageContent
 import com.boox.day.data.db.AppDatabase
@@ -20,7 +22,7 @@ import kotlinx.coroutines.withContext
  */
 internal object ExportText {
 
-    const val HEADING = "Typed text (may have mistakes)"
+    val HEADING: String get() = uiText(R.string.message_typed_text_may_have_mistakes)
 
     /** [notRead]: the page has handwriting that couldn't be read (no language pack). */
     data class PageWords(val lines: List<String>, val notRead: Boolean)

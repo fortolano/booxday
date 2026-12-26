@@ -2,6 +2,8 @@ package com.boox.day.editor.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -83,16 +85,16 @@ fun TaskOperationDialog(
 
     // Dialog title based on operation type
     val title = when (operationType) {
-        TaskOperationType.MOVE -> "Move Tasks"
-        TaskOperationType.COPY -> "Copy Tasks"
-        TaskOperationType.DELETE -> "Delete Tasks"
+        TaskOperationType.MOVE -> uiText(R.string.label_move_tasks)
+        TaskOperationType.COPY -> uiText(R.string.label_copy_tasks)
+        TaskOperationType.DELETE -> uiText(R.string.label_delete_tasks)
     }
 
     // Action button text
     val actionButtonLabel = when (operationType) {
-        TaskOperationType.MOVE -> "Move"
-        TaskOperationType.COPY -> "Copy"
-        TaskOperationType.DELETE -> "Delete"
+        TaskOperationType.MOVE -> uiText(R.string.label_move)
+        TaskOperationType.COPY -> uiText(R.string.label_copy)
+        TaskOperationType.DELETE -> uiText(R.string.label_delete)
     }
 
     // Can perform action?
@@ -137,7 +139,7 @@ fun TaskOperationDialog(
 
                 // Scope toggle section
                 Text(
-                    text = "Scope:",
+                    text = uiText(R.string.label_scope),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.darkGray
@@ -192,7 +194,7 @@ fun TaskOperationDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            "Cancel",
+                            uiText(R.string.label_cancel),
                             color = EInkTheme.Button.textColor,
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = FontWeight.Medium
@@ -260,7 +262,7 @@ private fun ScopeToggle(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Current Page",
+                text = uiText(R.string.label_current_page),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = if (selectedScope == TaskOperationScope.CURRENT_PAGE)
                     FontWeight.Bold else FontWeight.Normal,
@@ -291,7 +293,7 @@ private fun ScopeToggle(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "All Pages",
+                text = uiText(R.string.label_all_pages),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = if (selectedScope == TaskOperationScope.ALL_PAGES)
                     FontWeight.Bold else FontWeight.Normal,
@@ -314,9 +316,9 @@ private fun DeleteConfirmationContent(
 ) {
     val message = when (scope) {
         TaskOperationScope.CURRENT_PAGE ->
-            "Delete all tasks on page ${currentPageIndex + 1} for $currentDate?\n\nThis cannot be undone."
+            uiText(R.string.writing_delete_all_tasks_on_page_for_n_nthis, currentPageIndex + 1, currentDate)
         TaskOperationScope.ALL_PAGES ->
-            "Delete all tasks for $currentDate?\n\nThis will remove tasks from all pages and cannot be undone."
+            uiText(R.string.writing_delete_all_tasks_for_n_nthis_will_remove, currentDate)
     }
 
     Column(

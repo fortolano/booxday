@@ -3,6 +3,8 @@ package com.boox.day.io
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.export.DailyNoteWriter
 
 /**
@@ -48,7 +50,7 @@ object ExportFolders {
     /** The folder's name as the dialog shows it. */
     fun label(context: Context, kind: ExportKind): String = when (kind) {
         ExportKind.MARKDOWN -> chosen(context, kind)?.let { ExportFolderLabel.of(it) } ?: DailyNoteWriter.folderLabel(context)
-        else -> chosen(context, kind)?.let { ExportFolderLabel.of(it) ?: "Chosen folder" } ?: DEFAULT_FILES_LABEL
+        else -> chosen(context, kind)?.let { ExportFolderLabel.of(it) ?: uiText(R.string.label_chosen_folder) } ?: DEFAULT_FILES_LABEL
     }
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

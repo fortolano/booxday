@@ -46,6 +46,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.RecurringTaskDraft
 import com.boox.day.data.db.RecurringTaskTemplate
@@ -77,10 +80,12 @@ import java.util.Locale
  * Saving: priority and reminder save on tap; Due, Repeat and Other time need Save; Back keeps the
  * old value. E-ink: Popup (no Dialog), no ripples, ≥44 dp targets, buttons per DIALOG_RULEBOOK.
  */
-enum class TaskCardScreen(val title: String) {
-    Main(""), Text("Text"), Due("Due date"), Reminder("Reminder"), ReminderTime("Reminder time"),
-    Repeat("Repeat"), RepeatStart("Repeat starts"), RepeatEnd("Repeat ends"), Subtasks("Subtasks"),
-    List("Task list");
+enum class TaskCardScreen(private val titleRes: Int) {
+    Main(0), Text(R.string.label_text), Due(R.string.label_due_date), Reminder(R.string.label_reminder), ReminderTime(R.string.label_reminder_time),
+    Repeat(R.string.label_repeat), RepeatStart(R.string.label_repeat_starts), RepeatEnd(R.string.label_repeat_ends), Subtasks(R.string.label_subtasks_2),
+    List(R.string.label_task_list);
+
+    val title: String get() = if (titleRes == 0) "" else uiText(titleRes)
 
     /** Where Back goes; null on the main list (Back closes the card). */
     val parent: TaskCardScreen?
@@ -143,7 +148,7 @@ class TaskCardActions(
     val onMove: () -> Unit,
     val onDismiss: () -> Unit,
     /** "Move", or "Copy" for subtasks (they move with their parent). */
-    val moveLabel: String = "Move",
+    val moveLabel: String = uiText(R.string.label_move),
     /** Move the task to that Google Tasks list (its subtasks along); null: can't be changed. */
     val onListChange: ((String) -> Unit)? = null
 )
@@ -216,7 +221,7 @@ fun TaskCardContent(
         onScreen(next)
     }
     val words = titleText ?: recognizedText
-    val subtitle = words ?: "Handwritten task"
+    val subtitle = words ?: uiText(R.string.label_handwritten_task)
     val borderWidth = if (isPalma) EInkTheme.Palma.taskCardBorderWidth else EInkTheme.ModernDialog.borderWidth
     val cardPadding = if (isPalma) EInkTheme.Palma.taskCardPadding else EInkTheme.ModernDialog.padding
     val labelWidth = if (isPalma) EInkTheme.Palma.taskCardLabelWidth else LABEL_WIDTH
@@ -233,17 +238,17 @@ fun TaskCardContent(
     ) {
         when (screen) {
             TaskCardScreen.Main -> {
-                val dayLine = "On " + taskDay.format(LONG_DAY) +
-                    (data.parentWords?.let { " · subtask of “$it”" } ?: "")
-                Header(title = words ?: "Handwritten task", subtitle = dayLine, italic = titleText == null && words != null)
+                val dayLine = uiText(R.string.label_on) + taskDay.format(LONG_DAY) +
+                    (data.parentWords?.let { uiText(R.string.label_subtask_of, it) } ?: "")
+                Header(title = words ?: uiText(R.string.label_handwritten_task), subtitle = dayLine, italic = titleText == null && words != null)
                 Body { MainList(data, titleText, defaultReminderMinuteOfDay, today, go, actions) }
-                Footer3(actions.onDismiss, "Close", actions.onDelete, "Delete", actions.onMove, actions.moveLabel)
+                Footer3(actions.onDismiss, uiText(R.string.label_close), actions.onDelete, uiText(R.string.label_delete), actions.onMove, actions.moveLabel)
             }
             TaskCardScreen.Text -> {
                 Header(screen.title, subtitle)
                 Body {
                     if (recognizedText != null) {
-                        Note("Read from your handwriting:")
+                        Note(uiText(R.string.writing_read_from_your_handwriting))
                         Box(
                             Modifier.fillMaxWidth()
                                 .border(1.dp, EInkTheme.Colors.borderStrong, RoundedCornerShape(EInkTheme.Global.cornerRadius))
@@ -251,16 +256,16 @@ fun TaskCardContent(
                         ) {
                             Text(recognizedText, fontSize = EInkTheme.Typography.bodyLarge, fontStyle = FontStyle.Italic, color = EInkTheme.Colors.primary)
                         }
-                        Note("Convert to Text puts these words in as typed text and erases the handwriting. Edit Text lets you correct them first.")
+                        Note(uiText(R.string.writing_convert_to_text_puts_these_words_in_as))
                     } else {
-                        Note("No words have been read from this handwriting yet. Edit Text lets you type them.")
+                        Note(uiText(R.string.writing_no_words_have_been_read_from_this_handwriting))
                     }
                 }
                 val convert = actions.onConvertToText
                 if (convert != null) {
-                    Footer3({ go(TaskCardScreen.Main) }, "Back", actions.onEditText, "Edit Text", convert, "Convert to Text")
+                    Footer3({ go(TaskCardScreen.Main) }, uiText(R.string.label_back), actions.onEditText, uiText(R.string.label_edit_text), convert, uiText(R.string.writing_convert_to_text))
                 } else {
-                    Footer2({ go(TaskCardScreen.Main) }, "Back", actions.onEditText, "Edit Text")
+                    Footer2({ go(TaskCardScreen.Main) }, uiText(R.string.label_back), actions.onEditText, uiText(R.string.label_edit_text))
                 }
             }
             TaskCardScreen.Due -> DueScreen(task, subtitle, today, go, actions)
@@ -271,23 +276,23 @@ fun TaskCardContent(
                 var picked by remember { mutableStateOf<LocalDate?>(repeatForm.start) }
                 Header(screen.title, subtitle)
                 Body { MonthGrid(picked, today) { picked = it } }
-                Footer2({ go(TaskCardScreen.Repeat) }, "Back", {
+                Footer2({ go(TaskCardScreen.Repeat) }, uiText(R.string.label_back), {
                     picked?.let { repeatForm = repeatForm.withStart(it) }
                     go(TaskCardScreen.Repeat)
-                }, "Use Date", enabled = picked != null, reason = "Tap a day first.")
+                }, uiText(R.string.label_use_date), enabled = picked != null, reason = uiText(R.string.writing_tap_a_day_first))
             }
             TaskCardScreen.RepeatEnd -> {
                 var picked by remember { mutableStateOf(repeatForm.end) }
                 Header(screen.title, subtitle)
                 Body { MonthGrid(picked, today, initialMonth = picked ?: repeatForm.start) { picked = it } }
-                Footer3({ go(TaskCardScreen.Repeat) }, "Back", {
+                Footer3({ go(TaskCardScreen.Repeat) }, uiText(R.string.label_back), {
                     repeatForm = repeatForm.copy(end = null)
                     go(TaskCardScreen.Repeat)
-                }, "No End Date", {
+                }, uiText(R.string.writing_no_end_date), {
                     repeatForm = repeatForm.copy(end = picked)
                     go(TaskCardScreen.Repeat)
-                }, "Use Date", enabled = picked != null && !picked!!.isBefore(repeatForm.start),
-                    reason = if (picked == null) "Tap a day first." else "Pick a day on or after the start.")
+                }, uiText(R.string.label_use_date), enabled = picked != null && !picked!!.isBefore(repeatForm.start),
+                    reason = if (picked == null) uiText(R.string.writing_tap_a_day_first) else uiText(R.string.writing_pick_a_day_on_or_after_the_start))
             }
             TaskCardScreen.List -> data.list?.let { ListScreen(it, subtitle, go, actions) }
             TaskCardScreen.Subtasks -> {
@@ -295,14 +300,14 @@ fun TaskCardContent(
                 Body {
                     if (data.subtasks.isNotEmpty()) {
                         data.subtasks.forEach { SubtaskLine(it) }
-                        Note("They are the rows under this task on the Tasks page. Tick them there.")
+                        Note(uiText(R.string.writing_they_are_the_rows_under_this_task_on))
                     } else {
-                        Note("No subtasks yet. Break Down asks AI to split this task into small steps and adds them under it.")
+                        Note(uiText(R.string.writing_no_subtasks_yet_break_down_asks_ai_to))
                     }
                 }
                 val breakDown = actions.onBreakDown
-                if (breakDown != null) Footer2({ go(TaskCardScreen.Main) }, "Back", breakDown, "Break Down")
-                else Footer1({ go(TaskCardScreen.Main) }, "Back")
+                if (breakDown != null) Footer2({ go(TaskCardScreen.Main) }, uiText(R.string.label_back), breakDown, uiText(R.string.label_break_down_2))
+                else Footer1({ go(TaskCardScreen.Main) }, uiText(R.string.label_back))
             }
         }
     }
@@ -322,51 +327,51 @@ private fun MainList(
 ) {
     val task = data.task
     // Typed tasks go straight to the typing popup; handwriting gets the Text screen (Convert to Text)
-    ValueLine("Text", if (titleText != null) "Typed" else "Handwritten") {
+    ValueLine(uiText(R.string.label_text), if (titleText != null) uiText(R.string.label_typed) else uiText(R.string.label_handwritten)) {
         if (titleText != null) actions.onEditText() else go(TaskCardScreen.Text)
     }
     PriorityLine(task.priority, actions.onPriorityChange)
     val due = TaskDueDates.toLocalDate(task.dueDay)
     val overdue = TaskDueDates.isOverdue(task.dueDay, task.isCompleted, today.toString())
     ValueLine(
-        "Due",
-        due?.let { if (overdue) "Overdue: ${it.format(SHORT_DAY)}" else it.format(SHORT_DAY) } ?: "None",
+        uiText(R.string.label_due_3),
+        due?.let { if (overdue) uiText(R.string.label_overdue, it.format(SHORT_DAY)) else it.format(SHORT_DAY) } ?: uiText(R.string.label_none),
         bold = overdue
     ) { go(TaskCardScreen.Due) }
     if (due != null) {
         val custom = task.reminderMinuteOfDay
-        ValueLine("Reminder", custom?.let { formatMinuteOfDay(it) } ?: "${formatMinuteOfDay(defaultReminderMinuteOfDay)} (usual time)") {
+        ValueLine(uiText(R.string.label_reminder), custom?.let { formatMinuteOfDay(it) } ?: uiText(R.string.label_usual_time, formatMinuteOfDay(defaultReminderMinuteOfDay))) {
             go(TaskCardScreen.Reminder)
         }
     }
     val taskDay = TaskDueDates.toLocalDate(task.dayDate) ?: today
-    ValueLine("Repeat", data.template?.let { taskRepeatLabel(it, taskDay) } ?: "Off") { go(TaskCardScreen.Repeat) }
+    ValueLine(uiText(R.string.label_repeat), data.template?.let { taskRepeatLabel(it, taskDay) } ?: uiText(R.string.label_off)) { go(TaskCardScreen.Repeat) }
     if (data.subtasks.isNotEmpty() || actions.onBreakDown != null) {
         val done = data.subtasks.count { it.done }
-        ValueLine("Subtasks", if (data.subtasks.isEmpty()) "None" else "${data.subtasks.size}, $done done") {
+        ValueLine(uiText(R.string.label_subtasks_2), if (data.subtasks.isEmpty()) uiText(R.string.label_none) else uiText(R.string.label_done_2, data.subtasks.size, done)) {
             go(TaskCardScreen.Subtasks)
         }
     }
     data.list?.let { list ->
-        val name = list.lists.firstOrNull { it.first == list.currentId }?.second ?: "None"
+        val name = list.lists.firstOrNull { it.first == list.currentId }?.second ?: uiText(R.string.label_none)
         val moving = list.movingToId?.let { id -> list.lists.firstOrNull { it.first == id }?.second }
-        if (moving != null) InfoLine("List", "Moving to $moving…")
-        else if (list.fixedReason == null && actions.onListChange != null) ValueLine("List", name) { go(TaskCardScreen.List) }
-        else InfoLine("List", list.fixedReason?.let { "$name ($it)" } ?: name)
+        if (moving != null) InfoLine(uiText(R.string.label_list), uiText(R.string.label_moving_to, moving))
+        else if (list.fixedReason == null && actions.onListChange != null) ValueLine(uiText(R.string.label_list), name) { go(TaskCardScreen.List) }
+        else InfoLine(uiText(R.string.label_list), list.fixedReason?.let { "$name ($it)" } ?: name)
     }
 }
 
 /** The task lists BooxDay syncs; picking one moves the task there (owner decision 47). */
 @Composable
 private fun ColumnScope.ListScreen(list: TaskCardList, subtitle: String, go: (TaskCardScreen) -> Unit, actions: TaskCardActions) {
-    Header("${list.serviceName} list", subtitle)
+    Header(uiText(R.string.label_list_2, list.serviceName), subtitle)
     for ((id, name) in list.lists) {
         ChoiceLine(name, id == list.currentId) {
             if (id != list.currentId) actions.onListChange?.invoke(id)
             go(TaskCardScreen.Main)
         }
     }
-    Footer1({ go(TaskCardScreen.Main) }, "Back")
+    Footer1({ go(TaskCardScreen.Main) }, uiText(R.string.label_back))
 }
 
 @Composable
@@ -377,16 +382,16 @@ private fun ColumnScope.DueScreen(task: Task, subtitle: String, today: LocalDate
     Body {
         Row(Modifier.fillMaxWidth().heightIn(min = ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                picked?.let { "${it.format(SHORT_DAY)} · ${relativeDay(it, today)}" } ?: "No due date",
+                picked?.let { "${it.format(SHORT_DAY)} · ${relativeDay(it, today)}" } ?: uiText(R.string.writing_no_due_date),
                 fontSize = EInkTheme.Typography.bodyLarge, fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary, modifier = Modifier.weight(1f)
             )
             val showDay = actions.onShowDay
             val day = picked
-            if (showDay != null && day != null) EinkSecondaryButton(text = "Show Day", onClick = { showDay(day) })
+            if (showDay != null && day != null) EinkSecondaryButton(text = uiText(R.string.label_show_day), onClick = { showDay(day) })
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Today" to today, "Tomorrow" to today.plusDays(1), "Next Week" to today.plusWeeks(1)).forEach { (label, day) ->
+            listOf(uiText(R.string.label_today) to today, uiText(R.string.label_tomorrow) to today.plusDays(1), uiText(R.string.label_next_week) to today.plusWeeks(1)).forEach { (label, day) ->
                 Chip(label, picked == day, Modifier.weight(1f)) { picked = day }
             }
         }
@@ -395,11 +400,11 @@ private fun ColumnScope.DueScreen(task: Task, subtitle: String, today: LocalDate
     }
     val save = { picked?.let { actions.onSaveDue(it) }; go(TaskCardScreen.Main) }
     val canSave = picked != null && picked != saved
-    val reason = if (picked == null) "Tap a day first." else "That's already the due date."
+    val reason = if (picked == null) uiText(R.string.writing_tap_a_day_first) else uiText(R.string.writing_that_s_already_the_due_date)
     if (saved != null) {
-        Footer3({ go(TaskCardScreen.Main) }, "Back", { actions.onClearDue(); go(TaskCardScreen.Main) }, "Remove Due Date", save, "Save", enabled = canSave, reason = reason)
+        Footer3({ go(TaskCardScreen.Main) }, uiText(R.string.label_back), { actions.onClearDue(); go(TaskCardScreen.Main) }, uiText(R.string.writing_remove_due_date), save, uiText(R.string.label_save), enabled = canSave, reason = reason)
     } else {
-        Footer2({ go(TaskCardScreen.Main) }, "Back", save, "Save", enabled = canSave, reason = reason)
+        Footer2({ go(TaskCardScreen.Main) }, uiText(R.string.label_back), save, uiText(R.string.label_save), enabled = canSave, reason = reason)
     }
 }
 
@@ -414,14 +419,14 @@ private fun ColumnScope.ReminderScreen(
     Header(TaskCardScreen.Reminder.title, subtitle)
     Body {
         val due = TaskDueDates.toLocalDate(task.dueDay)
-        Note(due?.let { "On the due day, ${it.format(SHORT_DAY)}, at:" } ?: "On the due day, at:")
+        Note(due?.let { uiText(R.string.writing_on_the_due_day_at, it.format(SHORT_DAY)) } ?: uiText(R.string.writing_on_the_due_day_at_2))
         Thin()
-        ChoiceLine("Usual time (${formatMinuteOfDay(defaultReminderMinuteOfDay)})", custom == null) { pick(null) }
+        ChoiceLine(uiText(R.string.label_usual_time_2, formatMinuteOfDay(defaultReminderMinuteOfDay)), custom == null) { pick(null) }
         REMINDER_PRESETS.forEach { preset -> ChoiceLine(formatMinuteOfDay(preset), custom == preset) { pick(preset) } }
         val other = custom != null && custom !in REMINDER_PRESETS
-        ChoiceLine("Other time", other, trailing = if (other) formatMinuteOfDay(custom!!) else "") { go(TaskCardScreen.ReminderTime) }
+        ChoiceLine(uiText(R.string.label_other_time), other, trailing = if (other) formatMinuteOfDay(custom!!) else "") { go(TaskCardScreen.ReminderTime) }
     }
-    Footer1({ go(TaskCardScreen.Main) }, "Back")
+    Footer1({ go(TaskCardScreen.Main) }, uiText(R.string.label_back))
 }
 
 @Composable
@@ -431,13 +436,13 @@ private fun ColumnScope.ReminderTimeScreen(task: Task, subtitle: String, go: (Ta
     var minute by remember(task.id) { mutableStateOf(current?.rem(60)?.takeIf { it % 15 == 0 }) }
     Header(TaskCardScreen.ReminderTime.title, subtitle)
     Body {
-        Note("Hour")
+        Note(uiText(R.string.label_hour))
         (6..21).chunked(4).forEach { row ->
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { h -> Chip(formatHour(h), hour == h, Modifier.weight(1f)) { hour = h } }
             }
         }
-        Note("Minutes")
+        Note(uiText(R.string.label_minutes))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(0, 15, 30, 45).forEach { m -> Chip(":%02d".format(m), minute == m, Modifier.weight(1f)) { minute = m } }
         }
@@ -445,11 +450,11 @@ private fun ColumnScope.ReminderTimeScreen(task: Task, subtitle: String, go: (Ta
     val h = hour
     val m = minute
     Footer2(
-        { go(TaskCardScreen.Reminder) }, "Back",
+        { go(TaskCardScreen.Reminder) }, uiText(R.string.label_back),
         { if (h != null && m != null) { actions.onReminderChange(h * 60 + m); go(TaskCardScreen.Main) } },
-        if (h != null && m != null) "Set ${formatMinuteOfDay(h * 60 + m)}" else "Set Time",
+        if (h != null && m != null) uiText(R.string.label_set, formatMinuteOfDay(h * 60 + m)) else uiText(R.string.label_set_time),
         enabled = h != null && m != null,
-        reason = "Pick an hour and minutes first."
+        reason = uiText(R.string.writing_pick_an_hour_and_minutes_first)
     )
 }
 
@@ -476,7 +481,7 @@ private fun ColumnScope.RepeatScreen(
                 Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     DayOfWeek.entries.forEach { day ->
                         val on = day.value in form.days
-                        Chip(day.getDisplayName(TextStyle.SHORT, Locale.getDefault()), on, Modifier.weight(1f), padding = 0.dp) {
+                        Chip(day.getDisplayName(TextStyle.SHORT, DisplayDates.locale(Locale.getDefault())), on, Modifier.weight(1f), padding = 0.dp) {
                             onForm(form.copy(days = if (on) form.days - day.value else (form.days + day.value).sorted()))
                         }
                     }
@@ -485,13 +490,13 @@ private fun ColumnScope.RepeatScreen(
             }
         }
         if (form.choice != RepeatChoice.OFF) {
-            ValueLine("Starts", form.start.format(SHORT_DAY)) { go(TaskCardScreen.RepeatStart) }
-            ValueLine("Ends", form.end?.format(SHORT_DAY) ?: "Never") { go(TaskCardScreen.RepeatEnd) }
+            ValueLine(uiText(R.string.label_starts), form.start.format(SHORT_DAY)) { go(TaskCardScreen.RepeatStart) }
+            ValueLine(uiText(R.string.label_ends), form.end?.format(SHORT_DAY) ?: uiText(R.string.label_never)) { go(TaskCardScreen.RepeatEnd) }
         }
     }
     val back = { go(TaskCardScreen.Main) }
     if (blocked) {
-        Footer1(back, "Back")
+        Footer1(back, uiText(R.string.label_back))
         return
     }
     val canSave = when (form.choice) {
@@ -499,7 +504,7 @@ private fun ColumnScope.RepeatScreen(
         RepeatChoice.SOME_DAYS -> form.days.isNotEmpty()
         else -> true
     }
-    val reason = if (form.choice == RepeatChoice.SOME_DAYS) "Pick at least one day." else "Choose how often it repeats."
+    val reason = if (form.choice == RepeatChoice.SOME_DAYS) uiText(R.string.writing_pick_at_least_one_day) else uiText(R.string.writing_choose_how_often_it_repeats)
     val save = {
         val draft = form.toDraft()
         if (draft == null) actions.onStopRepeat?.invoke() else actions.onSaveRepeat(draft)
@@ -507,9 +512,9 @@ private fun ColumnScope.RepeatScreen(
     }
     val pause = actions.onPauseRepeat
     if (series != null && pause != null) {
-        Footer3(back, "Back", { pause(); go(TaskCardScreen.Main) }, if (series.isActive) "Pause Repeats" else "Resume Repeats", save, "Save", enabled = canSave, reason = reason)
+        Footer3(back, uiText(R.string.label_back), { pause(); go(TaskCardScreen.Main) }, if (series.isActive) uiText(R.string.label_pause_repeats) else uiText(R.string.label_resume_repeats), save, uiText(R.string.label_save), enabled = canSave, reason = reason)
     } else {
-        Footer2(back, "Back", save, "Save", enabled = canSave, reason = reason)
+        Footer2(back, uiText(R.string.label_back), save, uiText(R.string.label_save), enabled = canSave, reason = reason)
     }
 }
 
@@ -518,8 +523,8 @@ private fun ColumnScope.RepeatScreen(
 private val ROW_HEIGHT = 56.dp
 private val LABEL_WIDTH = 110.dp
 private val LocalTaskCardLabelWidth = compositionLocalOf { LABEL_WIDTH }
-private val SHORT_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault())
-private val LONG_DAY: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault())
+private val SHORT_DAY: DateTimeFormatter get() = DisplayDates.dateTime("EEE, d MMM", Locale.getDefault())
+private val LONG_DAY: DateTimeFormatter get() = DisplayDates.dateTime("EEEE, d MMMM", Locale.getDefault())
 
 @Composable
 private fun Header(title: String, subtitle: String, italic: Boolean = false) {
@@ -630,9 +635,9 @@ private fun Chip(text: String, selected: Boolean, modifier: Modifier = Modifier,
 private fun PriorityLine(priority: String, onChange: (String) -> Unit) {
     val labelWidth = LocalTaskCardLabelWidth.current
     Row(Modifier.fillMaxWidth().heightIn(min = ROW_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
-        Text("Priority", fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.darkGray, modifier = Modifier.width(labelWidth))
+        Text(uiText(R.string.label_priority), fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.darkGray, modifier = Modifier.width(labelWidth))
         Row(horizontalArrangement = Arrangement.spacedBy(if (labelWidth < LABEL_WIDTH) 6.dp else 8.dp)) {
-            listOf("None" to "", "A" to "A", "B" to "B", "C" to "C").forEach { (label, value) ->
+            listOf(uiText(R.string.label_none) to "", "A" to "A", "B" to "B", "C" to "C").forEach { (label, value) ->
                 Chip(label, priority == value, padding = if (labelWidth < LABEL_WIDTH) 6.dp else 8.dp) { onChange(value) }
             }
         }
@@ -649,7 +654,7 @@ private fun SubtaskLine(subtask: TaskCardSubtask) {
                 .border(2.dp, EInkTheme.Colors.primary, RoundedCornerShape(4.dp)),
             contentAlignment = Alignment.Center
         ) {
-            if (subtask.done) Icon(Icons.Default.Check, contentDescription = "Done", tint = EInkTheme.Colors.white, modifier = Modifier.size(18.dp))
+            if (subtask.done) Icon(Icons.Default.Check, contentDescription = uiText(R.string.label_done), tint = EInkTheme.Colors.white, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(14.dp))
         Text(
@@ -671,15 +676,15 @@ internal fun MonthGrid(selected: LocalDate?, today: LocalDate, initialMonth: Loc
     var month by remember { mutableStateOf((initialMonth ?: selected ?: today).withDayOfMonth(1)) }
     Row(Modifier.fillMaxWidth().height(EInkTheme.Global.touchTarget), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(EInkTheme.Global.touchTarget).noRippleClickable { month = month.minusMonths(1) }, contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month", tint = EInkTheme.Colors.primary, modifier = Modifier.size(28.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, uiText(R.string.label_previous_month), tint = EInkTheme.Colors.primary, modifier = Modifier.size(28.dp))
         }
         Text(
-            month.format(DateTimeFormatter.ofPattern("MMMM yyyy", Locale.getDefault())),
+            month.format(DisplayDates.dateTime("MMMM yyyy", Locale.getDefault())),
             fontSize = EInkTheme.Typography.bodyLarge, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary,
             textAlign = TextAlign.Center, modifier = Modifier.weight(1f)
         )
         Box(Modifier.size(EInkTheme.Global.touchTarget).noRippleClickable { month = month.plusMonths(1) }, contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month", tint = EInkTheme.Colors.primary, modifier = Modifier.size(28.dp))
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, uiText(R.string.label_next_month), tint = EInkTheme.Colors.primary, modifier = Modifier.size(28.dp))
         }
     }
     val firstDayOfWeek = GlobalAppSettings.current.firstDayOfWeek
@@ -767,14 +772,14 @@ private fun Footer3(
 }
 
 private fun relativeDay(day: LocalDate, today: LocalDate): String = when (val n = ChronoUnit.DAYS.between(today, day)) {
-    0L -> "today"
-    1L -> "tomorrow"
-    -1L -> "yesterday"
-    else -> if (n > 0) "in $n days" else "${-n} days ago"
+    0L -> uiText(R.string.label_today_2)
+    1L -> uiText(R.string.label_tomorrow_2)
+    -1L -> uiText(R.string.label_yesterday)
+    else -> if (n > 0) uiText(R.string.label_in_days, n) else uiText(R.string.label_days_ago, -n)
 }
 
 private fun formatHour(hour: Int): String =
-    LocalTime.of(hour, 0).format(DateTimeFormatter.ofPattern("h a", Locale.getDefault()))
+    LocalTime.of(hour, 0).format(DisplayDates.dateTime("h a", Locale.getDefault()))
 
 private fun formatMinuteOfDay(minuteOfDay: Int): String =
     LocalTime.of(minuteOfDay / 60, minuteOfDay % 60)

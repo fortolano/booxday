@@ -1,5 +1,7 @@
 package com.boox.day.editor.ui
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.permissions.AskState
 import com.boox.day.ui.permissions.rememberPermissionAsk
 import android.Manifest
@@ -121,25 +123,25 @@ fun VoiceToTaskDialog(
 
     // Status message - use correct state based on activeSource (technical message only)
     val statusMessage = when {
-        isAiProcessing -> aiProcessingStage.ifEmpty { "Processing..." }
+        isAiProcessing -> aiProcessingStage.ifEmpty { uiText(R.string.label_processing) }
         aiError != null -> aiError!!
-        transcriptionState == TranscriptionState.PROCESSING -> "Processing transcription..."
+        transcriptionState == TranscriptionState.PROCESSING -> uiText(R.string.label_processing_transcription)
         activeSource == TranscriptionSource.SPEECH_RECOGNIZER -> when (speechRecognizerState) {
-            VoiceInputState.Idle -> "Getting microphone ready..."
-            VoiceInputState.Listening -> "Listening — speak now"
-            VoiceInputState.Speaking -> "Hearing you clearly..."
-            VoiceInputState.SilenceDetected -> "Finishing up..."
-            VoiceInputState.Processing -> "Processing..."
-            VoiceInputState.Paused -> "Paused"
-            VoiceInputState.AutoComplete -> "Almost done..."
+            VoiceInputState.Idle -> uiText(R.string.writing_getting_microphone_ready)
+            VoiceInputState.Listening -> uiText(R.string.writing_listening_speak_now)
+            VoiceInputState.Speaking -> uiText(R.string.writing_hearing_you_clearly)
+            VoiceInputState.SilenceDetected -> uiText(R.string.label_finishing_up)
+            VoiceInputState.Processing -> uiText(R.string.label_processing)
+            VoiceInputState.Paused -> uiText(R.string.label_paused_2)
+            VoiceInputState.AutoComplete -> uiText(R.string.label_almost_done)
             is VoiceInputState.Error -> (speechRecognizerState as VoiceInputState.Error).message
         }
         else -> when (recorderState) {
-            is AudioRecorder.State.Idle -> "Getting microphone ready..."
-            is AudioRecorder.State.Recording -> "Listening — speak now"
-            is AudioRecorder.State.Speaking -> "Hearing you clearly..."
-            is AudioRecorder.State.SilenceDetected -> "Finishing up..."
-            is AudioRecorder.State.Processing -> "Preparing audio..."
+            is AudioRecorder.State.Idle -> uiText(R.string.writing_getting_microphone_ready)
+            is AudioRecorder.State.Recording -> uiText(R.string.writing_listening_speak_now)
+            is AudioRecorder.State.Speaking -> uiText(R.string.writing_hearing_you_clearly)
+            is AudioRecorder.State.SilenceDetected -> uiText(R.string.label_finishing_up)
+            is AudioRecorder.State.Processing -> uiText(R.string.label_preparing_audio)
             is AudioRecorder.State.Error -> (recorderState as AudioRecorder.State.Error).message
         }
     }
@@ -225,7 +227,7 @@ fun VoiceToTaskDialog(
             when (val result = transcriptionService.stopAndGetResult(preCapturedAudio)) {
                 is TranscriptionResult.Success -> {
                     // Parse the transcribed text (same method regardless of source)
-                    aiProcessingStage = "Understanding what you said..."
+                    aiProcessingStage = uiText(R.string.writing_understanding_what_you_said)
                     val parsed = TaskAiService.parseTranscribedText(
                         transcribedText = result.text,
                         currentDate = currentDate,
@@ -239,7 +241,7 @@ fun VoiceToTaskDialog(
                         onDismiss()
                     } else {
                         aiError = parsed.error ?: parsed.originalIntent.ifBlank {
-                            "Couldn't understand. Please try again."
+                            uiText(R.string.writing_couldn_t_understand_please_try_again)
                         }
                     }
                 }
@@ -308,7 +310,7 @@ fun VoiceToTaskDialog(
             ) {
                 // Header
                 Text(
-                    text = "Voice to Task",
+                    text = uiText(R.string.writing_voice_to_task),
                     fontSize = EInkTheme.ModernDialog.titleFontSize,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.ModernDialog.titleColor
@@ -317,7 +319,7 @@ fun VoiceToTaskDialog(
                 Spacer(Modifier.height(8.dp))
 
                 Text(
-                    text = "Say your task, like \"Buy milk\" or \"Call mom tomorrow\"",
+                    text = uiText(R.string.writing_say_your_task_like_buy_milk_or_call),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.gray,
                     textAlign = TextAlign.Center
@@ -362,7 +364,7 @@ fun VoiceToTaskDialog(
 
                 // Cancel button
                 EinkSecondaryButton(
-                    text = "Cancel",
+                    text = uiText(R.string.label_cancel),
                     onClick = {
                         transcriptionService.cancel()
                         onDismiss()
@@ -411,27 +413,27 @@ private fun VoiceTaskPermissionContent(
     ) {
         Icon(
             imageVector = Icons.Default.MicOff,
-            contentDescription = "Microphone",
+            contentDescription = uiText(R.string.label_microphone),
             modifier = Modifier.size(48.dp),
             tint = EInkTheme.Colors.gray
         )
 
         Text(
-            text = "Microphone permission required",
+            text = uiText(R.string.writing_microphone_permission_required),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.gray,
             textAlign = TextAlign.Center
         )
 
         Text(
-            text = "Voice input needs microphone access to hear and transcribe your speech.",
+            text = uiText(R.string.writing_voice_input_needs_microphone_access_to_hear_and),
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.gray,
             textAlign = TextAlign.Center
         )
 
         EinkPrimaryButton(
-            text = "Grant Permission",
+            text = uiText(R.string.label_grant_permission),
             onClick = onRequestPermission,
             width = 200.dp
         )
@@ -446,13 +448,13 @@ private fun VoiceTaskNotAvailableContent() {
     ) {
         Icon(
             imageVector = Icons.Default.Warning,
-            contentDescription = "Warning",
+            contentDescription = uiText(R.string.label_warning),
             modifier = Modifier.size(48.dp),
             tint = EInkTheme.Colors.gray
         )
 
         Text(
-            text = "Speech recognition is not available on this device",
+            text = uiText(R.string.writing_speech_recognition_is_not_available_on_this_device),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.gray,
             textAlign = TextAlign.Center
@@ -565,7 +567,7 @@ private fun VoiceTaskInputContent(
                                 modifier = Modifier.size(18.dp),
                                 tint = EInkTheme.Button.textColor
                             )
-                            Text("Pause", color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
+                            Text(uiText(R.string.label_pause), color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
                         }
                     }
                 } else if (isPaused || hasError) {
@@ -589,7 +591,7 @@ private fun VoiceTaskInputContent(
                                 tint = EInkTheme.Button.primaryTextColor
                             )
                             Text(
-                                if (hasError) "Try Again" else "Resume",
+                                if (hasError) uiText(R.string.label_try_again) else uiText(R.string.label_resume),
                                 color = EInkTheme.Button.primaryTextColor,
                                 fontSize = EInkTheme.Typography.bodyMedium
                             )
@@ -617,7 +619,7 @@ private fun VoiceTaskInputContent(
                             modifier = Modifier.size(18.dp),
                             tint = EInkTheme.Button.textColor
                         )
-                        Text("Restart", color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
+                        Text(uiText(R.string.label_restart), color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
                     }
                 }
             } else {
@@ -635,7 +637,7 @@ private fun VoiceTaskInputContent(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         EinkLoadingDotsInline(color = EInkTheme.Button.disabledTextColor)
-                        Text("Processing...", color = EInkTheme.Button.disabledTextColor, fontSize = EInkTheme.Typography.bodyMedium)
+                        Text(uiText(R.string.label_processing), color = EInkTheme.Button.disabledTextColor, fontSize = EInkTheme.Typography.bodyMedium)
                     }
                 }
             }

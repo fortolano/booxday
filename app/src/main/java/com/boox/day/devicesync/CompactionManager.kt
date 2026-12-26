@@ -2,6 +2,8 @@ package com.boox.day.devicesync
 
 import android.content.Context
 import android.util.Base64
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.APP_SETTINGS_KEY
 import com.boox.day.data.datastore.AppSettings
@@ -84,7 +86,7 @@ class CompactionManager(
         // pages and rows for now (page 2, row 4 is page 1, row 14 there): a tablet joining from
         // such a snapshot would put them in the wrong rows. It is made once the day is back.
         if (reflowedDays().isNotEmpty()) {
-            return if (force) CompactionResult.Aborted("A Tasks day is open in full screen") else CompactionResult.Skipped
+            return if (force) CompactionResult.Aborted(uiText(R.string.message_a_tasks_day_is_open_in_full_screen)) else CompactionResult.Skipped
         }
 
         val identity = identityStore.ensureIdentity()
@@ -109,9 +111,9 @@ class CompactionManager(
         val ownOpFiles = if (coverOnly) emptyList() else transport.listOpFiles(deviceId, afterSeq = 0L)
         val currentRemoteManifest = transport.readManifest()
         val baseManifest = currentRemoteManifest?.content ?: manifest
-        if (baseManifest.syncSpaceId != manifest.syncSpaceId) return CompactionResult.Aborted("Sync space changed")
+        if (baseManifest.syncSpaceId != manifest.syncSpaceId) return CompactionResult.Aborted(uiText(R.string.message_sync_space_changed))
         if (!SyncBatchCodec.supportsManifest(baseManifest)) {
-            return CompactionResult.Aborted("Update BooxDay to read this sync folder")
+            return CompactionResult.Aborted(uiText(R.string.message_update_booxday_to_read_this_sync_folder))
         }
         if (!bumpRestoreEpoch) {
             // A snapshot replaces the previous one for every tablet that joins later, so it may only be
@@ -145,7 +147,7 @@ class CompactionManager(
         // Full screen may have been opened while the cloud was being read: what was just read
         // could hold that day's full screen pages and rows. Nothing has been uploaded yet.
         if (reflowedDays().isNotEmpty()) {
-            return if (force) CompactionResult.Aborted("A Tasks day is open in full screen") else CompactionResult.Skipped
+            return if (force) CompactionResult.Aborted(uiText(R.string.message_a_tasks_day_is_open_in_full_screen)) else CompactionResult.Skipped
         }
         val geometry = geometryProvider()
         val snapshotFileName = SyncBatchCodec.snapshotFileName(nextEpoch, deviceId)
@@ -182,7 +184,7 @@ class CompactionManager(
             if (readBack.length() != tmpFile.length() ||
                 DeviceSyncScanner.sha256File(readBack) != DeviceSyncScanner.sha256File(tmpFile)
             ) {
-                return CompactionResult.Aborted("Could not verify the uploaded sync snapshot")
+                return CompactionResult.Aborted(uiText(R.string.message_could_not_verify_the_uploaded_sync_snapshot))
             }
         } finally {
             readBack.delete()
@@ -198,7 +200,7 @@ class CompactionManager(
         when (transport.updateManifest(updatedManifest, currentRemoteManifest?.etag)) {
             is RemoteWriteResult.Written -> Unit
             is RemoteWriteResult.PreconditionFailed, is RemoteWriteResult.AlreadyExists -> {
-                return CompactionResult.Aborted("Manifest updated concurrently by another device")
+                return CompactionResult.Aborted(uiText(R.string.message_manifest_updated_concurrently_by_another_device))
             }
         }
 

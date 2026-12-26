@@ -27,6 +27,8 @@
  */
 package com.boox.day.booxnotes
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import android.content.ComponentName
 import android.content.ContentResolver
 import android.content.Context
@@ -220,7 +222,7 @@ class BooxNotesIntegration(private val context: Context) {
             context.startActivity(BooxNoteIntents.middleware(uniqueId))
         } catch (e: Exception) {
             Log.e(TAG, "Failed to open note", e)
-            Toast.makeText(context, "Could not open note in Boox Notes.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, uiText(R.string.writing_could_not_open_note_in_boox_notes), Toast.LENGTH_SHORT).show()
         }
     }
 

@@ -11,6 +11,7 @@ import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.lifecycle.lifecycleScope
+import com.boox.day.i18n.uiText
 import com.boox.day.api.OpenRouterConnect
 import kotlinx.coroutines.launch
 
@@ -25,7 +26,7 @@ class OpenRouterConnectActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(TextView(this).apply {
-            text = "Connecting to OpenRouter..."
+            text = uiText(R.string.message_connecting_to_openrouter)
             setTextColor(Color.BLACK)
             setBackgroundColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 22f)

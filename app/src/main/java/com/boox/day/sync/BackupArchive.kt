@@ -2,6 +2,8 @@ package com.boox.day.sync
 
 import android.content.Context
 import android.net.Uri
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.core.net.toUri
 import com.boox.day.data.ensureImagesFolder
@@ -227,7 +229,7 @@ object BackupArchive {
                 }
             }
             val jsonEntry = zip.getEntry(jsonEntryName)
-                ?: throw IOException("Backup archive is missing $jsonEntryName")
+                ?: throw IOException(uiText(R.string.message_backup_archive_is_missing, jsonEntryName))
             val entryStream = zip.getInputStream(jsonEntry)
             return object : FilterInputStream(entryStream) {
                 override fun close() {
@@ -407,7 +409,7 @@ object BackupArchive {
             readManifest(spooledFile)?.media?.forEach { listed ->
                 if (listed.kind != "image") return@forEach
                 val size = extractedSizes[listed.relativeFileName]
-                    ?: throw IOException("a picture the backup lists is missing from it")
+                    ?: throw IOException(uiText(R.string.message_a_picture_the_backup_lists_is_missing_from))
                 if (size != listed.sizeBytes) throw IOException("a picture in the backup is incomplete")
             }
             return ExtractedMedia(stagingDir, extracted)

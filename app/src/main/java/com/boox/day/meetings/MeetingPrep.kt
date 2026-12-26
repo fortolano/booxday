@@ -2,6 +2,9 @@ package com.boox.day.meetings
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -55,7 +58,6 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** An earlier time of this meeting: its day and first page of notes. */
@@ -122,9 +124,9 @@ object MeetingPrepLoader {
             .map { it.substringBefore('@').substringBefore('.').replaceFirstChar { c -> c.titlecase(Locale.getDefault()) } }
         return when {
             names.isEmpty() -> null
-            names.size == 1 -> "With ${names[0]}"
-            names.size == 2 -> "With ${names[0]} and ${names[1]}"
-            else -> "With ${names[0]}, ${names[1]} and ${names.size - 2} ${if (names.size == 3) "other" else "others"}"
+            names.size == 1 -> uiText(R.string.label_with_2, names[0])
+            names.size == 2 -> uiText(R.string.label_with_and, names[0], names[1])
+            else -> uiText(R.string.label_with_and_2, names[0], names[1], names.size - 2, if (names.size == 3) "other" else "others")
         }
     }
 
@@ -255,7 +257,7 @@ RULES:
                 Log.w("MeetingBrief", "A model failed: ${e.javaClass.simpleName}")
             }
         }
-        LastAiProblem.noteShown("Brief Me", failures.message())
+        LastAiProblem.noteShown(uiText(R.string.label_brief_me), failures.message())
         onProblem(failures.message())
         return null
     }
@@ -306,7 +308,7 @@ private fun PrepFlow(event: CalendarEvent) {
     val loaded = prep ?: return
 
     val narrow = LayoutProfiles.isNarrowScreen
-    val day = runCatching { DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()).format(LocalDate.parse(loaded.earlier?.date)) }.getOrNull()
+    val day = runCatching { DisplayDates.dateTime("MMM d", Locale.getDefault()).format(LocalDate.parse(loaded.earlier?.date)) }.getOrNull()
     val split = narrow && loaded.tasks.size + loaded.notes.size >= 3 && loaded.earlier != null && brief == null
     val pages = if (split) 2 else 1
     val first = !split || page == 1
@@ -341,11 +343,11 @@ private fun PrepFlow(event: CalendarEvent) {
                 lastPoints = if (first) loaded.lastPoints else emptyList(),
                 lastPicture = loaded.lastPicture?.takeIf { first }?.asImageBitmap(),
                 tasks = if (!split || !first) loaded.tasks else emptyList(),
-                notes = if (!split || !first) loaded.notes.map { "${it.title} (BOOX note)" } else emptyList(),
+                notes = if (!split || !first) loaded.notes.map { uiText(R.string.label_boox_note_2, it.title) } else emptyList(),
                 brief = brief?.points.orEmpty(),
                 worthAsking = brief?.worthAsking.orEmpty(),
                 briefStatus = when {
-                    briefing -> "Getting your brief ready…"
+                    briefing -> uiText(R.string.writing_getting_your_brief_ready)
                     else -> briefProblem
                 },
                 briefing = briefing
@@ -373,7 +375,7 @@ private fun PrepFlow(event: CalendarEvent) {
                             throw e
                         } catch (e: Exception) {
                             Log.w("MeetingBrief", "Brief Me failed: ${e.javaClass.simpleName}")
-                            briefProblem = "Brief Me couldn't finish. Try again."
+                            briefProblem = uiText(R.string.writing_brief_me_couldn_t_finish_try_again)
                         } finally {
                             briefing = false
                         }

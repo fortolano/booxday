@@ -1,5 +1,7 @@
 package com.boox.day.ui.components
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -34,7 +36,7 @@ fun PagePreview(modifier: Modifier, pageId: String) {
     }else {*/
     Image(
         painter = rememberAsyncImagePainter(model = imgBitmap),
-        contentDescription = "Image",
+        contentDescription = uiText(R.string.label_image),
         contentScale = ContentScale.FillWidth,
         modifier = modifier.then(Modifier.background(Color.LightGray))
     )

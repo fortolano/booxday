@@ -1,5 +1,6 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.i18n.uiText
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -84,19 +85,19 @@ fun HelpDialog(
 
     val sections = remember {
         listOf(
-            HelpSection("Quick Start", Icons.Default.PlayArrow),
-            HelpSection("Touch Gestures", Icons.Default.TouchApp),
-            HelpSection("Writing & Memos", Icons.Default.Edit),
-            HelpSection("Task Management", Icons.Default.CheckBox),
-            HelpSection("Calendar & Sync", Icons.Default.CalendarToday),
-            HelpSection("Search", Icons.Default.Search),
-            HelpSection("AI Features", Icons.Default.AutoAwesome),
-            HelpSection("Smart Link", Icons.Default.Link),
-            HelpSection("Voice Input", Icons.Default.Mic),
-            HelpSection("E-Ink & Sleep Screen", Icons.Default.PhoneAndroid),
-            HelpSection("Data & Troubleshooting", Icons.Default.Warning),
-            HelpSection("Key Legends", Icons.Default.VpnKey),
-            HelpSection("Support BooxDay", Icons.Default.LocalCafe)
+            HelpSection(uiText(R.string.guide_quick_start), Icons.Default.PlayArrow),
+            HelpSection(uiText(R.string.guide_touch_gestures), Icons.Default.TouchApp),
+            HelpSection(uiText(R.string.guide_writing_memos), Icons.Default.Edit),
+            HelpSection(uiText(R.string.label_task_management), Icons.Default.CheckBox),
+            HelpSection(uiText(R.string.label_calendar_sync), Icons.Default.CalendarToday),
+            HelpSection(uiText(R.string.label_search), Icons.Default.Search),
+            HelpSection(uiText(R.string.label_ai_features), Icons.Default.AutoAwesome),
+            HelpSection(uiText(R.string.guide_smart_link), Icons.Default.Link),
+            HelpSection(uiText(R.string.guide_voice_input), Icons.Default.Mic),
+            HelpSection(uiText(R.string.guide_e_ink_sleep_screen), Icons.Default.PhoneAndroid),
+            HelpSection(uiText(R.string.guide_data_troubleshooting), Icons.Default.Warning),
+            HelpSection(uiText(R.string.guide_key_legends), Icons.Default.VpnKey),
+            HelpSection(uiText(R.string.label_support_booxday), Icons.Default.LocalCafe)
         )
     }
 
@@ -208,7 +209,7 @@ private fun HelpHeader(onDismiss: () -> Unit) {
                 modifier = Modifier.size(EInkTheme.Global.iconSize)
             )
             Text(
-                text = "Help & User Guide",
+                text = uiText(R.string.guide_help_user_guide),
                 fontSize = EInkTheme.Typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
@@ -225,7 +226,7 @@ private fun HelpHeader(onDismiss: () -> Unit) {
             shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
         ) {
             Text(
-                text = "Close",
+                text = uiText(R.string.label_close),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Medium
             )
@@ -255,7 +256,7 @@ private fun HelpBackToTopics(onBack: () -> Unit) {
             modifier = Modifier.size(EInkTheme.Global.iconSize)
         )
         Text(
-            text = "Topics",
+            text = uiText(R.string.guide_topics),
             fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
@@ -380,31 +381,31 @@ private fun HelpContent(
 
 @Composable
 private fun QuickStartContent() {
-    SectionHeader("Quick Start")
+    SectionHeader(uiText(R.string.guide_quick_start))
 
-    SectionSubtitle("Welcome to BooxDay.")
-    BodyText("A daily planner for your Boox tablet: the calendar and the chosen day's events on top, and below them two tabs for that day.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("The Screen")
-    BulletItem("Calendar", "Tap a date to open that day. Long-press a date for a short preview.")
-    BulletItem("Events", "The chosen day's events.")
-    BulletItem("Memos", "Pages for handwriting and drawing.")
-    BulletItem("Tasks", "Rows for your tasks, 10 to a page.")
+    SectionSubtitle(uiText(R.string.guide_welcome_to_booxday))
+    BodyText(uiText(R.string.guide_a_daily_planner_for_your_boox_tablet_the))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Getting Around")
-    BulletPoint("The today button (a calendar with today's number, in the calendar header) goes back to today.")
-    BulletPoint("The arrows in the toolbar turn the day's pages; the counter shows where you are, for example 1/3.")
-    BulletPoint("The full screen switch hides the calendar to give the page more room. On Memos it is just before ≡ in the toolbar (inside ≡ on small tablets); on Tasks it is usually inside ≡.")
-    BulletPoint("≡ at the end of the toolbar holds Screen Refresh, Export Pages, and clearing or deleting pages.")
+    SectionSubheader(uiText(R.string.guide_the_screen))
+    BulletItem(uiText(R.string.label_calendar), uiText(R.string.guide_tap_a_date_to_open_that_day_long))
+    BulletItem(uiText(R.string.label_events_2), uiText(R.string.guide_the_chosen_day_s_events))
+    BulletItem(uiText(R.string.label_memos_2), uiText(R.string.guide_pages_for_handwriting_and_drawing))
+    BulletItem(uiText(R.string.label_tasks_2), uiText(R.string.guide_rows_for_your_tasks_10_to_a_page))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Settings")
-    BodyText("The Settings menu has Preferences, Calendar & Sync, Calendar Accounts, Task Sync, AI Settings, Voice-to-Text, Data & Backup, BOOX Notes & Search, Help, Support BooxDay and About. A dot next to an item marks a setting worth a look first.")
+    SectionSubheader(uiText(R.string.guide_getting_around))
+    BulletPoint(uiText(R.string.guide_the_today_button_a_calendar_with_today_s))
+    BulletPoint(uiText(R.string.guide_the_arrows_in_the_toolbar_turn_the_day))
+    BulletPoint(uiText(R.string.guide_the_full_screen_switch_hides_the_calendar_to))
+    BulletPoint(uiText(R.string.guide_at_the_end_of_the_toolbar_holds_screen))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.label_settings))
+    BodyText(uiText(R.string.guide_the_settings_menu_has_preferences_calendar_sync_calendar))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingLarge))
 }
@@ -415,106 +416,106 @@ private fun QuickStartContent() {
 
 @Composable
 private fun TouchGesturesContent() {
-    SectionHeader("Touch Gestures")
+    SectionHeader(uiText(R.string.guide_touch_gestures))
 
-    SectionSubtitle("Your pen writes; your finger opens and selects.")
-    BodyText("For a long-press, hold your finger still for a moment.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingLarge))
-
-    SectionSubheader("Calendar")
-
-    GestureItem(
-        gesture = "Tap a date",
-        action = "Open that day"
-    )
-
-    GestureItem(
-        gesture = "Long-press a date",
-        action = "Preview the day",
-        details = "A popup shows how many events and tasks the day has, each with a View button, and the day's Boox Notes with an Open button."
-    )
+    SectionSubtitle(uiText(R.string.guide_your_pen_writes_your_finger_opens_and_selects))
+    BodyText(uiText(R.string.guide_for_a_long_press_hold_your_finger_still))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingLarge))
 
-    SectionSubheader("Tasks Tab")
+    SectionSubheader(uiText(R.string.label_calendar))
 
     GestureItem(
-        gesture = "Tap › on a row",
-        action = "Open the task",
-        details = "On an empty row it opens Type task. On a task it opens the task card: move, repeat, reminder and more."
+        gesture = uiText(R.string.guide_tap_a_date),
+        action = uiText(R.string.guide_open_that_day)
     )
 
     GestureItem(
-        gesture = "Long-press ›",
-        action = "Edit the text",
-        details = "Opens the text editor straight away."
-    )
-
-    GestureItem(
-        gesture = "Long-press a checkbox",
-        action = "Tick the whole page",
-        details = "Ticks every task on the page. If they are all ticked, it unticks them."
-    )
-
-    GestureItem(
-        gesture = "Long-press a task row",
-        action = "Clear the task",
-        details = "Removes the task from its row."
+        gesture = uiText(R.string.guide_long_press_a_date),
+        action = uiText(R.string.guide_preview_the_day),
+        details = uiText(R.string.guide_a_popup_shows_how_many_events_and_tasks)
     )
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingLarge))
 
-    SectionSubheader("Memos Tab")
+    SectionSubheader(uiText(R.string.guide_tasks_tab))
 
     GestureItem(
-        gesture = "Long-press an image",
-        action = "Select it",
-        details = "\"Image selected!\" appears with corner handles to resize it. Drag to move it; tap elsewhere when done."
+        gesture = uiText(R.string.guide_tap_on_a_row),
+        action = uiText(R.string.guide_open_the_task),
+        details = uiText(R.string.guide_on_an_empty_row_it_opens_type_task)
     )
 
     GestureItem(
-        gesture = "Long-press an attachment",
-        action = "Select it",
-        details = "\"Attachment selected!\" Move it like an image."
+        gesture = uiText(R.string.guide_long_press),
+        action = uiText(R.string.guide_edit_the_text),
+        details = uiText(R.string.guide_opens_the_text_editor_straight_away)
     )
 
     GestureItem(
-        gesture = "Long-press a text box",
-        action = "Select it",
-        details = "Tap inside a selected text box to edit its text."
+        gesture = uiText(R.string.guide_long_press_a_checkbox),
+        action = uiText(R.string.guide_tick_the_whole_page),
+        details = uiText(R.string.guide_ticks_every_task_on_the_page_if_they)
     )
 
     GestureItem(
-        gesture = "Long-press an empty spot",
-        action = "Select an area",
-        details = "\"Selection mode!\" and a target appear. Drag a rectangle around the ink; the selection bar then offers Delete, Cut, Copy, Duplicate, AI Recognize and Convert to Tasks."
-    )
-
-    GestureItem(
-        gesture = "Two-finger tap",
-        action = "Paste",
-        details = "Pastes ink or an image you copied in BooxDay, or text copied in another app as a text box."
-    )
-
-    GestureItem(
-        gesture = "Slide two fingers",
-        action = "Move the page",
-        details = "Move both fingers together to see ink below the normal view, or past the edge of the page. It waits half a second after the pen, and doesn't move the page while something is selected or a popup is open."
+        gesture = uiText(R.string.guide_long_press_a_task_row),
+        action = uiText(R.string.guide_clear_the_task),
+        details = uiText(R.string.guide_removes_the_task_from_its_row)
     )
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingLarge))
 
-    SectionSubheader("Troubleshooting")
+    SectionSubheader(uiText(R.string.guide_memos_tab))
+
+    GestureItem(
+        gesture = uiText(R.string.guide_long_press_an_image),
+        action = uiText(R.string.guide_select_it),
+        details = uiText(R.string.guide_image_selected_appears_with_corner_handles_to_resize)
+    )
+
+    GestureItem(
+        gesture = uiText(R.string.guide_long_press_an_attachment),
+        action = uiText(R.string.guide_select_it),
+        details = uiText(R.string.guide_attachment_selected_move_it_like_an_image)
+    )
+
+    GestureItem(
+        gesture = uiText(R.string.guide_long_press_a_text_box),
+        action = uiText(R.string.guide_select_it),
+        details = uiText(R.string.guide_tap_inside_a_selected_text_box_to_edit)
+    )
+
+    GestureItem(
+        gesture = uiText(R.string.guide_long_press_an_empty_spot),
+        action = uiText(R.string.guide_select_an_area),
+        details = uiText(R.string.guide_selection_mode_and_a_target_appear_drag_a)
+    )
+
+    GestureItem(
+        gesture = uiText(R.string.guide_two_finger_tap),
+        action = uiText(R.string.label_paste),
+        details = uiText(R.string.guide_pastes_ink_or_an_image_you_copied_in)
+    )
+
+    GestureItem(
+        gesture = uiText(R.string.guide_slide_two_fingers),
+        action = uiText(R.string.guide_move_the_page),
+        details = uiText(R.string.guide_move_both_fingers_together_to_see_ink_below)
+    )
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingLarge))
+
+    SectionSubheader(uiText(R.string.guide_troubleshooting))
 
     TroubleshootingItem(
-        problem = "Long-press not working?",
-        solution = "Hold your finger still; a long-press that moves counts as a drag."
+        problem = uiText(R.string.guide_long_press_not_working),
+        solution = uiText(R.string.guide_hold_your_finger_still_a_long_press_that)
     )
 
     TroubleshootingItem(
-        problem = "In selection mode by accident?",
-        solution = "Tap anywhere else to leave it."
+        problem = uiText(R.string.guide_in_selection_mode_by_accident),
+        solution = uiText(R.string.guide_tap_anywhere_else_to_leave_it)
     )
 }
 
@@ -565,40 +566,40 @@ private fun GestureItem(gesture: String, action: String, details: String? = null
 
 @Composable
 private fun WritingMemosContent() {
-    SectionHeader("Writing & Memos")
+    SectionHeader(uiText(R.string.guide_writing_memos))
 
-    SectionSubtitle("Your pages for the day.")
-    BodyText("A day has as many memo pages as you need: the forward arrow on the last page adds a new one.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("Toolbar")
-    BulletItem("Pens", "Pen, Fountain Pen, Marker, Pencil and Brush. Tap the pen again to switch; each has five sizes and a choice of colors.")
-    BulletItem("Erasers", "Standard Eraser and Stroke Eraser. With \"Scribble to Erase\" (in the eraser menu), scribbling over ink erases it.")
-    BulletItem("Lasso select", "Draw around ink to select it, then move, copy or delete it.")
-    BulletItem("Insert", "Image, Background, Table, Link File (a PDF, EPUB or other file on the tablet) and Text.")
-    BulletItem("AI tools", "Voice to Text, Recognize Handwriting, Summarize, Translate and Convert Memo to Tasks. See AI Features.")
+    SectionSubtitle(uiText(R.string.guide_your_pages_for_the_day))
+    BodyText(uiText(R.string.guide_a_day_has_as_many_memo_pages_as))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Page Actions (≡)")
-    BulletItem("Export Pages", "A page, a day, a week or dates you choose, as a PDF, pictures or Markdown. The preview shows the first page. Save puts it in a folder, and Change picks another one; Share sends it to another app.")
-    BulletItem("A week in one PDF", "Choose This week and PDF: you get a contents page, then each day under its date. Tick the day's events and tasks, or typed text under each page: the tablet reads your handwriting, so check it for mistakes.")
-    BulletItem("Notes for Obsidian", "Choose Markdown: each day gets a note with its pictures, in the Daily notes folder or one you pick, such as your vault. Anything you add to the note stays when you export again.")
-    BulletItem("Clear This Page", "Empties the page and keeps it.")
-    BulletItem("Delete Page", "Removes the page.")
-    BulletItem("Clear This Day's Memos", "Empties every memo page of the day on screen. It can't be undone.")
+    SectionSubheader(uiText(R.string.guide_toolbar))
+    BulletItem(uiText(R.string.guide_pens), uiText(R.string.guide_pen_fountain_pen_marker_pencil_and_brush_tap))
+    BulletItem(uiText(R.string.guide_erasers), uiText(R.string.guide_standard_eraser_and_stroke_eraser_with_scribble_to))
+    BulletItem(uiText(R.string.label_lasso_select), uiText(R.string.guide_draw_around_ink_to_select_it_then_move))
+    BulletItem(uiText(R.string.label_insert), uiText(R.string.guide_image_background_table_link_file_a_pdf_epub))
+    BulletItem(uiText(R.string.guide_ai_tools), uiText(R.string.guide_voice_to_text_recognize_handwriting_summarize_translate_and))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Full Screen")
-    BodyText("The full screen switch hides the calendar, so the page gets the whole screen. Tap it again for the normal view. On Memos it is just before ≡ (inside ≡ on small tablets); on Tasks it is usually inside ≡. When the switch shows a small arrow, there is ink lower on the page than the normal view shows. Slide two fingers on the page to move it and see that ink.")
+    SectionSubheader(uiText(R.string.guide_page_actions))
+    BulletItem(uiText(R.string.guide_export_pages), uiText(R.string.guide_a_page_a_day_a_week_or_dates))
+    BulletItem(uiText(R.string.guide_a_week_in_one_pdf), uiText(R.string.guide_choose_this_week_and_pdf_you_get_a))
+    BulletItem(uiText(R.string.guide_notes_for_obsidian), uiText(R.string.guide_choose_markdown_each_day_gets_a_note_with))
+    BulletItem(uiText(R.string.guide_clear_this_page), uiText(R.string.guide_empties_the_page_and_keeps_it))
+    BulletItem(uiText(R.string.label_delete_page_2), uiText(R.string.guide_removes_the_page))
+    BulletItem(uiText(R.string.writing_clear_this_day_s_memos), uiText(R.string.guide_empties_every_memo_page_of_the_day_on))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.guide_full_screen))
+    BodyText(uiText(R.string.guide_the_full_screen_switch_hides_the_calendar_so))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
     // Cross-device plan phase 3 (Dec 2026); the owner approved the words on 8 Dec 2026
-    SectionSubheader("Pages from a bigger tablet")
-    BodyText("A memo written on a bigger tablet is wider than this screen, so it opens shrunk to show its whole width. Tap a spot to go there at real size and write. Small arrows at the edges show where there is more of the page; slide two fingers to move. To see the whole page again, open ≡ and tap Show whole page.")
+    SectionSubheader(uiText(R.string.guide_pages_from_a_bigger_tablet))
+    BodyText(uiText(R.string.guide_a_memo_written_on_a_bigger_tablet_is))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -607,60 +608,60 @@ private fun WritingMemosContent() {
 
 @Composable
 private fun TaskManagementContent() {
-    SectionHeader("Task Management")
+    SectionHeader(uiText(R.string.label_task_management))
 
-    SectionSubtitle("One row per task.")
-    BodyText("A task page has 10 rows, and a day can have more pages. In full screen a page shows about 17 rows.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("Writing a Task")
-    BodyText("Write on a row with the pen. BooxDay reads handwritten tasks on the tablet, so search finds them. To type instead, tap › on an empty row.")
+    SectionSubtitle(uiText(R.string.guide_one_row_per_task))
+    BodyText(uiText(R.string.guide_a_task_page_has_10_rows_and_a))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("The Task Card (tap › on a task)")
-    BulletItem("Edit text / Convert to text", "Type the text, or turn the handwriting into text.")
-    BulletItem("Move", "To another date; Copy keeps it here too.")
-    BulletItem("Repeat", "Makes it a recurring task.")
-    BulletItem("Reminder", "A time to be reminded.")
-    BulletItem("Break Down", "Splits it into smaller tasks (AI).")
+    SectionSubheader(uiText(R.string.guide_writing_a_task))
+    BodyText(uiText(R.string.guide_write_on_a_row_with_the_pen_booxday))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Priorities")
-    BodyText("Tap a row's priority button (\"-\" when none) and pick None, A (High), B (Medium) or C (Low). A shows white on black, B in bold, C with a thin border.")
+    SectionSubheader(uiText(R.string.guide_the_task_card_tap_on_a_task))
+    BulletItem(uiText(R.string.guide_edit_text_convert_to_text), uiText(R.string.guide_type_the_text_or_turn_the_handwriting_into))
+    BulletItem(uiText(R.string.label_move), uiText(R.string.guide_to_another_date_copy_keeps_it_here_too))
+    BulletItem(uiText(R.string.label_repeat), uiText(R.string.guide_makes_it_a_recurring_task))
+    BulletItem(uiText(R.string.label_reminder), uiText(R.string.guide_a_time_to_be_reminded))
+    BulletItem(uiText(R.string.label_break_down_2), uiText(R.string.guide_splits_it_into_smaller_tasks_ai))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Done and Streak")
-    BulletPoint("Tick the checkbox: the row gets a line through it.")
-    BulletPoint("Or cross the task out, as on paper: a straight line through its middle ticks it. Undo or erase the line to untick it. An underline or the Marker doesn't count. Cross out = done in the task actions menu turns this off.")
-    BulletPoint("The flame in the calendar header counts the days in a row on which you finished a task. Tap it for your stats. On small screens it is in the Settings menu (Task streak).")
-    BulletPoint("≡ → Clear This Day's Tasks empties the task pages of the day on screen.")
+    SectionSubheader(uiText(R.string.guide_priorities))
+    BodyText(uiText(R.string.guide_tap_a_row_s_priority_button_when_none))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Start Your Day")
-    BodyText("The first time you open today's tasks, BooxDay lists the tasks from earlier days that aren't done. Move each to today, tomorrow or another day, mark it done or delete it, or move them all to today at once. Decide Later leaves them on their day; the task actions menu opens the list again (Start-the-day review).")
+    SectionSubheader(uiText(R.string.guide_done_and_streak))
+    BulletPoint(uiText(R.string.guide_tick_the_checkbox_the_row_gets_a_line))
+    BulletPoint(uiText(R.string.guide_or_cross_the_task_out_as_on_paper))
+    BulletPoint(uiText(R.string.guide_the_flame_in_the_calendar_header_counts_the))
+    BulletPoint(uiText(R.string.guide_clear_this_day_s_tasks_empties_the_task))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.guide_start_your_day))
+    BodyText(uiText(R.string.guide_the_first_time_you_open_today_s_tasks))
 
     // Task sync (Oct 2026): only in builds that have it (owner decision 36)
     if (TASK_SYNC_AVAILABLE) {
         Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-        SectionSubheader("Task Sync (Settings → Preferences)")
-        BodyText("Keeps your tasks in step with Google Tasks, Microsoft To Do or a CalDAV server (Nextcloud, Fastmail and others) on your phone. It's off until you turn it on, and it needs Cloud Sync and that account in Calendar Accounts (Outlook for Microsoft To Do).")
-        BulletPoint("What syncs: a task's words (typed, or your handwriting as read), its done mark, its day or due date, and subtasks; with a CalDAV server also its priority and its own reminder time. Ink and time estimates stay on the tablet. Google Tasks deadlines and attachments stay on your phone: Google doesn't share them with other apps.")
-        BulletPoint("With Microsoft To Do, subtasks are steps: only their words and done marks sync. Priority A is the star; B and C stay on the tablet. A task's own reminder time syncs too. Notes and attachments stay in To Do, and the Flagged email list isn't offered.")
-        BulletPoint("Tasks from your phone come to their due day; tasks with no date come to today.")
-        BulletPoint("It syncs when you open BooxDay, about 10 seconds after you stop writing, with the cloud button, and in the background on Sync frequency while the tablet is awake (on BOOX, see Data & Troubleshooting).")
-        BulletPoint("Clearing or deleting a synced task deletes it on your phone's service too; more than 20 at once waits for your OK. Ticked tasks deleted on your phone stay on the tablet.")
-        BulletPoint("iCloud can't be used: Apple doesn't share Reminders with other apps. Repeating tasks come to each day of the coming week with a CalDAV server, not with Google Tasks. With Microsoft To Do the next one comes when you tick the current one.")
+        SectionSubheader(uiText(R.string.guide_task_sync_settings_preferences))
+        BodyText(uiText(R.string.guide_keeps_your_tasks_in_step_with_google_tasks))
+        BulletPoint(uiText(R.string.guide_what_syncs_a_task_s_words_typed_or))
+        BulletPoint(uiText(R.string.guide_with_microsoft_to_do_subtasks_are_steps_only))
+        BulletPoint(uiText(R.string.guide_tasks_from_your_phone_come_to_their_due))
+        BulletPoint(uiText(R.string.guide_it_syncs_when_you_open_booxday_about_10))
+        BulletPoint(uiText(R.string.guide_clearing_or_deleting_a_synced_task_deletes_it))
+        BulletPoint(uiText(R.string.guide_icloud_can_t_be_used_apple_doesn_t))
     }
 }
 
 /** Where an iCloud or other CalDAV account's password goes (plan step 3.8). */
-private const val CALDAV_PASSWORD_HELP = "The password of an iCloud or other account stays on the tablet, encrypted, and goes only to its server."
+private val CALDAV_PASSWORD_HELP: String get() = uiText(R.string.guide_the_password_of_an_icloud_or_other_account)
 
 /** Task sync's texts show only in builds that have it (owner decision 36: release builds until Google approves). */
 private val TASK_SYNC_AVAILABLE: Boolean get() = com.boox.day.BuildConfig.TASK_SYNC_ENABLED
@@ -671,82 +672,82 @@ private val TASK_SYNC_AVAILABLE: Boolean get() = com.boox.day.BuildConfig.TASK_S
 
 @Composable
 private fun CalendarSyncContent() {
-    SectionHeader("Calendar & Sync")
+    SectionHeader(uiText(R.string.label_calendar_sync))
 
-    SectionSubtitle("Your calendars, on the tablet.")
-    BodyText("Your memos, tasks and calendar are stored on this tablet.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("Meetings")
-    BodyText("Open an event and take notes for it. Recap turns the notes into a summary, decisions and action items, which you can keep after your notes or send as a PDF. Prepare, before a meeting, shows what happened last time; only Brief Me uses your AI.")
+    SectionSubtitle(uiText(R.string.guide_your_calendars_on_the_tablet))
+    BodyText(uiText(R.string.guide_your_memos_tasks_and_calendar_are_stored_on))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Sharing to BooxDay")
-    BodyText("In another app, tap Share, then Add to BooxDay. Keep it as a note in today's Memos, or tap Find Events and Tasks to have your AI look for dates. Nothing goes to your AI unless you tap.")
+    SectionSubheader(uiText(R.string.guide_meetings))
+    BodyText(uiText(R.string.guide_open_an_event_and_take_notes_for_it))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("From Handwriting to the Calendar")
-    BodyText("In Memos, lasso what you wrote, such as \"Lunch with Sam Tue 1pm\", and tap the calendar with a plus. Your AI reads it and shows what it found. Check it, change anything, then tap Add. Nothing is added until you do, and your writing stays on the page.")
+    SectionSubheader(uiText(R.string.guide_sharing_to_booxday))
+    BodyText(uiText(R.string.guide_in_another_app_tap_share_then_add_to))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Week View")
-    BodyText("Tap Week in the day header to see the whole week and what's overdue. Tap a day to tick tasks, move them, add an event or open that day. A task due on another day shows on both days, marked Due. To write a task by hand, open the day.")
+    SectionSubheader(uiText(R.string.guide_from_handwriting_to_the_calendar))
+    BodyText(uiText(R.string.guide_in_memos_lasso_what_you_wrote_such_as))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Calendar Mode (Settings → Calendar & Sync)")
-    BulletItem("Private Mode", "Everything stays on the tablet. No account needed.")
-    BulletItem("Cloud Sync", "Also shows your Google, Outlook, iCloud and other calendars.")
+    SectionSubheader(uiText(R.string.guide_week_view))
+    BodyText(uiText(R.string.guide_tap_week_in_the_day_header_to_see))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Accounts (Settings → Calendar Accounts)")
-    BulletPoint("Add Gmail Account, Add Workspace Account, Add Outlook.com Account or Add Work/School Account.")
-    BulletPoint("On the iCloud & more tab: Add iCloud, Fastmail, Nextcloud or Other Account. These sign in with a password made for BooxDay; the form says where to make it.")
-    BulletPoint("A home server with its own security certificate asks Trust This Server? the first time.")
-    BulletPoint("Disconnect removes an account from BooxDay.")
-    BulletPoint("A new event goes to a Cloud Calendar when an account is connected. Under Save to, pick This device only to keep it out of your online calendars (with Multi-Device Sync on, your other BOOX tablets still get it).")
-    BulletPoint("Events sync from two months back to three months ahead.")
+    SectionSubheader(uiText(R.string.guide_calendar_mode_settings_calendar_sync))
+    BulletItem(uiText(R.string.label_private_mode), uiText(R.string.guide_everything_stays_on_the_tablet_no_account_needed))
+    BulletItem(uiText(R.string.label_cloud_sync), uiText(R.string.guide_also_shows_your_google_outlook_icloud_and_other))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.guide_accounts_settings_calendar_accounts))
+    BulletPoint(uiText(R.string.guide_add_gmail_account_add_workspace_account_add_outlook))
+    BulletPoint(uiText(R.string.guide_on_the_icloud_more_tab_add_icloud_fastmail))
+    BulletPoint(uiText(R.string.guide_a_home_server_with_its_own_security_certificate))
+    BulletPoint(uiText(R.string.guide_disconnect_removes_an_account_from_booxday))
+    BulletPoint(uiText(R.string.guide_a_new_event_goes_to_a_cloud_calendar))
+    BulletPoint(uiText(R.string.guide_events_sync_from_two_months_back_to_three))
     BulletPoint(
-        "BooxDay asks Google for little access to your calendar: only your events and your list of calendars." +
-            if (TASK_SYNC_AVAILABLE) " Task Sync asks Google separately for Google Tasks, and Microsoft for Microsoft To Do, only when you turn it on." else ""
+        uiText(R.string.guide_booxday_asks_google_for_little_access_to_your) +
+            if (TASK_SYNC_AVAILABLE) uiText(R.string.guide_task_sync_asks_google_separately_for_google_tasks) else ""
     )
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Sync Status")
+    SectionSubheader(uiText(R.string.label_sync_status))
     BodyText(
-        "The cloud icon in the calendar header turns while syncing and shows a number when changes wait to be sent. " +
-            (if (TASK_SYNC_AVAILABLE) "Tap it to sync now (calendars, and tasks when Task Sync is on). " else "Tap it to sync now. ") +
-            "Next to it: Syncing..., Sync failed, or the time of the last sync."
+        uiText(R.string.guide_the_cloud_icon_in_the_calendar_header_turns) +
+            (if (TASK_SYNC_AVAILABLE) uiText(R.string.guide_tap_it_to_sync_now_calendars_and_tasks) else uiText(R.string.guide_tap_it_to_sync_now)) +
+            uiText(R.string.guide_next_to_it_syncing_sync_failed_or_the)
     )
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
     // What Multi-Device Sync carries (9 Dec 2026): a reader asked whether it includes BOOX Notes,
     // Google or Outlook events and tasks from other apps. Checked against devicesync/ that day.
-    SectionSubheader("Multi-Device Sync: What Goes Where")
-    BulletItem("Copied to your other BOOX tablets", "memo pages (ink, typed text, pictures, backgrounds), tasks (handwritten and typed, ticks, dates, order, also ones that came from Google Tasks, Microsoft To Do or CalDAV), events saved as This device only, and most settings.")
-    BulletItem("Each tablet gets itself", "Google, Outlook, iCloud and other online calendars: connect them on each tablet; a memo made for an event finds that event once the account is connected there. Task Sync with a task service is also turned on per tablet.")
-    BulletItem("Stays on each tablet", "BOOX Notes, BooxDay's links to them, and files linked in a memo (the link travels, the file doesn't). Sign-ins and your OpenRouter key never leave the tablet.")
+    SectionSubheader(uiText(R.string.guide_multi_device_sync_what_goes_where))
+    BulletItem(uiText(R.string.guide_copied_to_your_other_boox_tablets), uiText(R.string.guide_memo_pages_ink_typed_text_pictures_backgrounds_tasks))
+    BulletItem(uiText(R.string.guide_each_tablet_gets_itself), uiText(R.string.guide_google_outlook_icloud_and_other_online_calendars_connect))
+    BulletItem(uiText(R.string.guide_stays_on_each_tablet), uiText(R.string.guide_boox_notes_booxday_s_links_to_them_and))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Privacy")
+    SectionSubheader(uiText(R.string.label_privacy))
     BodyText(
         if (TASK_SYNC_AVAILABLE) {
-            "Calendar sync sends and receives events. With Task Sync on (Preferences), your tasks' words, done marks and dates also sync with Google Tasks, Microsoft To Do or your CalDAV server (with To Do or a CalDAV server also priority and reminder times); handwriting ink never goes to those services. Memos never go to a calendar or task service. Multi-Device Sync, if you turn it on, copies memos and tasks to a folder in your own Google Drive, OneDrive or WebDAV for your other tablets. Cloud backup, if you turn it on, copies memos and tasks to your own Google Drive or OneDrive. " +
+            uiText(R.string.guide_calendar_sync_sends_and_receives_events_with_task) +
                 CALDAV_PASSWORD_HELP
         } else {
-            "Calendar sync sends and receives events only: memos and tasks never go to a calendar service. Multi-Device Sync, if you turn it on, copies them to a folder in your own Google Drive, OneDrive or WebDAV for your other tablets; cloud backup, if you turn it on, copies them to your own Google Drive or OneDrive. " +
+            uiText(R.string.guide_calendar_sync_sends_and_receives_events_only_memos) +
                 CALDAV_PASSWORD_HELP
         }
     )
-    BodyText("The marks on the calendar are in Key Legends.")
+    BodyText(uiText(R.string.guide_the_marks_on_the_calendar_are_in_key))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -755,30 +756,30 @@ private fun CalendarSyncContent() {
 
 @Composable
 private fun SearchContent() {
-    SectionHeader("Search")
+    SectionHeader(uiText(R.string.label_search))
 
-    SectionSubtitle("Find anything in your planner.")
-    BodyText("Tap the magnifier in the calendar header and type at least 2 characters.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("What It Finds")
-    BulletItem("Memos and Boox Notes", "The words read from your handwriting, once the pages are read (see Smart Link).")
-    BulletItem("Tasks", "Typed text, and handwriting read on the tablet.")
-    BulletItem("Events", "From your calendar accounts, and the tablet's own events.")
-    BodyText("The filters All, Memos, Tasks, Events and Notes narrow the results.")
+    SectionSubtitle(uiText(R.string.guide_find_anything_in_your_planner))
+    BodyText(uiText(R.string.guide_tap_the_magnifier_in_the_calendar_header_and))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("How It Matches")
-    BodyText("Each word you type matches the start of words, whatever the accents or capitals. Events and tasks that only contain your text inside a word are marked SIMILAR.")
+    SectionSubheader(uiText(R.string.guide_what_it_finds))
+    BulletItem(uiText(R.string.guide_memos_and_boox_notes), uiText(R.string.guide_the_words_read_from_your_handwriting_once_the))
+    BulletItem(uiText(R.string.label_tasks_2), uiText(R.string.guide_typed_text_and_handwriting_read_on_the_tablet))
+    BulletItem(uiText(R.string.label_events_2), uiText(R.string.guide_from_your_calendar_accounts_and_the_tablet_s))
+    BodyText(uiText(R.string.guide_the_filters_all_memos_tasks_events_and_notes))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Results")
-    BulletPoint("Up to 50, best matches first, then the newest.")
-    BulletPoint("Memo and Boox Notes results show their topic and word count.")
-    BulletPoint("Tap a result to go to its day. A task opens; a Boox Notes result opens the note.")
+    SectionSubheader(uiText(R.string.guide_how_it_matches))
+    BodyText(uiText(R.string.guide_each_word_you_type_matches_the_start_of))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.guide_results))
+    BulletPoint(uiText(R.string.guide_up_to_50_best_matches_first_then_the))
+    BulletPoint(uiText(R.string.guide_memo_and_boox_notes_results_show_their_topic))
+    BulletPoint(uiText(R.string.guide_tap_a_result_to_go_to_its_day))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -787,43 +788,43 @@ private fun SearchContent() {
 
 @Composable
 private fun AiFeaturesContent() {
-    SectionHeader("AI Features")
+    SectionHeader(uiText(R.string.label_ai_features))
 
-    SectionSubtitle("Optional, on your own OpenRouter account.")
-    BodyText("AI features run on your own OpenRouter account, so OpenRouter bills you, not BooxDay. Without credit on the account, BooxDay uses free models, which OpenRouter limits to a number of requests a day.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("Setting Up (Settings → AI Settings)")
-    BulletItem("Connect OpenRouter", "BooxDay explains OpenRouter, then opens it in the browser: sign in or create an account, tap Authorize, then Open BooxDay. BooxDay saves the key and says \"AI is on\". Have a key already? Tap I already have a key and paste it.")
-    BulletItem("Paying for AI", "Signing up is free. Free models need no credit but allow 50 requests a day (1,000 a day once you have bought \$10 of credit), and are often busy. Other models use credit you add on OpenRouter (openrouter.ai/settings/credits) by card, AliPay or USDC, from \$5. A key can have a spending limit.")
-    BulletItem("AI Features", "The switch for voice input, the AI tools and reading pages for search. With it off, none of your data goes to OpenRouter.")
-    BulletItem("AI Models", "The model for each job: Reading handwriting, Voice, Writing and summaries, Planning and suggestions, Search indexing. If a model fails, BooxDay's choice answers.")
-    BulletItem("AI options", "How many Smart Suggestions (Fewer, Normal or More), Vacation mode for lighter plans and suggestions while you're away, and switches for health and social ideas. Smart Suggestions, Optimize My Day and Sort by Priority follow them.")
+    SectionSubtitle(uiText(R.string.guide_optional_on_your_own_openrouter_account))
+    BodyText(uiText(R.string.guide_ai_features_run_on_your_own_openrouter_account))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("AI Tools in Memos")
-    BulletItem("Voice to Text", "Dictate; BooxDay adds punctuation and capitals, and lists where they are clear.")
-    BulletItem("Recognize Handwriting", "Reads the page's ink: copy the text, replace the handwriting with it, or place it below.")
-    BulletItem("Summarize and Translate", "The current page or all pages of the day.")
-    BulletItem("Convert Memo to Tasks", "Finds tasks in your notes; tick the ones to add.")
+    SectionSubheader(uiText(R.string.guide_setting_up_settings_ai_settings))
+    BulletItem(uiText(R.string.label_connect_openrouter), uiText(R.string.guide_booxday_explains_openrouter_then_opens_it_in_the))
+    BulletItem(uiText(R.string.guide_paying_for_ai), uiText(R.string.guide_signing_up_is_free_free_models_need_no))
+    BulletItem(uiText(R.string.label_ai_features), uiText(R.string.guide_the_switch_for_voice_input_the_ai_tools))
+    BulletItem(uiText(R.string.label_ai_models), uiText(R.string.guide_the_model_for_each_job_reading_handwriting_voice))
+    BulletItem(uiText(R.string.label_ai_options), uiText(R.string.guide_how_many_smart_suggestions_fewer_normal_or_more))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Task AI")
-    BulletItem("Optimize My Day", "Proposes changes to your day, such as moving a task or blocking time. Nothing changes until you tap a proposal's button; Skip leaves it.")
-    BulletItem("Smart Suggestions", "Task ideas from your calendar, recent tasks and memos. Add the ones you want, or all with Add All.")
-    BulletItem("Sort by Priority", "Orders this page or the whole day by importance, on the tablet. Check the order, then tap Apply Order.")
-    BulletItem("Break Down Task", "Splits a big task into smaller ones.")
-    BulletItem("Daily Summary", "What you finished today; move unfinished tasks to tomorrow one by one.")
-    BulletItem("Weekly Summary", "The week's totals, your best and toughest days, tasks left undone several times, and insights.")
+    SectionSubheader(uiText(R.string.guide_ai_tools_in_memos))
+    BulletItem(uiText(R.string.writing_voice_to_text), uiText(R.string.guide_dictate_booxday_adds_punctuation_and_capitals_and_lists))
+    BulletItem(uiText(R.string.guide_recognize_handwriting), uiText(R.string.guide_reads_the_page_s_ink_copy_the_text))
+    BulletItem(uiText(R.string.guide_summarize_and_translate), uiText(R.string.guide_the_current_page_or_all_pages_of_the))
+    BulletItem(uiText(R.string.guide_convert_memo_to_tasks), uiText(R.string.guide_finds_tasks_in_your_notes_tick_the_ones))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("How the AI Works")
-    BodyText("When you use an AI feature, only what it needs (page images, memo text, your tasks and events, or a voice clip) is sent to OpenRouter and the company that runs the model. BooxDay has no server of its own. Some free models may keep what they are sent. The AI doesn't learn from your use: each request carries what it needs, plus your AI options.")
-    BodyText("The first time you use Optimize My Day, Daily Summary, Weekly Summary or Smart Suggestions, BooxDay tells you which calendar details it sends to OpenRouter, and how to keep them private: paid models (AI Settings → AI Models) and Zero Data Retention in your OpenRouter account's privacy settings. Free models keep working.")
+    SectionSubheader(uiText(R.string.guide_task_ai))
+    BulletItem(uiText(R.string.writing_optimize_my_day), uiText(R.string.guide_proposes_changes_to_your_day_such_as_moving))
+    BulletItem(uiText(R.string.label_smart_suggestions), uiText(R.string.guide_task_ideas_from_your_calendar_recent_tasks_and))
+    BulletItem(uiText(R.string.writing_sort_by_priority), uiText(R.string.guide_orders_this_page_or_the_whole_day_by))
+    BulletItem(uiText(R.string.writing_break_down_task), uiText(R.string.guide_splits_a_big_task_into_smaller_ones))
+    BulletItem(uiText(R.string.label_daily_summary), uiText(R.string.guide_what_you_finished_today_move_unfinished_tasks_to))
+    BulletItem(uiText(R.string.label_weekly_summary), uiText(R.string.guide_the_week_s_totals_your_best_and_toughest))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.guide_how_the_ai_works))
+    BodyText(uiText(R.string.guide_when_you_use_an_ai_feature_only_what))
+    BodyText(uiText(R.string.guide_the_first_time_you_use_optimize_my_day))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingLarge))
 }
@@ -834,38 +835,38 @@ private fun AiFeaturesContent() {
 
 @Composable
 private fun SmartLinkContent() {
-    SectionHeader("Smart Link")
+    SectionHeader(uiText(R.string.guide_smart_link))
 
-    SectionSubtitle("Your Boox notes, linked to your events.")
-    BodyText("BooxDay reads the notes you write in the Boox Notes app and suggests which calendar event each one belongs to.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("Setting Up (Settings → BOOX Notes & Search)")
-    BulletPoint("Boox Notes Setup has three steps: let BooxDay see your notes (Open Android Settings), connect a calendar, and, if you like, read your handwriting.")
-    BulletPoint("The Handwriting Search tab in Settings → BOOX Notes & Search reads memos, tasks and Boox Notes so you can search them. It needs an OpenRouter key and AI Features on; up to 1,000 pages a month are read. Linking notes by hand works without them.")
+    SectionSubtitle(uiText(R.string.guide_your_boox_notes_linked_to_your_events))
+    BodyText(uiText(R.string.guide_booxday_reads_the_notes_you_write_in_the))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Using It")
-    BulletPoint("Open Boox Notes with the B in the day header, or with the B on the Memos toolbar.")
-    BulletPoint("Tap a note to see its pages and link it to an event. Open in Notes App takes you to BOOX's own app.")
-    BulletPoint("Review Suggestions shows each note with its likely event, one at a time: Link it, Reject it, or Decide Later. List shows them all, and Link All Likely… links the likely ones at once. Every change can be undone.")
-    BulletPoint("New notes may link themselves when the match is strong. The note then says Linked automatically.")
-    BulletPoint("The More button has Check for New Notes and Boox Notes Setup.")
-    BulletPoint("An event's details show its notes, with Link a Note… and Write a New Note.")
+    SectionSubheader(uiText(R.string.guide_setting_up_settings_boox_notes_search))
+    BulletPoint(uiText(R.string.guide_boox_notes_setup_has_three_steps_let_booxday))
+    BulletPoint(uiText(R.string.guide_the_handwriting_search_tab_in_settings_boox_notes))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Tips")
-    BulletPoint("Names and topics in a note's title help Smart Link.")
-    BulletPoint("A date in the title sets the note's day.")
-    BulletPoint("Action items: in a calendar event's Meeting notes, it lists the to-do lines in that day's memos, read on the tablet (English).")
+    SectionSubheader(uiText(R.string.guide_using_it))
+    BulletPoint(uiText(R.string.guide_open_boox_notes_with_the_b_in_the))
+    BulletPoint(uiText(R.string.guide_tap_a_note_to_see_its_pages_and))
+    BulletPoint(uiText(R.string.guide_review_suggestions_shows_each_note_with_its_likely))
+    BulletPoint(uiText(R.string.guide_new_notes_may_link_themselves_when_the_match))
+    BulletPoint(uiText(R.string.guide_the_more_button_has_check_for_new_notes))
+    BulletPoint(uiText(R.string.guide_an_event_s_details_show_its_notes_with))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Privacy")
-    BodyText("Finding topics and linking notes to events run on the tablet. Only reading the pages uses AI: while AI Features and Settings → BOOX Notes & Search → Handwriting Search → Read my handwriting are on, memo and Boox Notes pages are sent to OpenRouter, on your own account, and only to providers that keep no copy. With either off, no pages are sent.")
+    SectionSubheader(uiText(R.string.guide_tips))
+    BulletPoint(uiText(R.string.guide_names_and_topics_in_a_note_s_title))
+    BulletPoint(uiText(R.string.guide_a_date_in_the_title_sets_the_note))
+    BulletPoint(uiText(R.string.guide_action_items_in_a_calendar_event_s_meeting))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.label_privacy))
+    BodyText(uiText(R.string.guide_finding_topics_and_linking_notes_to_events_run))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingLarge))
 }
@@ -876,49 +877,49 @@ private fun SmartLinkContent() {
 
 @Composable
 private fun VoiceInputContent() {
-    SectionHeader("Voice Input")
+    SectionHeader(uiText(R.string.guide_voice_input))
 
-    SectionSubtitle("Speak instead of writing.")
-    BodyText("Voice needs AI Features turned on (Settings → AI Settings).")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("Where")
-    BulletItem("Voice to Text", "The AI button in Memos: dictate a note.")
-    BulletItem("Voice events", "The microphone in the calendar header, or in a new event: describe it, for example \"Meeting with Sarah tomorrow at 2pm\".")
-    BodyText("Recording stops by itself a few seconds after you stop speaking.")
+    SectionSubtitle(uiText(R.string.guide_speak_instead_of_writing))
+    BodyText(uiText(R.string.guide_voice_needs_ai_features_turned_on_settings_ai))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Two Ways to Turn Voice into Text")
-    BulletItem("Google Speech Recognition", "Free, with no key or credit. Used whenever the tablet has Google's speech recognition: from the Google Search app, or Google's speech services that some BOOX tablets come with.")
-    BulletItem("AI on OpenRouter", "Only for tablets without Google's speech recognition. Runs on your own OpenRouter account, with the Voice model from AI Settings → AI Models; Settings → Voice-to-Text shows which one.")
+    SectionSubheader(uiText(R.string.guide_where))
+    BulletItem(uiText(R.string.writing_voice_to_text), uiText(R.string.guide_the_ai_button_in_memos_dictate_a_note))
+    BulletItem(uiText(R.string.guide_voice_events), uiText(R.string.guide_the_microphone_in_the_calendar_header_or_in))
+    BodyText(uiText(R.string.guide_recording_stops_by_itself_a_few_seconds_after))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Troubleshooting")
+    SectionSubheader(uiText(R.string.guide_two_ways_to_turn_voice_into_text))
+    BulletItem(uiText(R.string.guide_google_speech_recognition), uiText(R.string.guide_free_with_no_key_or_credit_used_whenever))
+    BulletItem(uiText(R.string.guide_ai_on_openrouter), uiText(R.string.guide_only_for_tablets_without_google_s_speech_recognition))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.guide_troubleshooting))
 
     TroubleshootingItem(
-        problem = "Voice not working?",
-        solution = "Check the microphone permission in Android Settings → Apps → BooxDay → Permissions."
+        problem = uiText(R.string.guide_voice_not_working),
+        solution = uiText(R.string.guide_check_the_microphone_permission_in_android_settings_apps)
     )
 
     TroubleshootingItem(
-        problem = "AI voice not working?",
-        solution = "AI on OpenRouter needs an OpenRouter key and AI Features turned on (Settings → AI Settings). Or install the Google Search app for free speech to text."
+        problem = uiText(R.string.guide_ai_voice_not_working),
+        solution = uiText(R.string.guide_ai_on_openrouter_needs_an_openrouter_key_and)
     )
 
     TroubleshootingItem(
-        problem = "Speech not recognized?",
-        solution = "Speak closer to the microphone. Reduce background noise. Try speaking more slowly."
+        problem = uiText(R.string.guide_speech_not_recognized),
+        solution = uiText(R.string.guide_speak_closer_to_the_microphone_reduce_background_noise)
     )
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Privacy & Data")
-    BulletPoint("Google Speech: Google's speech service on the tablet. Google may process the audio on its servers.")
-    BulletPoint("AI on OpenRouter: the audio clip goes to OpenRouter, on your own account, and to the company that runs the model.")
-    BodyText("BooxDay keeps no recordings: the audio is held in memory only until it is turned into text.")
+    SectionSubheader(uiText(R.string.guide_privacy_data))
+    BulletPoint(uiText(R.string.guide_google_speech_google_s_speech_service_on_the))
+    BulletPoint(uiText(R.string.guide_ai_on_openrouter_the_audio_clip_goes_to))
+    BodyText(uiText(R.string.guide_booxday_keeps_no_recordings_the_audio_is_held))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -927,31 +928,31 @@ private fun VoiceInputContent() {
 
 @Composable
 private fun EInkOptimizationContent() {
-    SectionHeader("E-Ink & Sleep Screen")
+    SectionHeader(uiText(R.string.guide_e_ink_sleep_screen))
 
-    SectionSubtitle("Built for your Boox tablet.")
-    BodyText("BooxDay uses no animations and shows meaning in black and white only, which stays sharp in every refresh mode.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("Screen Refresh")
-    BodyText("If traces of earlier screens remain (ghosting), tap ≡ → Screen Refresh for a full refresh.")
+    SectionSubtitle(uiText(R.string.guide_built_for_your_boox_tablet))
+    BodyText(uiText(R.string.guide_booxday_uses_no_animations_and_shows_meaning_in))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("My Day on Your Home Screen")
-    BodyText("A widget with today's events and tasks. On My Day Tall and Wide, tick a task from its box; a ticked task stays in view, struck through, while there's room, and tapping its box again unticks it. My Day Small (the one on 6 and 7 inch tablets) shows the next events and how many tasks are left. To add it: hold an empty spot on the Boox home screen, tap Widgets, then pick My Day under BooxDay (near the end of the list). Preferences shows whether it's on your home screen.")
+    SectionSubheader(uiText(R.string.label_screen_refresh))
+    BodyText(uiText(R.string.guide_if_traces_of_earlier_screens_remain_ghosting_tap))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("My Day on Your Sleep Screen")
-    BodyText("Shows your day when you press the power button and the tablet sleeps, not when it's turned off (then Boox shows its own power-off image). Turn it on in Preferences (Boox tablets only; off at first), then choose what it shows: the month calendar, events, tasks and, on larger tablets, the memo page. The card says when the picture was last sent to Boox. It replaces your Boox sleep screen, and Boox doesn't let apps read that, so BooxDay asks for an image to go back to when you turn it off. Without one, Boox shows its own image.")
+    SectionSubheader(uiText(R.string.guide_my_day_on_your_home_screen))
+    BodyText(uiText(R.string.guide_a_widget_with_today_s_events_and_tasks))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Display Tips")
-    BulletPoint("Use the pen to write and your finger to tap and select.")
-    BulletPoint("Fewer quick gestures mean fewer screen refreshes.")
+    SectionSubheader(uiText(R.string.guide_my_day_on_your_sleep_screen))
+    BodyText(uiText(R.string.guide_shows_your_day_when_you_press_the_power))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.guide_display_tips))
+    BulletPoint(uiText(R.string.guide_use_the_pen_to_write_and_your_finger))
+    BulletPoint(uiText(R.string.guide_fewer_quick_gestures_mean_fewer_screen_refreshes))
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -960,56 +961,56 @@ private fun EInkOptimizationContent() {
 
 @Composable
 private fun TroubleshootingContent() {
-    SectionHeader("Data & Troubleshooting")
+    SectionHeader(uiText(R.string.guide_data_troubleshooting))
 
-    SectionSubtitle("Your data, updates and fixes.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("Backup (Settings → Data & Backup)")
-    BodyText("Your data is kept in BooxDay's private storage on the tablet. Create Backup saves a copy to Google Drive, OneDrive (in Apps › BooxDay) or Device Storage (Downloads or an SD card); Restore Backup brings one back. Cloud backup can also run by itself (Auto Backup), to one cloud at a time.")
+    SectionSubtitle(uiText(R.string.guide_your_data_updates_and_fixes))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Daily Notes (Markdown)")
-    BodyText("Turn it on in Preferences: each day's events, tasks and memo text go into a Markdown file in Documents/BooxDay/Daily Notes, or a folder you choose, for other notes apps. Text you add outside BooxDay's part of the file is kept.")
+    SectionSubheader(uiText(R.string.guide_backup_settings_data_backup))
+    BodyText(uiText(R.string.guide_your_data_is_kept_in_booxday_s_private))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Updates")
-    BodyText("A while after it starts, BooxDay checks for a new version: Update Now installs it, Not Now asks again the next day. You can also check in Settings → About → Check for Updates. After an update, What's new shows once.")
+    SectionSubheader(uiText(R.string.guide_daily_notes_markdown))
+    BodyText(uiText(R.string.guide_turn_it_on_in_preferences_each_day_s))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("If BooxDay Closes Unexpectedly")
-    BodyText("At the next start, \"BooxDay closed unexpectedly\" offers Copy Report and Report on GitHub. Email addresses in the report are shortened.")
+    SectionSubheader(uiText(R.string.guide_updates))
+    BodyText(uiText(R.string.guide_a_while_after_it_starts_booxday_checks_for))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.guide_if_booxday_closes_unexpectedly))
+    BodyText(uiText(R.string.guide_at_the_next_start_booxday_closed_unexpectedly_offers))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
     TroubleshootingItem(
-        problem = "Pen not writing?",
-        solution = "Close any open popup or menu: the pen doesn't write while one is open. If it still doesn't write, close BooxDay and open it again."
+        problem = uiText(R.string.guide_pen_not_writing),
+        solution = uiText(R.string.guide_close_any_open_popup_or_menu_the_pen)
     )
 
     TroubleshootingItem(
-        problem = "Sync failed?",
-        solution = "Check the Wi-Fi. If it keeps failing, go to Settings → Calendar Accounts, tap Disconnect, then add the account again."
+        problem = uiText(R.string.guide_sync_failed),
+        solution = uiText(R.string.guide_check_the_wi_fi_if_it_keeps_failing)
     )
 
     // BOOX freezing (Nov 2026, owner decision 73)
     TroubleshootingItem(
-        problem = "Reminders missing, or nothing syncs while BooxDay is closed?",
-        solution = "BOOX freezes apps it thinks you're done with, and a frozen BooxDay can't remind you or sync. Open Apps, tap the snowflake at the top and switch BooxDay off. Leave BooxDay with Home, not the ✕ in Recents. While the tablet sleeps, BOOX turns Wi-Fi off, so syncing waits until it wakes."
+        problem = uiText(R.string.guide_reminders_missing_or_nothing_syncs_while_booxday_is),
+        solution = uiText(R.string.guide_boox_freezes_apps_it_thinks_you_re_done)
     )
 
     TroubleshootingItem(
-        problem = "Can't find an export?",
-        solution = "Look in Documents/BooxDay/Calendar, in the folder of that month, or in the folder you picked with Change. The message after an export names the folder, and its Share button sends the file to another app."
+        problem = uiText(R.string.guide_can_t_find_an_export),
+        solution = uiText(R.string.guide_look_in_documents_booxday_calendar_in_the_folder)
     )
 
     TroubleshootingItem(
-        problem = "Screen showing artifacts?",
-        solution = "Tap ≡ → Screen Refresh."
+        problem = uiText(R.string.guide_screen_showing_artifacts),
+        solution = uiText(R.string.guide_tap_screen_refresh)
     )
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingLarge))
@@ -1022,39 +1023,39 @@ private fun TroubleshootingContent() {
 
 @Composable
 private fun SupportContent() {
-    SectionHeader("Support BooxDay")
+    SectionHeader(uiText(R.string.label_support_booxday))
 
-    SectionSubtitle("For the price of a cup of coffee, you help keep the best calendar for BOOX growing.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("Why BooxDay Is Free")
-    BodyText("BooxDay has no ads, no subscription and nothing to unlock. It's open source and made by one person, for people who plan their days on a BOOX.")
+    SectionSubtitle(uiText(R.string.guide_for_the_price_of_a_cup_of_coffee))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("How a Coffee Helps")
-    BulletPoint("Time for new features, like the ones in each update")
-    BulletPoint("Fixes for new BOOX tablets and firmware updates")
-    BulletPoint("Fixes for the bugs you report")
-    BulletPoint("The OpenRouter credit used to test BooxDay's AI")
+    SectionSubheader(uiText(R.string.guide_why_booxday_is_free))
+    BodyText(uiText(R.string.guide_booxday_has_no_ads_no_subscription_and_nothing))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("How to Buy Me a Coffee")
-    BodyText("Tap Buy Me a Coffee to open the page in your browser, or scan the code with your phone and pay there. Any amount helps.")
-    WebsiteLink("Buy Me a Coffee", ProjectInfo.SUPPORT_URL)
+    SectionSubheader(uiText(R.string.guide_how_a_coffee_helps))
+    BulletPoint(uiText(R.string.guide_time_for_new_features_like_the_ones_in))
+    BulletPoint(uiText(R.string.guide_fixes_for_new_boox_tablets_and_firmware_updates))
+    BulletPoint(uiText(R.string.guide_fixes_for_the_bugs_you_report))
+    BulletPoint(uiText(R.string.guide_the_openrouter_credit_used_to_test_booxday_s))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.guide_how_to_buy_me_a_coffee))
+    BodyText(uiText(R.string.guide_tap_buy_me_a_coffee_to_open_the))
+    WebsiteLink(uiText(R.string.guide_buy_me_a_coffee), ProjectInfo.SUPPORT_URL)
     Image(
         painter = painterResource(id = R.drawable.support_qr),
-        contentDescription = "QR code for ${ProjectInfo.SUPPORT_URL}",
+        contentDescription = uiText(R.string.dialog_qr_code_for, ProjectInfo.SUPPORT_URL),
         modifier = Modifier.size(132.dp)
     )
-    BodyText("It's never required: BooxDay stays free for everyone, with or without a coffee.")
+    BodyText(uiText(R.string.guide_it_s_never_required_booxday_stays_free_for))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Other Ways to Help")
-    BodyText("Tell a friend with a BOOX about BooxDay, or report a bug or an idea on GitHub (Settings → About → Report a Bug).")
+    SectionSubheader(uiText(R.string.guide_other_ways_to_help))
+    BodyText(uiText(R.string.guide_tell_a_friend_with_a_boox_about_booxday))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingLarge))
 }
@@ -1189,54 +1190,54 @@ private fun TroubleshootingItem(problem: String, solution: String) {
 
 @Composable
 private fun KeyLegendsContent() {
-    SectionHeader("Key Legends")
+    SectionHeader(uiText(R.string.guide_key_legends))
 
-    SectionSubtitle("What the marks mean.")
-
-    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
-
-    SectionSubheader("Calendar")
-    LegendItem("Small black mark", "Under the number: the day has events")
-    LegendItem("B in a circle", "Top corner: the day has Boox Notes")
-    LegendItem("Black ring", "Today")
-    LegendItem("White on black", "The day you picked")
+    SectionSubtitle(uiText(R.string.guide_what_the_marks_mean))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Day Header (above the tabs)")
-    LegendItem("Note icon", "The day has memos")
-    LegendItem("Check icon", "The day has tasks")
-    LegendItem("B", "The day has Boox Notes; tap it to open them")
+    SectionSubheader(uiText(R.string.label_calendar))
+    LegendItem(uiText(R.string.guide_small_black_mark), uiText(R.string.guide_under_the_number_the_day_has_events))
+    LegendItem(uiText(R.string.guide_b_in_a_circle), uiText(R.string.guide_top_corner_the_day_has_boox_notes))
+    LegendItem(uiText(R.string.guide_black_ring), uiText(R.string.label_today))
+    LegendItem(uiText(R.string.guide_white_on_black), uiText(R.string.guide_the_day_you_picked))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Events")
-    LegendItem("B badge", "Linked Boox Notes; a number when there are 2 or more")
-    LegendItem("Dot on the B", "A linked note may need a look")
-    LegendItem("Camera icon", "Online meeting (Zoom, Teams, Meet and others)")
-    LegendItem("Lock", "Read-only event")
-    LegendItem("Day 2/3", "One day of an event that spans several days")
+    SectionSubheader(uiText(R.string.guide_day_header_above_the_tabs))
+    LegendItem(uiText(R.string.guide_note_icon), uiText(R.string.guide_the_day_has_memos))
+    LegendItem(uiText(R.string.guide_check_icon), uiText(R.string.guide_the_day_has_tasks))
+    LegendItem("B", uiText(R.string.guide_the_day_has_boox_notes_tap_it_to))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Tasks")
-    LegendItem("Filled checkbox", "Task done; its row gets a line through it")
-    LegendItem("A, B, C or -", "Priority: High, Medium, Low or none")
-    LegendItem("Circular arrows", "A recurring task")
-    LegendItem("Flame", "In the calendar header: your task streak")
+    SectionSubheader(uiText(R.string.label_events_2))
+    LegendItem(uiText(R.string.guide_b_badge), uiText(R.string.guide_linked_boox_notes_a_number_when_there_are))
+    LegendItem(uiText(R.string.guide_dot_on_the_b), uiText(R.string.guide_a_linked_note_may_need_a_look))
+    LegendItem(uiText(R.string.guide_camera_icon), uiText(R.string.guide_online_meeting_zoom_teams_meet_and_others))
+    LegendItem(uiText(R.string.guide_lock), uiText(R.string.guide_read_only_event))
+    LegendItem(uiText(R.string.guide_day_2_3), uiText(R.string.guide_one_day_of_an_event_that_spans_several))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Settings")
-    LegendItem("Number on the gear", "How many things in Settings need you, such as reminders blocked by Android or a calendar account to reconnect")
-    LegendItem("Dot in the menu", "The setting that needs you, with the reason under its name")
+    SectionSubheader(uiText(R.string.label_tasks_2))
+    LegendItem(uiText(R.string.guide_filled_checkbox), uiText(R.string.guide_task_done_its_row_gets_a_line_through))
+    LegendItem(uiText(R.string.guide_a_b_c_or), uiText(R.string.guide_priority_high_medium_low_or_none))
+    LegendItem(uiText(R.string.guide_circular_arrows), uiText(R.string.guide_a_recurring_task))
+    LegendItem(uiText(R.string.guide_flame), uiText(R.string.guide_in_the_calendar_header_your_task_streak))
 
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
-    SectionSubheader("Boox Notes")
-    LegendItem("Link icon", "Linked; the event's title follows")
-    LegendItem("Star", "A suggested link")
-    LegendItem("Not Linked", "In All notes: shows notes without a link")
+    SectionSubheader(uiText(R.string.label_settings))
+    LegendItem(uiText(R.string.guide_number_on_the_gear), uiText(R.string.guide_how_many_things_in_settings_need_you_such))
+    LegendItem(uiText(R.string.guide_dot_in_the_menu), uiText(R.string.guide_the_setting_that_needs_you_with_the_reason))
+
+    Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
+
+    SectionSubheader(uiText(R.string.label_boox_notes))
+    LegendItem(uiText(R.string.guide_link_icon), uiText(R.string.guide_linked_the_event_s_title_follows))
+    LegendItem(uiText(R.string.guide_star), uiText(R.string.guide_a_suggested_link))
+    LegendItem(uiText(R.string.label_not_linked_2), uiText(R.string.guide_in_all_notes_shows_notes_without_a_link))
 }
 
 @Composable
@@ -1286,7 +1287,7 @@ private fun WebsiteLink(label: String, url: String) {
         )
         Icon(
             imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-            contentDescription = "Open link",
+            contentDescription = uiText(R.string.label_open_link),
             tint = EInkTheme.Colors.gray,
             modifier = Modifier.size(14.dp)
         )

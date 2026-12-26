@@ -1,5 +1,7 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.Button
@@ -65,7 +67,7 @@ fun TextStyleDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Text Style",
+                        uiText(R.string.label_text_style),
                         fontWeight = FontWeight.Bold,
                         fontSize = EInkTheme.PopupPanel.titleFontSize,
                         color = EInkTheme.PopupPanel.titleColor
@@ -78,7 +80,7 @@ fun TextStyleDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = uiText(R.string.label_close),
                             tint = EInkTheme.Colors.primary,
                             modifier = Modifier.size(EInkTheme.Global.iconSize)
                         )
@@ -88,7 +90,7 @@ fun TextStyleDialog(
                 Spacer(Modifier.height(EInkTheme.Global.spacingLarge))
 
                 // Font size slider
-                Text("Font Size", fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.gray)
+                Text(uiText(R.string.label_font_size_2), fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.gray)
                 Spacer(Modifier.height(EInkTheme.Global.spacingSmall))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Slider(
@@ -113,23 +115,23 @@ fun TextStyleDialog(
                 Spacer(Modifier.height(EInkTheme.Global.spacingLarge))
 
                 // Font family buttons
-                Text("Font", fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.gray)
+                Text(uiText(R.string.label_font), fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.gray)
                 Spacer(Modifier.height(EInkTheme.Global.spacing))
                 Row(horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
                     FontFamilyButton(
-                        label = "Sans",
+                        label = uiText(R.string.label_sans),
                         value = "sans-serif",
                         selected = fontFamily,
                         onClick = { fontFamily = it }
                     )
                     FontFamilyButton(
-                        label = "Serif",
+                        label = uiText(R.string.label_serif),
                         value = "serif",
                         selected = fontFamily,
                         onClick = { fontFamily = it }
                     )
                     FontFamilyButton(
-                        label = "Mono",
+                        label = uiText(R.string.label_mono),
                         value = "monospace",
                         selected = fontFamily,
                         onClick = { fontFamily = it }
@@ -139,19 +141,19 @@ fun TextStyleDialog(
                 Spacer(Modifier.height(EInkTheme.Global.spacingLarge))
 
                 // Style toggles (Bold, Italic)
-                Text("Style", fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.gray)
+                Text(uiText(R.string.label_style), fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.gray)
                 Spacer(Modifier.height(EInkTheme.Global.spacing))
                 Row(horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
                     StyleToggleButton(
                         symbol = "B",
-                        description = "Bold",
+                        description = uiText(R.string.label_bold),
                         selected = isBold,
                         useBoldStyle = true,
                         onClick = { isBold = !isBold }
                     )
                     StyleToggleButton(
                         symbol = "I",
-                        description = "Italic",
+                        description = uiText(R.string.label_italic),
                         selected = isItalic,
                         useItalicStyle = true,
                         onClick = { isItalic = !isItalic }
@@ -161,7 +163,7 @@ fun TextStyleDialog(
                 Spacer(Modifier.height(EInkTheme.Global.spacingLarge))
 
                 // Alignment buttons
-                Text("Alignment", fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.gray)
+                Text(uiText(R.string.label_alignment), fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.gray)
                 Spacer(Modifier.height(EInkTheme.Global.spacing))
                 Row(horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
                     AlignmentButton(
@@ -197,7 +199,7 @@ fun TextStyleDialog(
                         border = BorderStroke(EInkTheme.Global.borderWidth, EInkTheme.Colors.primary),
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
-                        Text("Cancel")
+                        Text(uiText(R.string.label_cancel))
                     }
                     Spacer(Modifier.width(EInkTheme.Global.spacing))
                     Button(
@@ -218,7 +220,7 @@ fun TextStyleDialog(
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius),
                         elevation = ButtonDefaults.elevation(0.dp)
                     ) {
-                        Text("Apply")
+                        Text(uiText(R.string.label_apply_2))
                     }
                 }
             }

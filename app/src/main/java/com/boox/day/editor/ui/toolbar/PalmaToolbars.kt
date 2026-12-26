@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.ui.views.EditorTab
@@ -99,13 +101,13 @@ internal fun PalmaAllTopToolbar(
                 verticalAlignment = Alignment.Bottom
             ) {
                 PalmaSheetTab(
-                    label = "Memos",
+                    label = uiText(R.string.label_memos_2),
                     pageCount = memosPageCount,
                     isSelected = currentTab == EditorTab.Memos,
                     onClick = onSelectMemos
                 )
                 PalmaSheetTab(
-                    label = "Tasks",
+                    label = uiText(R.string.label_tasks_2),
                     pageCount = tasksPageCount,
                     isSelected = currentTab == EditorTab.Tasks,
                     onClick = onSelectTasks

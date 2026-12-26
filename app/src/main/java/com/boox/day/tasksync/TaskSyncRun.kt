@@ -1,6 +1,8 @@
 package com.boox.day.tasksync
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.AppDatabase
@@ -58,16 +60,16 @@ internal object TaskSyncRun {
     private suspend fun moveNow(app: Context, taskId: String, listId: String): String {
         val target = TaskSync.target(app)
         if (!TaskSync.isOn(app) || target == null || workerAppSettings(app).syncMode != AppSettings.SyncMode.HYBRID) {
-            return "Task Sync is off, so the task stays where it is."
+            return uiText(R.string.message_task_sync_is_off_so_the_task_stays)
         }
         val db = AppDatabase.getDatabase(app)
         val provider = target.provider
         val email = target.accountEmail
         val server = target.serverUrl
         val lists = db.taskSyncDao().getListsFor(provider, email, server)
-        val name = lists.firstOrNull { it.listId == listId }?.title ?: return "That list isn't synced any more."
+        val name = lists.firstOrNull { it.listId == listId }?.title ?: return uiText(R.string.message_that_list_isn_t_synced_any_more)
         val from = db.taskSyncDao().getLink(taskId)?.listId?.let { id -> lists.firstOrNull { it.listId == id }?.title }
-        val stays = from?.let { "It stays in $it." } ?: "It stays where it is."
+        val stays = from?.let { uiText(R.string.message_it_stays_in, it) } ?: uiText(R.string.message_it_stays_where_it_is)
         return try {
             val service = target.service(app)
             if (db.taskSyncDao().getLink(taskId) == null) {
@@ -76,26 +78,26 @@ internal object TaskSyncRun {
                     createMarks = CreateMarks(TaskSync.prefs(app), provider, email, server)
                 )
                 val sent = TaskSyncSender(db, service, merger, email, server, prefs = TaskSync.prefs(app)).sendNewTo(taskId, listId)
-                if (sent) "Moved to $name." else "The words of this task aren't read yet. Try again in a moment."
+                if (sent) uiText(R.string.label_moved_to, name) else uiText(R.string.message_the_words_of_this_task_aren_t_read)
             } else when (TaskSyncListMover(db, service, email, server).move(taskId, listId)) {
-                TaskSyncListMover.Outcome.MOVED, TaskSyncListMover.Outcome.ALREADY_THERE -> "Moved to $name."
+                TaskSyncListMover.Outcome.MOVED, TaskSyncListMover.Outcome.ALREADY_THERE -> uiText(R.string.label_moved_to, name)
                 // To Do: BooxDay copies a task to move it, which a repeat or an attachment wouldn't survive (owner decision 83)
                 TaskSyncListMover.Outcome.REFUSED ->
-                    if (target.isMicrosoft) "Repeating tasks and tasks with files attached stay in their To Do list. $stays"
-                    else "${target.shortName} doesn't move repeating tasks to another list. $stays"
-                TaskSyncListMover.Outcome.SUBTASK -> "A subtask moves with its main task."
-                TaskSyncListMover.Outcome.NOT_SYNCED -> "This task isn't synced with ${target.serviceName}."
+                    if (target.isMicrosoft) uiText(R.string.message_repeating_tasks_and_tasks_with_files_attached_stay, stays)
+                    else uiText(R.string.message_doesn_t_move_repeating_tasks_to_another_list, target.shortName, stays)
+                TaskSyncListMover.Outcome.SUBTASK -> uiText(R.string.message_a_subtask_moves_with_its_main_task)
+                TaskSyncListMover.Outcome.NOT_SYNCED -> uiText(R.string.message_this_task_isn_t_synced_with, target.serviceName)
             }
         } catch (e: TaskSyncServiceException.Offline) {
-            "No connection to ${target.shortName}. $stays"
+            uiText(R.string.message_no_connection_to, target.shortName, stays)
         } catch (e: TaskSyncServiceException.SignInNeeded) {
-            if (!target.isCalDav) "Task Sync needs you to sign in again (Settings → Preferences → Task Sync). $stays"
-            else "${target.shortName} refused the password. Sign in again in Settings → Calendar Accounts. $stays"
+            if (!target.isCalDav) uiText(R.string.message_task_sync_needs_you_to_sign_in_again_2, stays)
+            else uiText(R.string.message_refused_the_password_sign_in_again_in_settings, target.shortName, stays)
         } catch (e: TaskSyncServiceException.Busy) {
-            "${target.shortName} is busy. Try again in a moment. $stays"
+            uiText(R.string.message_is_busy_try_again_in_a_moment, target.shortName, stays)
         } catch (e: Exception) {
             Log.w(TAG, "Move to another list failed (${e.javaClass.simpleName})")  // never the message: it can hold words
-            "The task couldn't be moved. Try again in a moment. $stays"
+            uiText(R.string.message_the_task_couldn_t_be_moved_try_again, stays)
         }
     }
 

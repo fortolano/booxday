@@ -22,6 +22,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.ui.res.painterResource
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,7 +64,6 @@ import com.boox.day.ui.theme.EInkTheme
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Locale
 
@@ -400,7 +401,7 @@ fun AddEditEventDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = if (isEditMode) "Edit Event" else "New Event",
+                            text = if (isEditMode) uiText(R.string.label_edit_event) else uiText(R.string.label_new_event),
                             fontSize = EInkTheme.Typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.ModernDialog.titleColor
@@ -423,7 +424,7 @@ fun AddEditEventDialog(
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.ic_voice_input),
-                                        contentDescription = if (aiEnabled) "Voice input" else "Voice input (AI is off)",
+                                        contentDescription = if (aiEnabled) uiText(R.string.label_voice_input) else uiText(R.string.planner_voice_input_ai_is_off),
                                         tint = if (aiEnabled) EInkTheme.Colors.primary else EInkTheme.Disabled.foreground,
                                         modifier = Modifier.size(EInkTheme.CalendarToolbar.iconSizeStandard)
                                     )
@@ -447,13 +448,13 @@ fun AddEditEventDialog(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.info_40px),
-                                    contentDescription = "Info",
+                                    contentDescription = uiText(R.string.label_info_2),
                                     tint = EInkTheme.Warning.iconColor,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = if (prefillFromHandwriting) "Read from your handwriting. Check the details."
-                                        else "Please verify the details - some were inferred from your speech.",
+                                    text = if (prefillFromHandwriting) uiText(R.string.dialog_read_from_your_handwriting_check_the_details)
+                                        else uiText(R.string.dialog_please_verify_the_details_some_were_inferred_from),
                                     fontSize = 12.sp,
                                     color = EInkTheme.Warning.textColor
                                 )
@@ -489,7 +490,7 @@ fun AddEditEventDialog(
                                 // Local calendar selector column (60% width)
                                 Column(modifier = Modifier.weight(0.6f)) {
                                     Text(
-                                        text = "Calendar",
+                                        text = uiText(R.string.label_calendar),
                                         fontSize = EInkTheme.TextField.labelFontSize,
                                         fontWeight = FontWeight.Medium,
                                         color = EInkTheme.TextField.labelColor
@@ -506,7 +507,7 @@ fun AddEditEventDialog(
                                 // Date selector column (40% width)
                                 Column(modifier = Modifier.weight(0.4f)) {
                                     Text(
-                                        text = "Date",
+                                        text = uiText(R.string.label_date),
                                         fontSize = EInkTheme.TextField.labelFontSize,
                                         fontWeight = FontWeight.Medium,
                                         color = EInkTheme.TextField.labelColor
@@ -527,7 +528,7 @@ fun AddEditEventDialog(
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.calendar_today_40px),
-                                                contentDescription = "Date",
+                                                contentDescription = uiText(R.string.label_date),
                                                 modifier = Modifier.size(18.dp),
                                                 tint = EInkTheme.Colors.secondary
                                             )
@@ -546,7 +547,7 @@ fun AddEditEventDialog(
                             // - or no local calendars exist
                             // Just show date selector (full width)
                             Text(
-                                text = "Date",
+                                text = uiText(R.string.label_date),
                                 fontSize = EInkTheme.TextField.labelFontSize,
                                 fontWeight = FontWeight.Medium,
                                 color = EInkTheme.TextField.labelColor
@@ -572,7 +573,7 @@ fun AddEditEventDialog(
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.calendar_today_40px),
-                                            contentDescription = "Date",
+                                            contentDescription = uiText(R.string.label_date),
                                             modifier = Modifier.size(20.dp),
                                             tint = EInkTheme.Colors.secondary
                                         )
@@ -584,7 +585,7 @@ fun AddEditEventDialog(
                                     }
                                     Icon(
                                         painter = painterResource(R.drawable.edit_square_40px),
-                                        contentDescription = "Change date",
+                                        contentDescription = uiText(R.string.label_change_date),
                                         tint = EInkTheme.Colors.disabled,
                                         modifier = Modifier.size(16.dp)
                                     )
@@ -594,7 +595,7 @@ fun AddEditEventDialog(
 
                         // Title input
                         Text(
-                            text = "Title *",
+                            text = uiText(R.string.label_title),
                             fontSize = EInkTheme.TextField.labelFontSize,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.TextField.labelColor
@@ -603,7 +604,7 @@ fun AddEditEventDialog(
                             value = title,
                             onValueChange = { title = it },
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Event title", color = EInkTheme.TextField.hintColor) },
+                            placeholder = { Text(uiText(R.string.label_event_title), color = EInkTheme.TextField.hintColor) },
                             singleLine = true,
                             colors = TextFieldDefaults.outlinedTextFieldColors(
                                 textColor = EInkTheme.TextField.textColor,
@@ -621,7 +622,7 @@ fun AddEditEventDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "All-day event",
+                                text = uiText(R.string.dialog_all_day_event),
                                 fontSize = EInkTheme.Typography.bodyLarge,
                                 color = EInkTheme.Colors.primary
                             )
@@ -636,17 +637,17 @@ fun AddEditEventDialog(
                             // Duration dropdown state
                             var showDurationDropdown by remember { mutableStateOf(false) }
                             val durationOptions = listOf(
-                                15 to "15m",
-                                30 to "30m",
-                                45 to "45m",
-                                60 to "1h",
-                                90 to "1.5h",
-                                120 to "2h",
-                                180 to "3h",
-                                240 to "4h"
+                                15 to uiText(R.string.label_15m_2),
+                                30 to uiText(R.string.label_30m_2),
+                                45 to uiText(R.string.label_45m),
+                                60 to uiText(R.string.label_1h_2),
+                                90 to uiText(R.string.label_1_5h),
+                                120 to uiText(R.string.label_2h),
+                                180 to uiText(R.string.label_3h),
+                                240 to uiText(R.string.label_4h_2)
                             )
                             val selectedDurationLabel = durationOptions.find { it.first == durationMinutes }?.second
-                                ?: "${durationMinutes}m"
+                                ?: uiText(R.string.label_m, durationMinutes)
 
                             // Start, End and Duration on one line need about 520 dp with the 12-hour clock (three
                             // buttons of at least 64 dp per time). Narrower, the AM/PM button was pushed out and not
@@ -656,7 +657,7 @@ fun AddEditEventDialog(
                                     // Start time - compact
                                     Column(modifier = it) {
                                         Text(
-                                            text = "Start",
+                                            text = uiText(R.string.label_start),
                                             fontSize = EInkTheme.Typography.labelSmall,
                                             color = EInkTheme.TextField.labelColor
                                         )
@@ -687,7 +688,7 @@ fun AddEditEventDialog(
                                     // End time - compact
                                     Column(modifier = it) {
                                         Text(
-                                            text = "End",
+                                            text = uiText(R.string.label_end),
                                             fontSize = EInkTheme.Typography.labelSmall,
                                             color = EInkTheme.TextField.labelColor
                                         )
@@ -725,7 +726,7 @@ fun AddEditEventDialog(
                                     Box {
                                         Column {
                                             Text(
-                                                text = "Duration",
+                                                text = uiText(R.string.label_duration),
                                                 fontSize = EInkTheme.Typography.labelSmall,
                                                 color = EInkTheme.TextField.labelColor
                                             )
@@ -811,12 +812,12 @@ fun AddEditEventDialog(
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.warning_40px),
-                                        contentDescription = "Warning",
+                                        contentDescription = uiText(R.string.label_warning),
                                         tint = EInkTheme.Error.iconColor,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = "End time must be after start time",
+                                        text = uiText(R.string.dialog_end_time_must_be_after_start_time),
                                         fontSize = 12.sp,
                                         color = EInkTheme.Error.textColor
                                     )
@@ -829,7 +830,7 @@ fun AddEditEventDialog(
                         // Placed above Location for logical grouping (who, where, what)
                         if (showSyncToggle && syncEnabled) {
                             Text(
-                                text = "Attendees",
+                                text = uiText(R.string.label_attendees),
                                 fontSize = EInkTheme.TextField.labelFontSize,
                                 fontWeight = FontWeight.Medium,
                                 color = EInkTheme.TextField.labelColor
@@ -840,7 +841,7 @@ fun AddEditEventDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 placeholder = {
                                     Text(
-                                        "Names or emails, comma-separated",
+                                        uiText(R.string.dialog_names_or_emails_comma_separated),
                                         color = EInkTheme.TextField.hintColor,
                                         fontSize = 14.sp
                                     )
@@ -849,7 +850,7 @@ fun AddEditEventDialog(
                                 leadingIcon = {
                                     Icon(
                                         painter = painterResource(R.drawable.person_40px),
-                                        contentDescription = "Attendees",
+                                        contentDescription = uiText(R.string.label_attendees),
                                         tint = EInkTheme.Colors.disabled,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -863,7 +864,7 @@ fun AddEditEventDialog(
                             )
                             // Helper text for attendees
                             Text(
-                                text = "For calendar invites, use email addresses",
+                                text = uiText(R.string.dialog_for_calendar_invites_use_email_addresses),
                                 fontSize = EInkTheme.Typography.labelSmall,
                                 color = EInkTheme.Colors.secondary
                             )
@@ -871,7 +872,7 @@ fun AddEditEventDialog(
 
                         // Location input - compact row with inline buttons
                         Text(
-                            text = "Location",
+                            text = uiText(R.string.label_location),
                             fontSize = EInkTheme.TextField.labelFontSize,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.TextField.labelColor
@@ -885,12 +886,12 @@ fun AddEditEventDialog(
                                 value = location,
                                 onValueChange = { location = it },
                                 modifier = Modifier.weight(1f),
-                                placeholder = { Text("Location or link", color = EInkTheme.TextField.hintColor, fontSize = 14.sp) },
+                                placeholder = { Text(uiText(R.string.dialog_location_or_link), color = EInkTheme.TextField.hintColor, fontSize = 14.sp) },
                                 singleLine = true,
                                 leadingIcon = {
                                     Icon(
                                         painter = painterResource(R.drawable.location_on_40px),
-                                        contentDescription = "Location",
+                                        contentDescription = uiText(R.string.label_location),
                                         tint = EInkTheme.Colors.disabled,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -908,28 +909,28 @@ fun AddEditEventDialog(
                                     val clipText = clipboardManager.getText()?.text
                                     if (!clipText.isNullOrBlank()) {
                                         location = clipText
-                                        Toast.makeText(context, "Pasted", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, uiText(R.string.label_pasted), Toast.LENGTH_SHORT).show()
                                     } else {
-                                        Toast.makeText(context, "Clipboard empty", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, uiText(R.string.label_clipboard_empty), Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 modifier = Modifier.size(EInkTheme.TextField.InlineAction.buttonSize)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.content_paste_40px),
-                                    contentDescription = "Paste",
+                                    contentDescription = uiText(R.string.label_paste),
                                     modifier = Modifier.size(EInkTheme.TextField.InlineAction.iconSize),
                                     tint = EInkTheme.TextField.InlineAction.iconColor
                                 )
                             }
                             // Meet button - icon only (themed)
                             IconButton(
-                                onClick = { location = "Google Meet (link will be added)" },
+                                onClick = { location = uiText(R.string.dialog_google_meet_link_will_be_added) },
                                 modifier = Modifier.size(EInkTheme.TextField.InlineAction.buttonSize)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.videocam_40px),
-                                    contentDescription = "Add Meet",
+                                    contentDescription = uiText(R.string.label_add_meet),
                                     modifier = Modifier.size(EInkTheme.TextField.InlineAction.iconSize),
                                     tint = EInkTheme.TextField.InlineAction.iconColor
                                 )
@@ -938,7 +939,7 @@ fun AddEditEventDialog(
 
                         // Description input - compact row with inline paste button
                         Text(
-                            text = "Description",
+                            text = uiText(R.string.label_description),
                             fontSize = EInkTheme.TextField.labelFontSize,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.TextField.labelColor
@@ -954,7 +955,7 @@ fun AddEditEventDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(72.dp),  // 3 lines
-                                placeholder = { Text("Notes", color = EInkTheme.TextField.hintColor, fontSize = 14.sp) },
+                                placeholder = { Text(uiText(R.string.label_notes_2), color = EInkTheme.TextField.hintColor, fontSize = 14.sp) },
                                 maxLines = 3,
                                 colors = TextFieldDefaults.outlinedTextFieldColors(
                                     textColor = EInkTheme.TextField.textColor,
@@ -969,16 +970,16 @@ fun AddEditEventDialog(
                                     val clipText = clipboardManager.getText()?.text
                                     if (!clipText.isNullOrBlank()) {
                                         description = if (description.isBlank()) clipText else "$description\n$clipText"
-                                        Toast.makeText(context, "Pasted", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, uiText(R.string.label_pasted), Toast.LENGTH_SHORT).show()
                                     } else {
-                                        Toast.makeText(context, "Clipboard empty", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, uiText(R.string.label_clipboard_empty), Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 modifier = Modifier.size(EInkTheme.TextField.InlineAction.buttonSize)
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.content_paste_40px),
-                                    contentDescription = "Paste",
+                                    contentDescription = uiText(R.string.label_paste),
                                     modifier = Modifier.size(EInkTheme.TextField.InlineAction.iconSize),
                                     tint = EInkTheme.TextField.InlineAction.iconColor
                                 )
@@ -1002,7 +1003,7 @@ fun AddEditEventDialog(
                             ) {
                                 // Current sync state - clear indicator
                                 Text(
-                                    text = "Event Location",
+                                    text = uiText(R.string.label_event_location),
                                     fontSize = EInkTheme.TextField.labelFontSize,
                                     fontWeight = FontWeight.Medium,
                                     color = EInkTheme.TextField.labelColor
@@ -1028,13 +1029,13 @@ fun AddEditEventDialog(
                                         )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
-                                                text = "Synced to ${AccountServiceNames.of(existingProviderId, existingEvent?.accountId)}",
+                                                text = uiText(R.string.label_synced_to, AccountServiceNames.of(existingProviderId, existingEvent?.accountId)),
                                                 fontSize = EInkTheme.Typography.bodyLarge,
                                                 fontWeight = FontWeight.Medium,
                                                 color = EInkTheme.Colors.primary
                                             )
                                             Text(
-                                                text = "Changes sync across all your devices",
+                                                text = uiText(R.string.dialog_changes_sync_across_all_your_devices),
                                                 fontSize = EInkTheme.Typography.bodySmall,
                                                 color = EInkTheme.Colors.secondary
                                             )
@@ -1065,20 +1066,20 @@ fun AddEditEventDialog(
                                             )
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "Move to this device only",
+                                                    text = uiText(R.string.dialog_move_to_this_device_only),
                                                     fontSize = EInkTheme.Typography.bodyLarge,
                                                     fontWeight = FontWeight.Medium,
                                                     color = EInkTheme.Colors.primary
                                                 )
                                                 Text(
-                                                    text = "Remove from ${AccountServiceNames.of(existingProviderId, existingEvent?.accountId)}, keep only here",
+                                                    text = uiText(R.string.dialog_remove_from_keep_only_here, AccountServiceNames.of(existingProviderId, existingEvent?.accountId)),
                                                     fontSize = EInkTheme.Typography.bodySmall,
                                                     color = EInkTheme.Colors.secondary
                                                 )
                                             }
                                             Icon(
                                                 painter = painterResource(R.drawable.expand_circle_right_40px),
-                                                contentDescription = "Move to local",
+                                                contentDescription = uiText(R.string.dialog_move_to_local),
                                                 modifier = Modifier.size(20.dp),
                                                 tint = EInkTheme.Colors.secondary
                                             )
@@ -1099,7 +1100,7 @@ fun AddEditEventDialog(
                             ) {
                                 // Section header
                                 Text(
-                                    text = "Save to:",
+                                    text = uiText(R.string.label_save_to),
                                     fontSize = EInkTheme.TextField.labelFontSize,
                                     fontWeight = FontWeight.Medium,
                                     color = EInkTheme.TextField.labelColor
@@ -1132,13 +1133,13 @@ fun AddEditEventDialog(
                                             )
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "This device only",
+                                                    text = uiText(R.string.dialog_this_device_only),
                                                     fontSize = EInkTheme.Typography.bodyLarge,
                                                     fontWeight = FontWeight.Medium,
                                                     color = EInkTheme.Colors.primary
                                                 )
                                                 Text(
-                                                    text = "Private — won't sync to cloud calendars",
+                                                    text = uiText(R.string.dialog_private_won_t_sync_to_cloud_calendars),
                                                     fontSize = EInkTheme.Typography.bodySmall,
                                                     color = EInkTheme.Colors.secondary
                                                 )
@@ -1146,7 +1147,7 @@ fun AddEditEventDialog(
                                             if (!syncEnabled) {
                                                 Icon(
                                                     imageVector = Icons.Default.CheckCircle,
-                                                    contentDescription = "Selected",
+                                                    contentDescription = uiText(R.string.label_selected_3),
                                                     modifier = Modifier.size(20.dp),
                                                     tint = EInkTheme.Colors.primary
                                                 )
@@ -1166,7 +1167,7 @@ fun AddEditEventDialog(
                                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
                                                 Text(
-                                                    text = "Calendar:",
+                                                    text = uiText(R.string.label_calendar_4),
                                                     fontSize = EInkTheme.TextField.labelFontSize,
                                                     fontWeight = FontWeight.Medium,
                                                     color = EInkTheme.TextField.labelColor
@@ -1210,13 +1211,13 @@ fun AddEditEventDialog(
                                             )
                                             Column(modifier = Modifier.weight(1f)) {
                                                 Text(
-                                                    text = "Cloud Calendar",
+                                                    text = uiText(R.string.label_cloud_calendar),
                                                     fontSize = EInkTheme.Typography.bodyLarge,
                                                     fontWeight = FontWeight.Medium,
                                                     color = EInkTheme.Colors.primary
                                                 )
                                                 Text(
-                                                    text = "Available on phone, computer & other devices",
+                                                    text = uiText(R.string.dialog_available_on_phone_computer_other_devices),
                                                     fontSize = EInkTheme.Typography.bodySmall,
                                                     color = EInkTheme.Colors.secondary
                                                 )
@@ -1224,7 +1225,7 @@ fun AddEditEventDialog(
                                             if (syncEnabled) {
                                                 Icon(
                                                     imageVector = Icons.Default.CheckCircle,
-                                                    contentDescription = "Selected",
+                                                    contentDescription = uiText(R.string.label_selected_3),
                                                     modifier = Modifier.size(20.dp),
                                                     tint = EInkTheme.Colors.primary
                                                 )
@@ -1246,7 +1247,7 @@ fun AddEditEventDialog(
                                                 // Account selection (if more than one)
                                                 if (hasMultipleProviders) {
                                                     Text(
-                                                        text = "Account:",
+                                                        text = uiText(R.string.label_account_2),
                                                         fontSize = EInkTheme.TextField.labelFontSize,
                                                         fontWeight = FontWeight.Medium,
                                                         color = EInkTheme.TextField.labelColor
@@ -1295,9 +1296,9 @@ fun AddEditEventDialog(
                                                     val serviceName = selectedTarget?.name ?: selectedProviderId.displayName
                                                     Text(
                                                         text = if (accountEmail != null)
-                                                            "Syncs to $serviceName · $accountEmail"
+                                                            uiText(R.string.label_syncs_to, serviceName, accountEmail)
                                                         else
-                                                            "Syncs to $serviceName",
+                                                            uiText(R.string.label_syncs_to_2, serviceName),
                                                         fontSize = EInkTheme.Typography.bodySmall,
                                                         color = EInkTheme.Colors.secondary
                                                     )
@@ -1306,7 +1307,7 @@ fun AddEditEventDialog(
                                                 // Calendar selection dropdown
                                                 if (selectedProviderId != null) {
                                                     Text(
-                                                        text = "Calendar:",
+                                                        text = uiText(R.string.label_calendar_4),
                                                         fontSize = EInkTheme.TextField.labelFontSize,
                                                         fontWeight = FontWeight.Medium,
                                                         color = EInkTheme.TextField.labelColor
@@ -1315,8 +1316,8 @@ fun AddEditEventDialog(
                                                     val selectedCalendar = calendarsForSelectedProvider
                                                         .firstOrNull { it.id == selectedCalendarId }
                                                     val selectedCalendarName = when {
-                                                        selectedCalendar == null -> "Select calendar"
-                                                        selectedCalendar.isPrimary && selectedCalendar.providerId != ProviderId.CALDAV -> "${selectedCalendar.name} (Primary)"
+                                                        selectedCalendar == null -> uiText(R.string.label_select_calendar)
+                                                        selectedCalendar.isPrimary && selectedCalendar.providerId != ProviderId.CALDAV -> uiText(R.string.label_primary, selectedCalendar.name)
                                                         else -> selectedCalendar.name
                                                     }
 
@@ -1356,7 +1357,7 @@ fun AddEditEventDialog(
                                                             calendarsForSelectedProvider.forEach { calendar ->
                                                                 // CalDAV has no main calendar: BooxDay's pick isn't one
                                                                 val displayName = if (calendar.isPrimary && calendar.providerId != ProviderId.CALDAV) {
-                                                                    "${calendar.name} (Primary)"
+                                                                    uiText(R.string.label_primary, calendar.name)
                                                                 } else {
                                                                     calendar.name
                                                                 }
@@ -1414,12 +1415,12 @@ fun AddEditEventDialog(
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.expand_circle_down_40px),
-                                contentDescription = "Scroll for more",
+                                contentDescription = uiText(R.string.dialog_scroll_for_more),
                                 modifier = Modifier.size(16.dp),
                                 tint = EInkTheme.Colors.darkGray
                             )
                             Text(
-                                text = "Scroll for more",
+                                text = uiText(R.string.dialog_scroll_for_more),
                                 fontSize = EInkTheme.Typography.labelSmall,
                                 color = EInkTheme.Colors.darkGray
                             )
@@ -1431,9 +1432,9 @@ fun AddEditEventDialog(
                     if (!isValid && !isLoading) {
                         DisabledReason(
                             text = when {
-                                title.isBlank() -> if (isEditMode) "Add a title to save the event." else "Add a title to create the event."
-                                endBeforeStart -> "Set an end time after the start time."
-                                else -> "Choose a calendar to save it in."
+                                title.isBlank() -> if (isEditMode) uiText(R.string.dialog_add_a_title_to_save_the_event) else uiText(R.string.dialog_add_a_title_to_create_the_event)
+                                endBeforeStart -> uiText(R.string.dialog_set_an_end_time_after_the_start_time)
+                                else -> uiText(R.string.dialog_choose_a_calendar_to_save_it_in)
                             }
                         )
                     }
@@ -1449,7 +1450,7 @@ fun AddEditEventDialog(
                         ) {
                             // Cancel button (leftmost - escape action)
                             EinkSecondaryButton(
-                                text = "Cancel",
+                                text = uiText(R.string.label_cancel),
                                 onClick = onDismiss,
                                 modifier = Modifier.weight(1f),
                                 enabled = !isLoading
@@ -1457,7 +1458,7 @@ fun AddEditEventDialog(
 
                             // Delete button (middle - destructive action)
                             EinkSecondaryButton(
-                                text = "Delete",
+                                text = uiText(R.string.label_delete),
                                 onClick = { showDeleteConfirm = true },
                                 modifier = Modifier.weight(1f),
                                 enabled = !isLoading
@@ -1465,7 +1466,7 @@ fun AddEditEventDialog(
 
                             // Save button (rightmost - primary constructive action)
                             ActionButton(
-                                text = "Save",
+                                text = uiText(R.string.label_save),
                                 modifier = Modifier.weight(1f),
                                 enabled = isValid && !isLoading,
                                 isLoading = isLoading,
@@ -1505,7 +1506,7 @@ fun AddEditEventDialog(
                         Row(modifier = Modifier.fillMaxWidth()) {
                             // Cancel button (leftmost - escape action)
                             EinkSecondaryButton(
-                                text = "Cancel",
+                                text = uiText(R.string.label_cancel),
                                 onClick = onDismiss,
                                 modifier = Modifier.weight(0.4f),
                                 enabled = !isLoading
@@ -1515,7 +1516,7 @@ fun AddEditEventDialog(
 
                             // Create/Update button (rightmost - primary constructive action)
                             ActionButton(
-                                text = if (isEditMode) "Update Event" else "Create Event",
+                                text = if (isEditMode) uiText(R.string.label_update_event) else uiText(R.string.label_create_event),
                                 modifier = Modifier.weight(0.4f),
                                 enabled = isValid && !isLoading,
                                 isLoading = isLoading,
@@ -1567,13 +1568,13 @@ fun AddEditEventDialog(
                     verticalArrangement = Arrangement.spacedBy(EInkTheme.ModernDialog.contentSpacing)
                 ) {
                     Text(
-                        text = "Delete Event",
+                        text = uiText(R.string.label_delete_event),
                         fontWeight = FontWeight.Bold,
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         color = EInkTheme.ModernDialog.titleColor
                     )
                     Text(
-                        text = "Are you sure you want to delete this event? This cannot be undone.",
+                        text = uiText(R.string.dialog_are_you_sure_you_want_to_delete_this),
                         fontSize = EInkTheme.Typography.bodyLarge,
                         color = EInkTheme.Colors.primary
                     )
@@ -1581,13 +1582,13 @@ fun AddEditEventDialog(
                     // Destructive action on right is acceptable for pure deletion confirmation
                     Row(modifier = Modifier.fillMaxWidth()) {
                         EinkSecondaryButton(
-                            text = "Cancel",
+                            text = uiText(R.string.label_cancel),
                             onClick = { showDeleteConfirm = false },
                             modifier = Modifier.weight(0.4f)
                         )
                         Spacer(modifier = Modifier.weight(0.2f))
                         ActionButton(
-                            text = "Delete Event",
+                            text = uiText(R.string.label_delete_event),
                             onClick = {
                                 showDeleteConfirm = false
                                 onDelete()
@@ -1622,7 +1623,7 @@ fun AddEditEventDialog(
                 ) {
                     // Header
                     Text(
-                        text = "Select Date",
+                        text = uiText(R.string.label_select_date_2),
                         fontSize = EInkTheme.Typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.ModernDialog.titleColor
@@ -1658,11 +1659,12 @@ fun AddEditEventDialog(
                             val maxDays = LocalDate.of(pickerYear, pickerMonth, 1).lengthOfMonth()
                             if (pickerDay > maxDays) pickerDay = maxDays
                         }) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous month")
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, uiText(R.string.label_previous_month))
                         }
 
                         Text(
-                            text = "${java.time.Month.of(pickerMonth).name.lowercase()
+                            text = if (DisplayDates.chinese) "${pickerYear}年${pickerMonth}月"
+                            else "${java.time.Month.of(pickerMonth).name.lowercase()
                                 .replaceFirstChar { it.uppercase() }} $pickerYear",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Medium
@@ -1679,7 +1681,7 @@ fun AddEditEventDialog(
                             val maxDays = LocalDate.of(pickerYear, pickerMonth, 1).lengthOfMonth()
                             if (pickerDay > maxDays) pickerDay = maxDays
                         }) {
-                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Next month")
+                            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, uiText(R.string.label_next_month))
                         }
                     }
 
@@ -1757,7 +1759,7 @@ fun AddEditEventDialog(
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = EInkTheme.Button.textColor),
                             border = BorderStroke(EInkTheme.Button.borderWidth, EInkTheme.Button.borderColor)
                         ) {
-                            Text("Cancel", fontSize = EInkTheme.Typography.button)
+                            Text(uiText(R.string.label_cancel), fontSize = EInkTheme.Typography.button)
                         }
                         Button(
                             onClick = {
@@ -1771,7 +1773,7 @@ fun AddEditEventDialog(
                             // No drop shadow on e-ink (8 Dec 2026): Material's 2 dp default drew a grey smear
                             elevation = ButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
                         ) {
-                            Text("Select", fontSize = EInkTheme.Typography.button)
+                            Text(uiText(R.string.label_select), fontSize = EInkTheme.Typography.button)
                         }
                     }
                 }
@@ -1912,7 +1914,7 @@ internal fun TimeSelector(
                     border = BorderStroke(1.dp, EInkTheme.Colors.disabled),
                     contentPadding = PaddingValues(horizontal = if (compact) 6.dp else 8.dp, vertical = if (compact) 4.dp else 8.dp)
                 ) {
-                    Text(text = if (isAm) "AM" else "PM", fontSize = if (compact) 12.sp else 14.sp)
+                    Text(text = if (isAm) uiText(R.string.label_am) else uiText(R.string.label_pm), fontSize = if (compact) 12.sp else 14.sp)
                 }
                 EinkDropdownMenu(
                     expanded = showAmPmDropdown,
@@ -1925,7 +1927,7 @@ internal fun TimeSelector(
                         }
                         showAmPmDropdown = false
                     }) {
-                        Text("AM", fontSize = 16.sp)
+                        Text(uiText(R.string.label_am), fontSize = 16.sp)
                     }
                     DropdownMenuItem(onClick = {
                         // Switch to PM: if currently AM, add 12
@@ -1934,7 +1936,7 @@ internal fun TimeSelector(
                         }
                         showAmPmDropdown = false
                     }) {
-                        Text("PM", fontSize = 16.sp)
+                        Text(uiText(R.string.label_pm), fontSize = 16.sp)
                     }
                 }
             }
@@ -1971,32 +1973,32 @@ private fun MoveToLocalConfirmDialog(
                 verticalArrangement = Arrangement.spacedBy(EInkTheme.ModernDialog.contentSpacing)
             ) {
                 Text(
-                    text = "Move to Local Only?",
+                    text = uiText(R.string.dialog_move_to_local_only),
                     fontWeight = FontWeight.Bold,
                     fontSize = EInkTheme.ModernDialog.titleFontSize,
                     color = EInkTheme.ModernDialog.titleColor
                 )
                 Text(
-                    text = "This will permanently remove \"$eventTitle\" from $providerName.",
+                    text = uiText(R.string.dialog_this_will_permanently_remove_from, eventTitle, providerName),
                     fontWeight = FontWeight.Bold,
                     fontSize = EInkTheme.Typography.bodyLarge,
                     color = EInkTheme.Colors.primary
                 )
                 Text(
-                    text = "The event will only exist on this device. This cannot be undone.",
+                    text = uiText(R.string.dialog_the_event_will_only_exist_on_this_device),
                     fontSize = EInkTheme.Typography.bodyLarge,
                     color = EInkTheme.Error.textColor
                 )
                 // 2-button layout per Dialog Rulebook: Cancel (left) | Move to Local (right)
                 Row(modifier = Modifier.fillMaxWidth()) {
                     EinkSecondaryButton(
-                        text = "Cancel",
+                        text = uiText(R.string.label_cancel),
                         onClick = onCancel,
                         modifier = Modifier.weight(0.4f)
                     )
                     Spacer(modifier = Modifier.weight(0.2f))
                     ActionButton(
-                        text = "Move to Local",
+                        text = uiText(R.string.dialog_move_to_local_2),
                         onClick = onConfirm,
                         modifier = Modifier.weight(0.4f)
                     )
@@ -2019,7 +2021,7 @@ private fun formatDateDisplay(date: String): String {
 private fun formatDateCompact(date: String): String {
     return try {
         val localDate = LocalDate.parse(date)
-        val formatter = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault())
+        val formatter = DisplayDates.dateTime("MMM d", Locale.getDefault())
         localDate.format(formatter)
     } catch (e: Exception) {
         date

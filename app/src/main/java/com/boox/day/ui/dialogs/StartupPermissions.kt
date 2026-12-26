@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.booxnotes.BooxNotesAccess
 import com.boox.day.data.AppRepository
 import com.boox.day.data.datastore.GlobalAppSettings
@@ -66,19 +68,22 @@ import kotlinx.coroutines.sync.withLock
  * a little humour, nothing forced). BooxDay works without all three; each is asked again where its
  * feature is first used, and can be changed in Settings.
  */
-enum class StartupPermission(val icon: ImageVector, val title: String, val why: String) {
+enum class StartupPermission(val icon: ImageVector, private val titleRes: Int, private val whyRes: Int) {
     FILES(
-        Icons.Default.FolderOpen, "Files on this tablet",
-        "To find your BOOX Notes and add pictures or files to a memo. Android calls it \"All files access\", which sounds scarier than it is."
+        Icons.Default.FolderOpen, R.string.dialog_files_on_this_tablet,
+        R.string.dialog_to_find_your_boox_notes_and_add_pictures
     ),
     REMINDERS(
-        Icons.Default.Notifications, "Reminders",
-        "So the reminder for the dentist arrives before the dentist does."
+        Icons.Default.Notifications, R.string.label_reminders,
+        R.string.dialog_so_the_reminder_for_the_dentist_arrives_before
     ),
     MICROPHONE(
-        Icons.Default.Mic, "Microphone",
-        "Only while you tap the mic to dictate. BooxDay isn't that curious."
-    )
+        Icons.Default.Mic, R.string.label_microphone,
+        R.string.dialog_only_while_you_tap_the_mic_to_dictate
+    );
+
+    val title: String get() = uiText(titleRes)
+    val why: String get() = uiText(whyRes)
 }
 
 /** What the startup window shows as on: Android allows it, and for reminders BooxDay's own switches are on too. */
@@ -228,13 +233,13 @@ internal fun StartupPermissionsCard(
         verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
     ) {
         Text(
-            text = "Three small favors",
+            text = uiText(R.string.dialog_three_small_favors),
             fontSize = EInkTheme.Typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.PopupOverlay.titleColor
         )
         Text(
-            text = "BooxDay works without these. It just works better with them. Flip what you like, skip what you don't.",
+            text = uiText(R.string.dialog_booxday_works_without_these_it_just_works_better),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
         )
@@ -261,13 +266,13 @@ internal fun StartupPermissionsCard(
             }
         }
         Text(
-            text = "Each switch opens Android's own question. Say yes there and you land right back here. Changed your mind? Settings, any time.",
+            text = uiText(R.string.dialog_each_switch_opens_android_s_own_question_say),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
-            EinkSecondaryButton(text = "Not Now", onClick = onNotNow, modifier = Modifier.weight(0.4f))
-            ActionButton(text = "Done", onClick = onDone, modifier = Modifier.weight(0.6f))
+            EinkSecondaryButton(text = uiText(R.string.label_not_now), onClick = onNotNow, modifier = Modifier.weight(0.4f))
+            ActionButton(text = uiText(R.string.label_done), onClick = onDone, modifier = Modifier.weight(0.6f))
         }
     }
 }

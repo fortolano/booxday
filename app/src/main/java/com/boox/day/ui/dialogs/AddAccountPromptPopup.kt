@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
@@ -95,7 +96,7 @@ fun AddAccountPromptPopup(
                         )
                     }
                     Text(
-                        text = "Calendar Sync Enabled!",
+                        text = uiText(R.string.dialog_calendar_sync_enabled),
                         fontSize = EInkTheme.Typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.Colors.primary
@@ -106,7 +107,7 @@ fun AddAccountPromptPopup(
 
                 // Explanation
                 Text(
-                    text = "Cloud Sync is now enabled. Connect Google, Outlook or iCloud to see your cloud calendars alongside your on-device calendars.",
+                    text = uiText(R.string.dialog_cloud_sync_is_now_enabled_connect_google_outlook),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray,
                     lineHeight = 20.sp
@@ -115,7 +116,7 @@ fun AddAccountPromptPopup(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacing))
 
                 Text(
-                    text = "Would you like to add a calendar account now?",
+                    text = uiText(R.string.dialog_would_you_like_to_add_a_calendar_account),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -131,14 +132,14 @@ fun AddAccountPromptPopup(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_google_calendar),
-                        contentDescription = "Google Calendar",
+                        contentDescription = uiText(R.string.label_google_calendar),
                         modifier = Modifier.size(32.dp),
                         tint = androidx.compose.ui.graphics.Color.Unspecified
                     )
                     Spacer(modifier = Modifier.width(24.dp))
                     Icon(
                         painter = painterResource(R.drawable.ic_outlook),
-                        contentDescription = "Outlook Calendar",
+                        contentDescription = uiText(R.string.label_outlook_calendar),
                         modifier = Modifier.size(32.dp),
                         tint = androidx.compose.ui.graphics.Color.Unspecified
                     )
@@ -168,7 +169,7 @@ fun AddAccountPromptPopup(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Later",
+                            text = uiText(R.string.label_later),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.primary
@@ -188,7 +189,7 @@ fun AddAccountPromptPopup(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Add Account",
+                            text = uiText(R.string.label_add_account),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.white

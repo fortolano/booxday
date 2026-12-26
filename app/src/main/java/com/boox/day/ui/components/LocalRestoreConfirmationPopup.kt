@@ -25,10 +25,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.sync.ImportService
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -75,7 +77,7 @@ internal fun RestoreConfirmationCard(
         // Warning Icon
         Icon(
             imageVector = Icons.Default.Warning,
-            contentDescription = "Warning",
+            contentDescription = uiText(R.string.label_warning),
             modifier = Modifier.size(40.dp),
             tint = EInkTheme.Colors.primary
         )
@@ -84,7 +86,7 @@ internal fun RestoreConfirmationCard(
 
         // Title
         Text(
-            text = "Restore from Backup?",
+            text = uiText(R.string.planner_restore_from_backup_2),
             fontSize = EInkTheme.Typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary,
@@ -95,14 +97,14 @@ internal fun RestoreConfirmationCard(
 
         // Backup creation date
         Text(
-            text = "Created: ${formatDateTime(preview.metadata.createdAt)}",
+            text = uiText(R.string.label_created, formatDateTime(preview.metadata.createdAt)),
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.gray,
             textAlign = TextAlign.Center
         )
 
         Text(
-            text = "App version: ${preview.metadata.appVersion}",
+            text = uiText(R.string.label_app_version, preview.metadata.appVersion),
             fontSize = EInkTheme.Typography.labelSmall,
             color = EInkTheme.Colors.gray,
             textAlign = TextAlign.Center
@@ -132,13 +134,13 @@ internal fun RestoreConfirmationCard(
             )
             Column {
                 Text(
-                    text = "This will REPLACE all current data.",
+                    text = uiText(R.string.planner_this_will_replace_all_current_data),
                     fontSize = EInkTheme.Typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
                 )
                 Text(
-                    text = "Changes since this backup will be lost.",
+                    text = uiText(R.string.planner_changes_since_this_backup_will_be_lost),
                     fontSize = EInkTheme.Typography.labelSmall,
                     color = EInkTheme.Colors.gray
                 )
@@ -163,7 +165,7 @@ internal fun RestoreConfirmationCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Cancel",
+                    text = uiText(R.string.label_cancel),
                     fontSize = EInkTheme.Typography.button,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -180,7 +182,7 @@ internal fun RestoreConfirmationCard(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Restore",
+                    text = uiText(R.string.label_restore),
                     fontSize = EInkTheme.Typography.button,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.white
@@ -200,7 +202,7 @@ private fun BackupContentsSummary(preview: ImportService.BackupPreview) {
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
-            text = "Backup Contents:",
+            text = uiText(R.string.label_backup_contents),
             fontSize = EInkTheme.Typography.bodySmall,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
@@ -211,50 +213,50 @@ private fun BackupContentsSummary(preview: ImportService.BackupPreview) {
         // Core data
         if (preview.pageCount > 0 || preview.strokeCount > 0) {
             ContentRow(
-                label = "\u2022 ${preview.pageCount} Memo Pages, ${preview.strokeCount} Strokes"
+                label = uiText(R.string.planner_u2022_memo_pages_strokes, preview.pageCount, preview.strokeCount)
             )
         }
 
         if (preview.taskCount > 0) {
             ContentRow(
-                label = "\u2022 ${preview.taskCount} Tasks"
+                label = uiText(R.string.label_u2022_tasks_2, preview.taskCount)
             )
         }
 
         if (preview.eventCount > 0 || preview.calendarCount > 0) {
             ContentRow(
-                label = "\u2022 ${preview.eventCount} Local Events, ${preview.calendarCount} Calendars"
+                label = uiText(R.string.planner_u2022_local_events_calendars, preview.eventCount, preview.calendarCount)
             )
         }
 
         // v2 data
         if (preview.notebookCount > 0 || preview.folderCount > 0) {
             ContentRow(
-                label = "\u2022 ${preview.notebookCount} Notebooks, ${preview.folderCount} Folders"
+                label = uiText(R.string.planner_u2022_notebooks_folders, preview.notebookCount, preview.folderCount)
             )
         }
 
         if (preview.attachmentCount > 0) {
             ContentRow(
-                label = "\u2022 ${preview.attachmentCount} Attachments"
+                label = uiText(R.string.label_u2022_attachments, preview.attachmentCount)
             )
         }
 
         if (preview.ocrPageCount > 0 || preview.ocrTextCount > 0) {
             ContentRow(
-                label = "\u2022 ${preview.ocrTextCount} OCR Records (${preview.ocrPageCount} pages)"
+                label = uiText(R.string.planner_u2022_ocr_records_pages, preview.ocrTextCount, preview.ocrPageCount)
             )
         }
 
         if (preview.summaryCount > 0) {
             ContentRow(
-                label = "\u2022 ${preview.summaryCount} Daily Summaries"
+                label = uiText(R.string.planner_u2022_daily_summaries, preview.summaryCount)
             )
         }
 
         if (preview.settingCount > 0) {
             ContentRow(
-                label = "\u2022 App Settings"
+                label = uiText(R.string.planner_u2022_app_settings)
             )
         }
     }
@@ -273,6 +275,6 @@ private fun ContentRow(label: String) {
  * Format timestamp to readable date/time string.
  */
 private fun formatDateTime(timestamp: Long): String {
-    val sdf = SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.getDefault())
+    val sdf = DisplayDates.simple("MMM d, yyyy 'at' h:mm a", Locale.getDefault())
     return sdf.format(Date(timestamp))
 }

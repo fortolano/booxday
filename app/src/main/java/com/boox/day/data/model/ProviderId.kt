@@ -1,5 +1,8 @@
 package com.boox.day.data.model
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
+
 /**
  * Identifies a calendar provider (Google, Outlook, etc.)
  * Used throughout the app to distinguish events and accounts by their source.
@@ -8,24 +11,26 @@ package com.boox.day.data.model
  * @property key Stable string key used for database storage and serialization
  */
 enum class ProviderId(
-    val displayName: String,
+    private val displayNameRes: Int,
     val key: String
 ) {
     /**
      * Google Calendar provider (Gmail, Google Workspace)
      */
-    GOOGLE("Google Calendar", "GOOGLE"),
+    GOOGLE(R.string.label_google_calendar, "GOOGLE"),
 
     /**
      * Microsoft Outlook provider (Outlook.com, Office365)
      */
-    OUTLOOK("Outlook Calendar", "OUTLOOK"),
+    OUTLOOK(R.string.label_outlook_calendar, "OUTLOOK"),
 
     /**
      * A CalDAV server: iCloud, Fastmail, Nextcloud or any other (plan stage 3, Oct 2026). Signs in
      * with a name and an (app) password; the account row's serverUrl says which server.
      */
-    CALDAV("CalDAV Calendar", "CALDAV");
+    CALDAV(R.string.label_caldav_calendar, "CALDAV");
+
+    val displayName: String get() = uiText(displayNameRes)
 
     companion object {
         /**

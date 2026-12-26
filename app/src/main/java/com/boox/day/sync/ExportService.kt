@@ -1,5 +1,7 @@
 package com.boox.day.sync
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.KvProxy
 import com.boox.day.data.InkRecovery
 import android.content.Context
@@ -132,7 +134,7 @@ class ExportService(
             ExportResult.Success(backupFile, metadata, writeStats.warnings)
         } catch (e: Exception) {
             Log.e(TAG, "Backup export failed: ${e.javaClass.simpleName}")
-            ExportResult.Error(e.message ?: "Unknown error during backup")
+            ExportResult.Error(e.message ?: uiText(R.string.message_unknown_error_during_backup))
         } finally {
             if (jsonTempFile.exists()) jsonTempFile.delete()
             if (zipPartFile.exists()) zipPartFile.delete()
@@ -218,13 +220,13 @@ class ExportService(
 
         val warnings = buildList {
             if (skippedStrokes > 0) {
-                add("$skippedStrokes damaged handwriting stroke${if (skippedStrokes == 1) "" else "s"} could not be read and ${if (skippedStrokes == 1) "was" else "were"} skipped.")
+                add(uiText(R.string.message_damaged_handwriting_stroke_could_not_be_read_and, skippedStrokes, if (skippedStrokes == 1) "" else "s", if (skippedStrokes == 1) "was" else "were"))
             }
             if (missingOwnedImages > 0) {
-                add("$missingOwnedImages memo image file${if (missingOwnedImages == 1) "" else "s"} ${if (missingOwnedImages == 1) "was" else "were"} missing on this tablet and could not be bundled.")
+                add(uiText(R.string.message_memo_image_file_missing_on_this_tablet_and, missingOwnedImages, if (missingOwnedImages == 1) "" else "s", if (missingOwnedImages == 1) "was" else "were"))
             }
             if (unbundledExternalRefs > 0) {
-                add("$unbundledExternalRefs external link${if (unbundledExternalRefs == 1) "" else "s"} (attachments or external image URIs) sit outside BooxDay and were not copied into the archive.")
+                add(uiText(R.string.message_external_link_attachments_or_external_image_uris_sit, unbundledExternalRefs, if (unbundledExternalRefs == 1) "" else "s"))
             }
         }
 

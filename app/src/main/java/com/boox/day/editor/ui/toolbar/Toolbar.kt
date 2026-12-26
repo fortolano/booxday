@@ -1,6 +1,7 @@
 package com.boox.day.editor.ui.toolbar
 
 
+
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.ui.platform.LocalDensity
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.ZoomOut
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.theme.LayoutProfiles
 import android.Manifest
 import android.content.ClipboardManager
@@ -607,7 +609,7 @@ fun SharedToolbar(
                         DrawCanvas.addImageByUri.value = copiedFile.toUri()
                     } catch (e: Exception) {
                         toolbarLog.e("ImagePicker: copy failed: ${e.message}", e)
-                        showHint("Cannot import this file. It may have been deleted or is unavailable.", scope)
+                        showHint(uiText(R.string.writing_cannot_import_this_file_it_may_have_been), scope)
                     }
                 }
             },
@@ -749,9 +751,9 @@ fun SharedToolbar(
                 when (action) {
                     is VoiceTextAction.CopyToClipboard -> {
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        val clip = android.content.ClipData.newPlainText("Voice Text", action.text)
+                        val clip = android.content.ClipData.newPlainText(uiText(R.string.label_voice_text), action.text)
                         clipboard.setPrimaryClip(clip)
-                        android.widget.Toast.makeText(context, "Text copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, uiText(R.string.writing_text_copied_to_clipboard), android.widget.Toast.LENGTH_SHORT).show()
                         toolbarLog.i("Voice text copied (${action.text.length} chars)")
                     }
                     is VoiceTextAction.PlaceOnCurrentPage -> {
@@ -791,7 +793,7 @@ fun SharedToolbar(
                             DrawCanvas.forceUpdate.emit(null)
                         }
 
-                        android.widget.Toast.makeText(context, "Text placed on page", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, uiText(R.string.writing_text_placed_on_page), android.widget.Toast.LENGTH_SHORT).show()
                         toolbarLog.i("Voice text placed on current page (${action.text.length} chars)")
                     }
                     is VoiceTextAction.PlaceOnNewPage -> {
@@ -835,14 +837,14 @@ fun SharedToolbar(
                             state?.refreshDayPageInfo()
                             controlTower?.navigateToPage(newPageId)
 
-                            android.widget.Toast.makeText(context, "Text placed on new page", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(context, uiText(R.string.writing_text_placed_on_new_page), android.widget.Toast.LENGTH_SHORT).show()
                             toolbarLog.i("Voice text placed on new page (${action.text.length} chars)")
                         } else {
                             // Fallback: copy to clipboard if not in calendar mode
                             val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            val clip = android.content.ClipData.newPlainText("Voice Text", action.text)
+                            val clip = android.content.ClipData.newPlainText(uiText(R.string.label_voice_text), action.text)
                             clipboard.setPrimaryClip(clip)
-                            android.widget.Toast.makeText(context, "Text copied to clipboard (not in calendar mode)", android.widget.Toast.LENGTH_SHORT).show()
+                            android.widget.Toast.makeText(context, uiText(R.string.writing_text_copied_to_clipboard_not_in_calendar_mode), android.widget.Toast.LENGTH_SHORT).show()
                         }
                     }
                 }
@@ -873,9 +875,9 @@ fun SharedToolbar(
                         }
 
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        val clip = android.content.ClipData.newPlainText("Recognized Text", action.text)
+                        val clip = android.content.ClipData.newPlainText(uiText(R.string.label_recognized_text), action.text)
                         clipboard.setPrimaryClip(clip)
-                        android.widget.Toast.makeText(context, "Text copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, uiText(R.string.writing_text_copied_to_clipboard), android.widget.Toast.LENGTH_SHORT).show()
                         toolbarLog.i("Recognized text copied (${action.text.length} chars)")
                     }
                     is RecognitionAction.ReplaceHandwriting -> {
@@ -921,7 +923,7 @@ fun SharedToolbar(
                                         activeState.textBoxState.selectTextBox(null)
                                         activeState.checkForSelectionsAndMenus()
                                     }
-                                    android.widget.Toast.makeText(context, "Couldn't replace your writing. Try again.",
+                                    android.widget.Toast.makeText(context, uiText(R.string.writing_couldn_t_replace_your_writing_try_again),
                                         android.widget.Toast.LENGTH_LONG).show()
                                     DrawCanvas.forceUpdate.emit(null)
                                 }
@@ -1017,9 +1019,9 @@ fun SharedToolbar(
                     is SummarizationAction.CopyToClipboard -> {
                         // Copy summary to clipboard
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        val clip = android.content.ClipData.newPlainText("Summary", action.summary)
+                        val clip = android.content.ClipData.newPlainText(uiText(R.string.label_summary), action.summary)
                         clipboard.setPrimaryClip(clip)
-                        android.widget.Toast.makeText(context, "Summary copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, uiText(R.string.writing_summary_copied_to_clipboard), android.widget.Toast.LENGTH_SHORT).show()
                         toolbarLog.i("Summary copied to clipboard: ${action.summary.length} chars")
                     }
                     is SummarizationAction.PlaceOnNewPage -> {
@@ -1080,8 +1082,8 @@ fun SharedToolbar(
                                     DrawCanvas.forceUpdate.emit(null)
                                     android.widget.Toast.makeText(
                                         context,
-                                        if (textChunks.size > 1) "Summary placed on ${textChunks.size} new pages"
-                                        else "Summary placed on new page",
+                                        if (textChunks.size > 1) uiText(R.string.writing_summary_placed_on_new_pages, textChunks.size)
+                                        else uiText(R.string.writing_summary_placed_on_new_page),
                                         android.widget.Toast.LENGTH_SHORT
                                     ).show()
                                 }
@@ -1108,9 +1110,9 @@ fun SharedToolbar(
                     is TranslationAction.CopyToClipboard -> {
                         // Copy translation to clipboard
                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        val clip = android.content.ClipData.newPlainText("Translation", action.translation)
+                        val clip = android.content.ClipData.newPlainText(uiText(R.string.label_translation), action.translation)
                         clipboard.setPrimaryClip(clip)
-                        android.widget.Toast.makeText(context, "Translation copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, uiText(R.string.writing_translation_copied_to_clipboard), android.widget.Toast.LENGTH_SHORT).show()
                         toolbarLog.i("Translation copied (${action.detectedLanguages}, ${action.translation.length} chars)")
                     }
                     is TranslationAction.PlaceOnNewPage -> {
@@ -1168,8 +1170,8 @@ fun SharedToolbar(
                                     DrawCanvas.forceUpdate.emit(null)
                                     android.widget.Toast.makeText(
                                         context,
-                                        if (textChunks.size > 1) "Translation placed on ${textChunks.size} new pages"
-                                        else "Translation placed on new page",
+                                        if (textChunks.size > 1) uiText(R.string.writing_translation_placed_on_new_pages, textChunks.size)
+                                        else uiText(R.string.writing_translation_placed_on_new_page),
                                         android.widget.Toast.LENGTH_SHORT
                                     ).show()
                                 }
@@ -1436,7 +1438,7 @@ fun SharedToolbar(
                 val meetingNotesTool: @Composable () -> Unit = {
                     ToolbarButton(
                         vectorIcon = Icons.Outlined.Groups,
-                        contentDescription = "Meeting notes",
+                        contentDescription = uiText(R.string.label_meeting_notes),
                         modifier = Modifier.size(EInkTheme.Toolbar.buttonSizeMedium * LocalToolbarIconScale.current),
                         onSelect = onMeetingNotes
                     )
@@ -1448,7 +1450,7 @@ fun SharedToolbar(
                 val onRecognizePage: () -> Unit = {
                     val pageStrokes = activeState.pageView.strokes
                     if (pageStrokes.isEmpty()) {
-                        showHint("Page is empty")
+                        showHint(uiText(R.string.writing_page_is_empty_2))
                     } else {
                         toolbarLog.i("Opening page-level handwriting recognition dialog (${pageStrokes.size} strokes)...")
                         DrawCanvas.toolbarInteraction.tryEmit(Unit)
@@ -1548,7 +1550,7 @@ fun SharedToolbar(
                 val quickAddTool: @Composable () -> Unit = {
                         ToolbarButton(
                             iconId = R.drawable.add_task_40px,
-                            contentDescription = "Quick add task",
+                            contentDescription = uiText(R.string.writing_quick_add_task),
                             modifier = Modifier.size(EInkTheme.Toolbar.buttonSizeMedium * LocalToolbarIconScale.current),  // Must match other tool buttons (44dp)
                             isSelected = activeButton == "quickAdd",  // Show active state when button is active
                             onSelect = onQuickAdd
@@ -1625,7 +1627,7 @@ fun SharedToolbar(
                         // Reset Zoom button (only visible when zoomed)
                         ToolbarButton(
                             iconId = R.drawable.refresh_40px,
-                            contentDescription = "reset zoom",
+                            contentDescription = uiText(R.string.label_reset_zoom),
                             modifier = Modifier.size(BUTTON_SIZE.dp),
                             onSelect = {
                                 DrawCanvas.toolbarInteraction.tryEmit(Unit)
@@ -1645,7 +1647,7 @@ fun SharedToolbar(
                             scope.launch { activeTower.undo() }
                         },
                         iconId = R.drawable.undo_40px,
-                        contentDescription = "undo",
+                        contentDescription = uiText(R.string.label_undo),
                         iconPadding = 4
                     )
                 }
@@ -1660,7 +1662,7 @@ fun SharedToolbar(
                             scope.launch { activeTower.redo() }
                         },
                         iconId = R.drawable.redo_40px,
-                        contentDescription = "redo",
+                        contentDescription = uiText(R.string.label_redo),
                         iconPadding = 4
                     )
                 }
@@ -1911,7 +1913,7 @@ fun SharedToolbar(
                             },
                             iconId = R.drawable.menu_40px,
                             isSelected = activeButton == "menu",
-                            contentDescription = "Menu",
+                            contentDescription = uiText(R.string.label_menu),
                             modifier = Modifier.size(largeToolSize),
                             iconSize = if (!isCompactToolbar && !isPalmaToolbar) REGULAR_MENU_BUTTON_ICON_SIZE else MENU_BUTTON_ICON_SIZE,
                             iconPadding = 4
@@ -2063,7 +2065,7 @@ fun SharedToolbar(
                         Text(
                             // No page count here (owner, 8 Dec 2026): "Memos · 2" broke onto two lines on the
                             // Note Mini C; the page counter beside the tabs already shows it. The Palma 3 keeps it.
-                            text = "Memos",
+                            text = uiText(R.string.label_memos_2),
                             maxLines = 1,
                             softWrap = false,
                             fontSize = if (currentTab == EditorTab.Memos) 14.5.sp else 13.sp,
@@ -2103,7 +2105,7 @@ fun SharedToolbar(
                         Text(
                             // No page count here (owner, 8 Dec 2026): "Tasks · 2" broke onto two lines on the
                             // Note Mini C; the page counter beside the tabs already shows it. The Palma 3 keeps it.
-                            text = "Tasks",
+                            text = uiText(R.string.label_tasks_2),
                             maxLines = 1,
                             softWrap = false,
                             fontSize = if (currentTab == EditorTab.Tasks) 14.5.sp else 13.sp,
@@ -2335,7 +2337,7 @@ private fun toolbarMenuTools(
 ): List<ToolbarMenuTool> = buildList {
     if ((isPalmaToolbar || (isCompactToolbar && !compactFit.penSettings)) && penSetting != null) {
         add(ToolbarMenuTool(
-            label = "Pen size and color",
+            label = uiText(R.string.writing_pen_size_and_color),
             icon = {
                 Box(
                     Modifier
@@ -2358,7 +2360,7 @@ private fun toolbarMenuTools(
     if (isMemosTab) {
         if (!isPalmaToolbar && (if (isCompactToolbar) !compactFit.first else BarTool.Lasso in barOverflow)) {
             add(ToolbarMenuTool(
-                label = "Lasso select",
+                label = uiText(R.string.label_lasso_select),
                 icon = { tint -> MenuIcon(R.drawable.lasso_select_40px, tint) },
                 selected = activeToolbarButtonForMode(state.mode) == "select",
                 onClick = onLasso
@@ -2366,7 +2368,7 @@ private fun toolbarMenuTools(
         }
         if (isPalmaToolbar || isCompactToolbar || BarTool.Insert in barOverflow) {
             add(ToolbarMenuTool(
-                label = "Insert",
+                label = uiText(R.string.label_insert),
                 icon = { tint -> MenuIcon(R.drawable.image_inset_40px, tint) },
                 page = { closeMenu ->
                     InsertMenuItems(
@@ -2383,7 +2385,7 @@ private fun toolbarMenuTools(
         }
         if (!isPalmaToolbar && (isCompactToolbar || BarTool.Ai in barOverflow)) {
             add(ToolbarMenuTool(
-                label = "AI Tools",
+                label = uiText(R.string.label_ai_tools),
                 icon = { tint -> MenuIcon(R.drawable.ai_sparkles_text, if (memosAiEnabled) tint else EInkTheme.Disabled.foreground) },
                 enabled = true,
                 page = { closeMenu ->
@@ -2406,7 +2408,7 @@ private fun toolbarMenuTools(
         }
         if (isPalmaToolbar || isCompactToolbar || BarTool.MeetingNotes in barOverflow) {
             add(ToolbarMenuTool(
-                label = "Meeting notes",
+                label = uiText(R.string.label_meeting_notes),
                 icon = { tint -> Icon(Icons.Outlined.Groups, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint) },
                 onClick = onMeetingNotes
             ))
@@ -2414,7 +2416,7 @@ private fun toolbarMenuTools(
     } else {
         if (isPalmaToolbar || (if (isCompactToolbar) !compactFit.second else BarTool.TaskActions in barOverflow)) {
             add(ToolbarMenuTool(
-                label = "Task actions",
+                label = uiText(R.string.label_task_actions),
                 icon = { tint -> MenuIcon(R.drawable.checklist_40px, tint) },
                 page = { closeMenu ->
                     TaskBulkActionsMenuItems(
@@ -2437,7 +2439,7 @@ private fun toolbarMenuTools(
         }
         if (!isPalmaToolbar && isCompactToolbar && !compactFit.first) {
             add(ToolbarMenuTool(
-                label = "Quick add task",
+                label = uiText(R.string.writing_quick_add_task),
                 icon = { tint -> MenuIcon(R.drawable.add_task_40px, tint) },
                 onClick = onQuickAdd
             ))
@@ -2447,7 +2449,7 @@ private fun toolbarMenuTools(
             // Compact bar: first in the menu, above pen size and color (owner, 31 Oct 2026: the Tasks AI
             // features should be easy to find); regular bar: in bar order
             add(if (isCompactToolbar) 0 else size, ToolbarMenuTool(
-                label = "AI Tools",
+                label = uiText(R.string.label_ai_tools),
                 icon = { tint -> MenuIcon(R.drawable.ai_sparkles_text, if (tasksAiOn) tint else EInkTheme.Disabled.foreground) },
                 enabled = true,
                 page = { closeMenu ->
@@ -2469,7 +2471,7 @@ private fun toolbarMenuTools(
     // Boox Notes is on the regular bar and Palma bar of both tabs; on Go 6 compact bar Memos may fit it
     if (!isPalmaToolbar && isCompactToolbar && (!isMemosTab || !compactFit.second)) {
         add(ToolbarMenuTool(
-            label = "Boox Notes",
+            label = uiText(R.string.label_boox_notes),
             icon = { tint -> MenuIcon(R.drawable.boox_b_letter, tint, size = 18.dp) },
             badge = showBooxAlert,
             onClick = {
@@ -2484,9 +2486,9 @@ private fun toolbarMenuTools(
         val isOn = FullScreenState.isOn
         add(ToolbarMenuTool(
             label = when {
-                isOn -> "Normal view"
-                isMemosTab && FullScreenState.memoHasMoreBelow -> "Full screen (more below)"
-                else -> "Full screen"
+                isOn -> uiText(R.string.label_normal_view_2)
+                isMemosTab && FullScreenState.memoHasMoreBelow -> uiText(R.string.writing_full_screen_more_below_2)
+                else -> uiText(R.string.label_full_screen_2)
             },
             icon = { tint ->
                 Icon(
@@ -2503,7 +2505,7 @@ private fun toolbarMenuTools(
     // tap took the user to real size. Only on a page wider than this screen (owner, 8 Dec 2026)
     if (isMemosTab && com.boox.day.editor.MemoNavigator.current?.canShowWholePage == true) {
         add(ToolbarMenuTool(
-            label = "Show whole page",
+            label = uiText(R.string.writing_show_whole_page),
             icon = { tint ->
                 Icon(Icons.Filled.ZoomOut, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint)
             },
@@ -2513,7 +2515,7 @@ private fun toolbarMenuTools(
     // The page map (Oct 2026, memo canvas navigation spike), debug builds only
     if (BuildConfig.DEBUG && isMemosTab) {
         add(ToolbarMenuTool(
-            label = "Page map",
+            label = uiText(R.string.label_page_map),
             icon = { tint ->
                 Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint)
             },

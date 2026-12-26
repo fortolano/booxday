@@ -30,6 +30,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.CalendarAiNotice
 import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.noRippleClickable
@@ -98,7 +100,7 @@ fun CalendarAiNoticePopup(
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
-                        text = "AI and your calendar",
+                        text = uiText(R.string.dialog_ai_and_your_calendar),
                         fontSize = EInkTheme.PopupOverlay.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.PopupOverlay.titleColor
@@ -112,27 +114,27 @@ fun CalendarAiNoticePopup(
                     verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
                 ) {
                     NoticeText(
-                        "Optimize My Day, Daily Summary, Weekly Summary and Smart Suggestions send your events (titles, times, " +
-                            "places, descriptions and the email addresses of invited people) with your tasks " +
-                            "and notes to OpenRouter, on your OpenRouter account, and to the company that runs " +
-                            "the AI model. Smart Suggestions and Optimize My Day also send your AI options (how many " +
-                            "suggestions, Vacation, health and social ideas)."
+                        uiText(R.string.dialog_optimize_my_day_daily_summary_weekly_summary_and) +
+                            uiText(R.string.dialog_places_descriptions_and_the_email_addresses_of_invited) +
+                            uiText(R.string.dialog_and_notes_to_openrouter_on_your_openrouter_account) +
+                            uiText(R.string.dialog_the_ai_model_smart_suggestions_and_optimize_my) +
+                            uiText(R.string.dialog_suggestions_vacation_health_and_social_ideas)
                     )
-                    NoticeText("Free models may keep what they are sent. To keep your calendar private:")
+                    NoticeText(uiText(R.string.dialog_free_models_may_keep_what_they_are_sent))
                     NoticeStep(
-                        lead = "1. Use paid models.",
-                        detail = " With credit on your OpenRouter account, BooxDay uses paid models. You can " +
-                            "also pick a model in AI Settings → AI Models."
+                        lead = uiText(R.string.dialog_1_use_paid_models),
+                        detail = uiText(R.string.dialog_with_credit_on_your_openrouter_account_booxday_uses) +
+                            uiText(R.string.dialog_also_pick_a_model_in_ai_settings_ai)
                     )
                     NoticeStep(
-                        lead = "2. Turn on Zero Data Retention",
-                        detail = " in your OpenRouter account's privacy settings, so only providers that keep " +
-                            "no copy answer."
+                        lead = uiText(R.string.dialog_2_turn_on_zero_data_retention),
+                        detail = uiText(R.string.dialog_in_your_openrouter_account_s_privacy_settings_so) +
+                            uiText(R.string.dialog_no_copy_answer)
                     )
                     NoticeLink(text = "openrouter.ai/settings/privacy", icon = true) {
                         OpenRouterLinks.open(context, OPENROUTER_PRIVACY_URL)
                     }
-                    NoticeText("Or keep using free models. BooxDay shows this once.")
+                    NoticeText(uiText(R.string.dialog_or_keep_using_free_models_booxday_shows_this))
                 }
 
                 Row(
@@ -140,17 +142,17 @@ fun CalendarAiNoticePopup(
                     horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                 ) {
                     EinkSecondaryButton(
-                        text = "Not Now",
+                        text = uiText(R.string.label_not_now),
                         onClick = onNotNow,
                         modifier = Modifier.weight(1f)
                     )
                     ActionButton(
-                        text = "Continue",
+                        text = uiText(R.string.label_continue),
                         onClick = onContinue,
                         modifier = Modifier.weight(1f)
                     )
                 }
-                NoticeLink(text = "Open AI Settings", icon = false, onClick = onOpenAiSettings)
+                NoticeLink(text = uiText(R.string.writing_open_ai_settings), icon = false, onClick = onOpenAiSettings)
             }
         }
     }
@@ -192,7 +194,7 @@ private fun NoticeLink(text: String, icon: Boolean, onClick: () -> Unit) {
         if (icon) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                contentDescription = "Open in browser",
+                contentDescription = uiText(R.string.planner_open_in_browser),
                 tint = EInkTheme.Colors.primary,
                 modifier = Modifier.size(20.dp)
             )

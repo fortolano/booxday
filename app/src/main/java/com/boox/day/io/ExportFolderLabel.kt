@@ -1,5 +1,7 @@
 package com.boox.day.io
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
@@ -37,13 +39,13 @@ internal object ExportFolderLabel {
 
     /** "Saved [fileName]", and where, when the folder can be named. */
     fun savedMessage(fileName: String, folderLabel: String?): String =
-        if (folderLabel == null) "Saved $fileName" else "Saved $fileName to $folderLabel"
+        if (folderLabel == null) uiText(R.string.label_saved, fileName) else uiText(R.string.label_saved_to, fileName, folderLabel)
 
     /** The result of saving one file per page: [fileNames] were saved, [failed] pages could not be. */
     fun savedPagesMessage(fileNames: List<String>, failed: Int, folderLabel: String?): String {
         if (fileNames.size == 1 && failed == 0) return savedMessage(fileNames.first(), folderLabel)
-        val where = folderLabel?.let { " to $it" }.orEmpty()
-        return if (failed == 0) "Saved ${fileNames.size} pages$where"
-        else "Saved ${fileNames.size} of ${fileNames.size + failed} pages$where. The rest couldn't be saved."
+        val where = folderLabel?.let { uiText(R.string.label_to_2, it) }.orEmpty()
+        return if (failed == 0) uiText(R.string.label_saved_pages, fileNames.size, where)
+        else uiText(R.string.message_saved_of_pages_the_rest_couldn_t_be, fileNames.size, fileNames.size + failed, where)
     }
 }

@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.RectF
 import android.util.Base64
 import androidx.compose.ui.geometry.Offset
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.api.ModelConfigProvider
 import com.boox.day.api.ai.AiCapability
 import com.boox.day.api.ai.AiClient
@@ -226,7 +228,7 @@ If no readable text: <<<NO_TEXT>>>
     ): SummarizationResult {
         if (!content.hasContent) {
             log.i("No content to summarize")
-            onStateChange(SummarizationState.NoContent("No content on this page to summarize"))
+            onStateChange(SummarizationState.NoContent(uiText(R.string.message_no_content_on_this_page_to_summarize)))
             return SummarizationResult(
                 summary = "",
                 wasSuccessful = false,
@@ -257,9 +259,9 @@ If no readable text: <<<NO_TEXT>>>
         } catch (e: Exception) {
             log.e("Summarization failed: ${e.message}", e)
             val errorMessage = when (e) {
-                is java.net.UnknownHostException -> "No internet connection. Please check your network."
-                is java.net.SocketTimeoutException -> "Connection timed out. Please try again."
-                else -> "Summarization failed: ${e.message}"
+                is java.net.UnknownHostException -> uiText(R.string.message_no_internet_connection_please_check_your_network)
+                is java.net.SocketTimeoutException -> uiText(R.string.message_connection_timed_out_please_try_again)
+                else -> uiText(R.string.label_summarization_failed, e.message)
             }
             onStateChange(SummarizationState.Error(errorMessage))
             return SummarizationResult(
@@ -286,7 +288,7 @@ If no readable text: <<<NO_TEXT>>>
             .joinToString("\n\n") { it.content }
 
         if (combinedText.isBlank()) {
-            onStateChange(SummarizationState.NoContent("No readable text found"))
+            onStateChange(SummarizationState.NoContent(uiText(R.string.message_no_readable_text_found)))
             return SummarizationResult(
                 summary = "",
                 wasSuccessful = false,
@@ -300,7 +302,7 @@ If no readable text: <<<NO_TEXT>>>
         val result = executeTextSummarization(combinedText)
 
         if (result.isFailure) {
-            val error = result.exceptionOrNull()?.message ?: "Summarization failed"
+            val error = result.exceptionOrNull()?.message ?: uiText(R.string.label_summarization_failed_2)
             log.e("Text summarization failed: $error")
             onStateChange(SummarizationState.Error(error))
             return SummarizationResult(
@@ -370,7 +372,7 @@ If no readable text: <<<NO_TEXT>>>
         }
 
         if (extractedTexts.isEmpty()) {
-            onStateChange(SummarizationState.NoContent("No readable text found"))
+            onStateChange(SummarizationState.NoContent(uiText(R.string.message_no_readable_text_found)))
             return SummarizationResult(
                 summary = "",
                 wasSuccessful = false,
@@ -385,7 +387,7 @@ If no readable text: <<<NO_TEXT>>>
         val result = executeTextSummarization(combinedText)
 
         if (result.isFailure) {
-            val error = result.exceptionOrNull()?.message ?: "Summarization failed"
+            val error = result.exceptionOrNull()?.message ?: uiText(R.string.label_summarization_failed_2)
             onStateChange(SummarizationState.Error(error))
             return SummarizationResult(
                 summary = "",
@@ -535,7 +537,7 @@ RULES:
         val extractedTextResult = extractAndRefineStrokeTextForSummarization(base64Image)
 
         if (extractedTextResult.isFailure) {
-            val error = extractedTextResult.exceptionOrNull()?.message ?: "Text extraction failed"
+            val error = extractedTextResult.exceptionOrNull()?.message ?: uiText(R.string.message_text_extraction_failed)
             log.e("Stage 1 failed: $error")
             onStateChange(SummarizationState.Error(error))
             return SummarizationResult(
@@ -550,7 +552,7 @@ RULES:
         // Check for "no text" response
         if (extractedText.isBlank() || extractedText.contains(NO_TEXT_MARKER)) {
             log.i("Stage 1: No readable text detected")
-            onStateChange(SummarizationState.NoContent("No readable text found on this page"))
+            onStateChange(SummarizationState.NoContent(uiText(R.string.message_no_readable_text_found_on_this_page)))
             return SummarizationResult(
                 summary = "",
                 wasSuccessful = false,
@@ -560,7 +562,7 @@ RULES:
 
         val summaryResult = executeTextSummarization(extractedText)
         if (summaryResult.isFailure) {
-            val error = summaryResult.exceptionOrNull()?.message ?: "Summarization failed"
+            val error = summaryResult.exceptionOrNull()?.message ?: uiText(R.string.label_summarization_failed_2)
             log.e("Stage 2 failed: $error")
             onStateChange(SummarizationState.Error(error))
             return SummarizationResult(
@@ -790,7 +792,7 @@ RULES:
 
         if (pagesWithContent.isEmpty()) {
             log.i("No pages with content to summarize")
-            onStateChange(MultiPageSummarizationState.NoContent("No content found on any page"))
+            onStateChange(MultiPageSummarizationState.NoContent(uiText(R.string.message_no_content_found_on_any_page)))
             return SummarizationResult(
                 summary = "",
                 wasSuccessful = false,
@@ -832,7 +834,7 @@ RULES:
             // Check if we got any summaries
             if (perPageSummaries.isEmpty()) {
                 log.i("No readable content found across all pages")
-                onStateChange(MultiPageSummarizationState.NoContent(pageFailure ?: "No readable content found on any page"))
+                onStateChange(MultiPageSummarizationState.NoContent(pageFailure ?: uiText(R.string.message_no_readable_content_found_on_any_page)))
                 return SummarizationResult(
                     summary = "",
                     wasSuccessful = false,
@@ -860,7 +862,7 @@ RULES:
             val aggregatedSummary = aggregateSummaries(perPageSummaries)
 
             if (aggregatedSummary.isFailure) {
-                val error = aggregatedSummary.exceptionOrNull()?.message ?: "Aggregation failed"
+                val error = aggregatedSummary.exceptionOrNull()?.message ?: uiText(R.string.label_aggregation_failed)
                 log.e("Summary aggregation failed: $error")
                 onStateChange(MultiPageSummarizationState.Error(error))
                 return SummarizationResult(
@@ -884,9 +886,9 @@ RULES:
         } catch (e: Exception) {
             log.e("Multi-page summarization failed: ${e.message}", e)
             val errorMessage = when (e) {
-                is java.net.UnknownHostException -> "No internet connection. Please check your network."
-                is java.net.SocketTimeoutException -> "Connection timed out. Please try again."
-                else -> "Summarization failed: ${e.message}"
+                is java.net.UnknownHostException -> uiText(R.string.message_no_internet_connection_please_check_your_network)
+                is java.net.SocketTimeoutException -> uiText(R.string.message_connection_timed_out_please_try_again)
+                else -> uiText(R.string.label_summarization_failed, e.message)
             }
             onStateChange(MultiPageSummarizationState.Error(errorMessage))
             return SummarizationResult(

@@ -1,6 +1,8 @@
 package com.boox.day.devicesync.transport
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.devicesync.SyncBatchCodec
 import com.boox.day.devicesync.SyncManifest
 import com.boox.day.devicesync.SyncProviderId
@@ -49,7 +51,7 @@ internal class OneDriveSyncTransport(
     override val providerId: SyncProviderId = SyncProviderId.ONEDRIVE
 
     override suspend fun ensureSyncRoot(expectedSpaceId: String?): SyncRootState = withContext(Dispatchers.IO) {
-        val graph = graphProvider() ?: return@withContext SyncRootState.AuthRequired("Sign in to OneDrive again")
+        val graph = graphProvider() ?: return@withContext SyncRootState.AuthRequired(uiText(R.string.message_sign_in_to_onedrive_again))
         try {
             // 1. Probe /me/drive/special/approot first to detect Work/School accounts cleanly
             val appRoot = try {
@@ -67,12 +69,12 @@ internal class OneDriveSyncTransport(
                 val syncExists = itemExists(graph, "$APP_FOLDER:/$SYNC_DIR")
                 if (!syncExists) {
                     return@withContext SyncRootState.TrashedOrMissing(
-                        "Apps/BooxDay/Sync folder was deleted from OneDrive."
+                        uiText(R.string.message_apps_booxday_sync_folder_was_deleted_from_onedrive)
                     )
                 }
                 val manifest = readManifestInternal(graph)
                     ?: return@withContext SyncRootState.TrashedOrMissing(
-                        "Apps/BooxDay/Sync/manifest.json is missing."
+                        uiText(R.string.message_apps_booxday_sync_manifest_json_is_missing)
                     )
                 ensureSubfolders(graph)
                 return@withContext SyncRootState.Ready(manifest.content.syncSpaceId, appRootId)
@@ -90,11 +92,11 @@ internal class OneDriveSyncTransport(
                 SyncRootState.FreshEmpty(appRootId)
             }
         } catch (e: SyncTransportException.AuthExpired) {
-            SyncRootState.AuthRequired(e.message ?: "OneDrive sign-in expired")
+            SyncRootState.AuthRequired(e.message ?: uiText(R.string.message_onedrive_sign_in_expired))
         } catch (e: GraphException) {
             val mapped = mapGraphException(e)
             if (mapped is SyncTransportException.AuthExpired) {
-                SyncRootState.AuthRequired(mapped.message ?: "OneDrive sign-in expired")
+                SyncRootState.AuthRequired(mapped.message ?: uiText(R.string.message_onedrive_sign_in_expired))
             } else {
                 throw mapped
             }
@@ -372,7 +374,7 @@ internal class OneDriveSyncTransport(
             throw mapGraphException(e)
         }
         val uploadUrl = session?.text("uploadUrl")
-            ?: throw SyncTransportException.ServerError(500, "OneDrive upload session returned no uploadUrl")
+            ?: throw SyncTransportException.ServerError(500, uiText(R.string.message_onedrive_upload_session_returned_no_uploadurl))
 
         RandomAccessFile(localFile, "r").use { input ->
             val buf = ByteArray(minOf(pieceSize.toLong(), size).toInt())
@@ -442,7 +444,7 @@ internal class OneDriveSyncTransport(
     }
 
     private fun requireGraph(): MicrosoftGraph =
-        graphProvider() ?: throw SyncTransportException.AuthExpired("OneDrive isn't connected")
+        graphProvider() ?: throw SyncTransportException.AuthExpired(uiText(R.string.message_onedrive_isn_t_connected))
 
     private suspend fun <T> withRetry(block: suspend () -> T): T {
         var attempt = 0
@@ -468,19 +470,19 @@ internal class OneDriveSyncTransport(
                 delayFn(min(8_000L, 500L shl attempt))
                 attempt++
             } catch (e: GraphException.SignInNeeded) {
-                throw SyncTransportException.AuthExpired("Sign in to OneDrive again", e)
+                throw SyncTransportException.AuthExpired(uiText(R.string.message_sign_in_to_onedrive_again), e)
             }
         }
     }
 
     private fun mapGraphException(e: GraphException): SyncTransportException = when (e) {
-        is GraphException.SignInNeeded -> SyncTransportException.AuthExpired("Sign in to OneDrive again", e)
-        is GraphException.Busy -> SyncTransportException.RateLimited(e.retryAfterMs, "OneDrive is busy")
-        is GraphException.Offline -> SyncTransportException.Offline("Couldn't reach OneDrive", e)
+        is GraphException.SignInNeeded -> SyncTransportException.AuthExpired(uiText(R.string.message_sign_in_to_onedrive_again), e)
+        is GraphException.Busy -> SyncTransportException.RateLimited(e.retryAfterMs, uiText(R.string.message_onedrive_is_busy))
+        is GraphException.Offline -> SyncTransportException.Offline(uiText(R.string.message_couldn_t_reach_onedrive), e)
         is GraphException.Http -> when (e.status) {
-            401 -> SyncTransportException.AuthExpired("OneDrive token expired", e)
-            413 -> SyncTransportException.PayloadTooLarge(0L, "File too large for OneDrive")
-            else -> SyncTransportException.ServerError(e.status, e.message ?: "OneDrive HTTP ${e.status}", e)
+            401 -> SyncTransportException.AuthExpired(uiText(R.string.message_onedrive_token_expired), e)
+            413 -> SyncTransportException.PayloadTooLarge(0L, uiText(R.string.message_file_too_large_for_onedrive))
+            else -> SyncTransportException.ServerError(e.status, e.message ?: uiText(R.string.label_onedrive_http, e.status), e)
         }
     }
 
@@ -502,8 +504,7 @@ internal class OneDriveSyncTransport(
         private const val SIMPLE_PUT_LIMIT_BYTES = 4L * 1024L * 1024L
         private const val MAX_LIST_PAGES = 100
 
-        const val WORK_SCHOOL_UNSUPPORTED_MSG =
-            "OneDrive Sync requires a personal Microsoft account (Microsoft limits app folders on Work or School accounts). Use a Personal Microsoft account, Google Drive, or WebDAV / Nextcloud."
+        val WORK_SCHOOL_UNSUPPORTED_MSG: String get() = uiText(R.string.message_onedrive_sync_requires_a_personal_microsoft_account_microsoft)
 
         fun create(context: Context, msalAccountId: String): OneDriveSyncTransport {
             val app = context.applicationContext

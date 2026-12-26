@@ -28,6 +28,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.model.serverHost
 import com.boox.day.data.model.ProviderId
 import com.boox.day.data.model.serviceName
@@ -82,7 +84,7 @@ internal fun CalDavSignInPopup(
         val why = TaskSyncStart.turnOn(context, target)
         if (why == null) onDismiss() else {
             choosing = null
-            form = form.copy(connecting = false, message = "Connected. $why")
+            form = form.copy(connecting = false, message = uiText(R.string.label_connected_2, why))
         }
     }
 

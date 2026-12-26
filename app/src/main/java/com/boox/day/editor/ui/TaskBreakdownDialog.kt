@@ -1,6 +1,8 @@
 package com.boox.day.editor.ui
 
 import androidx.compose.material.icons.outlined.Draw
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.disabledButtonLook
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -95,7 +97,7 @@ fun TaskBreakdownDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Break Down Task",
+                        text = uiText(R.string.writing_break_down_task),
                         fontSize = EInkTheme.PopupOverlay.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.PopupOverlay.titleColor
@@ -111,7 +113,7 @@ fun TaskBreakdownDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = uiText(R.string.label_close),
                             tint = EInkTheme.Colors.primary,
                             modifier = Modifier.size(EInkTheme.Global.iconSize)
                         )
@@ -151,7 +153,7 @@ fun TaskBreakdownDialog(
 
                             // Technical Context (Secondary)
                             Text(
-                                text = "Scanning for handwritten tasks...",
+                                text = uiText(R.string.writing_scanning_for_handwritten_tasks),
                                 fontSize = EInkTheme.Typography.bodyLarge,
                                 color = EInkTheme.Colors.gray,
                                 textAlign = TextAlign.Center
@@ -177,7 +179,7 @@ fun TaskBreakdownDialog(
 
                             // Technical Context (Secondary)
                             Text(
-                                text = "AI is creating actionable subtasks...",
+                                text = uiText(R.string.writing_ai_is_creating_actionable_subtasks),
                                 fontSize = EInkTheme.Typography.bodyLarge,
                                 color = EInkTheme.Colors.gray,
                                 textAlign = TextAlign.Center
@@ -194,7 +196,7 @@ fun TaskBreakdownDialog(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = "Could not break down task",
+                                text = uiText(R.string.writing_could_not_break_down_task),
                                 fontSize = EInkTheme.Typography.bodyLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = EInkTheme.Colors.darkGray
@@ -217,7 +219,7 @@ fun TaskBreakdownDialog(
                                     .noRippleClickable { onDismiss() },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("Close", color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
+                                Text(uiText(R.string.label_close), color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
                             }
                         }
                     }
@@ -231,7 +233,7 @@ fun TaskBreakdownDialog(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "Could not generate subtasks",
+                                    text = uiText(R.string.writing_could_not_generate_subtasks),
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     color = EInkTheme.Colors.gray
                                 )
@@ -247,7 +249,7 @@ fun TaskBreakdownDialog(
                                         .noRippleClickable { onDismiss() },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("Close", color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
+                                    Text(uiText(R.string.label_close), color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
                                 }
                             }
                         } else {
@@ -292,7 +294,7 @@ private fun TaskSelectionContent(
     ) {
         // Header with instruction
         Text(
-            text = "Select a task to break down:",
+            text = uiText(R.string.writing_select_a_task_to_break_down),
             fontSize = EInkTheme.Typography.bodyLarge,
             fontWeight = FontWeight.Medium,
             color = EInkTheme.Colors.primary
@@ -311,7 +313,7 @@ private fun TaskSelectionContent(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Convert $handwrittenCount handwritten → typed text",
+                    text = uiText(R.string.writing_convert_handwritten_typed_text, handwrittenCount),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.gray
                 )
@@ -362,7 +364,7 @@ private fun TaskSelectionContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No tasks with content to break down",
+                    text = uiText(R.string.writing_no_tasks_with_content_to_break_down),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.gray
                 )
@@ -418,7 +420,7 @@ private fun TaskSelectionContent(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "more",
+                                text = uiText(R.string.label_more),
                                 fontSize = EInkTheme.Typography.labelSmall,
                                 color = EInkTheme.Colors.darkGray
                             )
@@ -440,7 +442,7 @@ private fun TaskSelectionContent(
                 .noRippleClickable { onCancel() },
             contentAlignment = Alignment.Center
         ) {
-            Text("Cancel", color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
+            Text(uiText(R.string.label_cancel), color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
         }
     }
 }
@@ -467,7 +469,7 @@ private fun SelectableTaskItem(
             if (taskForBreakdown.isHandwritten) {
                 Icon(
                     imageVector = Icons.Outlined.Draw,
-                    contentDescription = "Handwritten",
+                    contentDescription = uiText(R.string.label_handwritten),
                     tint = EInkTheme.Colors.primary,
                     modifier = Modifier.size(20.dp)
                 )
@@ -519,7 +521,7 @@ private fun BreakdownPreviewContent(
         ) {
             Column {
                 Text(
-                    text = "Parent task:",
+                    text = uiText(R.string.label_parent_task),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.gray
                 )
@@ -542,13 +544,13 @@ private fun BreakdownPreviewContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Subtasks:",
+                text = uiText(R.string.label_subtasks),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
             )
             Text(
-                text = "${includedSubtasks.size} of ${result.subtasks.size} selected",
+                text = uiText(R.string.label_of_selected, includedSubtasks.size, result.subtasks.size),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.gray
             )
@@ -615,7 +617,7 @@ private fun BreakdownPreviewContent(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "more",
+                            text = uiText(R.string.label_more),
                             fontSize = EInkTheme.Typography.labelSmall,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -628,7 +630,7 @@ private fun BreakdownPreviewContent(
 
         // Info text
         Text(
-            text = "Tap subtask to include/exclude. Parent and subtasks will be grouped together.",
+            text = uiText(R.string.writing_tap_subtask_to_include_exclude_parent_and_subtasks),
             fontSize = EInkTheme.Typography.labelSmall,
             color = EInkTheme.Colors.gray
         )
@@ -649,7 +651,7 @@ private fun BreakdownPreviewContent(
                     .noRippleClickable { onCancel() },
                 contentAlignment = Alignment.Center
             ) {
-                Text("Cancel", color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
+                Text(uiText(R.string.label_cancel), color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
             }
 
             Box(
@@ -676,7 +678,7 @@ private fun BreakdownPreviewContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Apply (${includedSubtasks.size})",
+                    text = uiText(R.string.label_apply, includedSubtasks.size),
                     color = if (includedSubtasks.isNotEmpty()) EInkTheme.Button.primaryTextColor else EInkTheme.Button.disabledTextColor,
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium
@@ -732,7 +734,7 @@ private fun SubtaskItem(
                 if (isIncluded) {
                     Icon(
                         imageVector = Icons.Default.Check,
-                        contentDescription = "Included",
+                        contentDescription = uiText(R.string.label_included),
                         tint = EInkTheme.Colors.white,
                         modifier = Modifier.size(14.dp)
                     )

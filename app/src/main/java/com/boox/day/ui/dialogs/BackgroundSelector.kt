@@ -1,5 +1,7 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.i18n.uiText
+
 
 import android.content.Intent
 import android.graphics.Bitmap
@@ -258,7 +260,7 @@ fun BackgroundSelector(
                             ),
                             border = if (!isSelected) androidx.compose.foundation.BorderStroke(1.dp, Color.Black) else null
                         ) {
-                            Text(modeName)
+                            Text(backgroundModeLabel(modeName))
                         }
                     }
                 }
@@ -459,7 +461,7 @@ fun ShowNativeOption(
                 if (bitmap != null) {
                     Image(
                         bitmap = bitmap.asImageBitmap(),
-                        contentDescription = "Preview for $label",
+                        contentDescription = uiText(R.string.label_preview_for, label),
                         contentScale = ContentScale.None,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -476,7 +478,7 @@ fun ShowNativeOption(
                     ) {
                         Icon(
                             imageVector = FeatherIcons.Loader,
-                            contentDescription = "Preview of background not loaded.",
+                            contentDescription = uiText(R.string.dialog_preview_of_background_not_loaded),
                             tint = Color.Gray,
                         )
                     }
@@ -507,14 +509,14 @@ fun ShowImageOption(
 ) {
     val context = LocalContext.current
     val imageType = when (currentBackgroundType) {
-        BackgroundType.CoverImage -> "Cover "
-        BackgroundType.ImageRepeating -> "Repeating "
+        BackgroundType.CoverImage -> uiText(R.string.label_cover)
+        BackgroundType.ImageRepeating -> uiText(R.string.label_repeating)
         else -> ""
     }
-    Text("Choose ${imageType}Image", fontWeight = FontWeight.Bold)
+    Text(uiText(R.string.label_choose_image, imageType), fontWeight = FontWeight.Bold)
 
     val baseOptions = listOf(
-        Triple("iris", "Iris", painterResource(id = R.drawable.iris)),
+        Triple("iris", uiText(R.string.label_iris), painterResource(id = R.drawable.iris)),
     )
 
     val folderName = currentBackgroundType.folderName
@@ -524,7 +526,7 @@ fun ShowImageOption(
         Triple(file.absolutePath, file.nameWithoutExtension, null as Painter?)
     } ?: emptyList()
 
-    val chooseFileOption = listOf(Triple("file", "Choose From File...", null))
+    val chooseFileOption = listOf(Triple("file", uiText(R.string.dialog_choose_from_file), null))
 
     val options = baseOptions + uriOptions + chooseFileOption
 
@@ -624,7 +626,7 @@ fun ShowPdfOption(
         Pair(file.absolutePath, file.nameWithoutExtension)
     } ?: emptyList()
     val pdfOptions = listOf(
-        "file" to "Import PDF"
+        "file" to uiText(R.string.label_import_pdf)
     ) + uriOptions
 
     LazyVerticalGrid(
@@ -722,7 +724,7 @@ fun PageNumberSelector(
                                 )
                         }
                     }) {
-                    Icon(Icons.Default.Remove, contentDescription = "Previous Page")
+                    Icon(Icons.Default.Remove, contentDescription = uiText(R.string.label_previous_page_2))
                 }
 
                 OutlinedTextField(
@@ -759,7 +761,7 @@ fun PageNumberSelector(
                                 )
                         }
                     }) {
-                    Icon(Icons.Default.Add, contentDescription = "Next Page")
+                    Icon(Icons.Default.Add, contentDescription = uiText(R.string.label_next_page_2))
                 }
                 if (showAutoPdfOption) {
                     Spacer(Modifier.width(10.dp))
@@ -818,4 +820,11 @@ fun PageNumberSelector(
 
         }
     }
+}
+
+private fun backgroundModeLabel(value: String): String = when (value) {
+    "Native" -> uiText(R.string.dialog_background_mode_native)
+    "Image" -> uiText(R.string.dialog_background_mode_image)
+    "Cover" -> uiText(R.string.dialog_background_mode_cover)
+    else -> value
 }

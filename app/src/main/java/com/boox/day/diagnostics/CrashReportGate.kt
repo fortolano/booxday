@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.net.toUri
 import com.boox.day.ProjectInfo
+import com.boox.day.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -53,7 +54,7 @@ object CrashReportGate {
     fun copy(context: Context) {
         val text = report?.text ?: return
         copyToClipboard(context, text)
-        Toast.makeText(context, "Report copied", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.crash_report_copied), Toast.LENGTH_SHORT).show()
     }
 
     /** Copies the whole report, then opens a new GitHub issue holding its start. */
@@ -67,7 +68,7 @@ object CrashReportGate {
             context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             close(context)
         } catch (_: Exception) {
-            Toast.makeText(context, "No browser found. The report is copied.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(R.string.crash_report_no_browser), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -99,6 +100,6 @@ object CrashReportGate {
 
     private fun copyToClipboard(context: Context, text: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboard.setPrimaryClip(ClipData.newPlainText("BooxDay crash report", text))
+        clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.crash_report_title), text))
     }
 }

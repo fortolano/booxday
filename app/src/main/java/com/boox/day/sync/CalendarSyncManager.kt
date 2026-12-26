@@ -1,6 +1,8 @@
 package com.boox.day.sync
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.CalendarEvent
 import com.boox.day.data.db.CalendarEventRepository
 import com.boox.day.data.db.collectCoveredDayIds
@@ -67,16 +69,16 @@ internal fun buildCalendarFetchSyncResult(
 
     val dominantErrorType = realFailures.map { it.errorType }.distinct().singleOrNull() ?: SyncErrorType.UNKNOWN
     val message = when (dominantErrorType) {
-        SyncErrorType.AUTHENTICATION -> "Authentication failed while fetching calendars"
-        SyncErrorType.PERMISSION -> "Permission denied while fetching calendars"
-        SyncErrorType.QUOTA -> "Calendar sync quota exceeded"
-        SyncErrorType.SERVER -> "Google Calendar server error"
-        SyncErrorType.CLIENT -> "Failed to fetch calendars"
-        SyncErrorType.NOT_FOUND -> "Selected calendar no longer exists"
+        SyncErrorType.AUTHENTICATION -> uiText(R.string.message_authentication_failed_while_fetching_calendars)
+        SyncErrorType.PERMISSION -> uiText(R.string.message_permission_denied_while_fetching_calendars)
+        SyncErrorType.QUOTA -> uiText(R.string.message_calendar_sync_quota_exceeded)
+        SyncErrorType.SERVER -> uiText(R.string.message_google_calendar_server_error)
+        SyncErrorType.CLIENT -> uiText(R.string.message_failed_to_fetch_calendars)
+        SyncErrorType.NOT_FOUND -> uiText(R.string.message_selected_calendar_no_longer_exists)
         else -> if (realFailures.size > 1) {
-            "Failed to fetch ${realFailures.size} calendars"
+            uiText(R.string.message_failed_to_fetch_calendars_2, realFailures.size)
         } else {
-            realFailures.firstOrNull()?.message ?: "Failed to fetch calendars"
+            realFailures.firstOrNull()?.message ?: uiText(R.string.message_failed_to_fetch_calendars)
         }
     }
 
@@ -137,9 +139,9 @@ class CalendarSyncManager(
         if (networkFailureCount == 0) return
 
         val message = if (networkFailureCount == totalCalendars) {
-            "Calendar sync skipped: no internet connection"
+            uiText(R.string.message_calendar_sync_skipped_no_internet_connection)
         } else {
-            "Skipped $networkFailureCount calendar(s) during sync: no internet connection"
+            uiText(R.string.message_skipped_calendar_s_during_sync_no_internet_connection, networkFailureCount)
         }
         Log.w(TAG, message)
     }
@@ -394,7 +396,7 @@ class CalendarSyncManager(
                     SyncResult.NoNetwork()
                 }
                 else -> SyncResult.Error(
-                    message = e.message ?: "Unknown error",
+                    message = e.message ?: uiText(R.string.label_unknown_error),
                     exception = e,
                     errorType = errorType
                 ).also {
@@ -465,7 +467,7 @@ class CalendarSyncManager(
     ): Result<List<GoogleCalendarInfo>> = withContext(Dispatchers.IO) {
         try {
             val service = getCalendarService(credential)
-                ?: return@withContext Result.failure(IllegalStateException("Not signed in"))
+                ?: return@withContext Result.failure(IllegalStateException(uiText(R.string.message_not_signed_in)))
 
             val allItems = mutableListOf<GoogleCalendarInfo>()
             var pageToken: String? = null
@@ -577,7 +579,7 @@ class CalendarSyncManager(
             // second id that is again the same on every try
             val createdEvent = insertOrFind(ownId)
                 ?: ownId?.let { insertOrFind(it + "1") }
-                ?: return@withContext EventOperationResult.Error("This event was deleted in Google Calendar")
+                ?: return@withContext EventOperationResult.Error(uiText(R.string.message_this_event_was_deleted_in_google_calendar))
 
             val calendarInfo = calendarInfoAfterSave(data.calendarId) {
                 GoogleCalendarInfo.fromCalendarListEntry(service.calendarList().get(data.calendarId).execute())
@@ -585,7 +587,7 @@ class CalendarSyncManager(
 
             // Convert to local entity and cache
             val calendarEvent = createdEvent.toCalendarEvent(calendarInfo)
-                ?: return@withContext EventOperationResult.Error("Failed to parse created event")
+                ?: return@withContext EventOperationResult.Error(uiText(R.string.message_failed_to_parse_created_event))
 
             eventRepository.cacheEvent(calendarEvent)
             refreshSmartLinksForEvents(listOf(calendarEvent), "legacy Google event created")
@@ -605,7 +607,7 @@ class CalendarSyncManager(
             EventOperationResult.NoNetwork
         } catch (e: Exception) {
             Log.e(TAG, "Error creating event (${e.javaClass.simpleName})")
-            EventOperationResult.Error(e.message ?: "Unknown error", e)
+            EventOperationResult.Error(e.message ?: uiText(R.string.label_unknown_error), e)
         }
     }
 
@@ -679,7 +681,7 @@ class CalendarSyncManager(
 
             // Update local cache
             val calendarEvent = updatedEvent.toCalendarEvent(calendarInfo)
-                ?: return@withContext EventOperationResult.Error("Failed to parse updated event")
+                ?: return@withContext EventOperationResult.Error(uiText(R.string.message_failed_to_parse_updated_event))
 
             eventRepository.cacheEvent(calendarEvent)
             refreshSmartLinksForEvents(
@@ -702,7 +704,7 @@ class CalendarSyncManager(
             EventOperationResult.NoNetwork
         } catch (e: Exception) {
             Log.e(TAG, "Error updating event (${e.javaClass.simpleName})")
-            EventOperationResult.Error(e.message ?: "Unknown error", e)
+            EventOperationResult.Error(e.message ?: uiText(R.string.label_unknown_error), e)
         }
     }
 
@@ -747,7 +749,7 @@ class CalendarSyncManager(
             EventOperationResult.NoNetwork
         } catch (e: Exception) {
             Log.e(TAG, "Error deleting event (${e.javaClass.simpleName})")
-            EventOperationResult.Error(e.message ?: "Unknown error", e)
+            EventOperationResult.Error(e.message ?: uiText(R.string.label_unknown_error), e)
         }
     }
 
@@ -794,7 +796,7 @@ class CalendarSyncManager(
             accountEmail = accountEmail,
             calendarId = calendarInfo.id,
             calendarName = calendarInfo.name,
-            title = this.summary ?: "Untitled Event",
+            title = this.summary ?: uiText(R.string.label_untitled_event),
             dayId = timing.dayId,
             endDayId = timing.endDayId,
             startTime = timing.startTimeMillis,

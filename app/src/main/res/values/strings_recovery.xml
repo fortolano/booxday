@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recovery_damaged">The backup file is damaged or incomplete (%1$s)</string>
+    <string name="recovery_damaged_media">Backup media archive is damaged (%1$s)</string>
+    <string name="recovery_drive_auth_failed">Google Drive authentication failed</string>
+    <string name="recovery_drive_permission">Google Drive permission required</string>
+    <string name="recovery_drive_token_expired">Google Drive token expired</string>
+    <string name="recovery_duplicate_entry">The backup lists %1$s \'%2$s\' twice.</string>
+    <string name="recovery_duplicate_event_link">The backup has two events linked to Google event \'%1$s\'.</string>
+    <string name="recovery_duplicate_repeat_exception">The backup has two exceptions for repeating task \'%1$s\' on %2$s.</string>
+    <string name="recovery_duplicate_task_link">The backup links two tasks to the same synced task \'%1$s\'.</string>
+    <string name="recovery_duplicate_task_row">The backup has two tasks in row %1$s of %2$s page %3$s.</string>
+    <string name="recovery_invalid_header">The backup header can\'t be read: %1$s</string>
+    <string name="recovery_invalid_points">Stroke \'%1$s\' has unreadable points: %2$s</string>
+    <string name="recovery_invalid_row">%1$s #%2$s can\'t be read: %3$s</string>
+    <string name="recovery_missing_points">Stroke \'%1$s\' has no points.</string>
+    <string name="recovery_missing_reference">The backup is incomplete: it refers to %1$s \'%2$s\', which isn\'t in the file.</string>
+    <string name="recovery_note_backup_failed">Could not back up %1$s before replacing</string>
+    <string name="recovery_note_changed_before_write">Note changed before writing</string>
+    <string name="recovery_note_changed_during_recovery">Note changed during recovery</string>
+    <string name="recovery_note_not_file">Existing path is not a file: %1$s</string>
+    <string name="recovery_note_recovery_incomplete">Incomplete note recovery</string>
+    <string name="recovery_note_save_failed">Could not save %1$s</string>
+    <string name="recovery_note_write_incomplete">Incomplete note write</string>
+    <string name="recovery_pause_failed">Multi-Device Sync could not be paused, so nothing was restored</string>
+    <string name="recovery_read_failed">Could not read backup file (%1$s)</string>
+    <string name="recovery_section_attachment">attachment</string>
+    <string name="recovery_section_calendar">calendar</string>
+    <string name="recovery_section_event">event</string>
+    <string name="recovery_section_folder">folder</string>
+    <string name="recovery_section_image">image</string>
+    <string name="recovery_section_notebook">notebook</string>
+    <string name="recovery_section_ocr_page">OCR page</string>
+    <string name="recovery_section_ocr_text">OCR text</string>
+    <string name="recovery_section_page">page</string>
+    <string name="recovery_section_setting">setting</string>
+    <string name="recovery_section_stroke">stroke</string>
+    <string name="recovery_section_summary">summary</string>
+    <string name="recovery_section_task">task</string>
+    <string name="recovery_stroke_read_failed">Handwritten task stroke \'%1$s\' can\'t be read.</string>
+    <string name="recovery_stroke_save_failed">Stroke \'%1$s\' can\'t be stored: %2$s</string>
+    <string name="recovery_unknown_sync_status">Event \'%1$s\' has an unknown sync status \'%2$s\'.</string>
+    <string name="recovery_unsupported_version">Backup version %1$s is newer than supported version %2$s</string>
+    <string name="recovery_writing_pending">Writing is still being saved. Try restoring again once your writing is saved.</string>
+</resources>

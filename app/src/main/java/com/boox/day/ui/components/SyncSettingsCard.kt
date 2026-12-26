@@ -33,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.ui.theme.EInkTheme
 
@@ -82,9 +84,9 @@ fun SyncModeCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = when {
-                            syncMode == AppSettings.SyncMode.HYBRID && isSignedIn -> "Cloud Sync Active"
-                            syncMode == AppSettings.SyncMode.HYBRID -> "Cloud Sync (Not connected)"
-                            else -> "Private Mode"
+                            syncMode == AppSettings.SyncMode.HYBRID && isSignedIn -> uiText(R.string.planner_cloud_sync_active)
+                            syncMode == AppSettings.SyncMode.HYBRID -> uiText(R.string.planner_cloud_sync_not_connected)
+                            else -> uiText(R.string.label_private_mode)
                         },
                         fontSize = EInkTheme.Typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
@@ -93,9 +95,9 @@ fun SyncModeCard(
 
                     Text(
                         text = when {
-                            syncMode == AppSettings.SyncMode.HYBRID && isSignedIn -> userEmail ?: "Connected"
-                            syncMode == AppSettings.SyncMode.HYBRID -> "Connect an account to sync"
-                            else -> "All calendars stay on your device"
+                            syncMode == AppSettings.SyncMode.HYBRID && isSignedIn -> userEmail ?: uiText(R.string.label_connected)
+                            syncMode == AppSettings.SyncMode.HYBRID -> uiText(R.string.planner_connect_an_account_to_sync)
+                            else -> uiText(R.string.planner_all_calendars_stay_on_your_device)
                         },
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.darkGray
@@ -129,7 +131,7 @@ fun SyncModeSelector(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "Calendar Mode",
+            text = uiText(R.string.label_calendar_mode),
             fontSize = EInkTheme.Typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
@@ -138,8 +140,8 @@ fun SyncModeSelector(
         // Private Mode option
         ModeOption(
             icon = Icons.Filled.PhoneAndroid,
-            title = "Private Mode",
-            description = "Keep everything on your device. No account needed, no internet required. Your calendars are completely private.",
+            title = uiText(R.string.label_private_mode),
+            description = uiText(R.string.planner_keep_everything_on_your_device_no_account_needed),
             isSelected = currentMode == AppSettings.SyncMode.STANDALONE,
             onClick = { onModeSelected(AppSettings.SyncMode.STANDALONE) }
         )
@@ -147,11 +149,11 @@ fun SyncModeSelector(
         // Cloud Sync option
         ModeOption(
             icon = Icons.Filled.Sync,
-            title = "Cloud Sync",
+            title = uiText(R.string.label_cloud_sync),
             description = if (isSignedIn) {
-                "Your Google, Outlook or iCloud calendars appear alongside your on-device calendars. Only sync what you choose."
+                uiText(R.string.planner_your_google_outlook_or_icloud_calendars_appear_alongside)
             } else {
-                "Connect Google, Outlook or iCloud to see all your events in one place. Your on-device calendars stay private."
+                uiText(R.string.planner_connect_google_outlook_or_icloud_to_see_all)
             },
             isSelected = currentMode == AppSettings.SyncMode.HYBRID,
             onClick = { onModeSelected(AppSettings.SyncMode.HYBRID) }
@@ -243,7 +245,7 @@ fun HybridModeSettings(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
-            text = "Cloud Sync Settings",
+            text = uiText(R.string.planner_cloud_sync_settings),
             fontSize = EInkTheme.Typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary,
@@ -252,8 +254,8 @@ fun HybridModeSettings(
 
         // Default sync toggle
         SwitchSettingRow(
-            title = "Sync new events by default",
-            description = "New events will sync to cloud calendars automatically",
+            title = uiText(R.string.planner_sync_new_events_by_default),
+            description = uiText(R.string.planner_new_events_will_sync_to_cloud_calendars_automatically),
             checked = defaultSyncEnabled,
             onCheckedChange = onDefaultSyncChanged
         )
@@ -262,8 +264,8 @@ fun HybridModeSettings(
 
         // Show sync badges
         SwitchSettingRow(
-            title = "Show sync status badges",
-            description = "Display sync icons on event cards",
+            title = uiText(R.string.planner_show_sync_status_badges),
+            description = uiText(R.string.planner_display_sync_icons_on_event_cards),
             checked = showSyncBadges,
             onCheckedChange = onShowSyncBadgesChanged
         )
@@ -272,8 +274,8 @@ fun HybridModeSettings(
 
         // Offline warning
         SwitchSettingRow(
-            title = "Offline changes warning",
-            description = "Notify when changes are pending sync",
+            title = uiText(R.string.planner_offline_changes_warning),
+            description = uiText(R.string.planner_notify_when_changes_are_pending_sync),
             checked = offlineChangesWarning,
             onCheckedChange = onOfflineWarningChanged
         )
@@ -330,18 +332,18 @@ fun SyncFrequencySelector(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text(
-            text = "Auto-sync Frequency",
+            text = uiText(R.string.planner_auto_sync_frequency),
             fontSize = EInkTheme.Typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
         )
 
         val frequencies = listOf(
-            "1_hour" to "Every hour",
-            "2_hours" to "Every 2 hours",
-            "4_hours" to "Every 4 hours",
-            "8_hours" to "Every 8 hours",
-            "daily" to "Once a day"
+            "1_hour" to uiText(R.string.label_every_hour),
+            "2_hours" to uiText(R.string.planner_every_2_hours),
+            "4_hours" to uiText(R.string.message_every_4_hours),
+            "8_hours" to uiText(R.string.planner_every_8_hours),
+            "daily" to uiText(R.string.message_once_a_day)
         )
 
         Column(
@@ -391,7 +393,7 @@ private fun FrequencyOption(
         if (isSelected) {
             Icon(
                 imageVector = Icons.Filled.Check,
-                contentDescription = "Selected",
+                contentDescription = uiText(R.string.label_selected),
                 tint = EInkTheme.Colors.primary,
                 modifier = Modifier.size(20.dp)
             )

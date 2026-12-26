@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.uiText
 import com.boox.day.ProjectInfo
 import com.boox.day.R
 import com.boox.day.ui.components.EinkSecondaryButton
@@ -108,7 +109,7 @@ internal fun SupportCard(
                 modifier = Modifier.size(24.dp)
             )
             Text(
-                text = "Support BooxDay",
+                text = uiText(R.string.label_support_booxday),
                 fontSize = EInkTheme.PopupOverlay.titleFontSize,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.PopupOverlay.titleColor
@@ -121,15 +122,15 @@ internal fun SupportCard(
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
         ) {
             SupportText(
-                "BooxDay is free: no ads, no subscription, nothing to unlock. It's made by one person, " +
-                    "for people who plan their days on a BOOX."
+                uiText(R.string.dialog_booxday_is_free_no_ads_no_subscription_nothing) +
+                    uiText(R.string.dialog_for_people_who_plan_their_days_on_a)
             )
             SupportText(
-                "If it makes your days a little easier, you can buy me a coffee. For the price of a cup, " +
-                    "you help keep the best calendar for BOOX growing: new features, support for new tablets " +
-                    "and firmware, and fixes when something breaks."
+                uiText(R.string.dialog_if_it_makes_your_days_a_little_easier) +
+                    uiText(R.string.dialog_you_help_keep_the_best_calendar_for_boox) +
+                    uiText(R.string.dialog_and_firmware_and_fixes_when_something_breaks)
             )
-            SupportText("It's never required, and BooxDay stays free for everyone. Thank you for using it.")
+            SupportText(uiText(R.string.dialog_it_s_never_required_and_booxday_stays_free))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -137,7 +138,7 @@ internal fun SupportCard(
             ) {
                 qrCode()
                 Text(
-                    text = "Or scan this with your phone and pay there.",
+                    text = uiText(R.string.dialog_or_scan_this_with_your_phone_and_pay),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.darkGray,
                     modifier = Modifier.weight(1f)
@@ -148,8 +149,8 @@ internal fun SupportCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
         ) {
-            EinkSecondaryButton(text = "Not Now", onClick = onNotNow, modifier = Modifier.weight(0.4f))
-            ActionButton(text = "Buy Me a Coffee", onClick = onBuyCoffee, modifier = Modifier.weight(0.6f))
+            EinkSecondaryButton(text = uiText(R.string.label_not_now), onClick = onNotNow, modifier = Modifier.weight(0.4f))
+            ActionButton(text = uiText(R.string.dialog_buy_me_a_coffee), onClick = onBuyCoffee, modifier = Modifier.weight(0.6f))
         }
     }
 }
@@ -158,7 +159,7 @@ internal fun SupportCard(
 private fun SupportQrCode() {
     Image(
         painter = painterResource(id = R.drawable.support_qr),
-        contentDescription = "QR code for ${ProjectInfo.SUPPORT_URL}",
+        contentDescription = uiText(R.string.dialog_qr_code_for, ProjectInfo.SUPPORT_URL),
         modifier = Modifier.size(112.dp)
     )
 }

@@ -32,6 +32,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.editor.DrawCanvas
 import com.boox.day.editor.EditorTabManager
 import com.boox.day.ui.theme.EInkTheme
@@ -40,7 +43,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -141,11 +143,11 @@ fun FullScreenDateLine(
         runCatching {
             val date = LocalDate.parse(selectedDate)
             if (isPalma) {
-                val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-                "$weekday, ${date.format(DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.getDefault()))}"
+                val weekday = date.dayOfWeek.getDisplayName(TextStyle.SHORT, DisplayDates.locale(Locale.getDefault()))
+                uiText(R.string.label_weekday_date, weekday, date.format(DisplayDates.dateTime("MMM d, yyyy", Locale.getDefault())))
             } else {
-                val weekday = date.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
-                "$weekday · ${date.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))}"
+                val weekday = date.dayOfWeek.getDisplayName(TextStyle.FULL, DisplayDates.locale(Locale.getDefault()))
+                uiText(R.string.label_weekday_date_dot, weekday, date.format(DisplayDates.dateTime("d MMM yyyy", Locale.getDefault())))
             }
         }.getOrDefault(selectedDate)
     }
@@ -172,7 +174,7 @@ fun FullScreenDateLine(
                 )
                 Spacer(modifier = Modifier.weight(1f))
                 Text(
-                    text = "Calendar",
+                    text = uiText(R.string.label_calendar),
                     fontSize = EInkTheme.Typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary,
@@ -181,7 +183,7 @@ fun FullScreenDateLine(
                 Spacer(modifier = Modifier.width(2.dp))
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowUp,
-                    contentDescription = "Return to calendar",
+                    contentDescription = uiText(R.string.planner_return_to_calendar),
                     tint = EInkTheme.Colors.primary,
                     modifier = Modifier.size(22.dp)
                 )

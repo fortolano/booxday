@@ -1,6 +1,8 @@
 package com.boox.day.ui.views
 
 import android.app.Activity
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -120,14 +122,14 @@ internal fun CalendarAccountsHost(
                     val newSettings = GlobalAppSettings.current.copy(syncMode = AppSettings.SyncMode.STANDALONE)
                     appRepository.kvProxy.setAppSettings(newSettings)
                     SnackState.globalSnackFlow.tryEmit(
-                        SnackConf(text = "Synced events cleared. Standalone mode active.", duration = SnackConf.DURATION_STANDARD)
+                        SnackConf(text = uiText(R.string.planner_synced_events_cleared_standalone_mode_active), duration = SnackConf.DURATION_STANDARD)
                     )
                 }
             },
             onKeepDataAndHybrid = {
                 Log.i(TAG, "User chose: Keep data and stay in Hybrid")
                 SnackState.globalSnackFlow.tryEmit(
-                    SnackConf(text = "Events preserved. You can add accounts later.", duration = SnackConf.DURATION_STANDARD)
+                    SnackConf(text = uiText(R.string.planner_events_preserved_you_can_add_accounts_later), duration = SnackConf.DURATION_STANDARD)
                 )
             },
             syncedEventCount = 0
@@ -187,7 +189,7 @@ internal fun CalendarAccountsHost(
                     val newSettings = GlobalAppSettings.current.copy(syncMode = AppSettings.SyncMode.STANDALONE)
                     appRepository.kvProxy.setAppSettings(newSettings)
                     SnackState.globalSnackFlow.tryEmit(
-                        SnackConf(text = "Private Mode enabled. Synced events preserved (read-only).", duration = SnackConf.DURATION_STANDARD)
+                        SnackConf(text = uiText(R.string.planner_private_mode_enabled_synced_events_preserved_read_only), duration = SnackConf.DURATION_STANDARD)
                     )
                 }
             },
@@ -200,7 +202,7 @@ internal fun CalendarAccountsHost(
                     val newSettings = GlobalAppSettings.current.copy(syncMode = AppSettings.SyncMode.STANDALONE)
                     appRepository.kvProxy.setAppSettings(newSettings)
                     SnackState.globalSnackFlow.tryEmit(
-                        SnackConf(text = "Synced events cleared. Standalone mode active.", duration = SnackConf.DURATION_STANDARD)
+                        SnackConf(text = uiText(R.string.planner_synced_events_cleared_standalone_mode_active), duration = SnackConf.DURATION_STANDARD)
                     )
                 }
             },
@@ -214,7 +216,7 @@ internal fun CalendarAccountsHost(
                     }
                     onLocalCalendarsChanged(updated)
                     SnackState.globalSnackFlow.tryEmit(
-                        SnackConf(text = "${calendarIds.size} calendar(s) deleted", duration = SnackConf.DURATION_STANDARD)
+                        SnackConf(text = uiText(R.string.planner_calendar_s_deleted, calendarIds.size), duration = SnackConf.DURATION_STANDARD)
                     )
                 }
             }
@@ -234,11 +236,11 @@ internal fun CalendarAccountsHost(
                         onLocalCalendarsChanged(updated)
                         state.showAddCalendarState.value = false
                         SnackState.globalSnackFlow.tryEmit(
-                            SnackConf(text = "Calendar \"$name\" created", duration = SnackConf.DURATION_STANDARD)
+                            SnackConf(text = uiText(R.string.label_calendar_created, name), duration = SnackConf.DURATION_STANDARD)
                         )
                     } catch (e: Exception) {
                         SnackState.globalSnackFlow.tryEmit(
-                            SnackConf(text = e.message ?: "Failed to create calendar", duration = SnackConf.DURATION_ERROR)
+                            SnackConf(text = e.message ?: uiText(R.string.planner_failed_to_create_calendar), duration = SnackConf.DURATION_ERROR)
                         )
                     }
                 }

@@ -27,6 +27,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -193,7 +195,7 @@ class SnackState {
             Log.e("showSnackDuring", "Task failed", e)
             withContext(NonCancellable) {
                 dismissSnack()
-                displaySnack(SnackConf(text = "Error: ${e.message}", duration = SnackConf.DURATION_ERROR))
+                displaySnack(SnackConf(text = uiText(R.string.label_error, e.message), duration = SnackConf.DURATION_ERROR))
             }
             throw e
         }

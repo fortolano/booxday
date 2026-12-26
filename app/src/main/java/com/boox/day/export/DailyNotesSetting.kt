@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.KvProxy
 import com.boox.day.ui.components.EInkToggle
@@ -48,14 +50,14 @@ fun DailyNotesSetting() {
                     hasChosenFolder = true
                     status = null
                 }
-                .onFailure { status = "That folder can't be used. Please choose another one." }
+                .onFailure { status = uiText(R.string.message_that_folder_can_t_be_used_please_choose) }
         }
     }
 
     SettingCard(
-        title = "Daily notes (Markdown)",
-        description = "A text file for each day with your events, tasks and memo text, for Obsidian or other " +
-            "notes apps. Text you add outside BooxDay's part of the file is kept."
+        title = uiText(R.string.message_daily_notes_markdown),
+        description = uiText(R.string.message_a_text_file_for_each_day_with_your) +
+            uiText(R.string.message_notes_apps_text_you_add_outside_booxday_s)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)) {
             Row(
@@ -64,7 +66,7 @@ fun DailyNotesSetting() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (enabled) "Written for each day" else "Disabled",
+                    text = if (enabled) uiText(R.string.message_written_for_each_day) else uiText(R.string.label_disabled),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
@@ -89,15 +91,15 @@ fun DailyNotesSetting() {
                 )
             }
             Text(
-                text = "Folder: $folder",
+                text = uiText(R.string.label_folder, folder),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.primary
             )
             Row(horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
-                EinkSecondaryButton(text = "Choose Folder", onClick = { pickFolder.launch(null) }, width = 150.dp)
+                EinkSecondaryButton(text = uiText(R.string.label_choose_folder), onClick = { pickFolder.launch(null) }, width = 150.dp)
                 if (hasChosenFolder) {
                     EinkSecondaryButton(
-                        text = "Use Default",
+                        text = uiText(R.string.label_use_default),
                         onClick = {
                             DailyNoteWriter.useDefaultFolder(context)
                             folder = DailyNoteWriter.folderLabel(context)
@@ -107,12 +109,12 @@ fun DailyNotesSetting() {
                     )
                 }
                 EinkSecondaryButton(
-                    text = "Write Today's Note",
+                    text = uiText(R.string.message_write_today_s_note),
                     onClick = {
-                        status = "Writing…"
+                        status = uiText(R.string.label_writing_2)
                         scope.launch {
                             status = runCatching { DailyNotes.writeNote(context, LocalDate.now()) }
-                                .fold({ "Saved $it" }, { "Not saved: ${it.message ?: "the folder can't be written to"}" })
+                                .fold({ uiText(R.string.label_saved, it) }, { uiText(R.string.label_not_saved, it.message ?: uiText(R.string.message_the_folder_can_t_be_written_to)) })
                         }
                     },
                     width = 190.dp

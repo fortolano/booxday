@@ -1,6 +1,8 @@
 package com.boox.day
 
 
+
+import com.boox.day.i18n.uiText
 import com.boox.day.security.UserApiKeyStore
 import android.content.Context
 import android.content.Intent
@@ -182,7 +184,7 @@ class MainActivity : ComponentActivity() {
                     StartupDiagnostics.reportFatal(
                         stage = com.boox.day.startup.StartupStage.SETTINGS_LOAD,
                         throwable = outcome.error,
-                        summary = "BooxDay couldn't read your saved settings. Tap Retry so your settings aren't reset to defaults."
+                        summary = uiText(R.string.planner_booxday_couldn_t_read_your_saved_settings_tap)
                     )
                     com.boox.day.diagnostics.StartReport.mark("Settings load failed", outcome.error)
                     return@launch
@@ -201,7 +203,7 @@ class MainActivity : ComponentActivity() {
                     val writing = com.boox.day.data.UnsavedStrokes
                     if (writing.recoveryIncomplete) {
                         SnackState.globalSnackFlow.tryEmit(com.boox.day.ui.SnackConf(
-                            text = "Some writing couldn't be recovered. The recovery copy was kept on this device.",
+                            text = uiText(R.string.planner_some_writing_couldn_t_be_recovered_the_recovery),
                             duration = com.boox.day.ui.SnackConf.DURATION_ERROR
                         ))
                     } else if (writing.hasOutstandingEdits()) {

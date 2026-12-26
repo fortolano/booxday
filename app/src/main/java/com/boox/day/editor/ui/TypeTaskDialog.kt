@@ -1,5 +1,7 @@
 package com.boox.day.editor.ui
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.DisabledReason
 import com.boox.day.ui.components.disabledButtonLook
 import androidx.compose.foundation.background
@@ -100,7 +102,7 @@ fun TypeTaskDialog(
             ) {
                 // Title
                 Text(
-                    text = "Task ${rowIndex + 1}",
+                    text = uiText(R.string.label_task_2, rowIndex + 1),
                     fontSize = EInkTheme.Typography.bodyLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.fillMaxWidth(),
@@ -147,7 +149,7 @@ fun TypeTaskDialog(
                         Box {
                             if (text.isEmpty()) {
                                 Text(
-                                    text = "Enter task...",
+                                    text = uiText(R.string.label_enter_task),
                                     style = TextStyle(
                                         fontSize = EInkTheme.PopupOverlay.titleFontSize,
                                         color = EInkTheme.Colors.gray
@@ -173,7 +175,7 @@ fun TypeTaskDialog(
                 Spacer(modifier = Modifier.height(8.dp))
                 // Why Save can't be used yet (owner, 8 Dec 2026); the same height either way, so nothing jumps
                 Box(Modifier.fillMaxWidth().height(24.dp)) {
-                    if (text.isBlank()) DisabledReason("Type a task to save it.")
+                    if (text.isBlank()) DisabledReason(uiText(R.string.writing_type_a_task_to_save_it))
                 }
 
                 // Action buttons
@@ -191,7 +193,7 @@ fun TypeTaskDialog(
                             .padding(horizontal = 20.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Cancel", color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
+                        Text(uiText(R.string.label_cancel), color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
                     }
 
                     Spacer(modifier = Modifier.width(10.dp))
@@ -215,7 +217,7 @@ fun TypeTaskDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            "Save",
+                            uiText(R.string.label_save),
                             color = if (canSave) EInkTheme.Button.primaryTextColor else EInkTheme.Button.disabledTextColor,
                             fontSize = EInkTheme.Typography.bodyMedium
                         )

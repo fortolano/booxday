@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.RectF
 import android.util.Base64
 import androidx.compose.ui.geometry.Offset
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.api.ModelConfigProvider
 import com.boox.day.api.ai.AiCapability
 import com.boox.day.api.ai.AiClient
@@ -151,7 +153,7 @@ object AiTranslationService {
         // Check for empty content
         if (!content.hasContent) {
             log.i("No content to translate")
-            onStateChange(TranslationState.NoContent("No content on this page to translate"))
+            onStateChange(TranslationState.NoContent(uiText(R.string.message_no_content_on_this_page_to_translate)))
             return TranslationResult(
                 translatedText = "",
                 detectedLanguages = "",
@@ -223,7 +225,7 @@ object AiTranslationService {
             // Check if we got any text
             if (extractedTexts.isEmpty()) {
                 log.i("No readable text found in content")
-                onStateChange(TranslationState.NoContent("No readable text found on this page"))
+                onStateChange(TranslationState.NoContent(uiText(R.string.message_no_readable_text_found_on_this_page)))
                 return TranslationResult(
                     translatedText = "",
                     detectedLanguages = "",
@@ -247,7 +249,7 @@ object AiTranslationService {
             val translationResult = executeTextTranslation(textToTranslate, targetLanguage)
 
             if (translationResult.isFailure) {
-                val error = translationResult.exceptionOrNull()?.message ?: "Translation failed"
+                val error = translationResult.exceptionOrNull()?.message ?: uiText(R.string.label_translation_failed)
                 log.e("Stage 3 failed: $error")
                 onStateChange(TranslationState.Error(error))
                 return TranslationResult(
@@ -279,9 +281,9 @@ object AiTranslationService {
         } catch (e: Exception) {
             log.e("Translation failed: ${e.message}", e)
             val errorMessage = when (e) {
-                is java.net.UnknownHostException -> "No internet connection. Please check your network."
-                is java.net.SocketTimeoutException -> "Connection timed out. Please try again."
-                else -> "Translation failed: ${e.message}"
+                is java.net.UnknownHostException -> uiText(R.string.message_no_internet_connection_please_check_your_network)
+                is java.net.SocketTimeoutException -> uiText(R.string.message_connection_timed_out_please_try_again)
+                else -> uiText(R.string.label_translation_failed_2, e.message)
             }
             onStateChange(TranslationState.Error(errorMessage))
             return TranslationResult(
@@ -624,7 +626,7 @@ RULES:
 
         if (pagesWithContent.isEmpty()) {
             log.i("No pages with content to translate")
-            onStateChange(MultiPageTranslationState.NoContent("No content found on any page"))
+            onStateChange(MultiPageTranslationState.NoContent(uiText(R.string.message_no_content_found_on_any_page)))
             return TranslationResult(
                 translatedText = "",
                 detectedLanguages = "",
@@ -671,7 +673,7 @@ RULES:
             // Check if we got any translations
             if (perPageTranslations.isEmpty()) {
                 log.i("No readable content found across all pages")
-                onStateChange(MultiPageTranslationState.NoContent(pageFailure ?: "No readable content found on any page"))
+                onStateChange(MultiPageTranslationState.NoContent(pageFailure ?: uiText(R.string.message_no_readable_content_found_on_any_page)))
                 return TranslationResult(
                     translatedText = "",
                     detectedLanguages = "",
@@ -690,7 +692,7 @@ RULES:
                     if (index == 0) {
                         translation
                     } else {
-                        "--- Page ${index + 1} ---\n\n$translation"
+                        uiText(R.string.message_page_n_n, index + 1, translation)
                     }
                 }.joinToString("\n\n")
             }
@@ -711,9 +713,9 @@ RULES:
         } catch (e: Exception) {
             log.e("Multi-page translation failed: ${e.message}", e)
             val errorMessage = when (e) {
-                is java.net.UnknownHostException -> "No internet connection. Please check your network."
-                is java.net.SocketTimeoutException -> "Connection timed out. Please try again."
-                else -> "Translation failed: ${e.message}"
+                is java.net.UnknownHostException -> uiText(R.string.message_no_internet_connection_please_check_your_network)
+                is java.net.SocketTimeoutException -> uiText(R.string.message_connection_timed_out_please_try_again)
+                else -> uiText(R.string.label_translation_failed_2, e.message)
             }
             onStateChange(MultiPageTranslationState.Error(errorMessage))
             return TranslationResult(

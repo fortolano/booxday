@@ -1,6 +1,8 @@
 package com.boox.day.booxnotes
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.api.ai.AiClient
 import com.boox.day.api.ai.AiModel
@@ -852,7 +854,7 @@ class BooxNoteIndexer(
             return@withContext IndexResult(
                 totalScanned = 0, newNotes = 0, updatedNotes = 0,
                 deletedNotes = 0, scanDurationMs = System.currentTimeMillis() - startTime,
-                error = e.message ?: "Unknown error: ${e.javaClass.simpleName}",
+                error = e.message ?: uiText(R.string.label_unknown_error_2, e.javaClass.simpleName),
                 recoveryPath = "native"
             )
         }
@@ -1199,7 +1201,7 @@ class BooxNoteIndexer(
             return@withContext IndexResult(
                 totalScanned = 0, newNotes = 0, updatedNotes = 0,
                 deletedNotes = 0, scanDurationMs = System.currentTimeMillis() - startTime,
-                error = e.message ?: "Unknown error: ${e.javaClass.simpleName}",
+                error = e.message ?: uiText(R.string.label_unknown_error_2, e.javaClass.simpleName),
                 recoveryPath = "native"
             )
         }
@@ -1226,7 +1228,7 @@ class BooxNoteIndexer(
         val providerNotesById = loadProviderNotesById()
 
         if (!BooxNative.isLibraryLoaded) {
-            nativeErrorRaw = "Native library not loaded: ${BooxNative.libraryLoadError ?: "Native library unavailable"}"
+            nativeErrorRaw = uiText(R.string.writing_native_library_not_loaded, BooxNative.libraryLoadError ?: uiText(R.string.writing_native_library_unavailable))
             if (providerNotesById.isNotEmpty()) {
                 val providerOnly = providerNotesById.values.map { providerToDiscoveredNote(it) }
                 return DiscoveryResult(
@@ -1285,7 +1287,7 @@ class BooxNoteIndexer(
             scannedIds = emptySet(),
             recoveryPath = "native_failed",
             nativeErrorRaw = nativeErrorRaw,
-            error = nativeRetry.error ?: nativeFirst.error ?: "Failed to discover notes from native and provider sources",
+            error = nativeRetry.error ?: nativeFirst.error ?: uiText(R.string.writing_failed_to_discover_notes_from_native_and_provider),
             canDeleteStale = false
         )
     }
@@ -1298,7 +1300,7 @@ class BooxNoteIndexer(
 
     private fun parseNativeDiscovery(rawJson: String?): NativeDiscoveryParse {
         if (rawJson.isNullOrBlank()) {
-            return NativeDiscoveryParse(emptyList(), "Native scan returned empty response", "empty_response")
+            return NativeDiscoveryParse(emptyList(), uiText(R.string.writing_native_scan_returned_empty_response), "empty_response")
         }
 
         val result = try {
@@ -1306,7 +1308,7 @@ class BooxNoteIndexer(
         } catch (e: Exception) {
             return NativeDiscoveryParse(
                 notes = emptyList(),
-                error = "Native scan returned malformed JSON",
+                error = uiText(R.string.writing_native_scan_returned_malformed_json),
                 rawError = rawJson.take(500)
             )
         }
@@ -1317,14 +1319,14 @@ class BooxNoteIndexer(
         }
 
         if (result.optString("status") == "error") {
-            val message = result.optString("message", "Unknown native scan error")
+            val message = result.optString("message", uiText(R.string.writing_unknown_native_scan_error))
             return NativeDiscoveryParse(emptyList(), message, message)
         }
 
         val notesArray = result.optJSONArray("document_notes")
             ?: return NativeDiscoveryParse(
                 notes = emptyList(),
-                error = "Native response missing document_notes",
+                error = uiText(R.string.writing_native_response_missing_document_notes),
                 rawError = rawJson.take(500)
             )
 
@@ -1406,7 +1408,7 @@ class BooxNoteIndexer(
                     pageSource = if (existing.pageSource == pageResolution.source) existing.pageSource else "mixed",
                     hasTextContent = existing.hasTextContent,
                     metadataWarnings = (existing.metadataWarnings + pageResolution.source.takeIf { it == "stale_provided" }?.let {
-                        listOf("Stored page IDs did not fully match live device pages")
+                        listOf(uiText(R.string.writing_stored_page_ids_did_not_fully_match_live))
                     }.orEmpty()).distinct()
                 )
             } else {
@@ -1651,7 +1653,7 @@ class BooxNoteIndexer(
         }
 
         val idSuffix = uniqueId.take(6).ifBlank { "unknown" }
-        return ResolvedTitle("Boox Note • Undated • #$idSuffix", "generated")
+        return ResolvedTitle(uiText(R.string.writing_boox_note_undated, idSuffix), "generated")
     }
 
     /**
@@ -1779,16 +1781,16 @@ class BooxNoteIndexer(
                 }
                 val canTrustTitle = when {
                     isFutureDate -> {
-                        warnings += "Rejected future title date '$cleanedTitle'"
+                        warnings += uiText(R.string.writing_rejected_future_title_date, cleanedTitle)
                         false
                     }
                     shapeDate == null -> true
                     isPartialTitle && (titleDate.year != shapeDate.year || shapeDistanceDays > 31) -> {
-                        warnings += "Rejected partial title date '$cleanedTitle' because it disagreed with shape date $shapeDate"
+                        warnings += uiText(R.string.writing_rejected_partial_title_date_because_it_disagreed_with, cleanedTitle, shapeDate)
                         false
                     }
                     !isPartialTitle && shapeDistanceDays > 45 -> {
-                        warnings += "Rejected title date '$cleanedTitle' because it disagreed with shape date $shapeDate"
+                        warnings += uiText(R.string.writing_rejected_title_date_because_it_disagreed_with_shape, cleanedTitle, shapeDate)
                         false
                     }
                     else -> true
@@ -3330,30 +3332,30 @@ class BooxNoteIndexer(
     ): String {
         // Day relationship text
         val dayText = when (dayOffset) {
-            0 -> "Same day"
-            -1 -> "Yesterday's event"
-            1 -> "Tomorrow's event"
-            else -> "${kotlin.math.abs(dayOffset)} days ${if (dayOffset < 0) "ago" else "ahead"}"
+            0 -> uiText(R.string.label_same_day)
+            -1 -> uiText(R.string.writing_yesterday_s_event)
+            1 -> uiText(R.string.writing_tomorrow_s_event)
+            else -> uiText(R.string.label_days, kotlin.math.abs(dayOffset), if (dayOffset < 0) uiText(R.string.label_ago) else uiText(R.string.label_ahead))
         }
 
         // Suggestion type hint
         val typeHint = when (suggestionType) {
             SuggestionType.SAME_DAY -> ""
-            SuggestionType.FOLLOW_UP -> " - likely follow-up notes"
-            SuggestionType.PREP_NOTES -> " - likely prep notes"
-            SuggestionType.LATE_CAPTURE -> " - late documentation"
+            SuggestionType.FOLLOW_UP -> uiText(R.string.writing_likely_follow_up_notes)
+            SuggestionType.PREP_NOTES -> uiText(R.string.writing_likely_prep_notes)
+            SuggestionType.LATE_CAPTURE -> uiText(R.string.label_late_documentation)
         }
 
         // Reason text (most specific reason)
         val reasonText = when {
-            MatchReason.TITLE_MATCH in reasons -> "Title matches"
-            MatchReason.DURING_EVENT in reasons -> "Created during event"
-            MatchReason.SHORTLY_AFTER_EVENT in reasons -> "Created shortly after"
-            MatchReason.SHORTLY_BEFORE_EVENT in reasons -> "Created shortly before"
-            else -> "Time proximity"
+            MatchReason.TITLE_MATCH in reasons -> uiText(R.string.label_title_matches)
+            MatchReason.DURING_EVENT in reasons -> uiText(R.string.writing_created_during_event)
+            MatchReason.SHORTLY_AFTER_EVENT in reasons -> uiText(R.string.writing_created_shortly_after)
+            MatchReason.SHORTLY_BEFORE_EVENT in reasons -> uiText(R.string.writing_created_shortly_before)
+            else -> uiText(R.string.label_time_proximity)
         }
 
-        return "$dayText$typeHint. $reasonText."
+        return uiText(R.string.label_note_link_reason, dayText, typeHint, reasonText)
     }
 
     /**
@@ -3712,12 +3714,12 @@ class BooxNoteIndexer(
         // ═══════════════════════════════════════════════════════════════════
         // PHASE 1: Heuristic Analysis (0-40%)
         // ═══════════════════════════════════════════════════════════════════
-        onProgress(0.05f, "Gathering unlinked notes...")
+        onProgress(0.05f, uiText(R.string.writing_gathering_unlinked_notes))
 
         val unlinkedNotes = noteRepository.getAllUnlinkedNotes()
         if (!isSmartLinkRuntimeEnabled()) {
             logSmartLinkRuntimeDisabled("Unified Smart Link analysis")
-            onProgress(1.0f, "Complete")
+            onProgress(1.0f, uiText(R.string.label_complete))
             return@withContext BulkSmartLinkSession(
                 unlinkedNotes = unlinkedNotes,
                 suggestionsMap = unlinkedNotes.associate { it.uniqueId to emptyList() },
@@ -3727,7 +3729,7 @@ class BooxNoteIndexer(
 
         if (unlinkedNotes.isEmpty()) {
             Log.d(TAG, "No unlinked notes found")
-            onProgress(1.0f, "Complete")
+            onProgress(1.0f, uiText(R.string.label_complete))
             return@withContext BulkSmartLinkSession(
                 unlinkedNotes = emptyList(),
                 suggestionsMap = emptyMap(),
@@ -3735,7 +3737,7 @@ class BooxNoteIndexer(
             )
         }
 
-        onProgress(0.1f, "Loading calendar events...")
+        onProgress(0.1f, uiText(R.string.writing_loading_calendar_events))
 
         // Calculate date range for all notes
         val noteDates = unlinkedNotes.map { LocalDate.parse(it.originalDate) }
@@ -3748,12 +3750,12 @@ class BooxNoteIndexer(
         )
         Log.d(TAG, "Loaded ${allEvents.size} events for range $minNoteDate to $maxNoteDate")
 
-        onProgress(0.15f, "Loading semantic profiles...")
+        onProgress(0.15f, uiText(R.string.writing_loading_semantic_profiles))
 
         val semanticProfilesCache = mutableMapOf<String, List<SemanticProfile>?>()
         preloadSemanticProfilesFromAggregates(unlinkedNotes, semanticProfilesCache)
 
-        onProgress(0.20f, "Running intelligent matching...")
+        onProgress(0.20f, uiText(R.string.writing_running_intelligent_matching))
 
         // Run heuristic analysis
         val suggestionsMap = mutableMapOf<String, List<CrossDayLinkSuggestion>>()
@@ -3782,7 +3784,7 @@ class BooxNoteIndexer(
 
             onProgress(
                 0.20f + 0.20f * (index + 1) / unlinkedNotes.size,
-                "Analyzing notes (${index + 1}/${unlinkedNotes.size})"
+                uiText(R.string.label_analyzing_notes, index + 1, unlinkedNotes.size)
             )
         }
 
@@ -3794,7 +3796,7 @@ class BooxNoteIndexer(
         // Uses enhanced semantic scoring - NO LLM CALLS
         // ═══════════════════════════════════════════════════════════════════
         if (unmatchedNotes.isNotEmpty()) {
-            onProgress(0.42f, "Re-analyzing ${unmatchedNotes.size} remaining notes...")
+            onProgress(0.42f, uiText(R.string.writing_re_analyzing_remaining_notes, unmatchedNotes.size))
 
             var secondPassMatches = 0
             unmatchedNotes.forEachIndexed { index, note ->
@@ -3828,7 +3830,7 @@ class BooxNoteIndexer(
 
                 onProgress(
                     0.42f + 0.48f * (index + 1) / unmatchedNotes.size,
-                    "Re-analyzing (${index + 1}/${unmatchedNotes.size})"
+                    uiText(R.string.label_re_analyzing, index + 1, unmatchedNotes.size)
                 )
             }
 
@@ -3838,7 +3840,7 @@ class BooxNoteIndexer(
         // ═══════════════════════════════════════════════════════════════════
         // PHASE 3: Build Unified Results (90-100%)
         // ═══════════════════════════════════════════════════════════════════
-        onProgress(0.92f, "Finalizing results...")
+        onProgress(0.92f, uiText(R.string.label_finalizing_results))
 
         // Calculate final stats
         var highCount = 0
@@ -3859,7 +3861,7 @@ class BooxNoteIndexer(
         Log.d(TAG, "Unified analysis complete in ${elapsed}ms: " +
                 "high=$highCount, medium=$mediumCount, low=$lowCount, noMatch=$noMatchCount")
 
-        onProgress(1.0f, "Complete")
+        onProgress(1.0f, uiText(R.string.label_complete))
 
         BulkSmartLinkSession(
             unlinkedNotes = unlinkedNotes,
@@ -3965,7 +3967,7 @@ class BooxNoteIndexer(
                     noteUniqueId = note.uniqueId,
                     matchedEventId = null,
                     confidence = 0f,
-                    reasoning = "No calendar events within ±7 days"
+                    reasoning = uiText(R.string.writing_no_calendar_events_within_7_days)
                 ))
                 return@mapNotNull null
             }

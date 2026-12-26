@@ -26,6 +26,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
 
@@ -39,7 +41,7 @@ import com.boox.day.ui.theme.EInkTheme
 fun NoTaskSlotsDialog(
     onDismiss: () -> Unit
 ) {
-    val message = "All task slots for today are full.\n\nComplete or delete some tasks to make room."
+    val message = uiText(R.string.dialog_all_task_slots_for_today_are_full_n)
 
     Popup(
         alignment = Alignment.Center,
@@ -69,14 +71,14 @@ fun NoTaskSlotsDialog(
                 // Icon
                 Icon(
                     imageVector = Icons.Default.EventBusy,
-                    contentDescription = "No slots available",
+                    contentDescription = uiText(R.string.dialog_no_slots_available),
                     modifier = Modifier.size(40.dp),
                     tint = EInkTheme.Colors.primary
                 )
 
                 // Title
                 Text(
-                    text = "No Task Slots Available",
+                    text = uiText(R.string.dialog_no_task_slots_available),
                     fontWeight = FontWeight.Bold,
                     fontSize = EInkTheme.ModernDialog.titleFontSize,
                     color = EInkTheme.ModernDialog.titleColor,
@@ -111,7 +113,7 @@ fun NoTaskSlotsDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Close",
+                            text = uiText(R.string.label_close),
                             color = EInkTheme.ModernDialog.CancelLink.textColor,
                             fontWeight = FontWeight.Normal,
                             fontSize = EInkTheme.ModernDialog.PrimaryButton.fontSize
@@ -139,11 +141,11 @@ fun NoTaskSlotsDialog(
 fun PartialInsertDialog(
     selectedCount: Int,
     availableSlots: Int,
-    itemName: String = "tasks",
+    itemName: String = uiText(R.string.label_tasks),
     onInsertPartial: () -> Unit,
     onCancel: () -> Unit
 ) {
-    val slotWord = if (availableSlots == 1) "slot is" else "slots are"
+    val slotWord = if (availableSlots == 1) uiText(R.string.label_slot_is) else uiText(R.string.label_slots_are)
 
     Popup(
         alignment = Alignment.Center,
@@ -173,14 +175,14 @@ fun PartialInsertDialog(
                 // Warning icon
                 Icon(
                     imageVector = Icons.Default.Warning,
-                    contentDescription = "Partial insert",
+                    contentDescription = uiText(R.string.label_partial_insert),
                     modifier = Modifier.size(40.dp),
                     tint = EInkTheme.Colors.primary
                 )
 
                 // Title
                 Text(
-                    text = "Not Enough Slots",
+                    text = uiText(R.string.dialog_not_enough_slots),
                     fontWeight = FontWeight.Bold,
                     fontSize = EInkTheme.ModernDialog.titleFontSize,
                     color = EInkTheme.ModernDialog.titleColor,
@@ -189,7 +191,7 @@ fun PartialInsertDialog(
 
                 // Message
                 Text(
-                    text = "You selected $selectedCount $itemName but only $availableSlots $slotWord available.\n\nInsert the first $availableSlots?",
+                    text = uiText(R.string.dialog_you_selected_but_only_available_n_ninsert_the, selectedCount, itemName, availableSlots, slotWord, availableSlots),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray,
                     textAlign = TextAlign.Center,
@@ -216,7 +218,7 @@ fun PartialInsertDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Go Back",
+                            text = uiText(R.string.label_go_back_2),
                             color = EInkTheme.ModernDialog.CancelLink.textColor,
                             fontWeight = FontWeight.Normal,
                             fontSize = EInkTheme.ModernDialog.PrimaryButton.fontSize
@@ -238,7 +240,7 @@ fun PartialInsertDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Insert $availableSlots",
+                            text = uiText(R.string.label_insert_2, availableSlots),
                             color = EInkTheme.ModernDialog.PrimaryButton.textColor,
                             fontWeight = FontWeight.Bold,
                             fontSize = EInkTheme.ModernDialog.PrimaryButton.fontSize

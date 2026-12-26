@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.ai.AgenticPlanProcessingState
 import com.boox.day.data.ai.AgenticPlanResult
 import com.boox.day.data.ai.AgenticProposal
@@ -112,7 +114,7 @@ fun AgenticPlanDialog(
                     }
 
                     is AgenticPlanProcessingState.Executing -> {
-                        ProcessingContent(stageMessage = "Executing proposal...")
+                        ProcessingContent(stageMessage = uiText(R.string.label_executing_proposal))
                     }
 
                     is AgenticPlanProcessingState.Error -> {
@@ -162,7 +164,7 @@ private fun DialogHeader(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Optimize My Day",
+                    text = uiText(R.string.writing_optimize_my_day),
                     fontSize = EInkTheme.PopupOverlay.titleFontSize,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.PopupOverlay.titleColor
@@ -196,7 +198,7 @@ private fun DialogHeader(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Free:",
+                                text = uiText(R.string.label_free_2),
                                 fontSize = EInkTheme.Typography.labelSmall,
                                 color = EInkTheme.Colors.gray
                             )
@@ -238,7 +240,7 @@ private fun DialogHeader(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = uiText(R.string.label_close),
                         tint = EInkTheme.Colors.primary,
                         modifier = Modifier.size(EInkTheme.Global.iconSize)
                     )
@@ -288,7 +290,7 @@ private fun ErrorContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Could not generate plan",
+            text = uiText(R.string.writing_could_not_generate_plan),
             fontSize = EInkTheme.Typography.bodyLarge,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.darkGray
@@ -308,13 +310,13 @@ private fun ErrorContent(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             EinkSecondaryButton(
-                text = "Close",
+                text = uiText(R.string.label_close),
                 onClick = onDismiss,
                 modifier = Modifier.weight(1f)
             )
 
             EinkPrimaryButton(
-                text = "Retry",
+                text = uiText(R.string.label_retry),
                 onClick = onRetry,
                 modifier = Modifier.weight(1f)
             )
@@ -335,7 +337,7 @@ private fun NoProposalsContent(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Your day looks good!",
+            text = uiText(R.string.writing_your_day_looks_good),
             fontSize = EInkTheme.Typography.bodyLarge,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.darkGray
@@ -350,7 +352,7 @@ private fun NoProposalsContent(
             )
         } else {
             Text(
-                text = "No optimization suggestions at this time.",
+                text = uiText(R.string.writing_no_optimization_suggestions_at_this_time),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.gray,
                 textAlign = TextAlign.Center
@@ -360,7 +362,7 @@ private fun NoProposalsContent(
         Spacer(Modifier.height(16.dp))
 
         EinkSecondaryButton(
-            text = "Close",
+            text = uiText(R.string.label_close),
             onClick = onDismiss,
             modifier = Modifier.fillMaxWidth()
         )
@@ -485,7 +487,7 @@ private fun ProposalsContent(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "more",
+                                    text = uiText(R.string.label_more),
                                     fontSize = EInkTheme.Typography.labelSmall,
                                     color = EInkTheme.Colors.darkGray
                                 )
@@ -517,7 +519,7 @@ private fun ProposalsContent(
 
         // Done button
         EinkPrimaryButton(
-            text = if (remainingProposals.isEmpty()) "All Done" else "Done (${remainingProposals.size} remaining)",
+            text = if (remainingProposals.isEmpty()) uiText(R.string.label_all_done) else uiText(R.string.label_done_remaining, remainingProposals.size),
             onClick = onDone,
             modifier = Modifier.fillMaxWidth()
         )
@@ -551,8 +553,8 @@ private fun ViewModeToggle(
             ) {
                 Text(
                     text = when (mode) {
-                        OptimizeViewMode.LIST -> "List"
-                        OptimizeViewMode.TIMELINE -> "Timeline"
+                        OptimizeViewMode.LIST -> uiText(R.string.label_list)
+                        OptimizeViewMode.TIMELINE -> uiText(R.string.label_timeline)
                     },
                     fontSize = EInkTheme.Typography.labelMedium,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
@@ -601,7 +603,7 @@ private fun TimelineView(
         // Morning section
         if (morningProposals.isNotEmpty()) {
             item {
-                TimelineSectionHeader(title = "Morning", timeRange = "6:00 - 12:00")
+                TimelineSectionHeader(title = uiText(R.string.label_morning), timeRange = "6:00 - 12:00")
             }
             items(morningProposals) { proposal ->
                 TimelineProposalItem(
@@ -616,7 +618,7 @@ private fun TimelineView(
         // Afternoon section
         if (afternoonProposals.isNotEmpty()) {
             item {
-                TimelineSectionHeader(title = "Afternoon", timeRange = "12:00 - 18:00")
+                TimelineSectionHeader(title = uiText(R.string.label_afternoon), timeRange = "12:00 - 18:00")
             }
             items(afternoonProposals) { proposal ->
                 TimelineProposalItem(
@@ -631,7 +633,7 @@ private fun TimelineView(
         // Evening section
         if (eveningProposals.isNotEmpty()) {
             item {
-                TimelineSectionHeader(title = "Evening", timeRange = "18:00 - 22:00")
+                TimelineSectionHeader(title = uiText(R.string.label_evening), timeRange = "18:00 - 22:00")
             }
             items(eveningProposals) { proposal ->
                 TimelineProposalItem(
@@ -646,7 +648,7 @@ private fun TimelineView(
         // Anytime section (no specific time block)
         if (proposalsWithoutTime.isNotEmpty()) {
             item {
-                TimelineSectionHeader(title = "Anytime", timeRange = "Flexible")
+                TimelineSectionHeader(title = uiText(R.string.label_anytime), timeRange = uiText(R.string.label_flexible_2))
             }
             items(proposalsWithoutTime) { proposal ->
                 TimelineProposalItem(
@@ -783,7 +785,7 @@ private fun TimelineProposalItem(
                 if (isActioned) {
                     Icon(
                         imageVector = Icons.Default.Check,
-                        contentDescription = "Done",
+                        contentDescription = uiText(R.string.label_done),
                         tint = EInkTheme.Colors.gray,
                         modifier = Modifier.size(16.dp)
                     )
@@ -811,7 +813,7 @@ private fun TimelineProposalItem(
                     horizontalArrangement = Arrangement.End
                 ) {
                     Text(
-                        text = "Skip",
+                        text = uiText(R.string.label_skip),
                         fontSize = 12.sp,
                         color = EInkTheme.Colors.gray,
                         modifier = Modifier
@@ -921,7 +923,7 @@ private fun ProposalCard(
                 // High priority indicator
                 if (priorityLevel == ProposalPriority.HIGH && !isActioned) {
                     Text(
-                        text = "High Impact",
+                        text = uiText(R.string.label_high_impact),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary,
@@ -938,7 +940,7 @@ private fun ProposalCard(
                 if (isActioned) {
                     Icon(
                         imageVector = Icons.Default.Check,
-                        contentDescription = "Done",
+                        contentDescription = uiText(R.string.label_done),
                         tint = EInkTheme.Colors.gray,
                         modifier = Modifier.size(20.dp)
                     )
@@ -948,7 +950,7 @@ private fun ProposalCard(
             // Task text (only if different from title — avoid duplicate display)
             if (!proposal.taskText.isNullOrBlank() && proposal.taskText != proposal.title) {
                 Text(
-                    text = "\"${proposal.taskText}\"",
+                    text = uiText(R.string.label_quoted_title, proposal.taskText),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.darkGray,
                     maxLines = 2,
@@ -995,7 +997,7 @@ private fun ProposalCard(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Skip",
+                            text = uiText(R.string.label_skip),
                             fontSize = EInkTheme.Typography.labelMedium,
                             color = EInkTheme.Colors.gray
                         )
@@ -1028,14 +1030,14 @@ private fun ProposalCard(
  */
 private fun getExecuteButtonText(action: ProposalAction): String {
     return when (action) {
-        ProposalAction.MOVE_TASK -> "Move"
-        ProposalAction.CREATE_TIMEBLOCK -> "Block Time"
-        ProposalAction.ADD_TASK -> "Add to my tasks"
-        ProposalAction.BREAK_DOWN_TASK -> "Break Down"
-        ProposalAction.FLAG_ZOMBIE -> "View Task"
-        ProposalAction.SCHEDULE_BUFFER -> "Add Buffer"
-        ProposalAction.DELEGATE_OR_DROP -> "Got It"
-        ProposalAction.BATCH_SIMILAR -> "Got It"
+        ProposalAction.MOVE_TASK -> uiText(R.string.label_move)
+        ProposalAction.CREATE_TIMEBLOCK -> uiText(R.string.label_block_time)
+        ProposalAction.ADD_TASK -> uiText(R.string.writing_add_to_my_tasks)
+        ProposalAction.BREAK_DOWN_TASK -> uiText(R.string.label_break_down_2)
+        ProposalAction.FLAG_ZOMBIE -> uiText(R.string.label_view_task)
+        ProposalAction.SCHEDULE_BUFFER -> uiText(R.string.label_add_buffer_2)
+        ProposalAction.DELEGATE_OR_DROP -> uiText(R.string.label_got_it)
+        ProposalAction.BATCH_SIMILAR -> uiText(R.string.label_got_it)
     }
 }
 
@@ -1060,14 +1062,14 @@ private fun getActionIcon(action: ProposalAction): ImageVector {
  */
 private fun getActionDescription(action: ProposalAction): String {
     return when (action) {
-        ProposalAction.MOVE_TASK -> "Reschedule to another day"
-        ProposalAction.CREATE_TIMEBLOCK -> "Block calendar time"
-        ProposalAction.ADD_TASK -> "Add a new task"
-        ProposalAction.BREAK_DOWN_TASK -> "Split into subtasks"
-        ProposalAction.FLAG_ZOMBIE -> "Overdue task alert"
-        ProposalAction.SCHEDULE_BUFFER -> "Add buffer time"
-        ProposalAction.DELEGATE_OR_DROP -> "Consider delegating"
-        ProposalAction.BATCH_SIMILAR -> "Group similar tasks"
+        ProposalAction.MOVE_TASK -> uiText(R.string.writing_reschedule_to_another_day)
+        ProposalAction.CREATE_TIMEBLOCK -> uiText(R.string.writing_block_calendar_time)
+        ProposalAction.ADD_TASK -> uiText(R.string.writing_add_a_new_task)
+        ProposalAction.BREAK_DOWN_TASK -> uiText(R.string.writing_split_into_subtasks)
+        ProposalAction.FLAG_ZOMBIE -> uiText(R.string.writing_overdue_task_alert)
+        ProposalAction.SCHEDULE_BUFFER -> uiText(R.string.writing_add_buffer_time)
+        ProposalAction.DELEGATE_OR_DROP -> uiText(R.string.label_consider_delegating_2)
+        ProposalAction.BATCH_SIMILAR -> uiText(R.string.writing_group_similar_tasks)
     }
 }
 
@@ -1115,9 +1117,9 @@ private fun InlineActionLegend(actions: List<ProposalAction>) {
  */
 private fun formatDuration(minutes: Int): String {
     return when {
-        minutes < 60 -> "${minutes}m"
-        minutes % 60 == 0 -> "${minutes / 60}h"
-        else -> "${minutes / 60}h ${minutes % 60}m"
+        minutes < 60 -> uiText(R.string.label_m, minutes)
+        minutes % 60 == 0 -> uiText(R.string.label_h, minutes / 60)
+        else -> uiText(R.string.label_h_m, minutes / 60, minutes % 60)
     }
 }
 
@@ -1130,12 +1132,12 @@ private fun buildTimeInfoString(proposal: AgenticProposal): String? {
 
     // Add suggested time slot
     proposal.suggestedTimeBlock?.let { block ->
-        parts.add("Suggested: ${block.startTime}")
+        parts.add(uiText(R.string.label_suggested, block.startTime))
     }
 
     // Add estimated duration
     proposal.estimatedMinutes?.let { mins ->
-        parts.add("Est. time: ${formatDuration(mins)}")
+        parts.add(uiText(R.string.label_est_time, formatDuration(mins)))
     }
 
     return if (parts.isNotEmpty()) parts.joinToString(" · ") else null

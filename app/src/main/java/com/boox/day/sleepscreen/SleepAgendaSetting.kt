@@ -38,6 +38,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.KvProxy
 import com.boox.day.ui.ScreenCentre
@@ -118,9 +120,9 @@ fun SleepAgendaSetting() {
     }
 
     SettingCard(
-        title = "My Day on your sleep screen",
-        description = "When you press the power button, the sleep screen shows today's events and tasks. " +
-            "Not when the tablet is turned off. Anyone who picks up the tablet can see it."
+        title = uiText(R.string.planner_my_day_on_your_sleep_screen),
+        description = uiText(R.string.planner_when_you_press_the_power_button_the_sleep) +
+            uiText(R.string.planner_not_when_the_tablet_is_turned_off_anyone)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)) {
             Row(
@@ -129,7 +131,7 @@ fun SleepAgendaSetting() {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Show it when the tablet sleeps",
+                    text = uiText(R.string.planner_show_it_when_the_tablet_sleeps),
                     fontSize = EInkTheme.Typography.bodyLarge,
                     color = EInkTheme.Colors.primary,
                     modifier = Modifier.weight(1f)
@@ -179,7 +181,7 @@ fun SleepAgendaSetting() {
             }
             if (pickFailed) {
                 Text(
-                    text = "That image couldn't be used. Try another one.",
+                    text = uiText(R.string.planner_that_image_couldn_t_be_used_try_another),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.primary
                 )
@@ -217,9 +219,9 @@ fun SleepAgendaSetting() {
 }
 
 private fun turnedOffMessage(handedBack: Boolean?): String = when (handedBack) {
-    true -> "Turned off. Your image was sent back to BOOX for the sleep screen."
-    false -> "Turned off. BOOX didn't take your image, so it shows its own. To pick your own: BOOX Settings, then Screensaver."
-    null -> "Turned off. The sleep screen shows BOOX's own image again. To pick your own: BOOX Settings, then Screensaver."
+    true -> uiText(R.string.planner_turned_off_your_image_was_sent_back_to)
+    false -> uiText(R.string.planner_turned_off_boox_didn_t_take_your_image)
+    null -> uiText(R.string.planner_turned_off_the_sleep_screen_shows_boox_s)
 }
 
 /** What to show, one switch each; the last one on can't be turned off. Saved at once, and the image follows. */
@@ -264,7 +266,7 @@ internal fun SleepScreenPictureAndStatus(
             if (thumbnail != null) {
                 Image(
                     bitmap = thumbnail,
-                    contentDescription = "Your sleep screen: tap to see it bigger",
+                    contentDescription = uiText(R.string.planner_your_sleep_screen_tap_to_see_it_bigger),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -275,19 +277,19 @@ internal fun SleepScreenPictureAndStatus(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (status.shown) {
                 SleepScreenPublisher.Shown.SENT -> com.boox.day.widget.MyDayStatusLine(
-                    confirmed = true, title = "Sent to BOOX ${at(status.atMs)}",
-                    detail = "Press the power button to see it. BOOX shows it unless you pick another sleep image in BOOX Settings."
+                    confirmed = true, title = uiText(R.string.planner_sent_to_boox, at(status.atMs)),
+                    detail = uiText(R.string.planner_press_the_power_button_to_see_it_boox)
                 )
                 SleepScreenPublisher.Shown.FAILED -> com.boox.day.widget.MyDayStatusLine(
-                    confirmed = false, title = "Not updated",
-                    detail = "The last try failed ${at(status.atMs)}" + (status.failReason?.let { ": $it." } ?: ".")
+                    confirmed = false, title = uiText(R.string.label_not_updated),
+                    detail = uiText(R.string.planner_the_last_try_failed, at(status.atMs)) + (status.failReason?.let { uiText(R.string.label_failure_reason_sentence, it) } ?: ".")
                 )
                 SleepScreenPublisher.Shown.NOT_YET -> com.boox.day.widget.MyDayStatusLine(
-                    confirmed = false, title = "Getting it ready…", detail = null
+                    confirmed = false, title = uiText(R.string.planner_getting_it_ready), detail = null
                 )
             }
             Text(
-                text = if (loadingLarge) "Opening…" else "Tap the picture to see it bigger.",
+                text = if (loadingLarge) uiText(R.string.label_opening) else uiText(R.string.planner_tap_the_picture_to_see_it_bigger),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.primary
             )
@@ -300,21 +302,21 @@ internal fun SleepContentRows(choice: SleepScreenContent, withMemo: Boolean, onC
     val lastOne = choice.switchedOn(withMemo) == 1
     Column {
         Text(
-            text = "What to show",
+            text = uiText(R.string.planner_what_to_show),
             fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
         )
         ContentRow(
-            "Month calendar", choice.month == true, lastOne,
-            note = if (choice.month == null) "Now shown when there's room" else null
+            uiText(R.string.label_month_calendar), choice.month == true, lastOne,
+            note = if (choice.month == null) uiText(R.string.planner_now_shown_when_there_s_room) else null
         ) { onChange(choice.copy(month = it)) }
-        ContentRow("Events", choice.events, lastOne) { onChange(choice.copy(events = it)) }
-        ContentRow("Tasks", choice.tasks, lastOne) { onChange(choice.copy(tasks = it)) }
-        if (withMemo) ContentRow("Memo page", choice.memo, lastOne) { onChange(choice.copy(memo = it)) }
+        ContentRow(uiText(R.string.label_events_2), choice.events, lastOne) { onChange(choice.copy(events = it)) }
+        ContentRow(uiText(R.string.label_tasks_2), choice.tasks, lastOne) { onChange(choice.copy(tasks = it)) }
+        if (withMemo) ContentRow(uiText(R.string.label_memo_page), choice.memo, lastOne) { onChange(choice.copy(memo = it)) }
         if (lastOne) {
             Text(
-                text = "Keep at least one.",
+                text = uiText(R.string.planner_keep_at_least_one),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
@@ -353,7 +355,7 @@ private fun SleepAgendaPreviewPopup(bitmap: Bitmap, onClose: () -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Sleep screen preview",
+                    text = uiText(R.string.planner_sleep_screen_preview),
                     fontSize = EInkTheme.PopupOverlay.titleFontSize,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.PopupOverlay.titleColor,
@@ -361,7 +363,7 @@ private fun SleepAgendaPreviewPopup(bitmap: Bitmap, onClose: () -> Unit) {
                 )
                 Image(
                     bitmap = image,
-                    contentDescription = "Today's agenda as it shows on the sleep screen",
+                    contentDescription = uiText(R.string.planner_today_s_agenda_as_it_shows_on_the),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .fillMaxWidth(0.8f)
@@ -369,7 +371,7 @@ private fun SleepAgendaPreviewPopup(bitmap: Bitmap, onClose: () -> Unit) {
                         .border(1.dp, EInkTheme.Colors.primary)
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    EinkSecondaryButton(text = "Close", onClick = onClose)
+                    EinkSecondaryButton(text = uiText(R.string.label_close), onClick = onClose)
                 }
             }
         }

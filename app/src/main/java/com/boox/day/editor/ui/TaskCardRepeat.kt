@@ -1,5 +1,7 @@
 package com.boox.day.editor.ui
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.RecurringTaskDraft
 import com.boox.day.data.db.RecurringTaskTemplate
 import java.time.LocalDate
@@ -80,21 +82,22 @@ fun monthlyDay(start: LocalDate): Int = start.dayOfMonth.coerceAtMost(28)
 
 /** Words for one choice, as the Repeat screen and the card's Repeat line show them. */
 fun repeatChoiceLabel(choice: RepeatChoice, form: RepeatForm, locale: Locale = Locale.getDefault()): String = when (choice) {
-    RepeatChoice.OFF -> "Off"
-    RepeatChoice.DAILY -> if (form.intervalDays > 1) "Every ${form.intervalDays} days" else "Every day"
-    RepeatChoice.WEEKLY -> "Every week on ${form.start.dayOfWeek.getDisplayName(TextStyle.FULL, locale)}"
-    RepeatChoice.SOME_DAYS -> "On some days"
-    RepeatChoice.MONTHLY -> "Every month on the ${ordinal(form.dayOfMonth)}"
+    RepeatChoice.OFF -> uiText(R.string.label_off)
+    RepeatChoice.DAILY -> if (form.intervalDays > 1) uiText(R.string.label_every_days, form.intervalDays) else uiText(R.string.label_every_day)
+    RepeatChoice.WEEKLY -> uiText(R.string.writing_every_week_on, form.start.dayOfWeek.getDisplayName(TextStyle.FULL, locale))
+    RepeatChoice.SOME_DAYS -> uiText(R.string.writing_on_some_days)
+    RepeatChoice.MONTHLY -> uiText(R.string.writing_every_month_on_the, ordinal(form.dayOfMonth))
 }
 
 /** The card's Repeat line: the series in the Repeat screen's words, "(paused)" when paused. */
 fun taskRepeatLabel(template: RecurringTaskTemplate, taskDay: LocalDate = LocalDate.now()): String {
     val form = RepeatForm.of(template, taskDay)
     val base = repeatChoiceLabel(form.choice, form)
-    return if (template.isActive) base else "$base (paused)"
+    return if (template.isActive) base else uiText(R.string.label_paused, base)
 }
 
 internal fun ordinal(n: Int): String {
+    if (com.boox.day.i18n.isSimplifiedChinese()) return n.toString()
     val suffix = if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
     return "$n$suffix"
 }

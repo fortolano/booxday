@@ -20,6 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.ui.components.EinkPrimaryButton
 import com.boox.day.ui.components.EinkSecondaryButton
@@ -62,7 +64,7 @@ fun SortScopePopup(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Sort by Priority",
+                        text = uiText(R.string.writing_sort_by_priority),
                         fontSize = EInkTheme.PopupOverlay.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.PopupOverlay.titleColor
@@ -70,7 +72,7 @@ fun SortScopePopup(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = uiText(R.string.label_close),
                             tint = EInkTheme.Colors.primary
                         )
                     }
@@ -79,7 +81,7 @@ fun SortScopePopup(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacingLarge))
 
                 Text(
-                    text = "What would you like to sort?",
+                    text = uiText(R.string.writing_what_would_you_like_to_sort),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary
                 )
@@ -91,12 +93,12 @@ fun SortScopePopup(
                     verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                 ) {
                     ScopeOption(
-                        text = "This page only (10 rows)",
+                        text = uiText(R.string.writing_this_page_only_10_rows),
                         selected = selectedScope == SortScope.PAGE,
                         onClick = { selectedScope = SortScope.PAGE }
                     )
                     ScopeOption(
-                        text = "All pages for this day",
+                        text = uiText(R.string.writing_all_pages_for_this_day),
                         selected = selectedScope == SortScope.DAY,
                         onClick = { selectedScope = SortScope.DAY }
                     )
@@ -110,12 +112,12 @@ fun SortScopePopup(
                     horizontalArrangement = Arrangement.End
                 ) {
                     EinkSecondaryButton(
-                        text = "Cancel",
+                        text = uiText(R.string.label_cancel),
                         onClick = onDismiss
                     )
                     Spacer(modifier = Modifier.width(EInkTheme.Button.spacing))
                     EinkPrimaryButton(
-                        text = "Continue",
+                        text = uiText(R.string.label_continue),
                         onClick = { onScopeSelected(selectedScope) }
                     )
                 }

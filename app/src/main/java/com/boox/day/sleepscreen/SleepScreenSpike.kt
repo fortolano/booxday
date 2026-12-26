@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Environment
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import android.widget.Toast
 import com.onyx.android.sdk.api.device.screensaver.ScreenResourceManager
@@ -50,10 +52,10 @@ object SleepScreenSpike {
 
             val accepted = ScreenResourceManager.setScreensaver(context, file.absolutePath, true)
             Log.i(TAG, "setScreensaver returned $accepted")
-            Toast.makeText(context, "setScreensaver: $accepted. Now sleep the tablet.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, uiText(R.string.planner_setscreensaver_now_sleep_the_tablet, accepted), Toast.LENGTH_LONG).show()
         } catch (t: Throwable) {
             Log.e(TAG, "Spike failed", t)
-            Toast.makeText(context, "Spike failed: ${t.javaClass.simpleName}: ${t.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, uiText(R.string.label_spike_failed, t.javaClass.simpleName, t.message), Toast.LENGTH_LONG).show()
         }
     }
 
@@ -74,9 +76,9 @@ object SleepScreenSpike {
         canvas.drawText("BooxDay", width / 2f, height * 0.42f, text)
         text.typeface = Typeface.DEFAULT
         text.textSize = width / 22f
-        canvas.drawText("Sleep screen test", width / 2f, height * 0.50f, text)
+        canvas.drawText(uiText(R.string.planner_sleep_screen_test), width / 2f, height * 0.50f, text)
         canvas.drawText(label, width / 2f, height * 0.56f, text)
-        canvas.drawText("Top left corner ↖", width / 2f, height * 0.62f, text)
+        canvas.drawText(uiText(R.string.planner_top_left_corner), width / 2f, height * 0.62f, text)
         return bitmap
     }
 }

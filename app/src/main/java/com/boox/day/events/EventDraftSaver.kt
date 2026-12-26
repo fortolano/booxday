@@ -1,5 +1,7 @@
 package com.boox.day.events
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.LocalCalendar
 import com.boox.day.data.model.WritableCalendar
@@ -22,7 +24,7 @@ data class EventTarget(
 ) {
     /** "Work (Google)", or the tablet. */
     val label: String
-        get() = calendar?.let { if (serviceName != null) "${it.name} ($serviceName)" else it.name } ?: "This device only"
+        get() = calendar?.let { if (serviceName != null) "${it.name} ($serviceName)" else it.name } ?: uiText(R.string.message_this_device_only)
 }
 
 /** What MainScreen knows about accounts, for features outside it. */
@@ -117,14 +119,14 @@ object EventDraftSaver {
                         CreateOutcome(false, viewModel.lastOperationMessage.value ?: result.message)
                     )
                     else -> cont.resume(
-                        CreateOutcome(false, viewModel.lastOperationMessage.value ?: "Could not create event")
+                        CreateOutcome(false, viewModel.lastOperationMessage.value ?: uiText(R.string.message_could_not_create_event))
                     )
                 }
             }
         }
 
     /** Saves a new event and says how it went, as Add Event always has. [onCreated] runs on success only. */
-    fun create(viewModel: EventsViewModel, draft: EventDraft, successText: String? = "Event created", onFailed: (() -> Unit)? = null, onCreated: () -> Unit) {
+    fun create(viewModel: EventsViewModel, draft: EventDraft, successText: String? = uiText(R.string.label_event_created), onFailed: (() -> Unit)? = null, onCreated: () -> Unit) {
         viewModel.createEvent(
             calendarId = draft.calendarId,
             title = draft.title,
@@ -155,7 +157,7 @@ object EventDraftSaver {
                 }
                 else -> {
                     // NoNetwork, NotSignedIn, PermissionDenied
-                    val errorMessage = viewModel.lastOperationMessage.value ?: "Operation failed"
+                    val errorMessage = viewModel.lastOperationMessage.value ?: uiText(R.string.label_operation_failed)
                     SnackState.globalSnackFlow.tryEmit(SnackConf(text = errorMessage, duration = SnackConf.DURATION_ERROR))
                     onFailed?.invoke()
                 }

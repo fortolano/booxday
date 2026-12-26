@@ -1,5 +1,8 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
+
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
@@ -83,8 +86,8 @@ fun NotebookConfigDialog(bookId: String, onClose: () -> Unit) {
     var bookTitle by remember {
         mutableStateOf(book!!.title)
     }
-    val formattedCreatedAt = remember { DateFormat.format("dd MMM yyyy HH:mm", book!!.createdAt) }
-    val formattedUpdatedAt = remember { DateFormat.format("dd MMM yyyy HH:mm", book!!.updatedAt) }
+    val formattedCreatedAt = remember { DateFormat.format(DisplayDates.pattern("dd MMM yyyy HH:mm"), book!!.createdAt) }
+    val formattedUpdatedAt = remember { DateFormat.format(DisplayDates.pattern("dd MMM yyyy HH:mm"), book!!.updatedAt) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showMoveDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -122,8 +125,8 @@ fun NotebookConfigDialog(bookId: String, onClose: () -> Unit) {
     // Confirmation Dialog for Deletion
     if (showDeleteDialog) {
         ShowSimpleConfirmationDialog(
-            title = "Confirm Deletion",
-            message = "Are you sure you want to delete \"${book!!.title}\"?",
+            title = uiText(R.string.label_confirm_deletion),
+            message = uiText(R.string.dialog_are_you_sure_you_want_to_delete, book!!.title),
             onConfirm = {
                 bookRepository.delete(bookId)
                 showDeleteDialog = false
@@ -132,7 +135,7 @@ fun NotebookConfigDialog(bookId: String, onClose: () -> Unit) {
             onCancel = {
                 showDeleteDialog = false
             },
-            confirmButtonText = "Delete Book"
+            confirmButtonText = uiText(R.string.label_delete_book)
         )
         return
     }
@@ -277,12 +280,12 @@ fun NotebookConfigDialog(bookId: String, onClose: () -> Unit) {
                         ) {
                             val typeName =
                                 when (BackgroundType.fromKey(book?.defaultBackgroundType ?: "")) {
-                                    BackgroundType.AutoPdf -> "Observe Pdf"
-                                    BackgroundType.CoverImage -> "Cover Image"
-                                    BackgroundType.Image -> "Image"
-                                    BackgroundType.ImageRepeating -> "Repeating Image"
-                                    BackgroundType.Native -> "Native"
-                                    is BackgroundType.Pdf -> "Static pdf Page"
+                                    BackgroundType.AutoPdf -> uiText(R.string.label_observe_pdf)
+                                    BackgroundType.CoverImage -> uiText(R.string.label_cover_image)
+                                    BackgroundType.Image -> uiText(R.string.label_image)
+                                    BackgroundType.ImageRepeating -> uiText(R.string.label_repeating_image)
+                                    BackgroundType.Native -> uiText(R.string.label_native)
+                                    is BackgroundType.Pdf -> uiText(R.string.dialog_static_pdf_page)
                                 }
                             Text(
                                 text = typeName,
@@ -291,7 +294,7 @@ fun NotebookConfigDialog(bookId: String, onClose: () -> Unit) {
                             Spacer(modifier = Modifier.width(4.dp))
                             Icon(
                                 imageVector = Icons.Default.ArrowCircleRight,
-                                contentDescription = "Expand selector",
+                                contentDescription = uiText(R.string.label_expand_selector),
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -312,7 +315,7 @@ fun NotebookConfigDialog(bookId: String, onClose: () -> Unit) {
 
                     /* -------------- Other book info -----------*/
                     Text(stringResource(R.string.details_notebook_pages, book!!.pageIds.size))
-                    Text("Size: TODO!")
+                    Text(uiText(R.string.label_size_todo))
                     Row {
                         Text(stringResource(R.string.details_notebook_in_folder))
                         BreadCrumb(folderId = bookFolder, fontSize = 16) { }
@@ -341,7 +344,7 @@ fun NotebookConfigDialog(bookId: String, onClose: () -> Unit) {
                 ActionButton(stringResource(R.string.details_notebook_buttons_copy)) {
                     scope.launch {
                         snackManager.displaySnack(
-                            SnackConf(text = "Not implemented!", duration = SnackConf.DURATION_STANDARD)
+                            SnackConf(text = uiText(R.string.label_not_implemented), duration = SnackConf.DURATION_STANDARD)
                         )
                     }
                 }
@@ -402,7 +405,7 @@ fun ActionButton(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = if (isLoading) "Working..." else text,
+            text = if (isLoading) uiText(R.string.label_working) else text,
             fontWeight = FontWeight.Bold,
             color = contentColor,
             fontSize = EInkTheme.Typography.button
@@ -422,7 +425,7 @@ fun NotebookLinkRow(
 
     val linkText = linkedUriInit?.let {
         if (it.length > 32) "${it.take(5)}...${it.takeLast(7)}/\${bookTitle}" else it
-    } ?: "none"
+    } ?: uiText(R.string.label_none_3)
 
     Row(
         modifier = Modifier
@@ -444,7 +447,7 @@ fun NotebookLinkRow(
                 },
                 modifier = Modifier.weight(0.3f, fill = false)
             ) {
-                Text("Unlink")
+                Text(uiText(R.string.label_unlink))
             }
         } else {
             Button(
@@ -454,7 +457,7 @@ fun NotebookLinkRow(
                 },
                 modifier = Modifier.weight(0.3f, fill = false)
             ) {
-                Text("Link")
+                Text(uiText(R.string.label_link_2))
             }
         }
     }

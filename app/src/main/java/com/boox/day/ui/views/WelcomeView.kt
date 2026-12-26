@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
+import com.boox.day.i18n.uiText
 import com.boox.day.PACKAGE_NAME
 import com.boox.day.R
 import com.boox.day.data.datastore.GlobalAppSettings
@@ -195,14 +196,14 @@ internal fun WelcomeViewContent(
 
                 // Disclaimer
                 Text(
-                    text = "An independent app for Boox devices",
+                    text = uiText(R.string.planner_an_independent_app_for_boox_devices),
                     fontSize = EInkTheme.Typography.labelSmall,
                     color = EInkTheme.Colors.gray,
                     textAlign = TextAlign.Center
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "Made for Boox lovers, by Boox lovers",
+                    text = uiText(R.string.planner_made_for_boox_lovers_by_boox_lovers),
                     fontSize = EInkTheme.Typography.labelSmall,
                     color = EInkTheme.Colors.gray,
                     textAlign = TextAlign.Center
@@ -374,7 +375,7 @@ private fun AiFeaturesHighlight(modifier: Modifier = Modifier) {
             }
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "AI features",
+                text = uiText(R.string.label_ai_features_2),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
@@ -384,9 +385,9 @@ private fun AiFeaturesHighlight(modifier: Modifier = Modifier) {
         Spacer(modifier = Modifier.height(12.dp))
 
         // Feature bullets (condensed to 2)
-        HighlightBullet("Smart Suggestions and Optimize My Day, from your calendar and notes")
+        HighlightBullet(uiText(R.string.planner_smart_suggestions_and_optimize_my_day_from_your))
         Spacer(modifier = Modifier.height(6.dp))
-        HighlightBullet("Run on your own OpenRouter account, added in AI Settings")
+        HighlightBullet(uiText(R.string.planner_run_on_your_own_openrouter_account_added_in))
     }
 }
 
@@ -431,7 +432,7 @@ private fun BooxNotesHighlight(modifier: Modifier = Modifier) {
             }
             Spacer(modifier = Modifier.width(10.dp))
             Text(
-                text = "Boox Notes",
+                text = uiText(R.string.label_boox_notes),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
@@ -441,9 +442,9 @@ private fun BooxNotesHighlight(modifier: Modifier = Modifier) {
         Spacer(modifier = Modifier.height(12.dp))
 
         // Feature bullets
-        HighlightBullet("BooxDay suggests which event each note belongs to")
+        HighlightBullet(uiText(R.string.planner_booxday_suggests_which_event_each_note_belongs_to))
         Spacer(modifier = Modifier.height(6.dp))
-        HighlightBullet("Search finds the words in your handwritten notes")
+        HighlightBullet(uiText(R.string.planner_search_finds_the_words_in_your_handwritten_notes))
     }
 }
 
@@ -502,7 +503,7 @@ private fun AlsoInBooxDayCard() {
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Also in BooxDay",
+                text = uiText(R.string.planner_also_in_booxday),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = EInkTheme.Colors.primary
@@ -514,26 +515,26 @@ private fun AlsoInBooxDayCard() {
         // Feature items
         FeatureItem(
             icon = Icons.Outlined.Draw,
-            label = "Full screen",
-            description = "more room to write"
+            label = uiText(R.string.label_full_screen_2),
+            description = uiText(R.string.planner_more_room_to_write)
         )
         Spacer(modifier = Modifier.height(6.dp))
         FeatureItem(
             icon = Icons.Outlined.CalendarMonth,
-            label = "Sleep screen",
-            description = "your day while the tablet sleeps"
+            label = uiText(R.string.label_sleep_screen),
+            description = uiText(R.string.planner_your_day_while_the_tablet_sleeps)
         )
         Spacer(modifier = Modifier.height(6.dp))
         FeatureItem(
             icon = Icons.Outlined.Folder,
-            label = "Daily notes",
-            description = "each day as a Markdown file"
+            label = uiText(R.string.label_daily_notes),
+            description = uiText(R.string.planner_each_day_as_a_markdown_file)
         )
         Spacer(modifier = Modifier.height(6.dp))
         FeatureItem(
             icon = Icons.Outlined.Sync,
-            label = "Updates",
-            description = "install from inside the app"
+            label = uiText(R.string.guide_updates),
+            description = uiText(R.string.planner_install_from_inside_the_app)
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -562,7 +563,7 @@ private fun AlsoInBooxDayCard() {
                 )
             }
             Text(
-                text = "A dot in Settings marks anything that needs your attention. Settings \u2192 Help explains every feature.",
+                text = uiText(R.string.planner_a_dot_in_settings_marks_anything_that_needs),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray,
                 lineHeight = EInkTheme.Typography.bodySmall * 1.3f,

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.uiText
 import com.boox.day.BuildConfig
 import com.boox.day.ProjectInfo
 import com.boox.day.R
@@ -62,7 +63,7 @@ fun AboutDialog(
 ) {
     val context = LocalContext.current
     val dialogShape = RoundedCornerShape(EInkTheme.ModernDialog.cornerRadius)
-    val versionLabel = "Version ${BuildConfig.VERSION_NAME}"
+    val versionLabel = uiText(R.string.label_version, BuildConfig.VERSION_NAME)
     val highlightItems = listOf(
         stringResource(R.string.about_feature_1),
         stringResource(R.string.about_feature_3),
@@ -156,7 +157,7 @@ fun AboutDialog(
                                     }
                                     Image(
                                         painter = painterResource(id = R.drawable.support_qr),
-                                        contentDescription = "QR code for ${ProjectInfo.SUPPORT_URL}",
+                                        contentDescription = uiText(R.string.dialog_qr_code_for, ProjectInfo.SUPPORT_URL),
                                         modifier = Modifier.size(120.dp)
                                     )
                                 }
@@ -279,32 +280,32 @@ fun AboutDialog(
 
                         // Debug builds only: test the in-app update without publishing a release
                         if (BuildConfig.DEBUG) {
-                            UpdateLink(text = "Debug: test update as version 1.0.0") {
+                            UpdateLink(text = uiText(R.string.dialog_debug_test_update_as_version_1_0_0)) {
                                 AppUpdateGate.debugCheckAsOldVersion(context)
                             }
-                            UpdateLink(text = "Debug: install update-test.apk") {
+                            UpdateLink(text = uiText(R.string.dialog_debug_install_update_test_apk)) {
                                 AppUpdateGate.debugInstallTestApk(context)
                             }
                             // Tests the crash report (diagnostics/CrashReporter): reopen the app after
-                            UpdateLink(text = "Debug: crash now") {
+                            UpdateLink(text = uiText(R.string.dialog_debug_crash_now)) {
                                 throw RuntimeException("Debug crash from About")
                             }
                             // Plan step 1a: does BOOX take a sleep image from the app? (sleepscreen/SleepScreenSpike)
-                            UpdateLink(text = "Debug: set test sleep screen (Pictures)") {
+                            UpdateLink(text = uiText(R.string.dialog_debug_set_test_sleep_screen_pictures)) {
                                 com.boox.day.sleepscreen.SleepScreenSpike.run(context, com.boox.day.sleepscreen.SleepScreenSpike.Where.PICTURES)
                             }
-                            UpdateLink(text = "Debug: set test sleep screen (app folder)") {
+                            UpdateLink(text = uiText(R.string.dialog_debug_set_test_sleep_screen_app_folder)) {
                                 com.boox.day.sleepscreen.SleepScreenSpike.run(context, com.boox.day.sleepscreen.SleepScreenSpike.Where.APP_FILES)
                             }
                             // The Welcome screen and its startup window (StartupPermissions) again, with the data kept
-                            UpdateLink(text = "Debug: show Welcome at next start") {
+                            UpdateLink(text = uiText(R.string.dialog_debug_show_welcome_at_next_start)) {
                                 com.boox.day.data.db.KvProxy(context).setAppSettings(
                                     com.boox.day.data.datastore.GlobalAppSettings.current.copy(showWelcome = true)
                                 )
                                 // The start reads this flag before the saved settings: both must say "not done"
                                 context.getSharedPreferences(com.boox.day.QUICK_SETTINGS_PREFS, android.content.Context.MODE_PRIVATE)
                                     .edit().putBoolean(com.boox.day.SHOW_WELCOME_COMPLETED_KEY, false).apply()
-                                android.widget.Toast.makeText(context, "Close BooxDay and open it again.", android.widget.Toast.LENGTH_LONG).show()
+                                android.widget.Toast.makeText(context, uiText(R.string.dialog_close_booxday_and_open_it_again), android.widget.Toast.LENGTH_LONG).show()
                             }
                         }
                     }
@@ -349,7 +350,7 @@ internal fun AboutHeader(
         ) {
             Icon(
                 imageVector = Icons.Default.Close,
-                contentDescription = "Close",
+                contentDescription = uiText(R.string.label_close),
                 tint = EInkTheme.Colors.darkGray,
                 modifier = Modifier.size(EInkTheme.Global.iconSize)
             )
@@ -421,7 +422,7 @@ private fun AboutHeroCard(
     ) {
         Image(
             painter = painterResource(id = R.drawable.splash_icon),
-            contentDescription = "App icon",
+            contentDescription = uiText(R.string.label_app_icon),
             modifier = Modifier.size(96.dp)
         )
 
@@ -562,7 +563,7 @@ private fun ExternalLinkAction(
 
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                contentDescription = "Open link",
+                contentDescription = uiText(R.string.label_open_link),
                 tint = EInkTheme.Colors.darkGray,
                 modifier = Modifier.size(EInkTheme.Global.iconSizeSmall)
             )
@@ -603,7 +604,7 @@ internal fun CheckForUpdatesButton(checking: Boolean, onClick: () -> Unit) {
             modifier = Modifier.size(EInkTheme.Global.iconSizeSmall)
         )
         Text(
-            text = if (checking) "Checking…" else "Check for Updates",
+            text = if (checking) uiText(R.string.label_checking_3) else uiText(R.string.dialog_check_for_updates),
             fontSize = EInkTheme.Button.fontSize,
             fontWeight = FontWeight.Bold,
             color = contentColor,
@@ -637,7 +638,7 @@ internal fun SupportButton(onClick: () -> Unit) {
             modifier = Modifier.size(EInkTheme.Global.iconSizeSmall)
         )
         Text(
-            text = "Support",
+            text = uiText(R.string.label_support),
             fontSize = EInkTheme.Button.fontSize,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary,

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
@@ -86,7 +87,7 @@ fun ClearSyncedDataPopup(
             ) {
                 // Title
                 Text(
-                    text = "All Accounts Disconnected",
+                    text = uiText(R.string.dialog_all_accounts_disconnected),
                     fontSize = EInkTheme.Typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
@@ -97,9 +98,9 @@ fun ClearSyncedDataPopup(
                 // Subtitle with event count
                 Text(
                     text = if (syncedEventCount > 0) {
-                        "You have $syncedEventCount synced event${if (syncedEventCount > 1) "s" else ""} from cloud calendars."
+                        uiText(R.string.dialog_you_have_synced_event_from_cloud_calendars, syncedEventCount, if (syncedEventCount > 1) "s" else "")
                     } else {
-                        "You have synced events from cloud calendars."
+                        uiText(R.string.dialog_you_have_synced_events_from_cloud_calendars)
                     },
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
@@ -108,7 +109,7 @@ fun ClearSyncedDataPopup(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacing))
 
                 Text(
-                    text = "What would you like to do?",
+                    text = uiText(R.string.dialog_what_would_you_like_to_do),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -126,8 +127,8 @@ fun ClearSyncedDataPopup(
                             modifier = Modifier.size(24.dp)
                         )
                     },
-                    title = "Clear events & go Standalone",
-                    description = "Removes all synced events and returns to Standalone mode. Cloud sync features will be disabled.",
+                    title = uiText(R.string.dialog_clear_events_go_standalone),
+                    description = uiText(R.string.dialog_removes_all_synced_events_and_returns_to_standalone),
                     onClick = { onChoice(ClearSyncedDataChoice.CLEAR_AND_STANDALONE) }
                 )
 
@@ -143,8 +144,8 @@ fun ClearSyncedDataPopup(
                             modifier = Modifier.size(24.dp)
                         )
                     },
-                    title = "Keep events & stay in Hybrid",
-                    description = "Synced events remain visible (read-only). You can add cloud accounts later to sync again.",
+                    title = uiText(R.string.dialog_keep_events_stay_in_hybrid),
+                    description = uiText(R.string.dialog_synced_events_remain_visible_read_only_you_can),
                     onClick = { onChoice(ClearSyncedDataChoice.KEEP_AND_HYBRID) }
                 )
 
@@ -164,7 +165,7 @@ fun ClearSyncedDataPopup(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Cancel",
+                        text = uiText(R.string.label_cancel),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary

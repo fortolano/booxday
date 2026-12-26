@@ -1,5 +1,7 @@
 package com.boox.day.ui.dialogs
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.ScrollMoreBar
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -77,7 +79,7 @@ fun LanguagePackManagerPopup(
                 onChooseOther = {
                     when {
                         DigitalInkModelManager.isDownloadRunning() -> showHint(WAIT_FOR_DOWNLOAD)
-                        otherTag == null && DigitalInkModelManager.isQuotaReached() -> showHint("5 languages are downloaded. Delete one first.")
+                        otherTag == null && DigitalInkModelManager.isQuotaReached() -> showHint(uiText(R.string.dialog_5_languages_are_downloaded_delete_one_first))
                         else -> picking = true
                     }
                 },
@@ -104,7 +106,7 @@ fun LanguagePackManagerPopup(
                         if (DigitalInkModelManager.chooseOtherLanguage(tag)) {
                             if (wasActive) onLanguageSelected(tag)
                         } else {
-                            showHint("Couldn't download that language. Check your connection and try again.")
+                            showHint(uiText(R.string.dialog_couldn_t_download_that_language_check_your_connection))
                         }
                     }
                 },
@@ -114,7 +116,7 @@ fun LanguagePackManagerPopup(
     }
 }
 
-private const val WAIT_FOR_DOWNLOAD = "Wait for the download that's running to finish."
+private val WAIT_FOR_DOWNLOAD: String get() = uiText(R.string.dialog_wait_for_the_download_that_s_running_to)
 
 /** Languages on a page of the list: fits the Go 6's panel. */
 private const val LANGUAGES_PER_PAGE = 16
@@ -188,14 +190,14 @@ internal fun LanguagePackPanel(
         ) {
             Column {
                 Text(
-                    "Handwriting Languages",
+                    uiText(R.string.label_handwriting_languages),
                     fontSize = EInkTheme.PopupOverlay.titleFontSize,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.PopupOverlay.titleColor
                 )
                 // Quota indicator
                 Text(
-                    "$downloadedCount/5 languages downloaded",
+                    uiText(R.string.dialog_5_languages_downloaded, downloadedCount),
                     fontSize = EInkTheme.Typography.bodySmall,
                     fontWeight = if (quotaReached) FontWeight.Bold else FontWeight.Normal,
                     color = if (quotaReached) EInkTheme.Colors.primary else EInkTheme.Colors.gray
@@ -214,7 +216,7 @@ internal fun LanguagePackPanel(
                 shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
             ) {
                 Text(
-                    text = "Close",
+                    text = uiText(R.string.label_close),
                     fontSize = EInkTheme.Typography.button,
                     fontWeight = FontWeight.Medium
                 )
@@ -244,14 +246,14 @@ internal fun LanguagePackPanel(
                 )
                 Column {
                     Text(
-                        "5 Language Limit",
+                        uiText(R.string.dialog_5_language_limit),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.Colors.primary
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        "Only 5 languages can be downloaded at once (~15MB each). To download another language, you must delete an existing one first. English is protected and cannot be deleted.",
+                        uiText(R.string.dialog_only_5_languages_can_be_downloaded_at_once),
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.darkGray,
                         lineHeight = EInkTheme.Typography.bodySmall * 1.3f
@@ -334,13 +336,13 @@ private fun OtherLanguageCard(
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)
         ) {
             Text(
-                "Other language",
+                uiText(R.string.label_other_language),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
             // Below the name: a long name beside two buttons would break in the middle of a word
             Text(
-                language?.displayName ?: "None yet",
+                language?.displayName ?: uiText(R.string.label_none_yet),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
@@ -351,16 +353,16 @@ private fun OtherLanguageCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (language?.downloadState == DigitalInkModelManager.DownloadState.DOWNLOADING) {
-                    Text("Downloading...", fontSize = EInkTheme.Typography.bodySmall, fontWeight = FontWeight.Medium, color = EInkTheme.Colors.darkGray)
+                    Text(uiText(R.string.label_downloading), fontSize = EInkTheme.Typography.bodySmall, fontWeight = FontWeight.Medium, color = EInkTheme.Colors.darkGray)
                     return@Row
                 }
                 if (language?.isActive == true) {
-                    Text("Active", fontSize = EInkTheme.Typography.bodySmall, fontWeight = FontWeight.Medium, color = EInkTheme.Colors.primary)
+                    Text(uiText(R.string.label_active), fontSize = EInkTheme.Typography.bodySmall, fontWeight = FontWeight.Medium, color = EInkTheme.Colors.primary)
                     Spacer(Modifier.width(EInkTheme.Global.spacing))
                 } else if (language != null) {
-                    SmallButton("Use", onSetActive)
+                    SmallButton(uiText(R.string.label_use), onSetActive)
                 }
-                SmallButton(if (language == null) "Choose" else "Change", onChoose)
+                SmallButton(if (language == null) uiText(R.string.label_choose) else uiText(R.string.label_change), onChoose)
             }
         }
     }
@@ -404,13 +406,13 @@ internal fun LanguagePickerPanel(
         verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)
     ) {
         Text(
-            "Choose a language",
+            uiText(R.string.dialog_choose_a_language),
             fontSize = EInkTheme.PopupOverlay.titleFontSize,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.PopupOverlay.titleColor
         )
         Text(
-            "It replaces what's on the Other language card.",
+            uiText(R.string.dialog_it_replaces_what_s_on_the_other_language),
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.darkGray
         )
@@ -442,7 +444,7 @@ internal fun LanguagePickerPanel(
                 pair.forEach { language ->
                     Box(Modifier.weight(1f)) {
                         RadioOption(
-                            label = language.name,
+                            label = HandwritingLanguages.displayName(language.tag),
                             isSelected = language.tag == chosenTag,
                             onClick = { onPick(language.tag) },
                             modifier = Modifier.heightIn(min = EInkTheme.Global.touchTarget)
@@ -453,17 +455,17 @@ internal fun LanguagePickerPanel(
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            EinkSecondaryButton(text = "Cancel", onClick = onCancel)
+            EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel)
             Spacer(Modifier.weight(1f))
             if (pageCount > 1) {
-                EinkSecondaryButton(text = "Previous", onClick = { onPage(page - 1) }, enabled = page > 0)
+                EinkSecondaryButton(text = uiText(R.string.label_previous), onClick = { onPage(page - 1) }, enabled = page > 0)
                 Text(
-                    "${page + 1} of $pageCount",
+                    uiText(R.string.label_of, page + 1, pageCount),
                     modifier = Modifier.padding(horizontal = EInkTheme.Global.paddingSmall),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.primary
                 )
-                EinkSecondaryButton(text = "Next", onClick = { onPage(page + 1) }, enabled = page < pageCount - 1)
+                EinkSecondaryButton(text = uiText(R.string.label_next), onClick = { onPage(page + 1) }, enabled = page < pageCount - 1)
             }
         }
     }
@@ -508,7 +510,7 @@ private fun LanguagePackRow(
                 if (language.isActive) {
                     Icon(
                         Icons.Default.CheckCircle,
-                        contentDescription = "Active",
+                        contentDescription = uiText(R.string.label_active),
                         modifier = Modifier.size(16.dp),
                         tint = EInkTheme.Colors.primary
                     )
@@ -517,7 +519,7 @@ private fun LanguagePackRow(
                 if (isProtected && language.isDownloaded) {
                     Icon(
                         Icons.Default.Lock,
-                        contentDescription = "Protected",
+                        contentDescription = uiText(R.string.label_protected),
                         modifier = Modifier.size(14.dp),
                         tint = EInkTheme.Colors.darkGray
                     )
@@ -586,12 +588,12 @@ private fun LanguagePackActions(
 ) {
     when (language.downloadState) {
         DigitalInkModelManager.DownloadState.NOT_DOWNLOADED -> {
-            DownloadButton("Download", quotaReached, onDownload)
+            DownloadButton(uiText(R.string.label_download), quotaReached, onDownload)
         }
 
         DigitalInkModelManager.DownloadState.DOWNLOADING -> {
             Text(
-                "Downloading...",
+                uiText(R.string.label_downloading),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray,
                 fontWeight = FontWeight.Medium
@@ -601,17 +603,17 @@ private fun LanguagePackActions(
         DigitalInkModelManager.DownloadState.READY -> {
             if (language.isActive) {
                 Text(
-                    "Active",
+                    uiText(R.string.label_active),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.primary,
                     fontWeight = FontWeight.Medium
                 )
             } else if (isProtected) {
                 // Protected language can be activated but NOT deleted
-                SmallButton("Use", onSetActive)
+                SmallButton(uiText(R.string.label_use), onSetActive)
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SmallButton("Use", onSetActive)
+                    SmallButton(uiText(R.string.label_use), onSetActive)
                     OutlinedButton(
                         onClick = onDelete,
                         modifier = Modifier.height(36.dp),
@@ -623,14 +625,14 @@ private fun LanguagePackActions(
                             EInkTheme.Colors.red
                         )
                     ) {
-                        Text("Delete", fontSize = EInkTheme.Typography.bodySmall)
+                        Text(uiText(R.string.label_delete), fontSize = EInkTheme.Typography.bodySmall)
                     }
                 }
             }
         }
 
         DigitalInkModelManager.DownloadState.FAILED -> {
-            DownloadButton("Retry", quotaReached, onDownload)
+            DownloadButton(uiText(R.string.label_retry), quotaReached, onDownload)
         }
     }
 }

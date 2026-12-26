@@ -3,6 +3,8 @@ package com.boox.day.sync.provider
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.room.withTransaction
 import com.boox.day.data.db.AppDatabase
@@ -348,10 +350,10 @@ class CalDavCalendarProvider internal constructor(
 
     private fun connect(accountId: String): Pair<CalDavConnection, CalDavAccount> {
         val account = calDavDao.getAccount(accountId)
-            ?: throw CalendarProviderException.AuthenticationException("Sign in again")
+            ?: throw CalendarProviderException.AuthenticationException(uiText(R.string.message_sign_in_again))
         // Unreadable (Keystore reset, or restored on another tablet): the user types it again
         val password = secrets.read(accountId)
-            ?: throw CalendarProviderException.AuthenticationException("Sign in again")
+            ?: throw CalendarProviderException.AuthenticationException(uiText(R.string.message_sign_in_again))
         return CalDavConnection(account.username, password, account.pinnedCertSha256) to account
     }
 
@@ -387,19 +389,19 @@ class CalDavCalendarProvider internal constructor(
     /** The sync manager's error kinds: a refused password needs Reconnect, no connection waits. */
     private fun providerFailure(e: Exception): CalendarProviderException = when (e) {
         is CalendarProviderException -> e
-        is CalDavConnection.Failure.WrongPassword -> CalendarProviderException.AuthenticationException("The server refused the password", e)
+        is CalDavConnection.Failure.WrongPassword -> CalendarProviderException.AuthenticationException(uiText(R.string.message_the_server_refused_the_password), e)
         // A certificate that changed (a home server's new one) is trusted again by signing in again
-        is CalDavConnection.Failure.UntrustedCertificate -> CalendarProviderException.AuthenticationException("The server's certificate changed", e)
+        is CalDavConnection.Failure.UntrustedCertificate -> CalendarProviderException.AuthenticationException(uiText(R.string.message_the_server_s_certificate_changed), e)
         // The words the offline-change push retries on (SyncWorker.isNetworkRelatedSyncError), as Google's
-        is CalDavConnection.Failure.Offline -> CalendarProviderException.NetworkException("No network connection", e)
-        is CalDavWriter.EventGone -> CalendarProviderException.NotFoundException("The event is no longer on the server", e)
+        is CalDavConnection.Failure.Offline -> CalendarProviderException.NetworkException(uiText(R.string.message_no_network_connection), e)
+        is CalDavWriter.EventGone -> CalendarProviderException.NotFoundException(uiText(R.string.message_the_event_is_no_longer_on_the_server), e)
         is CalDavConnection.Failure.Server -> when (e.code) {
-            403 -> CalendarProviderException.PermissionException("The server refused access", e)
+            403 -> CalendarProviderException.PermissionException(uiText(R.string.message_the_server_refused_access), e)
             // Changed on the server twice while saving (CalDavWriter reads it again once)
-            412 -> CalendarProviderException.ProviderException("It was changed elsewhere at the same time. Try again.", "412", e)
-            404, 410 -> CalendarProviderException.NotFoundException("Not found on the server", e)
-            429, 503 -> CalendarProviderException.RateLimitException("The server is busy", cause = e)
-            else -> CalendarProviderException.ProviderException("The server answered ${e.code}", e.code.toString(), e)
+            412 -> CalendarProviderException.ProviderException(uiText(R.string.message_it_was_changed_elsewhere_at_the_same_time), "412", e)
+            404, 410 -> CalendarProviderException.NotFoundException(uiText(R.string.message_not_found_on_the_server), e)
+            429, 503 -> CalendarProviderException.RateLimitException(uiText(R.string.message_the_server_is_busy), cause = e)
+            else -> CalendarProviderException.ProviderException(uiText(R.string.message_the_server_answered, e.code), e.code.toString(), e)
         }
         else -> CalendarProviderException.ProviderException(e.message ?: e.javaClass.simpleName, cause = e)
     }

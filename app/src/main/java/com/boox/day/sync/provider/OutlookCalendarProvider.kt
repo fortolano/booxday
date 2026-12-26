@@ -3,6 +3,8 @@ package com.boox.day.sync.provider
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.ConnectedAccountDao
 import com.boox.day.data.db.ConnectedAccountEntity
 import com.boox.day.data.model.AccountType
@@ -176,7 +178,7 @@ class OutlookCalendarProvider(
         if (initResult.isFailure) {
             return@withContext Result.failure(
                 CalendarProviderException.ProviderException(
-                    "MSAL initialization failed: ${initResult.exceptionOrNull()?.message}",
+                    uiText(R.string.message_msal_initialization_failed, initResult.exceptionOrNull()?.message),
                     cause = initResult.exceptionOrNull()
                 )
             )
@@ -535,7 +537,7 @@ class OutlookCalendarProvider(
             Log.w(TAG, "Token refresh failed, account needs re-authentication")
             return Result.failure(
                 CalendarProviderException.AuthenticationException(
-                    "Session expired. Please sign in again.",
+                    uiText(R.string.message_session_expired_please_sign_in_again),
                     error
                 )
             )
@@ -551,7 +553,7 @@ class OutlookCalendarProvider(
             // If it still fails with auth error, the account needs re-authentication
             return Result.failure(
                 CalendarProviderException.AuthenticationException(
-                    "Authentication expired. Please sign in again.",
+                    uiText(R.string.message_authentication_expired_please_sign_in_again),
                     retryError
                 )
             )
@@ -621,22 +623,22 @@ class OutlookCalendarProvider(
         return when (e) {
             is CalendarProviderException -> e
 
-            is SignInCancelledException -> CalendarProviderException.CancelledException(e.message ?: "Cancelled")
+            is SignInCancelledException -> CalendarProviderException.CancelledException(e.message ?: uiText(R.string.label_cancelled))
 
-            is AccountNotFoundException -> CalendarProviderException.NotFoundException(e.message ?: "Account not found")
+            is AccountNotFoundException -> CalendarProviderException.NotFoundException(e.message ?: uiText(R.string.message_account_not_found_2))
 
             is MsalUnsupportedBrokerException -> CalendarProviderException.PermissionException(
-                "This work account requires Microsoft Authenticator or Company Portal support before it can be connected.",
+                uiText(R.string.message_this_work_account_requires_microsoft_authenticator_or_company),
                 e
             )
 
             is MsalIntuneAppProtectionPolicyRequiredException -> CalendarProviderException.PermissionException(
-                "Your organization requires an approved company-managed app before Outlook access can be granted.",
+                uiText(R.string.message_your_organization_requires_an_approved_company_managed_app),
                 e
             )
 
             is MsalDeclinedScopeException -> CalendarProviderException.PermissionException(
-                "Microsoft did not grant all required Outlook permissions. Please try again or ask your admin to approve BooxDay.",
+                uiText(R.string.message_microsoft_did_not_grant_all_required_outlook_permissions),
                 e
             )
 
@@ -646,19 +648,19 @@ class OutlookCalendarProvider(
 
             is PartialCalendarFetchException -> when {
                 e.isAllNetworkFailures -> CalendarProviderException.NetworkException(
-                    "No network connection",
+                    uiText(R.string.message_no_network_connection),
                     e.primaryCause ?: e
                 )
                 e.isAllAuthFailures -> CalendarProviderException.AuthenticationException(
-                    "Token expired or invalid",
+                    uiText(R.string.message_token_expired_or_invalid),
                     e.primaryCause ?: e
                 )
                 e.isAllPermissionFailures -> CalendarProviderException.PermissionException(
-                    "Microsoft denied calendar access. Your organization may require admin approval for BooxDay.",
+                    uiText(R.string.message_microsoft_denied_calendar_access_your_organization_may_require),
                     e.primaryCause ?: e
                 )
                 e.isAllRateLimitFailures -> CalendarProviderException.RateLimitException(
-                    "Rate limited",
+                    uiText(R.string.label_rate_limited),
                     null,
                     e.primaryCause ?: e
                 )
@@ -674,33 +676,33 @@ class OutlookCalendarProvider(
 
             is GraphApiException -> when {
                 e.isAuthError -> CalendarProviderException.AuthenticationException(
-                    "Token expired or invalid", e
+                    uiText(R.string.message_token_expired_or_invalid), e
                 )
                 e.isPermissionError -> CalendarProviderException.PermissionException(
-                    "Microsoft denied calendar access. Your organization may require admin approval for BooxDay.",
+                    uiText(R.string.message_microsoft_denied_calendar_access_your_organization_may_require),
                     e
                 )
                 e.isNotFound -> CalendarProviderException.NotFoundException(
-                    "Resource not found", e
+                    uiText(R.string.message_resource_not_found), e
                 )
                 e.isRateLimited -> CalendarProviderException.RateLimitException(
-                    "Rate limited", null, e
+                    uiText(R.string.label_rate_limited), null, e
                 )
                 else -> CalendarProviderException.ProviderException(
-                    "Graph API error: ${e.statusCode}", cause = e
+                    uiText(R.string.message_graph_api_error, e.statusCode), cause = e
                 )
             }
 
             is java.net.UnknownHostException -> CalendarProviderException.NetworkException(
-                "No network connection", e
+                uiText(R.string.message_no_network_connection), e
             )
 
             is java.net.SocketTimeoutException -> CalendarProviderException.NetworkException(
-                "Connection timeout", e
+                uiText(R.string.label_connection_timeout), e
             )
 
             else -> CalendarProviderException.ProviderException(
-                e.message ?: "Unknown error", cause = e
+                e.message ?: uiText(R.string.label_unknown_error), cause = e
             )
         }
     }
@@ -728,7 +730,7 @@ class OutlookCalendarProvider(
                 searchable.contains("authenticator") ||
                 searchable.contains("conditional access") -> {
                 CalendarProviderException.PermissionException(
-                    "This work account requires Microsoft Authenticator or Company Portal support before it can be connected.",
+                    uiText(R.string.message_this_work_account_requires_microsoft_authenticator_or_company),
                     e
                 )
             }
@@ -744,14 +746,14 @@ class OutlookCalendarProvider(
                 searchable.contains("aadsts65004") ||
                 errorCode == MsalServiceException.ACCESS_DENIED.lowercase() -> {
                 CalendarProviderException.PermissionException(
-                    "Your organization requires admin approval before BooxDay can access Outlook Calendar.",
+                    uiText(R.string.message_your_organization_requires_admin_approval_before_booxday_can),
                     e
                 )
             }
 
             searchable.contains("publisher") && searchable.contains("verify") -> {
                 CalendarProviderException.PermissionException(
-                    "Your organization is blocking BooxDay until it is admin-approved or publisher-verified.",
+                    uiText(R.string.message_your_organization_is_blocking_booxday_until_it_is),
                     e
                 )
             }
@@ -761,14 +763,14 @@ class OutlookCalendarProvider(
                 searchable.contains("invalid password") ||
                 searchable.contains("password or account is invalid") -> {
                 CalendarProviderException.AuthenticationException(
-                    "Microsoft rejected the sign-in. Please check the account details and password.",
+                    uiText(R.string.message_microsoft_rejected_the_sign_in_please_check_the),
                     e
                 )
             }
 
             e is MsalUiRequiredException -> {
                 CalendarProviderException.AuthenticationException(
-                    "Microsoft sign-in is required again. Please try connecting the account again.",
+                    uiText(R.string.message_microsoft_sign_in_is_required_again_please_try),
                     e
                 )
             }
@@ -786,13 +788,13 @@ class OutlookCalendarProvider(
 
         return when {
             rawMessage.isNotBlank() && errorCode.isNotBlank() ->
-                "Microsoft sign-in failed ($errorCode): $rawMessage"
+                uiText(R.string.message_microsoft_sign_in_failed_3, errorCode, rawMessage)
             rawMessage.isNotBlank() ->
-                "Microsoft sign-in failed: $rawMessage"
+                uiText(R.string.message_microsoft_sign_in_failed_4, rawMessage)
             errorCode.isNotBlank() ->
-                "Microsoft sign-in failed ($errorCode)"
+                uiText(R.string.message_microsoft_sign_in_failed_5, errorCode)
             else ->
-                "Microsoft sign-in failed"
+                uiText(R.string.message_microsoft_sign_in_failed)
         }
     }
 }

@@ -1,5 +1,7 @@
 ﻿package com.boox.day.editor.ui
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -60,7 +62,7 @@ fun PageMenu(
                         .padding(horizontal = EInkTheme.MenuItem.horizontalPadding),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    Text("Move Left", color = EInkTheme.MenuItem.textColor, fontSize = EInkTheme.MenuItem.fontSize)
+                    Text(uiText(R.string.label_move_left), color = EInkTheme.MenuItem.textColor, fontSize = EInkTheme.MenuItem.fontSize)
                 }
 
                 Box(
@@ -77,7 +79,7 @@ fun PageMenu(
                         .padding(horizontal = EInkTheme.MenuItem.horizontalPadding),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    Text("Move Right", color = EInkTheme.MenuItem.textColor, fontSize = EInkTheme.MenuItem.fontSize)
+                    Text(uiText(R.string.label_move_right), color = EInkTheme.MenuItem.textColor, fontSize = EInkTheme.MenuItem.fontSize)
                 }
                 Box(
                     modifier = Modifier
@@ -93,7 +95,7 @@ fun PageMenu(
                         .padding(horizontal = EInkTheme.MenuItem.horizontalPadding),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    Text("Insert after", color = EInkTheme.MenuItem.textColor, fontSize = EInkTheme.MenuItem.fontSize)
+                    Text(uiText(R.string.label_insert_after), color = EInkTheme.MenuItem.textColor, fontSize = EInkTheme.MenuItem.fontSize)
                 }
             }
 
@@ -107,7 +109,7 @@ fun PageMenu(
                     .padding(horizontal = EInkTheme.MenuItem.horizontalPadding),
                 contentAlignment = Alignment.CenterStart
             ) {
-                Text("Duplicate", color = EInkTheme.MenuItem.textColor, fontSize = EInkTheme.MenuItem.fontSize)
+                Text(uiText(R.string.label_duplicate), color = EInkTheme.MenuItem.textColor, fontSize = EInkTheme.MenuItem.fontSize)
             }
             if (canDelete) {
                 Box(
@@ -120,7 +122,7 @@ fun PageMenu(
                         .padding(horizontal = EInkTheme.MenuItem.horizontalPadding),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    Text("Delete", color = EInkTheme.MenuItem.textColor, fontSize = EInkTheme.MenuItem.fontSize)
+                    Text(uiText(R.string.label_delete), color = EInkTheme.MenuItem.textColor, fontSize = EInkTheme.MenuItem.fontSize)
                 }
             }
         }

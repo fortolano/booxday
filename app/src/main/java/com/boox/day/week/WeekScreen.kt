@@ -34,6 +34,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
 
@@ -145,7 +148,7 @@ private fun WeekHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val iconSize = if (spec.singleColumn) 30.dp else 28.dp
-        HeaderIcon(Icons.Default.ChevronLeft, "Previous week", onPrevious, iconSize)
+        HeaderIcon(Icons.Default.ChevronLeft, uiText(R.string.label_previous_week), onPrevious, iconSize)
         Text(
             text = if (spec.compact) page.rangeShort else page.rangeLong,
             fontSize = if (spec.singleColumn) EInkTheme.Typography.titleSmall else EInkTheme.Typography.titleMedium,
@@ -154,7 +157,7 @@ private fun WeekHeader(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        HeaderIcon(Icons.Default.ChevronRight, "Next week", onNext, iconSize)
+        HeaderIcon(Icons.Default.ChevronRight, uiText(R.string.label_next_week_2), onNext, iconSize)
         Spacer(Modifier.weight(1f))
         if (spec.singleColumn && overdueCount > 0) {
             Box(
@@ -165,7 +168,7 @@ private fun WeekHeader(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "$overdueCount Overdue",
+                    text = uiText(R.string.label_overdue_3, overdueCount),
                     fontSize = EInkTheme.Typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
@@ -178,7 +181,7 @@ private fun WeekHeader(
         }
         if (!page.isThisWeek) {
             Text(
-                text = if (spec.singleColumn) "Today" else "This Week",
+                text = if (spec.singleColumn) uiText(R.string.label_today) else uiText(R.string.label_this_week),
                 fontSize = if (spec.singleColumn) EInkTheme.Typography.bodyMedium else EInkTheme.Typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
                 color = Ink,
@@ -187,7 +190,7 @@ private fun WeekHeader(
                     .padding(horizontal = if (spec.singleColumn) 8.dp else 12.dp, vertical = 12.dp)
             )
         }
-        HeaderIcon(Icons.Default.Close, "Close", onClose, iconSize)
+        HeaderIcon(Icons.Default.Close, uiText(R.string.label_close), onClose, iconSize)
     }
 }
 
@@ -213,7 +216,7 @@ internal fun WeekCellView(cell: WeekCell, spec: WeekLayoutSpec, use24Hour: Boole
         shown.forEach { WeekLineView(it, spec, use24Hour) }
         if (!fits) {
             Text(
-                text = "+${cell.lines.size - shown.size} more",
+                text = uiText(R.string.label_more_2, cell.lines.size - shown.size),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = Ink,
@@ -242,7 +245,7 @@ private fun CellTitle(cell: WeekCell, spec: WeekLayoutSpec) {
             Text(text = "$it", fontSize = EInkTheme.Typography.bodyLarge, fontWeight = FontWeight.Bold, color = Ink)
         }
         if (cell.doneCount > 0) {
-            Icon(Icons.Default.Check, contentDescription = "Finished", tint = Ink, modifier = Modifier.size(16.dp))
+            Icon(Icons.Default.Check, contentDescription = uiText(R.string.label_finished), tint = Ink, modifier = Modifier.size(16.dp))
             Text(text = "${cell.doneCount}", fontSize = EInkTheme.Typography.bodyMedium, color = Ink)
         }
     }
@@ -259,11 +262,11 @@ internal fun WeekLineView(line: WeekLine, spec: WeekLayoutSpec, use24Hour: Boole
             Box(Modifier.padding(end = 2.dp).size(14.dp).border(1.dp, Ink))
         } else {
             Text(
-                text = if (line.allDay) "All day" else WeekLayoutSpec.timeText(line.minute ?: 0, use24Hour, spec.compact),
+                text = if (line.allDay) uiText(R.string.label_all_day) else WeekLayoutSpec.timeText(line.minute ?: 0, use24Hour, spec.compact),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = Ink,
                 maxLines = 1,
-                modifier = Modifier.width(spec.timeColumnDp.dp)
+                modifier = Modifier.width(if (DisplayDates.chinese && !use24Hour) 76.dp else spec.timeColumnDp.dp)
             )
         }
         Box(Modifier.weight(1f)) {
@@ -271,7 +274,7 @@ internal fun WeekLineView(line: WeekLine, spec: WeekLayoutSpec, use24Hour: Boole
             if (ink != null) {
                 Image(
                     bitmap = ink,
-                    contentDescription = "Handwritten task",
+                    contentDescription = uiText(R.string.label_handwritten_task),
                     contentScale = ContentScale.Fit,
                     alignment = Alignment.CenterStart,
                     modifier = Modifier.height((spec.lineDp - 3).dp).fillMaxWidth()
@@ -281,12 +284,12 @@ internal fun WeekLineView(line: WeekLine, spec: WeekLayoutSpec, use24Hour: Boole
             }
         }
         when (line.mark) {
-            WeekMark.DUE -> Text(text = "Due", fontSize = EInkTheme.Typography.bodySmall, fontWeight = FontWeight.Bold, color = Ink)
+            WeekMark.DUE -> Text(text = uiText(R.string.label_due_3), fontSize = EInkTheme.Typography.bodySmall, fontWeight = FontWeight.Bold, color = Ink)
             WeekMark.REPEATS ->
                 if (spec.compact) {
-                    Icon(Icons.Default.Repeat, contentDescription = "Repeats", tint = Ink, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Repeat, contentDescription = uiText(R.string.label_repeats), tint = Ink, modifier = Modifier.size(16.dp))
                 } else {
-                    Text(text = "Repeats", fontSize = EInkTheme.Typography.bodySmall, color = Ink)
+                    Text(text = uiText(R.string.label_repeats), fontSize = EInkTheme.Typography.bodySmall, color = Ink)
                 }
             null -> Unit
         }

@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.model.ConnectedAccount
 import com.boox.day.tasksync.TaskSync
@@ -63,31 +65,31 @@ internal fun CalDavUseForContent(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
         Text(
-            text = "Use $server For",
+            text = uiText(R.string.label_use_for, server),
             fontSize = EInkTheme.PopupOverlay.titleFontSize,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.PopupOverlay.titleColor
         )
         Text(
-            text = "This server has calendars and task lists. Pick what BooxDay uses; you can change it later in Calendar Accounts.",
+            text = uiText(R.string.planner_this_server_has_calendars_and_task_lists_pick),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
         )
         UseRow(
-            title = "Calendars",
-            note = "${countOf(calendarCount, "calendar", "calendars")}: their events show and sync",
+            title = uiText(R.string.label_calendars),
+            note = uiText(R.string.planner_their_events_show_and_sync, countOf(calendarCount, uiText(R.string.label_calendar_3), uiText(R.string.label_calendars_2))),
             checked = useCalendars, enabled = !connecting, onClick = onCalendars
         )
         UseRow(
-            title = "Tasks",
-            note = "${countOf(taskListCount, "task list", "task lists")}: Task Sync starts with this account",
+            title = uiText(R.string.label_tasks_2),
+            note = uiText(R.string.planner_task_sync_starts_with_this_account, countOf(taskListCount, uiText(R.string.label_task_list_2), uiText(R.string.label_task_lists))),
             checked = useTasks, enabled = !connecting, onClick = onTasks
         )
         Row(Modifier.fillMaxWidth().padding(top = EInkTheme.Global.spacingSmall)) {
-            EinkSecondaryButton(text = "Cancel", onClick = onCancel, modifier = Modifier.weight(0.4f))
+            EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel, modifier = Modifier.weight(0.4f))
             Spacer(Modifier.weight(0.2f))
             EinkPrimaryButton(
-                text = if (connecting) "Connecting…" else "Connect",
+                text = if (connecting) uiText(R.string.label_connecting) else uiText(R.string.label_connect),
                 enabled = (useCalendars || useTasks) && !connecting,
                 onClick = onConnect,
                 modifier = Modifier.weight(0.4f)
@@ -136,25 +138,25 @@ internal fun TaskSyncSwitchContent(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
         Text(
-            text = "Switch Task Sync?",
+            text = uiText(R.string.planner_switch_task_sync),
             fontSize = EInkTheme.PopupOverlay.titleFontSize,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.PopupOverlay.titleColor
         )
         Text(
-            text = "Task Sync uses $currentService now. Switch it to $newServer?",
+            text = uiText(R.string.planner_task_sync_uses_now_switch_it_to, currentService, newServer),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
         )
         Text(
-            text = "Your tasks stay on the tablet and sync with $newServer from now on. $currentService keeps its copies.",
+            text = uiText(R.string.planner_your_tasks_stay_on_the_tablet_and_sync, newServer, currentService),
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.darkGray
         )
         Row(Modifier.fillMaxWidth().padding(top = EInkTheme.Global.spacingSmall)) {
-            EinkSecondaryButton(text = "Keep $currentService", onClick = onKeep, modifier = Modifier.weight(0.5f))
+            EinkSecondaryButton(text = uiText(R.string.label_keep, currentService), onClick = onKeep, modifier = Modifier.weight(0.5f))
             Spacer(Modifier.weight(0.1f))
-            EinkPrimaryButton(text = "Switch", onClick = onSwitch, modifier = Modifier.weight(0.4f))
+            EinkPrimaryButton(text = uiText(R.string.label_switch), onClick = onSwitch, modifier = Modifier.weight(0.4f))
         }
     }
 }
@@ -171,21 +173,21 @@ internal fun CalDavUsesSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            text = "Use for:",
+            text = uiText(R.string.label_use_for_2),
             fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = EInkTheme.Colors.darkGray
         )
         if (uses.hasCalendars) {
             SwitchRow(
-                title = "Calendars",
-                note = if (uses.calendarsOn) countOf(uses.calendarCount, "calendar", "calendars")
-                else "Off: its events don't show or sync",
+                title = uiText(R.string.label_calendars),
+                note = if (uses.calendarsOn) countOf(uses.calendarCount, uiText(R.string.label_calendar_3), uiText(R.string.label_calendars_2))
+                else uiText(R.string.planner_off_its_events_don_t_show_or_sync),
                 checked = uses.calendarsOn, onChange = onCalendars
             )
         }
         if (uses.hasTaskLists) {
-            SwitchRow(title = "Tasks", note = uses.tasksNote, checked = uses.tasksOn, onChange = onTasks)
+            SwitchRow(title = uiText(R.string.label_tasks_2), note = uses.tasksNote, checked = uses.tasksOn, onChange = onTasks)
         }
     }
 }
@@ -216,9 +218,9 @@ internal fun loadCalDavUses(context: Context, accounts: List<ConnectedAccount>, 
         val tasksOn = on && inUse?.key == target.key
         val note = when {
             tasksOn -> db.taskSyncDao().getListsFor(target.provider, target.accountEmail, target.serverUrl)
-                .joinToString(", ") { it.title }.ifEmpty { "no list ticked yet" }.let { "Task Sync: $it" }
-            on && inUse != null -> "Off: Task Sync uses ${inUse.nameBeside(target)}"
-            else -> "Off"
+                .joinToString(", ") { it.title }.ifEmpty { uiText(R.string.planner_no_list_ticked_yet) }.let { uiText(R.string.label_task_sync_2, it) }
+            on && inUse != null -> uiText(R.string.planner_off_task_sync_uses, inUse.nameBeside(target))
+            else -> uiText(R.string.label_off_2)
         }
         account.id to CalDavUses(
             calendarCount = calendarCounts[account.id] ?: 0,

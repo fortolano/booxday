@@ -3,6 +3,8 @@ package com.boox.day.ui.dialogs
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,7 +69,7 @@ object OpenRouterLinks {
         false
     }
 
-    const val NO_BROWSER = "Couldn't open a web browser on this tablet. You can paste an OpenRouter key here instead."
+    val NO_BROWSER: String get() = uiText(R.string.dialog_couldn_t_open_a_web_browser_on_this)
 
     /**
      * Starts Connect OpenRouter in the browser (Oct 2026). Without a browser the started connection
@@ -230,7 +232,7 @@ internal fun OpenRouterIntroCard(
     onHaveKey: (() -> Unit)?
 ) {
     PopupColumn {
-        PopupTitle(Icons.Default.AutoAwesome, "Turn on AI in BooxDay")
+        PopupTitle(Icons.Default.AutoAwesome, uiText(R.string.dialog_turn_on_ai_in_booxday))
         Column(
             modifier = Modifier
                 .weight(1f, fill = false)
@@ -238,27 +240,27 @@ internal fun OpenRouterIntroCard(
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
         ) {
             if (rejected) {
-                PopupText("OpenRouter did not accept your saved key. Connect again to get a new one.", bold = true)
+                PopupText(uiText(R.string.dialog_openrouter_did_not_accept_your_saved_key_connect), bold = true)
             }
             // Wording for people who aren't technical (owner, 29 Oct 2026): no "models", "keys" or "requests"
             PopupText(
-                "BooxDay's AI can read your handwriting, plan your day and suggest tasks. " +
-                    "To use it, connect an OpenRouter account."
+                uiText(R.string.dialog_booxday_s_ai_can_read_your_handwriting_plan) +
+                    uiText(R.string.dialog_to_use_it_connect_an_openrouter_account)
             )
             QuestionAndAnswer(
-                "What is OpenRouter?",
-                "One account that gives you many AIs, from the makers of ChatGPT, Gemini and Claude. " +
-                    "BooxDay picks a good one for each job."
+                uiText(R.string.dialog_what_is_openrouter),
+                uiText(R.string.dialog_one_account_that_gives_you_many_ais_from) +
+                    uiText(R.string.dialog_booxday_picks_a_good_one_for_each_job)
             )
             QuestionAndAnswer(
-                "What does it cost?",
+                uiText(R.string.dialog_what_does_it_cost),
                 // Measured 29 Oct 2026 with BooxDay's models: 6 of 7 actions under a cent (Voice to Task 1.7)
-                "Signing up is free. Free AIs work, but they're often busy. For AI that just works, add " +
-                    "credit (from \$5). You pay only for what you use: most things cost less than a cent."
+                uiText(R.string.dialog_signing_up_is_free_free_ais_work_but) +
+                    uiText(R.string.dialog_credit_from_5_you_pay_only_for_what)
             )
             QuestionAndAnswer(
-                "What happens next?",
-                "Your browser opens. Sign in or create an account, tap Authorize, then Open BooxDay."
+                uiText(R.string.dialog_what_happens_next),
+                uiText(R.string.dialog_your_browser_opens_sign_in_or_create_an)
             )
         }
         // The main button is wider: "Continue to OpenRouter" must fit on the Go 6 too
@@ -266,8 +268,8 @@ internal fun OpenRouterIntroCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
         ) {
-            EinkSecondaryButton(text = "Not Now", onClick = onNotNow, modifier = Modifier.weight(0.35f))
-            ActionButton(text = "Continue to OpenRouter", onClick = onContinue, modifier = Modifier.weight(0.65f))
+            EinkSecondaryButton(text = uiText(R.string.label_not_now), onClick = onNotNow, modifier = Modifier.weight(0.35f))
+            ActionButton(text = uiText(R.string.dialog_continue_to_openrouter), onClick = onContinue, modifier = Modifier.weight(0.65f))
         }
         if (onHaveKey != null) {
             Row(
@@ -278,7 +280,7 @@ internal fun OpenRouterIntroCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "I already have a key",
+                    text = uiText(R.string.planner_i_already_have_a_key),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary,
                     textDecoration = TextDecoration.Underline
@@ -306,52 +308,52 @@ internal fun ConnectResultCard(
     PopupColumn {
         when (status) {
             is OpenRouterConnect.Status.Connected -> {
-                PopupTitle(Icons.Default.Check, "AI is on")
-                PopupText("BooxDay is connected to your OpenRouter account.")
+                PopupTitle(Icons.Default.Check, uiText(R.string.dialog_ai_is_on))
+                PopupText(uiText(R.string.dialog_booxday_is_connected_to_your_openrouter_account))
                 when {
                     !status.checked -> PopupText(
-                        "OpenRouter couldn't be reached to check the key. It's saved; BooxDay checks it the next time you use AI."
+                        uiText(R.string.dialog_openrouter_couldn_t_be_reached_to_check_the)
                     )
                     status.isFreeTier -> PopupText(
-                        "No credit yet: AI uses free models, up to 50 requests a day. Search indexing starts when you add credit."
+                        uiText(R.string.dialog_no_credit_yet_ai_uses_free_models_up)
                     )
                 }
-                if (!aiEnabled) PopupText("AI Features is off in AI Settings, so nothing is sent to OpenRouter yet.", bold = true)
+                if (!aiEnabled) PopupText(uiText(R.string.dialog_ai_features_is_off_in_ai_settings_so), bold = true)
                 if (featureWaiting && aiEnabled) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                     ) {
-                        EinkSecondaryButton(text = "Not Now", onClick = onClose, modifier = Modifier.weight(0.4f))
-                        ActionButton(text = "Continue", onClick = onContinue, modifier = Modifier.weight(0.6f))
+                        EinkSecondaryButton(text = uiText(R.string.label_not_now), onClick = onClose, modifier = Modifier.weight(0.4f))
+                        ActionButton(text = uiText(R.string.label_continue), onClick = onContinue, modifier = Modifier.weight(0.6f))
                     }
                 } else {
-                    ActionButton(text = "Close", onClick = onClose, modifier = Modifier.fillMaxWidth())
+                    ActionButton(text = uiText(R.string.label_close), onClick = onClose, modifier = Modifier.fillMaxWidth())
                 }
             }
             is OpenRouterConnect.Status.Failed -> {
-                PopupTitle(Icons.Default.Info, "Not connected")
+                PopupTitle(Icons.Default.Info, uiText(R.string.label_not_connected))
                 PopupText(status.message)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                 ) {
-                    EinkSecondaryButton(text = "Close", onClick = onClose, modifier = Modifier.weight(0.4f))
+                    EinkSecondaryButton(text = uiText(R.string.label_close), onClick = onClose, modifier = Modifier.weight(0.4f))
                     if (status.canRetry) {
                         ActionButton(
-                            text = if (retrying) "Connecting…" else "Try Again",
+                            text = if (retrying) uiText(R.string.label_connecting) else uiText(R.string.label_try_again),
                             onClick = { if (!retrying) onTryAgain() },
                             modifier = Modifier.weight(0.6f)
                         )
                     } else {
-                        ActionButton(text = "Connect Again", onClick = onConnectAgain, modifier = Modifier.weight(0.6f))
+                        ActionButton(text = uiText(R.string.label_connect_again), onClick = onConnectAgain, modifier = Modifier.weight(0.6f))
                     }
                 }
             }
             else -> {
                 // Try Again is running
-                PopupTitle(Icons.Default.Info, "Connecting to OpenRouter…")
-                ActionButton(text = "Close", onClick = onClose, modifier = Modifier.fillMaxWidth())
+                PopupTitle(Icons.Default.Info, uiText(R.string.dialog_connecting_to_openrouter))
+                ActionButton(text = uiText(R.string.label_close), onClick = onClose, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -364,20 +366,20 @@ internal fun ConnectResultCard(
 @Composable
 fun OpenRouterKeySteps(context: Context, lastStepTitle: String, lastStepDetail: String) {
     Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
-        KeyStep(number = 1, title = "Create an account.", detail = null) {
+        KeyStep(number = 1, title = uiText(R.string.dialog_create_an_account), detail = null) {
             StepLink(text = "openrouter.ai/sign-up") { OpenRouterLinks.open(context, OpenRouterLinks.SIGN_UP) }
         }
         KeyStep(
             number = 2,
-            title = "Add credit",
-            detail = " for paid models (Help → AI Features → Paying for AI). Free models work without credit, up to 50 requests a day."
+            title = uiText(R.string.label_add_credit),
+            detail = uiText(R.string.dialog_for_paid_models_help_ai_features_paying_for)
         ) {
             StepLink(text = "openrouter.ai/settings/credits") { OpenRouterLinks.open(context, OpenRouterLinks.CREDITS) }
         }
         KeyStep(
             number = 3,
-            title = "Create a key",
-            detail = " named \"BooxDay\" and copy it. You can give it a spending limit."
+            title = uiText(R.string.dialog_create_a_key),
+            detail = uiText(R.string.dialog_named_booxday_and_copy_it_you_can_give)
         ) {
             StepLink(text = "openrouter.ai/settings/keys") { OpenRouterLinks.open(context, OpenRouterLinks.KEYS) }
         }
@@ -435,7 +437,7 @@ private fun StepLink(text: String, onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Default.OpenInNew,
-            contentDescription = "Open in browser",
+            contentDescription = uiText(R.string.planner_open_in_browser),
             tint = EInkTheme.Colors.primary,
             modifier = Modifier.size(20.dp)
         )

@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.layout.Box
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.BuildConfig
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.AppDatabase
@@ -144,7 +146,7 @@ internal fun BooxFreezeTipCard(onClose: () -> Unit) {
                 modifier = Modifier.size(24.dp)
             )
             Text(
-                text = "Reminders and sync on BOOX",
+                text = uiText(R.string.dialog_reminders_and_sync_on_boox),
                 fontSize = EInkTheme.PopupOverlay.titleFontSize,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.PopupOverlay.titleColor
@@ -157,20 +159,20 @@ internal fun BooxFreezeTipCard(onClose: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
         ) {
             TipText(
-                "BOOX freezes apps it thinks you're done with. While BooxDay is frozen, its reminders " +
-                    "and background sync stop until you open it again."
+                uiText(R.string.dialog_boox_freezes_apps_it_thinks_you_re_done) +
+                    uiText(R.string.dialog_and_background_sync_stop_until_you_open_it)
             )
-            TipText("To keep them working:", bold = true)
-            TipText("1. Open Apps, tap the snowflake at the top, and switch BooxDay off.")
-            TipText("2. Leave BooxDay with the Home button, not the ✕ in Recents.")
+            TipText(uiText(R.string.dialog_to_keep_them_working), bold = true)
+            TipText(uiText(R.string.dialog_1_open_apps_tap_the_snowflake_at_the))
+            TipText(uiText(R.string.dialog_2_leave_booxday_with_the_home_button_not))
             Text(
-                text = "While the tablet sleeps, BOOX turns Wi-Fi off, so syncing waits until it wakes. " +
-                    "This is also in Help → Data & Troubleshooting.",
+                text = uiText(R.string.dialog_while_the_tablet_sleeps_boox_turns_wi_fi) +
+                    uiText(R.string.dialog_this_is_also_in_help_data_troubleshooting),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
         }
-        ActionButton(text = "Close", onClick = onClose, modifier = Modifier.fillMaxWidth())
+        ActionButton(text = uiText(R.string.label_close), onClick = onClose, modifier = Modifier.fillMaxWidth())
     }
 }
 

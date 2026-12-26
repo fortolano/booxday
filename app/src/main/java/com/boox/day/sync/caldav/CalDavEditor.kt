@@ -1,5 +1,7 @@
 package com.boox.day.sync.caldav
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import net.fortuna.ical4j.data.CalendarOutputter
 import net.fortuna.ical4j.model.Calendar
 import net.fortuna.ical4j.model.Component
@@ -85,7 +87,7 @@ internal object CalDavEditor {
         val target = when {
             occurrence == null -> master ?: events.first()
             else -> events.firstOrNull { it.recurrenceId != null && key(it.recurrenceId.date) == occurrence }
-                ?: exceptionOf(checkNotNull(master) { "No series for this day" }, occurrence).also { calendar.components.add(it) }
+                ?: exceptionOf(checkNotNull(master) { uiText(R.string.message_no_series_for_this_day) }, occurrence).also { calendar.components.add(it) }
         }
         apply(target, fields, zone, now, keepDays = true)
         return write(calendar)

@@ -41,6 +41,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.LocalCalendar
 import com.boox.day.ui.theme.EInkTheme
 
@@ -83,12 +85,12 @@ fun LocalCalendarsCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.FolderOpen,
-                        contentDescription = "Calendars",
+                        contentDescription = uiText(R.string.label_calendars),
                         modifier = Modifier.size(EInkTheme.Global.iconSizeSmall),
                         tint = EInkTheme.Colors.primary
                     )
                     Text(
-                        text = "On-Device Calendars",
+                        text = uiText(R.string.planner_on_device_calendars),
                         fontSize = EInkTheme.Typography.bodyLarge,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.Colors.primary
@@ -96,7 +98,7 @@ fun LocalCalendarsCard(
                 }
 
                 Text(
-                    text = "${calendars.size} of $maxCalendars",
+                    text = uiText(R.string.label_of_3, calendars.size, maxCalendars),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.gray
                 )
@@ -105,7 +107,7 @@ fun LocalCalendarsCard(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "Organize your local events into categories",
+                text = uiText(R.string.planner_organize_your_local_events_into_categories),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
@@ -122,7 +124,7 @@ fun LocalCalendarsCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No calendars yet. Add your first calendar!",
+                        text = uiText(R.string.planner_no_calendars_yet_add_your_first_calendar),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         color = EInkTheme.Colors.gray
                     )
@@ -184,7 +186,7 @@ fun LocalCalendarsCard(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = "Add Calendar",
+                        text = uiText(R.string.label_add_calendar),
                         fontSize = EInkTheme.Typography.bodyMedium
                     )
                 }
@@ -216,7 +218,7 @@ fun LocalCalendarsCard(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (selectedIds.isEmpty()) "Delete" else "Delete (${selectedIds.size})",
+                        text = if (selectedIds.isEmpty()) uiText(R.string.label_delete) else uiText(R.string.label_delete_2, selectedIds.size),
                         fontSize = EInkTheme.Typography.bodyMedium
                     )
                 }
@@ -265,15 +267,15 @@ private fun CalendarListItem(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = calendar.name,
+                    text = calendar.displayName,
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = if (calendar.isDefault) FontWeight.Bold else FontWeight.Normal,
                     color = EInkTheme.Colors.primary
                 )
 
-                if (calendar.isDefault) {
+                if (calendar.isDefault && !calendar.useDefaultLabel) {
                     Text(
-                        text = "(default)",
+                        text = uiText(R.string.label_default),
                         fontSize = EInkTheme.Typography.labelSmall,
                         color = EInkTheme.Colors.gray
                     )
@@ -327,12 +329,12 @@ fun LocalCalendarsInfoCard(
             ) {
                 Icon(
                     imageVector = Icons.Default.Info,
-                    contentDescription = "Info",
+                    contentDescription = uiText(R.string.label_info),
                     modifier = Modifier.size(EInkTheme.Global.iconSizeSmall),
                     tint = EInkTheme.Colors.darkGray
                 )
                 Text(
-                    text = "About On-Device Calendars",
+                    text = uiText(R.string.planner_about_on_device_calendars),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -342,7 +344,7 @@ fun LocalCalendarsInfoCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             Text(
-                text = "On-device calendars are stored privately on your device. They never sync to the cloud — even in Cloud Sync mode.",
+                text = uiText(R.string.planner_on_device_calendars_are_stored_privately_on_your),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
@@ -350,19 +352,19 @@ fun LocalCalendarsInfoCard(
             Spacer(modifier = Modifier.height(4.dp))
 
             Text(
-                text = "• Create categories like Work, Family, or Personal",
+                text = uiText(R.string.planner_create_categories_like_work_family_or_personal),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
 
             Text(
-                text = "• Events stay on this device only",
+                text = uiText(R.string.planner_events_stay_on_this_device_only),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
 
             Text(
-                text = "• Deleting a calendar moves events to \"Default\"",
+                text = uiText(R.string.planner_deleting_a_calendar_moves_events_to_default),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )

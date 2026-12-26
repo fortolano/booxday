@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.uiText
 import com.boox.day.editor.state.Mode
 import com.boox.day.R
 import com.boox.day.data.datastore.BUTTON_SIZE
@@ -97,7 +98,7 @@ fun DrawingToolsButton(
                 }
             },
             hasDropdown = true,
-            contentDescription = "Drawing tools"
+            contentDescription = uiText(R.string.label_drawing_tools)
         )
 
         if (showMenu) {
@@ -116,7 +117,7 @@ fun DrawingToolsButton(
                     // Ballpen (standard)
                     DrawingToolMenuItem(
                         icon = R.drawable.stylus_pen_40px,
-                        label = "Pen",
+                        label = uiText(R.string.label_pen),
                         selected = currentPen == Pen.BALLPEN || currentPen == Pen.REDBALLPEN ||
                                    currentPen == Pen.GREENBALLPEN || currentPen == Pen.BLUEBALLPEN,
                         onClick = {
@@ -128,7 +129,7 @@ fun DrawingToolsButton(
                     // Fountain Pen
                     DrawingToolMenuItem(
                         icon = R.drawable.stylus_fountain_pen_40px,
-                        label = "Fountain Pen",
+                        label = uiText(R.string.label_fountain_pen),
                         selected = currentPen == Pen.FOUNTAIN,
                         onClick = {
                             pickedPen = Pen.FOUNTAIN
@@ -139,7 +140,7 @@ fun DrawingToolsButton(
                     // Marker
                     DrawingToolMenuItem(
                         icon = R.drawable.stylus_highlighter_40px,
-                        label = "Marker",
+                        label = uiText(R.string.label_marker),
                         selected = currentPen == Pen.MARKER,
                         onClick = {
                             pickedPen = Pen.MARKER
@@ -150,7 +151,7 @@ fun DrawingToolsButton(
                     // Pencil
                     DrawingToolMenuItem(
                         icon = R.drawable.stylus_pencil_40px,
-                        label = "Pencil",
+                        label = uiText(R.string.label_pencil),
                         selected = currentPen == Pen.PENCIL,
                         onClick = {
                             pickedPen = Pen.PENCIL
@@ -161,7 +162,7 @@ fun DrawingToolsButton(
                     // Brush
                     DrawingToolMenuItem(
                         icon = R.drawable.stylus_brush_40px,
-                        label = "Brush",
+                        label = uiText(R.string.label_brush),
                         selected = currentPen == Pen.BRUSH,
                         onClick = {
                             pickedPen = Pen.BRUSH
@@ -215,7 +216,7 @@ private fun DrawingToolMenuItem(
         if (selected) {
             Icon(
                 imageVector = Icons.Default.Check,
-                contentDescription = "Selected",
+                contentDescription = uiText(R.string.label_selected),
                 tint = contentColor,
                 modifier = Modifier.size(EInkTheme.Global.iconSizeSmall)
             )

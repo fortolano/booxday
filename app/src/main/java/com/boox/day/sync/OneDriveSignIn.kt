@@ -2,6 +2,8 @@ package com.boox.day.sync
 
 import android.app.Activity
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.api.NetworkState
 import com.boox.day.api.NetworkStatus
 import com.boox.day.api.ai.AiProblem
@@ -75,16 +77,16 @@ internal object OneDriveSignIn {
 
     /** Why the sign-in didn't work, in the user's words. */
     fun errorText(e: Throwable, network: NetworkState = NetworkStatus.current()): String = when {
-        e is SignInCancelledException -> "Sign-in was cancelled."
-        e is AccountNotFoundException -> "This tablet isn't signed in to that account any more. Choose Personal Account or Work or School Account."
-        e is MsalDeclinedScopeException -> "Microsoft didn't allow BooxDay to use OneDrive. Try again, or ask your admin to approve BooxDay."
-        e is MsalUnsupportedBrokerException -> "This work account needs Microsoft Authenticator or Company Portal on the tablet."
-        e is MsalIntuneAppProtectionPolicyRequiredException -> "Your organization allows only company-approved apps to use its OneDrive."
+        e is SignInCancelledException -> uiText(R.string.message_sign_in_was_cancelled)
+        e is AccountNotFoundException -> uiText(R.string.message_this_tablet_isn_t_signed_in_to_that)
+        e is MsalDeclinedScopeException -> uiText(R.string.message_microsoft_didn_t_allow_booxday_to_use_onedrive)
+        e is MsalUnsupportedBrokerException -> uiText(R.string.message_this_work_account_needs_microsoft_authenticator_or_company)
+        e is MsalIntuneAppProtectionPolicyRequiredException -> uiText(R.string.message_your_organization_allows_only_company_approved_apps_to)
         network == NetworkState.NONE -> AiProblem.NO_NETWORK.message
         network == NetworkState.NO_INTERNET -> AiProblem.NO_INTERNET.message
         e is MsalClientException && e.errorCode in NETWORK_CODES ->
-            "Couldn't reach Microsoft. Check the internet connection, then try again."
-        else -> "Microsoft sign-in failed."
+            uiText(R.string.message_couldn_t_reach_microsoft_check_the_internet_connection)
+        else -> uiText(R.string.message_microsoft_sign_in_failed_2)
     }
 
     private val NETWORK_CODES = setOf("device_network_not_available", "io_error")

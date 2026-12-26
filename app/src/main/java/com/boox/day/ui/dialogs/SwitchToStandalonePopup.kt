@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
@@ -100,7 +101,7 @@ fun SwitchToStandalonePopup(
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
-                        text = "Switch to Private Mode?",
+                        text = uiText(R.string.dialog_switch_to_private_mode),
                         fontSize = EInkTheme.Typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.Colors.primary
@@ -111,9 +112,9 @@ fun SwitchToStandalonePopup(
 
                 // Explanation
                 Text(
-                    text = "Switching to Private Mode will disconnect these cloud accounts:" +
+                    text = uiText(R.string.dialog_switching_to_private_mode_will_disconnect_these_cloud) +
                         // Task sync is Cloud Sync only (TaskSyncRun)
-                        if (com.boox.day.tasksync.TaskSync.isOn(androidx.compose.ui.platform.LocalContext.current)) " Task Sync stops too." else "",
+                        if (com.boox.day.tasksync.TaskSync.isOn(androidx.compose.ui.platform.LocalContext.current)) uiText(R.string.dialog_task_sync_stops_too) else "",
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
@@ -156,7 +157,7 @@ fun SwitchToStandalonePopup(
                 // Event count info
                 if (syncedEventCount > 0) {
                     Text(
-                        text = "You have $syncedEventCount synced event${if (syncedEventCount > 1) "s" else ""} from these accounts.",
+                        text = uiText(R.string.dialog_you_have_synced_event_from_these_accounts, syncedEventCount, if (syncedEventCount > 1) "s" else ""),
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.darkGray
                     )
@@ -164,7 +165,7 @@ fun SwitchToStandalonePopup(
                 }
 
                 Text(
-                    text = "What would you like to do with synced events?",
+                    text = uiText(R.string.dialog_what_would_you_like_to_do_with_synced),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -182,8 +183,8 @@ fun SwitchToStandalonePopup(
                             modifier = Modifier.size(20.dp)
                         )
                     },
-                    title = "Keep events (read-only)",
-                    description = "Events remain visible but cannot be edited or synced.",
+                    title = uiText(R.string.dialog_keep_events_read_only),
+                    description = uiText(R.string.dialog_events_remain_visible_but_cannot_be_edited_or),
                     onClick = { onChoice(SwitchToStandaloneChoice.KEEP_DATA) }
                 )
 
@@ -199,8 +200,8 @@ fun SwitchToStandalonePopup(
                             modifier = Modifier.size(20.dp)
                         )
                     },
-                    title = "Clear all synced events",
-                    description = "Permanently removes all events from cloud calendars.",
+                    title = uiText(R.string.dialog_clear_all_synced_events),
+                    description = uiText(R.string.dialog_permanently_removes_all_events_from_cloud_calendars),
                     onClick = { onChoice(SwitchToStandaloneChoice.CLEAR_DATA) }
                 )
 
@@ -220,7 +221,7 @@ fun SwitchToStandalonePopup(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Cancel",
+                        text = uiText(R.string.label_cancel),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary

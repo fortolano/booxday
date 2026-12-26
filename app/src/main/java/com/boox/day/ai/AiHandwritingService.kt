@@ -6,6 +6,8 @@ import android.graphics.Color
 import android.graphics.RectF
 import android.util.Base64
 import androidx.compose.ui.geometry.Offset
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.api.Modality
 import com.boox.day.api.ModelConfigProvider
 import com.boox.day.api.ai.AiClient
@@ -341,7 +343,7 @@ OUTPUT FORMAT:
 
             val stage1Result = executeStage1WithConfig(base64Image, config)
             if (stage1Result.isFailure) {
-                val error = stage1Result.exceptionOrNull()?.message ?: "Vision model failed"
+                val error = stage1Result.exceptionOrNull()?.message ?: uiText(R.string.message_vision_model_failed)
                 log.e("Stage 1 failed: $error")
                 onStateChange(RecognitionState.Error(error))
                 return Result.failure(stage1Result.exceptionOrNull()!!)
@@ -352,7 +354,7 @@ OUTPUT FORMAT:
             // Check for "no text" response
             if (rawText.isBlank() || rawText.contains(NO_TEXT_MARKER)) {
                 log.i("Stage 1: No handwritten text detected")
-                onStateChange(RecognitionState.NoTextFound("No handwritten text detected in selection"))
+                onStateChange(RecognitionState.NoTextFound(uiText(R.string.message_no_handwritten_text_detected_in_selection)))
                 return Result.failure(NoTextFoundException("No handwritten text detected"))
             }
 
@@ -423,9 +425,9 @@ OUTPUT FORMAT:
         } catch (e: Exception) {
             log.e("Recognition failed: ${e.message}", e)
             val errorMessage = when (e) {
-                is java.net.UnknownHostException -> "No internet connection. Please check your network."
-                is java.net.SocketTimeoutException -> "Connection timed out. Please try again."
-                else -> "Recognition failed: ${e.message}"
+                is java.net.UnknownHostException -> uiText(R.string.message_no_internet_connection_please_check_your_network)
+                is java.net.SocketTimeoutException -> uiText(R.string.message_connection_timed_out_please_try_again)
+                else -> uiText(R.string.label_recognition_failed, e.message)
             }
             onStateChange(RecognitionState.Error(errorMessage))
             return Result.failure(e)
@@ -444,7 +446,7 @@ OUTPUT FORMAT:
         if (context == null) {
             val error = "Context required for Digital Ink recognition"
             log.e(error)
-            onStateChange(RecognitionState.Error(error))
+            onStateChange(RecognitionState.Error(uiText(R.string.ai_status_ink_context_missing)))
             return Result.failure(IllegalArgumentException(error))
         }
 
@@ -453,7 +455,7 @@ OUTPUT FORMAT:
             if (!DigitalInkModelManager.isModelReady()) {
                 val error = "Digital Ink model not downloaded. Please wait for model download to complete."
                 log.w(error)
-                onStateChange(RecognitionState.Error(error))
+                onStateChange(RecognitionState.Error(uiText(R.string.ai_status_ink_download_pending)))
                 return Result.failure(IllegalStateException(error))
             }
 
@@ -466,7 +468,7 @@ OUTPUT FORMAT:
 
             if (result.isEmpty) {
                 log.i("Digital Ink: No text detected")
-                onStateChange(RecognitionState.NoTextFound("No handwritten text detected in selection"))
+                onStateChange(RecognitionState.NoTextFound(uiText(R.string.message_no_handwritten_text_detected_in_selection)))
                 return Result.failure(NoTextFoundException("No handwritten text detected"))
             }
 
@@ -485,7 +487,7 @@ OUTPUT FORMAT:
 
         } catch (e: Exception) {
             log.e("Digital Ink recognition failed: ${e.message}", e)
-            onStateChange(RecognitionState.Error("Recognition failed: ${e.message}"))
+            onStateChange(RecognitionState.Error(uiText(R.string.label_recognition_failed, e.message)))
             return Result.failure(e)
         }
     }

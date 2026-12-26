@@ -1,6 +1,8 @@
 package com.boox.day.sync
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.sync.DriveBackupService.BackupInfo
 import com.boox.day.sync.DriveBackupService.FileDownloadResult
@@ -89,7 +91,7 @@ internal class OneDriveBackupService(
             UploadResult.Error(messageOf(e), retryable = isRetryable(e))
         } catch (e: IOException) {
             Log.w(TAG, "Upload failed reading the backup file: ${e.javaClass.simpleName}")
-            UploadResult.Error("Couldn't read the backup file on the tablet.", retryable = true)
+            UploadResult.Error(uiText(R.string.message_couldn_t_read_the_backup_file_on_the), retryable = true)
         } catch (e: Exception) {
             // MSAL that can't start, an MSAL error Graph doesn't sort, an answer that isn't JSON
             Log.w(TAG, "Upload failed: ${e.javaClass.simpleName}")
@@ -264,7 +266,7 @@ internal class OneDriveBackupService(
                     FileDownloadResult.Error(messageOf(e))
                 } catch (e: IOException) {
                     Log.w(TAG, "Download failed writing the file: ${e.javaClass.simpleName}")
-                    FileDownloadResult.Error("Couldn't save the backup on the tablet. Is the tablet full?")
+                    FileDownloadResult.Error(uiText(R.string.message_couldn_t_save_the_backup_on_the_tablet))
                 } catch (e: Exception) {
                     Log.w(TAG, "Download failed: ${e.javaClass.simpleName}")
                     FileDownloadResult.Error(SOMETHING_WRONG)
@@ -290,10 +292,10 @@ internal class OneDriveBackupService(
         /** As many as Google Drive's list shows. */
         private const val MAX_LISTED = 50
 
-        const val NOT_CONNECTED = "OneDrive isn't connected."
+        val NOT_CONNECTED: String get() = uiText(R.string.message_onedrive_isn_t_connected_2)
 
         /** Any other failure: plain words, never the exception's own text (it can hold content). */
-        const val SOMETHING_WRONG = "Something went wrong with OneDrive. Try again later."
+        val SOMETHING_WRONG: String get() = uiText(R.string.message_something_went_wrong_with_onedrive_try_again_later)
 
         fun create(context: Context): OneDriveBackupService {
             val app = context.applicationContext
@@ -332,14 +334,14 @@ internal class OneDriveBackupService(
 
         /** A failure in the words the backup screen shows. */
         internal fun messageOf(e: GraphException): String = when (e) {
-            is GraphException.SignInNeeded -> "OneDrive needs you to sign in again."
-            is GraphException.Offline -> "Couldn't reach OneDrive. Check the internet connection, then try again."
-            is GraphException.Busy -> "OneDrive is busy. Try again in a few minutes."
+            is GraphException.SignInNeeded -> uiText(R.string.message_onedrive_needs_you_to_sign_in_again)
+            is GraphException.Offline -> uiText(R.string.message_couldn_t_reach_onedrive_check_the_internet_connection)
+            is GraphException.Busy -> uiText(R.string.message_onedrive_is_busy_try_again_in_a_few)
             is GraphException.Http -> when {
-                e.status == 507 || e.code == "quotaLimitReached" || e.code == "insufficientStorage" -> "Your OneDrive is full."
+                e.status == 507 || e.code == "quotaLimitReached" || e.code == "insufficientStorage" -> uiText(R.string.message_your_onedrive_is_full)
                 // An answer that isn't Graph's JSON (such as a Wi-Fi sign-in page)
                 e.code == INVALID_RESPONSE -> SOMETHING_WRONG
-                else -> "OneDrive answered with an error (${e.status})."
+                else -> uiText(R.string.message_onedrive_answered_with_an_error, e.status)
             }
         }
 

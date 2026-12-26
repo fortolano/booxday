@@ -1,5 +1,7 @@
 package com.boox.day.ui.dialogs
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.DisabledReason
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -180,8 +182,8 @@ fun ModelPickerPopup(job: AiJob, onDismiss: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = when {
-                            loading -> "Updating the model list..."
-                            snapshot != null -> "Updated ${agoText(snapshot.fetchedAtMs)}"
+                            loading -> uiText(R.string.dialog_updating_the_model_list)
+                            snapshot != null -> uiText(R.string.label_updated_3, agoText(snapshot.fetchedAtMs))
                             else -> ""
                         },
                         fontSize = EInkTheme.Typography.bodySmall,
@@ -189,7 +191,7 @@ fun ModelPickerPopup(job: AiJob, onDismiss: () -> Unit) {
                         modifier = Modifier.weight(1f)
                     )
                     EinkSecondaryButton(
-                        text = "Refresh",
+                        text = uiText(R.string.label_refresh),
                         enabled = !loading,
                         onClick = { scope.launch { OpenRouterModelCatalog.refresh(force = true) } }
                     )
@@ -214,7 +216,7 @@ fun ModelPickerPopup(job: AiJob, onDismiss: () -> Unit) {
                         modifier = Modifier.weight(1f),
                         decorationBox = { inner ->
                             if (query.isEmpty()) {
-                                Text("Search models...", fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.gray)
+                                Text(uiText(R.string.label_search_models), fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.gray)
                             }
                             inner()
                         }
@@ -226,7 +228,7 @@ fun ModelPickerPopup(job: AiJob, onDismiss: () -> Unit) {
                                 .noRippleClickable { query = "" },
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear search", tint = EInkTheme.Colors.darkGray, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Default.Close, contentDescription = uiText(R.string.label_clear_search), tint = EInkTheme.Colors.darkGray, modifier = Modifier.size(20.dp))
                         }
                     }
                 }
@@ -238,7 +240,7 @@ fun ModelPickerPopup(job: AiJob, onDismiss: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)
                     ) {
-                        Text("Show:", fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary)
+                        Text(uiText(R.string.label_show_3), fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary)
                         for (option in OpenRouterModelCatalog.Show.entries) {
                             OptionChip(text = showLabel(option), selected = show == option) { show = option }
                         }
@@ -268,8 +270,8 @@ fun ModelPickerPopup(job: AiJob, onDismiss: () -> Unit) {
                     LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                         item(key = "boox-day-choice") {
                             ModelRow(
-                                title = "BooxDay's choice: $defaultName",
-                                detail = "Tested models, with backups. Follows app updates.",
+                                title = uiText(R.string.dialog_booxday_s_choice, defaultName),
+                                detail = uiText(R.string.dialog_tested_models_with_backups_follows_app_updates),
                                 selected = selectedKey == BOOX_DAY_CHOICE,
                                 inUse = currentPick == null || inUseId != currentPick.id
                             ) { selectedKey = BOOX_DAY_CHOICE }
@@ -279,7 +281,7 @@ fun ModelPickerPopup(job: AiJob, onDismiss: () -> Unit) {
                         if (pickedModel != null && result?.rows.orEmpty().none { it.id == pickedModel.id }) {
                             item(key = "current-pick") {
                                 ModelRow(
-                                    title = "Your choice: ${pickedModel.name}",
+                                    title = uiText(R.string.label_your_choice_2, pickedModel.name),
                                     detail = OpenRouterModelCatalog.priceLine(pickedModel),
                                     selected = selectedKey == pickedModel.id,
                                     inUse = inUseId == pickedModel.id
@@ -299,17 +301,17 @@ fun ModelPickerPopup(job: AiJob, onDismiss: () -> Unit) {
                                 item(key = "count") {
                                     Note(
                                         when {
-                                            result.matching <= result.rows.size -> "Showing ${result.rows.size} models"
-                                            query.isNotBlank() -> "Showing the ${result.rows.size} most used of ${result.matching} matches."
-                                            else -> "Showing the ${result.rows.size} most used of ${result.matching} models that can do this job. Search to find the others."
+                                            result.matching <= result.rows.size -> uiText(R.string.label_showing_models, result.rows.size)
+                                            query.isNotBlank() -> uiText(R.string.dialog_showing_the_most_used_of_matches, result.rows.size, result.matching)
+                                            else -> uiText(R.string.dialog_showing_the_most_used_of_models_that_can, result.rows.size, result.matching)
                                         }
                                     )
                                 }
                             }
                             result != null -> item(key = "empty") { Note(emptyText(job, show, query)) }
-                            loading -> item(key = "loading") { Note("Loading models...") }
+                            loading -> item(key = "loading") { Note(uiText(R.string.label_loading_models)) }
                             else -> item(key = "error") {
-                                Note(loadError ?: "Can't load the model list. Check the connection, then tap Refresh.")
+                                Note(loadError ?: uiText(R.string.dialog_can_t_load_the_model_list_check_the))
                             }
                         }
                     }
@@ -321,24 +323,24 @@ fun ModelPickerPopup(job: AiJob, onDismiss: () -> Unit) {
                 // ── Buttons: BooxDay's choice saves at once; a model goes to its settings ──
                 val selectedModel = snapshot?.models?.firstOrNull { it.id == selectedKey }
                 when {
-                    selectedKey == BOOX_DAY_CHOICE && currentKey == BOOX_DAY_CHOICE -> DisabledReason("BooxDay's choice is already in use.")
-                    selectedKey != BOOX_DAY_CHOICE && selectedModel == null -> DisabledReason("Pick a model first.")
+                    selectedKey == BOOX_DAY_CHOICE && currentKey == BOOX_DAY_CHOICE -> DisabledReason(uiText(R.string.dialog_booxday_s_choice_is_already_in_use))
+                    selectedKey != BOOX_DAY_CHOICE && selectedModel == null -> DisabledReason(uiText(R.string.dialog_pick_a_model_first))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                 ) {
-                    EinkSecondaryButton(text = "Cancel", onClick = onDismiss, modifier = Modifier.weight(0.4f))
+                    EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onDismiss, modifier = Modifier.weight(0.4f))
                     if (selectedKey == BOOX_DAY_CHOICE) {
                         ActionButton(
-                            text = "Use Model",
+                            text = uiText(R.string.label_use_model),
                             enabled = currentKey != BOOX_DAY_CHOICE,
                             onClick = { save(null) },
                             modifier = Modifier.weight(0.6f)
                         )
                     } else {
                         ActionButton(
-                            text = "Next",
+                            text = uiText(R.string.label_next),
                             enabled = selectedModel != null,
                             onClick = { settingsFor = selectedModel },
                             modifier = Modifier.weight(0.6f)
@@ -392,14 +394,14 @@ private fun ColumnScope.ModelSettingsStep(
         Text(text = OpenRouterModelCatalog.priceLine(model), fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.darkGray)
         if (model.isFree) {
             Text(
-                text = "Free models can be busy or reach their daily limit. BooxDay's choice answers when they do.",
+                text = uiText(R.string.dialog_free_models_can_be_busy_or_reach_their),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray
             )
         }
         if (OpenRouterAccount.isFreeOnly() && !model.isFree) {
             Text(
-                text = "Your account has no credit: this model won't answer until you add credit. BooxDay's free models answer meanwhile.",
+                text = uiText(R.string.dialog_your_account_has_no_credit_this_model_won),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
@@ -407,7 +409,7 @@ private fun ColumnScope.ModelSettingsStep(
         }
 
         // ── Reasoning effort ──
-        SectionTitle("Reasoning effort")
+        SectionTitle(uiText(R.string.label_reasoning_effort))
         when {
             choices.isNotEmpty() -> {
                 FlowRow(
@@ -420,25 +422,25 @@ private fun ColumnScope.ModelSettingsStep(
                 }
                 recommendedLevel?.let {
                     Text(
-                        text = "Recommended for ${job.label}: ${levelLabel(it)}.",
+                        text = uiText(R.string.label_recommended_for, job.label, levelLabel(it)),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         color = EInkTheme.Colors.darkGray
                     )
                 }
                 Text(
-                    text = "More reasoning can help hard jobs, but it's slower and uses more tokens.",
+                    text = uiText(R.string.dialog_more_reasoning_can_help_hard_jobs_but_it),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.darkGray
                 )
             }
-            options.supported && options.mandatory -> Note("This model always reasons; it can't be turned off.")
-            else -> Note("This model answers without a reasoning step.")
+            options.supported && options.mandatory -> Note(uiText(R.string.dialog_this_model_always_reasons_it_can_t_be))
+            else -> Note(uiText(R.string.dialog_this_model_answers_without_a_reasoning_step))
         }
 
         // ── Max output tokens ──
-        SectionTitle("Max output tokens")
+        SectionTitle(uiText(R.string.dialog_max_output_tokens))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            StepButton(Icons.Default.Remove, "Fewer tokens", enabled = tokens > steps.first()) {
+            StepButton(Icons.Default.Remove, uiText(R.string.label_fewer_tokens), enabled = tokens > steps.first()) {
                 userTokens = AiModelSettings.stepOutputTokens(steps, tokens, up = false)
             }
             Text(
@@ -449,7 +451,7 @@ private fun ColumnScope.ModelSettingsStep(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.width(110.dp)
             )
-            StepButton(Icons.Default.Add, "More tokens", enabled = tokens < steps.last()) {
+            StepButton(Icons.Default.Add, uiText(R.string.label_more_tokens), enabled = tokens < steps.last()) {
                 userTokens = AiModelSettings.stepOutputTokens(steps, tokens, up = true)
             }
         }
@@ -462,7 +464,7 @@ private fun ColumnScope.ModelSettingsStep(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Recommended: $recommendedText",
+                    text = uiText(R.string.label_recommended, recommendedText),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary,
                     textDecoration = TextDecoration.Underline
@@ -470,22 +472,22 @@ private fun ColumnScope.ModelSettingsStep(
             }
         } else {
             Text(
-                text = "Recommended: $recommendedText. Reasoning uses part of this limit.",
+                text = uiText(R.string.dialog_recommended_reasoning_uses_part_of_this_limit, recommendedText),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray
             )
         }
         if (tokens < recommendedTokens) {
             Text(
-                text = "Lower than recommended: answers may be cut off.",
+                text = uiText(R.string.dialog_lower_than_recommended_answers_may_be_cut_off),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
             )
         }
         val limits = listOfNotNull(
-            model.contextLength?.let { String.format(Locale.US, "Can read up to %,d tokens.", it) },
-            model.maxOutput?.let { String.format(Locale.US, "Can write up to %,d.", it) }
+            model.contextLength?.let { String.format(Locale.US, uiText(R.string.dialog_can_read_up_to_d_tokens), it) },
+            model.maxOutput?.let { String.format(Locale.US, uiText(R.string.dialog_can_write_up_to_d), it) }
         )
         if (limits.isNotEmpty()) {
             Text(text = limits.joinToString(" "), fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray)
@@ -494,13 +496,13 @@ private fun ColumnScope.ModelSettingsStep(
 
     when {
         checking -> Text(
-            text = "Checking that ${model.name} can do this job...",
+            text = uiText(R.string.dialog_checking_that_can_do_this_job, model.name),
             fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
         )
         problem != null -> Text(
-            text = "Not saved. $problem",
+            text = uiText(R.string.label_not_saved_2, problem),
             fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
@@ -511,7 +513,7 @@ private fun ColumnScope.ModelSettingsStep(
         horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
     ) {
         EinkSecondaryButton(
-            text = "Back",
+            text = uiText(R.string.label_back),
             onClick = {
                 check?.cancel()
                 onBack()
@@ -519,7 +521,7 @@ private fun ColumnScope.ModelSettingsStep(
             modifier = Modifier.weight(0.4f)
         )
         ActionButton(
-            text = "Use Model",
+            text = uiText(R.string.label_use_model),
             enabled = !checking,
             onClick = {
                 val choice = AiModelChoice(
@@ -581,14 +583,14 @@ private fun StepButton(icon: ImageVector, description: String, enabled: Boolean,
 }
 
 private fun levelLabel(level: String): String = when (level) {
-    "none", AiModelSettings.OFF -> "Off"
-    AiModelSettings.ON -> "On"
-    "minimal" -> "Minimal"
-    "low" -> "Low"
-    "medium" -> "Medium"
-    "high" -> "High"
-    "xhigh" -> "Extra high"
-    "max" -> "Max"
+    "none", AiModelSettings.OFF -> uiText(R.string.label_off_2)
+    AiModelSettings.ON -> uiText(R.string.label_on_4)
+    "minimal" -> uiText(R.string.label_minimal)
+    "low" -> uiText(R.string.label_low)
+    "medium" -> uiText(R.string.label_medium_2)
+    "high" -> uiText(R.string.label_high)
+    "xhigh" -> uiText(R.string.label_extra_high)
+    "max" -> uiText(R.string.label_max)
     else -> level.replaceFirstChar { it.titlecase(Locale.US) }
 }
 
@@ -615,7 +617,7 @@ private fun ModelRow(title: String, detail: String, selected: Boolean, inUse: Bo
                 modifier = Modifier.weight(1f)
             )
             if (inUse) {
-                Text(text = "In use", fontSize = EInkTheme.Typography.bodySmall, fontWeight = FontWeight.Bold, color = foreground)
+                Text(text = uiText(R.string.label_in_use), fontSize = EInkTheme.Typography.bodySmall, fontWeight = FontWeight.Bold, color = foreground)
             }
         }
         Text(text = detail, fontSize = EInkTheme.Typography.bodyMedium, color = secondary)
@@ -666,8 +668,8 @@ private fun SortMenu(sort: OpenRouterModelCatalog.Sort, onSort: (OpenRouterModel
                 .padding(start = EInkTheme.Global.paddingSmall),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(text = "Sort: ${sortLabel(sort)}", fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary)
-            Icon(Icons.Default.ArrowDropDown, contentDescription = "Choose the order", tint = EInkTheme.Colors.primary, modifier = Modifier.size(24.dp))
+            Text(text = uiText(R.string.label_sort, sortLabel(sort)), fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary)
+            Icon(Icons.Default.ArrowDropDown, contentDescription = uiText(R.string.dialog_choose_the_order), tint = EInkTheme.Colors.primary, modifier = Modifier.size(24.dp))
         }
         DropdownMenu(
             expanded = expanded,
@@ -694,30 +696,30 @@ private fun SortMenu(sort: OpenRouterModelCatalog.Sort, onSort: (OpenRouterModel
 }
 
 private fun showLabel(show: OpenRouterModelCatalog.Show): String = when (show) {
-    OpenRouterModelCatalog.Show.POPULAR -> "Popular"
-    OpenRouterModelCatalog.Show.PAID -> "Paid"
-    OpenRouterModelCatalog.Show.FREE -> "Free"
+    OpenRouterModelCatalog.Show.POPULAR -> uiText(R.string.label_popular)
+    OpenRouterModelCatalog.Show.PAID -> uiText(R.string.label_paid)
+    OpenRouterModelCatalog.Show.FREE -> uiText(R.string.label_free_3)
 }
 
 private fun sortLabel(sort: OpenRouterModelCatalog.Sort): String = when (sort) {
-    OpenRouterModelCatalog.Sort.MOST_POPULAR -> "Most popular"
-    OpenRouterModelCatalog.Sort.NEWEST -> "Newest first"
-    OpenRouterModelCatalog.Sort.PRICE_LOW_TO_HIGH -> "Price: low to high"
-    OpenRouterModelCatalog.Sort.PRICE_HIGH_TO_LOW -> "Price: high to low"
+    OpenRouterModelCatalog.Sort.MOST_POPULAR -> uiText(R.string.label_most_popular)
+    OpenRouterModelCatalog.Sort.NEWEST -> uiText(R.string.label_newest_first)
+    OpenRouterModelCatalog.Sort.PRICE_LOW_TO_HIGH -> uiText(R.string.dialog_price_low_to_high)
+    OpenRouterModelCatalog.Sort.PRICE_HIGH_TO_LOW -> uiText(R.string.dialog_price_high_to_low)
 }
 
 private fun emptyText(job: AiJob, show: OpenRouterModelCatalog.Show, query: String): String = when {
-    query.isNotBlank() -> "No model that can do this job matches \"${query.trim()}\"."
-    show == OpenRouterModelCatalog.Show.FREE -> "No free models can do this job with your OpenRouter account."
-    else -> "No models can do this job right now."
+    query.isNotBlank() -> uiText(R.string.dialog_no_model_that_can_do_this_job_matches, query.trim())
+    show == OpenRouterModelCatalog.Show.FREE -> uiText(R.string.dialog_no_free_models_can_do_this_job_with)
+    else -> uiText(R.string.dialog_no_models_can_do_this_job_right_now)
 }
 
 private fun agoText(timeMs: Long): String {
     val minutes = (System.currentTimeMillis() - timeMs) / 60_000
     return when {
-        minutes < 1 -> "just now"
-        minutes < 60 -> "$minutes min ago"
-        minutes < 24 * 60 -> "${minutes / 60} h ago"
-        else -> "${minutes / (24 * 60)} days ago"
+        minutes < 1 -> uiText(R.string.label_just_now)
+        minutes < 60 -> uiText(R.string.label_min_ago, minutes)
+        minutes < 24 * 60 -> uiText(R.string.label_h_ago_2, minutes / 60)
+        else -> uiText(R.string.label_days_ago, minutes / (24 * 60))
     }
 }

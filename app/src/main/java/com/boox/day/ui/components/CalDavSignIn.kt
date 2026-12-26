@@ -47,6 +47,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.model.AccountType
 import com.boox.day.data.model.ConnectedAccount
 import com.boox.day.data.model.ProviderId
@@ -62,7 +64,7 @@ import com.boox.day.ui.theme.EInkTheme
  */
 
 /** The words on the third tab of Calendar Accounts (owner decisions 58 and 3.6's 1A: words only). */
-internal const val CALDAV_TAB_LABEL = "iCloud & more"
+internal val CALDAV_TAB_LABEL: String get() = uiText(R.string.label_icloud_more)
 
 /**
  * The CalDAV mark on accounts, the events filter and events (owner's choice 2A): a calendar with a
@@ -104,13 +106,13 @@ internal fun CalDavTabLabel(selected: Boolean) {
 internal data class CalDavChoice(val type: AccountType, val label: String, val detail: String)
 
 internal val calDavChoices = listOf(
-    CalDavChoice(AccountType.CALDAV_ICLOUD, "Add iCloud Account", "Apple calendars"),
-    CalDavChoice(AccountType.CALDAV_FASTMAIL, "Add Fastmail Account", "Fastmail calendars"),
-    CalDavChoice(AccountType.CALDAV_NEXTCLOUD, "Add Nextcloud Account", "Your Nextcloud server"),
-    CalDavChoice(AccountType.CALDAV_OTHER, "Add Other Account", "Any CalDAV server (https)")
+    CalDavChoice(AccountType.CALDAV_ICLOUD, uiText(R.string.planner_add_icloud_account), uiText(R.string.label_apple_calendars)),
+    CalDavChoice(AccountType.CALDAV_FASTMAIL, uiText(R.string.planner_add_fastmail_account), uiText(R.string.label_fastmail_calendars)),
+    CalDavChoice(AccountType.CALDAV_NEXTCLOUD, uiText(R.string.planner_add_nextcloud_account), uiText(R.string.planner_your_nextcloud_server)),
+    CalDavChoice(AccountType.CALDAV_OTHER, uiText(R.string.planner_add_other_account), uiText(R.string.planner_any_caldav_server_https))
 )
 
-internal const val CALDAV_EMPTY_MESSAGE = "No iCloud or other calendars connected.\nAdd an account to sync its calendars."
+internal val CALDAV_EMPTY_MESSAGE: String get() = uiText(R.string.planner_no_icloud_or_other_calendars_connected_nadd_an)
 
 @Composable
 internal fun CalDavEmptyMessage() {
@@ -166,52 +168,52 @@ internal data class CalDavFormText(
 
 internal fun calDavFormText(type: AccountType): CalDavFormText = when (type) {
     AccountType.CALDAV_ICLOUD -> CalDavFormText(
-        title = "Add iCloud Account",
+        title = uiText(R.string.planner_add_icloud_account),
         askAddress = false, addressHint = "",
-        nameLabel = "Apple Account email", nameHint = "name@icloud.com",
-        passwordLabel = "App-specific password",
-        howTitle = "iCloud needs an app-specific password, not your usual Apple password:",
+        nameLabel = uiText(R.string.planner_apple_account_email), nameHint = "name@icloud.com",
+        passwordLabel = uiText(R.string.planner_app_specific_password),
+        howTitle = uiText(R.string.planner_icloud_needs_an_app_specific_password_not_your),
         steps = listOf(
-            "On a phone or computer, sign in at account.apple.com.",
-            "Sign-In and Security → App-Specific Passwords.",
-            "Make one named BooxDay and type it here."
+            uiText(R.string.planner_on_a_phone_or_computer_sign_in_at),
+            uiText(R.string.planner_sign_in_and_security_app_specific_passwords),
+            uiText(R.string.planner_make_one_named_booxday_and_type_it_here)
         )
     )
     AccountType.CALDAV_FASTMAIL -> CalDavFormText(
-        title = "Add Fastmail Account",
+        title = uiText(R.string.planner_add_fastmail_account),
         askAddress = false, addressHint = "",
-        nameLabel = "Fastmail email", nameHint = "name@fastmail.com",
-        passwordLabel = "App password",
-        howTitle = "Fastmail needs an app password, not your usual password:",
+        nameLabel = uiText(R.string.label_fastmail_email), nameHint = "name@fastmail.com",
+        passwordLabel = uiText(R.string.label_app_password),
+        howTitle = uiText(R.string.planner_fastmail_needs_an_app_password_not_your_usual),
         steps = listOf(
-            "Sign in at fastmail.com.",
-            "Settings → Privacy & Security → App passwords.",
-            "Make one with access to Calendars (CalDAV) and type it here."
+            uiText(R.string.planner_sign_in_at_fastmail_com),
+            uiText(R.string.planner_settings_privacy_security_app_passwords),
+            uiText(R.string.planner_make_one_with_access_to_calendars_caldav_and)
         )
     )
     AccountType.CALDAV_NEXTCLOUD -> CalDavFormText(
-        title = "Add Nextcloud Account",
+        title = uiText(R.string.planner_add_nextcloud_account),
         askAddress = true, addressHint = "cloud.example.com",
-        nameLabel = "User name", nameHint = "",
-        passwordLabel = "App password",
-        howTitle = "Use an app password, not your usual password:",
+        nameLabel = uiText(R.string.label_user_name), nameHint = "",
+        passwordLabel = uiText(R.string.label_app_password),
+        howTitle = uiText(R.string.planner_use_an_app_password_not_your_usual_password),
         steps = listOf(
-            "In Nextcloud: your picture → Settings → Security.",
-            "Devices & sessions: type BooxDay, then Create new app password.",
-            "Type it here."
+            uiText(R.string.planner_in_nextcloud_your_picture_settings_security),
+            uiText(R.string.planner_devices_sessions_type_booxday_then_create_new_app),
+            uiText(R.string.planner_type_it_here)
         )
     )
     else -> CalDavFormText(
-        title = "Add a Calendar Server",
+        title = uiText(R.string.planner_add_a_calendar_server),
         askAddress = true, addressHint = "dav.example.com",
-        nameLabel = "User name", nameHint = "",
-        passwordLabel = "Password",
-        howTitle = "Any server with CalDAV over https, for example Radicale, Baïkal, Synology Calendar or mailbox.org.",
+        nameLabel = uiText(R.string.label_user_name), nameHint = "",
+        passwordLabel = uiText(R.string.label_password),
+        howTitle = uiText(R.string.planner_any_server_with_caldav_over_https_for_example),
         steps = emptyList()
     )
 }
 
-internal const val CALDAV_PASSWORD_NOTE = "Your password stays on this tablet, encrypted, and is sent only to this server."
+internal val CALDAV_PASSWORD_NOTE: String get() = uiText(R.string.planner_your_password_stays_on_this_tablet_encrypted_and)
 
 internal data class CalDavSignInState(
     val type: AccountType,
@@ -255,13 +257,13 @@ internal fun CalDavSignInContent(
     Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
         Text(
             // The service, or the server for Other ("Sign In to dav.example.com Again"), as on the account row
-            text = if (state.again) "Sign In to ${serviceName(ProviderId.CALDAV, state.type, state.address)} Again" else text.title,
+            text = if (state.again) uiText(R.string.planner_sign_in_to_again, serviceName(ProviderId.CALDAV, state.type, state.address)) else text.title,
             fontSize = EInkTheme.PopupOverlay.titleFontSize,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.PopupOverlay.titleColor
         )
         if (text.askAddress) {
-            FormField("Server address", state.address, text.addressHint, onAddress, enabled = !state.again && !state.connecting)
+            FormField(uiText(R.string.label_server_address), state.address, text.addressHint, onAddress, enabled = !state.again && !state.connecting)
         }
         FormField(
             text.nameLabel, state.name, text.nameHint, onName,
@@ -271,10 +273,10 @@ internal fun CalDavSignInContent(
             text.passwordLabel, state.password, "", onPassword,
             enabled = !state.connecting, password = !state.showPassword, keyboard = KeyboardType.Password
         ) {
-            SmallSquareButton(Icons.Default.ContentPaste, "Paste", onPaste)
+            SmallSquareButton(Icons.Default.ContentPaste, uiText(R.string.label_paste), onPaste)
             SmallSquareButton(
                 if (state.showPassword) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                if (state.showPassword) "Hide password" else "Show password",
+                if (state.showPassword) uiText(R.string.label_hide_password) else uiText(R.string.label_show_password),
                 onShowPassword
             )
         }
@@ -286,21 +288,21 @@ internal fun CalDavSignInContent(
         if (!state.ready && !state.connecting) {
             // Why Connect can't be used yet, naming the fields still empty ("Add the app password to connect.")
             val missing = listOfNotNull(
-                "server address".takeIf { text.askAddress && state.address.isBlank() },
+                uiText(R.string.label_server_address_2).takeIf { text.askAddress && state.address.isBlank() },
                 text.nameLabel.lowercaseFirst().takeIf { state.name.isBlank() },
                 text.passwordLabel.lowercaseFirst().takeIf { state.password.isBlank() }
             )
             if (missing.isNotEmpty()) {
                 val words = if (missing.size == 1) missing[0]
-                else missing.dropLast(1).joinToString(", ") + " and " + missing.last()
-                DisabledReason("Add the $words to connect.", Modifier.padding(top = EInkTheme.Global.spacingSmall))
+                else missing.dropLast(1).joinToString(", ") + uiText(R.string.label_and) + missing.last()
+                DisabledReason(uiText(R.string.planner_add_the_to_connect, words), Modifier.padding(top = EInkTheme.Global.spacingSmall))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = EInkTheme.Global.spacingSmall)) {
-            EinkSecondaryButton(text = "Cancel", onClick = onCancel, modifier = Modifier.weight(0.4f))
+            EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel, modifier = Modifier.weight(0.4f))
             Spacer(Modifier.weight(0.2f))
             EinkPrimaryButton(
-                text = if (state.connecting) "Connecting…" else "Connect",
+                text = if (state.connecting) uiText(R.string.label_connecting) else uiText(R.string.label_connect),
                 enabled = state.ready && !state.connecting,
                 onClick = onConnect,
                 modifier = Modifier.weight(0.4f)
@@ -411,18 +413,18 @@ internal fun TrustServerContent(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
         Text(
-            text = if (changed) "Server Certificate Changed" else "Trust This Server?",
+            text = if (changed) uiText(R.string.planner_server_certificate_changed) else uiText(R.string.planner_trust_this_server),
             fontSize = EInkTheme.PopupOverlay.titleFontSize,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.PopupOverlay.titleColor
         )
         Text(
             text = if (changed) {
-                "$host now shows a different security certificate from the one you trusted. If you didn't change " +
-                    "it on your server, don't trust it."
+                uiText(R.string.planner_now_shows_a_different_security_certificate_from_the, host) +
+                    uiText(R.string.planner_it_on_your_server_don_t_trust_it)
             } else {
-                "$host uses its own security certificate, which Android can't check. That's normal for a home " +
-                    "server. Trust it only if it's your own server."
+                uiText(R.string.planner_uses_its_own_security_certificate_which_android_can, host) +
+                    uiText(R.string.planner_server_trust_it_only_if_it_s_your)
             },
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
@@ -433,7 +435,7 @@ internal fun TrustServerContent(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
-                if (showDetails) "Hide certificate details" else "Show certificate details",
+                if (showDetails) uiText(R.string.planner_hide_certificate_details) else uiText(R.string.planner_show_certificate_details),
                 fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray
             )
             Icon(
@@ -449,17 +451,17 @@ internal fun TrustServerContent(
                     .padding(EInkTheme.Global.paddingMedium),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Text("Issued to: $issuedTo", fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray)
-                Text("Fingerprint (SHA-256), to compare with your server's:", fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray)
+                Text(uiText(R.string.label_issued_to, issuedTo), fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray)
+                Text(uiText(R.string.planner_fingerprint_sha_256_to_compare_with_your_server), fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray)
                 fingerprintLines(sha256).forEach {
                     Text(it, fontSize = EInkTheme.Typography.bodySmall, fontFamily = FontFamily.Monospace, color = EInkTheme.Colors.primary)
                 }
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = EInkTheme.Global.spacingSmall)) {
-            EinkSecondaryButton(text = "Cancel", onClick = onCancel, modifier = Modifier.weight(0.4f))
+            EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel, modifier = Modifier.weight(0.4f))
             Spacer(Modifier.weight(0.15f))
-            EinkPrimaryButton(text = "Trust This Server", onClick = onTrust, modifier = Modifier.weight(0.45f))
+            EinkPrimaryButton(text = uiText(R.string.planner_trust_this_server_2), onClick = onTrust, modifier = Modifier.weight(0.45f))
         }
     }
 }

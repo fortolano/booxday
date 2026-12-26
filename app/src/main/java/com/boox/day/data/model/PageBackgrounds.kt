@@ -1,6 +1,8 @@
 package com.boox.day.data.model
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.APP_SETTINGS_KEY
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
@@ -16,17 +18,17 @@ object PageBackgrounds {
     data class Choice(val key: String, val name: String)
 
     val choices = listOf(
-        Choice("blank", "Blank"),
-        Choice("dotted", "Dotted"),
-        Choice("lined", "Lined"),
-        Choice("squared", "Squared"),
+        Choice("blank", uiText(R.string.label_blank)),
+        Choice("dotted", uiText(R.string.label_dotted)),
+        Choice("lined", uiText(R.string.label_lined)),
+        Choice("squared", uiText(R.string.label_squared)),
     )
 
     private const val BLANK = "blank"
     private const val PREFS = "page_background"
     private const val KEY_APPLY_TO_NEW = "apply_to_new_pages"
 
-    fun nameOf(key: String): String = choices.firstOrNull { it.key == key }?.name ?: "Blank"
+    fun nameOf(key: String): String = choices.firstOrNull { it.key == key }?.name ?: uiText(R.string.label_blank)
 
     /**
      * A background that is no content of its own: Blank or one of the patterns above. A new page may

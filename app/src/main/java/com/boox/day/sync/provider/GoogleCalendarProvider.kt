@@ -3,6 +3,8 @@ package com.boox.day.sync.provider
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.CalendarEvent
 import com.boox.day.data.db.CalendarEventRepository
@@ -72,7 +74,7 @@ class GoogleCalendarProvider(
 
     companion object {
         private const val TAG = "GoogleCalendarProvider"
-        private const val GOOGLE_SIGN_IN_NEEDED = "Google needs you to sign in again"
+        private val GOOGLE_SIGN_IN_NEEDED: String get() = uiText(R.string.message_google_needs_you_to_sign_in_again)
 
         /**
          * A failed calendar fetch as the error the account sees. A sign-in problem (a token Google
@@ -309,7 +311,7 @@ class GoogleCalendarProvider(
             if (calendarsResult.isFailure) {
                 val error = calendarsResult.exceptionOrNull()
                 return@withContext Result.failure(
-                    wrapException(error as? Exception ?: Exception(error?.message ?: "Unknown error"))
+                    wrapException(error as? Exception ?: Exception(error?.message ?: uiText(R.string.label_unknown_error)))
                 )
             }
             val calendars = calendarsResult.getOrThrow()
@@ -647,7 +649,7 @@ class GoogleCalendarProvider(
             Log.w(TAG, "Token refresh failed, account needs re-authentication")
             return Result.failure(
                 CalendarProviderException.AuthenticationException(
-                    "Session expired. Please sign in again.",
+                    uiText(R.string.message_session_expired_please_sign_in_again),
                     error
                 )
             )
@@ -663,7 +665,7 @@ class GoogleCalendarProvider(
             // If it still fails with auth error, the account needs re-authentication
             return Result.failure(
                 CalendarProviderException.AuthenticationException(
-                    "Authentication expired. Please sign in again.",
+                    uiText(R.string.message_authentication_expired_please_sign_in_again),
                     retryError
                 )
             )
@@ -790,9 +792,9 @@ class GoogleCalendarProvider(
         return when {
             e is CalendarProviderException -> e
             e.isGoogleTokenRefused() -> CalendarProviderException.AuthenticationException(GOOGLE_SIGN_IN_NEEDED, e)
-            e is java.net.UnknownHostException -> CalendarProviderException.NetworkException("No network connection", e)
-            e is java.net.SocketTimeoutException -> CalendarProviderException.NetworkException("Connection timeout", e)
-            else -> CalendarProviderException.ProviderException(e.message ?: "Unknown error", cause = e)
+            e is java.net.UnknownHostException -> CalendarProviderException.NetworkException(uiText(R.string.message_no_network_connection), e)
+            e is java.net.SocketTimeoutException -> CalendarProviderException.NetworkException(uiText(R.string.label_connection_timeout), e)
+            else -> CalendarProviderException.ProviderException(e.message ?: uiText(R.string.label_unknown_error), cause = e)
         }
     }
 

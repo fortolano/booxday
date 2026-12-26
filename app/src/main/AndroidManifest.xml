@@ -103,7 +103,7 @@
             android:exported="true"
             android:noHistory="true"
             android:excludeFromRecents="true"
-            android:label="Add to BooxDay"
+            android:label="@string/share_add_booxday"
             android:theme="@style/Theme.Inka">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

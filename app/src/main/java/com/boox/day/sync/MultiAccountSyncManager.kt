@@ -2,6 +2,8 @@ package com.boox.day.sync
 
 import android.app.Activity
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.BuildConfig
 import com.boox.day.data.db.CalendarEvent
 import com.boox.day.data.db.CalendarEventRepository
@@ -654,7 +656,7 @@ class MultiAccountSyncManager(
                         error = e
                     )
                     SyncResult.Error(
-                        message = e.message ?: "Unknown error",
+                        message = e.message ?: uiText(R.string.label_unknown_error),
                         exception = e,
                         errorType = e.toSyncErrorType()
                     )
@@ -687,7 +689,7 @@ class MultiAccountSyncManager(
         try {
             val account = knownAccount(accountId)
             if (account == null) {
-                return@withContext SyncResult.Error("Account not found: $accountId")
+                return@withContext SyncResult.Error(uiText(R.string.message_account_not_found, accountId))
             }
             providerId = account.providerId
 
@@ -707,7 +709,7 @@ class MultiAccountSyncManager(
             // Validate account
             if (!provider.isAccountValid(accountId)) {
                 Log.w(TAG, "Account needs re-authentication")
-                return@withContext SyncResult.NotSignedIn("Account needs re-authentication")
+                return@withContext SyncResult.NotSignedIn(uiText(R.string.message_account_needs_re_authentication))
             }
 
             // Refresh token if needed
@@ -715,7 +717,7 @@ class MultiAccountSyncManager(
             if (tokenResult.isFailure) {
                 val error = tokenResult.exceptionOrNull()
                 if (error is CalendarProviderException.AuthenticationException) {
-                    return@withContext SyncResult.NotSignedIn("Authentication expired")
+                    return@withContext SyncResult.NotSignedIn(uiText(R.string.label_authentication_expired))
                 }
             }
 
@@ -746,7 +748,7 @@ class MultiAccountSyncManager(
                 val error = eventsResult.exceptionOrNull()
                 when (error) {
                     is CalendarProviderException.AuthenticationException ->
-                        return@withContext SyncResult.NotSignedIn(error.message ?: "Authentication failed")
+                        return@withContext SyncResult.NotSignedIn(error.message ?: uiText(R.string.label_authentication_failed))
                     is CalendarProviderException.NetworkException ->
                         return@withContext SyncResult.NoNetwork()
                     is CalendarProviderException.PartialSyncException -> {
@@ -754,7 +756,7 @@ class MultiAccountSyncManager(
                         error.partialEvents
                     }
                     else ->
-                        return@withContext SyncResult.Error(error?.message ?: "Unknown error", error as? Exception)
+                        return@withContext SyncResult.Error(error?.message ?: uiText(R.string.label_unknown_error), error as? Exception)
                 }
             } else {
                 eventsResult.getOrThrow()
@@ -953,7 +955,7 @@ class MultiAccountSyncManager(
                 error = e
             )
             SyncResult.Error(
-                message = e.message ?: "Sync failed",
+                message = e.message ?: uiText(R.string.label_sync_failed),
                 exception = e,
                 errorType = e.toSyncErrorType()
             )
