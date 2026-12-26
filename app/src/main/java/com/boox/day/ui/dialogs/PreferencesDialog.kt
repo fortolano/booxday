@@ -287,12 +287,12 @@ fun PreferencesDialog(
                                 horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingLarge)
                             ) {
                                 RadioOption(
-                                    label = "MM/DD/YYYY",
+                                    label = uiText(R.string.dialog_date_mdy),
                                     isSelected = dateFormat == AppSettings.DateFormat.MDY,
                                     onClick = { onDateFormatChanged(AppSettings.DateFormat.MDY) }
                                 )
                                 RadioOption(
-                                    label = "DD/MM/YYYY",
+                                    label = uiText(R.string.dialog_date_dmy),
                                     isSelected = dateFormat == AppSettings.DateFormat.DMY,
                                     onClick = { onDateFormatChanged(AppSettings.DateFormat.DMY) }
                                 )

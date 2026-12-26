@@ -39,4 +39,6 @@
     <string name="dialog_frequency_eight_hours">8 小时</string>
     <string name="dialog_backup_frequency_manual">手动</string>
     <string name="dialog_local_events">本地日程</string>
+    <string name="dialog_date_mdy">月/日/年</string>
+    <string name="dialog_date_dmy">日/月/年</string>
 </resources>

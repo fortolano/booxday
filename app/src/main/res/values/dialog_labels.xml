@@ -39,4 +39,6 @@
     <string name="dialog_frequency_eight_hours">8 hours</string>
     <string name="dialog_backup_frequency_manual">Manual</string>
     <string name="dialog_local_events">Local Events</string>
+    <string name="dialog_date_mdy">MM/DD/YYYY</string>
+    <string name="dialog_date_dmy">DD/MM/YYYY</string>
 </resources>
