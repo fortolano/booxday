@@ -32,7 +32,8 @@ internal fun uiText(@StringRes id: Int, vararg args: Any?): String {
 }
 
 internal fun isSimplifiedChinese(
-    locale: Locale = uiResources?.configuration?.locales?.get(0) ?: Locale.getDefault()
+    // Without Android resources the JVM source above supplies the default English catalog.
+    locale: Locale = uiResources?.configuration?.locales?.get(0) ?: Locale.ENGLISH
 ): Boolean {
     if (locale.language != "zh") return false
     return when (locale.script) {
