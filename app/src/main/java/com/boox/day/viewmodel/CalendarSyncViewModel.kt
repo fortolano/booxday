@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Intent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.BuildConfig
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.CalendarEventRepository
@@ -156,7 +158,7 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
         _syncInProgress.value = true
         _startupSyncInProgress.value = true
         _lastSyncResult.value = SyncResult.InProgress
-        _lastSyncMessage.value = "Syncing..."
+        _lastSyncMessage.value = uiText(R.string.label_syncing)
 
         val results = syncManager.syncMonthRange(monthsBefore, monthsAfter)
 
@@ -231,15 +233,15 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
             is SyncResult.Success -> {
             val message = when {
                 totalNew == 0 && totalUpdated == 0 ->
-                    "Events up to date ($totalEvents total across $successfulMonths months)"
+                    uiText(R.string.message_events_up_to_date_total_across_months, totalEvents, successfulMonths)
                 totalNew > 0 && totalUpdated > 0 ->
-                    "Synced $successfulMonths months: $totalNew new, $totalUpdated updated"
+                    uiText(R.string.message_synced_months_new_updated, successfulMonths, totalNew, totalUpdated)
                 totalNew > 0 ->
-                    "Synced $successfulMonths months: $totalNew new events"
+                    uiText(R.string.message_synced_months_new_events, successfulMonths, totalNew)
                 totalUpdated > 0 ->
-                    "Updated $successfulMonths months: $totalUpdated events"
+                    uiText(R.string.message_updated_months_events, successfulMonths, totalUpdated)
                 else ->
-                    "Synced $successfulMonths months ($totalEvents events)"
+                    uiText(R.string.message_synced_months_events, successfulMonths, totalEvents)
             }
 
             _lastSyncResult.value = startupResult
@@ -258,7 +260,7 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
             }
             is SyncResult.Error -> {
                 _lastSyncResult.value = startupResult
-                _lastSyncMessage.value = "Sync failed: ${startupResult.message}"
+                _lastSyncMessage.value = uiText(R.string.label_sync_failed_2, startupResult.message)
                 Log.e(TAG, "Startup range sync failed: ${startupResult.message}")
             }
             is SyncResult.NotSignedIn -> {
@@ -367,7 +369,7 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
                 _userEmail.value = account.email
 
                 Log.i(TAG, "Sign in successful")
-                _lastSyncMessage.value = "Connected to ${account.email}"
+                _lastSyncMessage.value = uiText(R.string.label_connected_to, account.email)
 
                 // Load available calendars
                 loadAvailableCalendars()
@@ -381,12 +383,12 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
             } catch (e: ApiException) {
                 // Provide more helpful error messages based on status code
                 val errorMessage = when (e.statusCode) {
-                    12501 -> "Sign in cancelled"
-                    12502 -> "Sign in already in progress"
-                    12500 -> "Sign in failed - check network connection"
-                    10 -> "Developer error - check OAuth configuration"
-                    7 -> "Network error - check internet connection"
-                    else -> "Sign in failed (code ${e.statusCode})"
+                    12501 -> uiText(R.string.message_sign_in_cancelled)
+                    12502 -> uiText(R.string.message_sign_in_already_in_progress)
+                    12500 -> uiText(R.string.message_sign_in_failed_check_network_connection)
+                    10 -> uiText(R.string.message_developer_error_check_oauth_configuration)
+                    7 -> uiText(R.string.message_network_error_check_internet_connection)
+                    else -> uiText(R.string.message_sign_in_failed_code, e.statusCode)
                 }
                 if (e.statusCode == 12501) {
                     Log.i(TAG, "Sign in cancelled by user (statusCode=12501)")
@@ -397,7 +399,7 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
                 _isSignedIn.value = false
             } catch (e: Exception) {
                 Log.e(TAG, "Unexpected error during sign-in", e)
-                _lastSyncMessage.value = "Sign in error: ${e.message}"
+                _lastSyncMessage.value = uiText(R.string.message_sign_in_error, e.message)
                 _isSignedIn.value = false
             }
         }
@@ -418,7 +420,7 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
                 _userEmail.value = null
                 _availableCalendars.value = emptyList()
                 _selectedCalendars.value = emptySet()
-                _lastSyncMessage.value = "Signed out successfully"
+                _lastSyncMessage.value = uiText(R.string.message_signed_out_successfully)
                 Log.i(TAG, "Signed out and revoked access")
             }
         }
@@ -433,7 +435,7 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
             syncManager.clearSyncedEvents()
             clearMonthCache()
             _lastSyncTime.value = null
-            _lastSyncMessage.value = "Local Google Calendar cache cleared"
+            _lastSyncMessage.value = uiText(R.string.message_local_google_calendar_cache_cleared)
 
             if (performFreshSync && _isSignedIn.value) {
                 // Sync full 6-month window (2 past + current + 3 future)
@@ -457,7 +459,7 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
 
             _syncInProgress.value = true
             _lastSyncResult.value = SyncResult.InProgress
-            _lastSyncMessage.value = "Syncing..."
+            _lastSyncMessage.value = uiText(R.string.label_syncing)
 
             val result = syncManager.syncCurrentMonth()
             _lastSyncResult.value = result
@@ -484,7 +486,7 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
 
             _syncInProgress.value = true
             _lastSyncResult.value = SyncResult.InProgress
-            _lastSyncMessage.value = "Syncing..."
+            _lastSyncMessage.value = uiText(R.string.label_syncing)
 
             val result = syncManager.syncMonth(year, month)
             _lastSyncResult.value = result
@@ -516,7 +518,7 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
 
             _syncInProgress.value = true
             _lastSyncResult.value = SyncResult.InProgress
-            _lastSyncMessage.value = "Syncing..."
+            _lastSyncMessage.value = uiText(R.string.label_syncing)
 
             val result = syncManager.syncMonth(year, month)
             _lastSyncResult.value = result
@@ -618,7 +620,7 @@ class CalendarSyncViewModel(application: Application) : AndroidViewModel(applica
                 Log.w(TAG, "$logPrefix blocked by network loss")
             }
             is SyncResult.Error -> {
-                _lastSyncMessage.value = "Sync failed: ${result.message}"
+                _lastSyncMessage.value = uiText(R.string.label_sync_failed_2, result.message)
                 Log.e(TAG, "$logPrefix failed: ${result.message}")
             }
             is SyncResult.NotSignedIn -> {

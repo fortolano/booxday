@@ -19,6 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.theme.EInkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,38 +33,38 @@ import androidx.compose.foundation.layout.fillMaxWidth
 fun SyncSplashDialog() {
     val jokes = remember {
         listOf(
-            "Why did the calendar get promoted? It had a lot of great dates.",
-            "I tried to make a calendar joke, but it was about time.",
-            "Why did the scarecrow become a calendar model? He was outstanding in his field all year.",
-            "My calendar is full of holes. I guess that's what happens when you keep making dates.",
-            "I'm reading a book about anti-gravity. It's impossible to put down on my schedule.",
-            "Why did the computer look at the calendar? It wanted to check its date-a-bits.",
-            "I only tell jokes on days that end in \"y\". Good thing the calendar is on my side.",
-            "The calendar and the clock broke up. They said it was just a matter of time.",
-            "I tried to organize a hide-and-seek tournament, but good players are hard to find in the calendar.",
-            "My planner asked for a break. I guess even schedules need some downtime.",
-            "Why don't calendars ever get lost? They always know what day it is.",
-            "I penciled in a nap today. Best appointment on my calendar.",
-            "Why was the calendar always calm? It took things one day at a time.",
-            "My calendar and I had a talk. We decided to make more time for each other.",
-            "I bought a calendar for my dog. Now every day is a paws-itively great date.",
-            "The calendar started a band. They called it \"The Timekeepers.\"",
-            "Why did the calendar bring a ladder? It wanted to stay on top of its dates.",
-            "I told my calendar a secret. Now it's full of classified dates.",
-            "The calendar went to therapy. It had too many issues.",
-            "Why did the calendar join the gym? It wanted stronger dates.",
-            "My calendar and coffee mug are best friends. They both live for busy mornings.",
-            "The calendar tried stand-up comedy. It really knew how to time its jokes.",
-            "I asked my calendar for advice. It said, \"Take it one box at a time.\"",
-            "Why did the calendar fail the test? It had too many blank days.",
-            "My calendar loves road trips. It's always marking important dates.",
-            "The calendar opened a restaurant. It serves lunch dates only.",
-            "I tried to argue with my calendar, but it already had everything planned out.",
-            "The calendar became a teacher. It really knows how to schedule lessons.",
-            "Why did the calendar get invited to all the parties? It had a lot of popular dates.",
-            "My calendar doesn't like surprises. It prefers everything penciled in.",
-            "The calendar wrote a book. It's a real page-turner about time.",
-            "Why did the calendar smile at midnight? It was looking forward to a new day."
+            uiText(R.string.dialog_why_did_the_calendar_get_promoted_it_had),
+            uiText(R.string.dialog_i_tried_to_make_a_calendar_joke_but),
+            uiText(R.string.dialog_why_did_the_scarecrow_become_a_calendar_model),
+            uiText(R.string.dialog_my_calendar_is_full_of_holes_i_guess),
+            uiText(R.string.dialog_i_m_reading_a_book_about_anti_gravity),
+            uiText(R.string.dialog_why_did_the_computer_look_at_the_calendar),
+            uiText(R.string.dialog_i_only_tell_jokes_on_days_that_end),
+            uiText(R.string.dialog_the_calendar_and_the_clock_broke_up_they),
+            uiText(R.string.dialog_i_tried_to_organize_a_hide_and_seek),
+            uiText(R.string.dialog_my_planner_asked_for_a_break_i_guess),
+            uiText(R.string.dialog_why_don_t_calendars_ever_get_lost_they),
+            uiText(R.string.dialog_i_penciled_in_a_nap_today_best_appointment),
+            uiText(R.string.dialog_why_was_the_calendar_always_calm_it_took),
+            uiText(R.string.dialog_my_calendar_and_i_had_a_talk_we),
+            uiText(R.string.dialog_i_bought_a_calendar_for_my_dog_now),
+            uiText(R.string.dialog_the_calendar_started_a_band_they_called_it),
+            uiText(R.string.dialog_why_did_the_calendar_bring_a_ladder_it),
+            uiText(R.string.dialog_i_told_my_calendar_a_secret_now_it),
+            uiText(R.string.dialog_the_calendar_went_to_therapy_it_had_too),
+            uiText(R.string.dialog_why_did_the_calendar_join_the_gym_it),
+            uiText(R.string.dialog_my_calendar_and_coffee_mug_are_best_friends),
+            uiText(R.string.dialog_the_calendar_tried_stand_up_comedy_it_really),
+            uiText(R.string.dialog_i_asked_my_calendar_for_advice_it_said),
+            uiText(R.string.dialog_why_did_the_calendar_fail_the_test_it),
+            uiText(R.string.dialog_my_calendar_loves_road_trips_it_s_always),
+            uiText(R.string.dialog_the_calendar_opened_a_restaurant_it_serves_lunch),
+            uiText(R.string.dialog_i_tried_to_argue_with_my_calendar_but),
+            uiText(R.string.dialog_the_calendar_became_a_teacher_it_really_knows),
+            uiText(R.string.dialog_why_did_the_calendar_get_invited_to_all),
+            uiText(R.string.dialog_my_calendar_doesn_t_like_surprises_it_prefers),
+            uiText(R.string.dialog_the_calendar_wrote_a_book_it_s_a),
+            uiText(R.string.dialog_why_did_the_calendar_smile_at_midnight_it)
         )
     }
 
@@ -88,7 +90,7 @@ fun SyncSplashDialog() {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Syncing Calendar...",
+                    text = uiText(R.string.label_syncing_calendar),
                     fontWeight = FontWeight.Bold,
                     fontSize = EInkTheme.ModernDialog.titleFontSize,
                     color = EInkTheme.ModernDialog.titleColor
@@ -97,7 +99,7 @@ fun SyncSplashDialog() {
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "Here's a light calendar joke while we sync your calendar...",
+                    text = uiText(R.string.dialog_here_s_a_light_calendar_joke_while_we),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray,
                     textAlign = TextAlign.Center

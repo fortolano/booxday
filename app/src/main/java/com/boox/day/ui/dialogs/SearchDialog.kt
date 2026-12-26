@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -175,7 +176,7 @@ fun SearchDialog(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Search",
+                    text = uiText(R.string.label_search),
                     fontSize = EInkTheme.ModernDialog.titleFontSize,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
@@ -188,7 +189,7 @@ fun SearchDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = uiText(R.string.label_close),
                         modifier = Modifier.size(24.dp),
                         tint = EInkTheme.Colors.primary
                     )
@@ -237,7 +238,7 @@ fun SearchDialog(
 
                 if (incomplete) {
                     Text(
-                        text = "Some sources couldn’t be searched. Tap to retry.",
+                        text = uiText(R.string.dialog_some_sources_couldn_t_be_searched_tap_to),
                         color = Color.Black,
                         fontSize = EInkTheme.Typography.bodySmall,
                         modifier = Modifier.fillMaxWidth().noRippleClickable {
@@ -261,13 +262,13 @@ fun SearchDialog(
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
-                                text = "Search memos, tasks, events, and notes",
+                                text = uiText(R.string.dialog_search_memos_tasks_events_and_notes),
                                 fontSize = EInkTheme.Typography.bodyLarge,
                                 color = EInkTheme.Colors.gray
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Type at least 2 characters to begin",
+                                text = uiText(R.string.dialog_type_at_least_2_characters_to_begin),
                                 fontSize = EInkTheme.Typography.bodySmall,
                                 color = EInkTheme.Colors.lightGray
                             )
@@ -280,7 +281,7 @@ fun SearchDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "No results found for \"$query\"",
+                            text = uiText(R.string.dialog_no_results_found_for, query),
                             fontSize = EInkTheme.Typography.bodyLarge,
                             color = EInkTheme.Colors.gray
                         )
@@ -353,7 +354,7 @@ private fun SearchInputField(
     ) {
         Icon(
             imageVector = Icons.Default.Search,
-            contentDescription = "Search",
+            contentDescription = uiText(R.string.label_search),
             modifier = Modifier.size(24.dp),
             tint = EInkTheme.Colors.darkGray
         )
@@ -376,7 +377,7 @@ private fun SearchInputField(
                 Box {
                     if (query.isEmpty()) {
                         Text(
-                            text = "Search all content...",
+                            text = uiText(R.string.dialog_search_all_content),
                             fontSize = 18.sp,
                             color = EInkTheme.Colors.gray
                         )
@@ -389,7 +390,7 @@ private fun SearchInputField(
         // Status / clear (static E-Ink text instead of spinning indicator)
         if (isSearching) {
             Text(
-                text = "Searching...",
+                text = uiText(R.string.label_searching),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
@@ -403,7 +404,7 @@ private fun SearchInputField(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Clear",
+                    contentDescription = uiText(R.string.label_clear_2),
                     modifier = Modifier.size(20.dp),
                     tint = EInkTheme.Colors.darkGray
                 )
@@ -428,31 +429,31 @@ private fun SourceFilterRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         FilterChip(
-            label = "All",
+            label = uiText(R.string.label_all),
             count = totalCount,
             isSelected = selected == null,
             modifier = Modifier.weight(1f)
         ) { onSelect(null) }
         FilterChip(
-            label = "Memos",
+            label = uiText(R.string.label_memos_2),
             count = typeCounts["MEMO"] ?: 0,
             isSelected = selected == "MEMO",
             modifier = Modifier.weight(1f)
         ) { onSelect("MEMO") }
         FilterChip(
-            label = "Tasks",
+            label = uiText(R.string.label_tasks_2),
             count = typeCounts["TASK"] ?: 0,
             isSelected = selected == "TASK",
             modifier = Modifier.weight(1f)
         ) { onSelect("TASK") }
         FilterChip(
-            label = "Events",
+            label = uiText(R.string.label_events_2),
             count = typeCounts["EVENTS"] ?: 0,
             isSelected = selected == "EVENTS",
             modifier = Modifier.weight(1f)
         ) { onSelect("EVENTS") }
         FilterChip(
-            label = "Notes",
+            label = uiText(R.string.label_notes_2),
             count = typeCounts["BOOX_NOTE"] ?: 0,
             isSelected = selected == "BOOX_NOTE",
             modifier = Modifier.weight(1f)
@@ -541,13 +542,13 @@ private fun SearchResultCard(
     // - Events: use sourceTitle (event title)
     val displayTitle = when {
         result.sourceType == "MEMO" -> {
-            cleanSnippet.lines().firstOrNull()?.trim()?.take(80) ?: "Handwritten memo"
+            cleanSnippet.lines().firstOrNull()?.trim()?.take(80) ?: uiText(R.string.label_handwritten_memo)
         }
         result.sourceType == "TASK" -> {
-            cleanSnippet.lines().firstOrNull()?.trim()?.take(80) ?: "Task"
+            cleanSnippet.lines().firstOrNull()?.trim()?.take(80) ?: uiText(R.string.label_task_3)
         }
         !result.sourceTitle.isNullOrBlank() -> result.sourceTitle
-        else -> cleanSnippet.lines().firstOrNull()?.trim()?.take(80) ?: "Untitled"
+        else -> cleanSnippet.lines().firstOrNull()?.trim()?.take(80) ?: uiText(R.string.label_untitled)
     }
 
     // For short content (≤5 words), snippet would be redundant with title — hide it
@@ -617,7 +618,7 @@ private fun SearchResultCard(
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "SIMILAR",
+                                text = uiText(R.string.label_similar),
                                 fontSize = EInkTheme.Typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = EInkTheme.Colors.background
@@ -660,7 +661,7 @@ private fun SearchResultCard(
                     // Word count for Memos and Boox Notes
                     if (result.wordCount > 0 && (result.sourceType == "MEMO" || result.sourceType == "BOOX_NOTE")) {
                         Text(
-                            text = "  \u2022  ${result.wordCount} words",
+                            text = uiText(R.string.label_u2022_words, result.wordCount),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.gray
                         )
@@ -730,11 +731,11 @@ private data class SourceInfo(
  */
 private fun getSourceInfo(sourceType: String): SourceInfo {
     return when (sourceType) {
-        "MEMO" -> SourceInfo("Memo", vectorIcon = Icons.Default.Description)
-        "TASK" -> SourceInfo("Task", vectorIcon = Icons.Default.CheckBox)
-        "CALENDAR_EVENT" -> SourceInfo("Calendar Event", vectorIcon = Icons.Default.Event)
-        "LOCAL_EVENT" -> SourceInfo("Local Event", vectorIcon = Icons.Default.CalendarToday)
-        "BOOX_NOTE" -> SourceInfo("Boox Note", drawableResId = R.drawable.boox_b_letter)
+        "MEMO" -> SourceInfo(uiText(R.string.label_memo), vectorIcon = Icons.Default.Description)
+        "TASK" -> SourceInfo(uiText(R.string.label_task_3), vectorIcon = Icons.Default.CheckBox)
+        "CALENDAR_EVENT" -> SourceInfo(uiText(R.string.label_calendar_event_2), vectorIcon = Icons.Default.Event)
+        "LOCAL_EVENT" -> SourceInfo(uiText(R.string.label_local_event), vectorIcon = Icons.Default.CalendarToday)
+        "BOOX_NOTE" -> SourceInfo(uiText(R.string.label_boox_note_3), drawableResId = R.drawable.boox_b_letter)
         else -> SourceInfo(sourceType, vectorIcon = Icons.Default.Description)
     }
 }
@@ -748,13 +749,13 @@ private fun formatSearchDate(dateStr: String): String {
         val parts = dateStr.split("-")
         if (parts.size == 3) {
             val month = when (parts[1]) {
-                "01" -> "Jan"; "02" -> "Feb"; "03" -> "Mar"; "04" -> "Apr"
-                "05" -> "May"; "06" -> "Jun"; "07" -> "Jul"; "08" -> "Aug"
-                "09" -> "Sep"; "10" -> "Oct"; "11" -> "Nov"; "12" -> "Dec"
+                "01" -> uiText(R.string.label_jan); "02" -> uiText(R.string.label_feb); "03" -> uiText(R.string.label_mar); "04" -> uiText(R.string.label_apr)
+                "05" -> uiText(R.string.label_may_2); "06" -> uiText(R.string.label_jun); "07" -> uiText(R.string.label_jul); "08" -> uiText(R.string.label_aug)
+                "09" -> uiText(R.string.label_sep); "10" -> uiText(R.string.label_oct); "11" -> uiText(R.string.label_nov); "12" -> uiText(R.string.label_dec)
                 else -> parts[1]
             }
             val day = parts[2].toIntOrNull() ?: parts[2]
-            "$month $day, ${parts[0]}"
+            uiText(R.string.label_search_result_date, month, day, parts[0])
         } else {
             dateStr
         }

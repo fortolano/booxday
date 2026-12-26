@@ -11,6 +11,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.toOffset
 import androidx.core.graphics.createBitmap
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.TAG
 import com.boox.day.data.db.Attachment
 import com.boox.day.data.db.Image
@@ -87,7 +89,7 @@ class SelectionState {
 
         // Ensure selected images are not null or empty
         if (selectedImagesCopy.isNullOrEmpty()) {
-            showHint("For now, strokes cannot be resized", scope)
+            showHint(uiText(R.string.writing_for_now_strokes_cannot_be_resized), scope)
             return
         }
 

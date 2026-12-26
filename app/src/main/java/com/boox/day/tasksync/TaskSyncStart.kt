@@ -1,6 +1,8 @@
 package com.boox.day.tasksync
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.sync.workerAppSettings
 import kotlinx.coroutines.Dispatchers
@@ -24,13 +26,13 @@ internal object TaskSyncStart {
     suspend fun turnOn(context: Context, target: TaskSyncTarget, onSyncing: () -> Unit = {}): String? {
         val name = target.shortName
         if (workerAppSettings(context).syncMode != AppSettings.SyncMode.HYBRID) {
-            return "Task Sync works with Cloud Sync. Turn on Cloud Sync in the Settings menu first."
+            return uiText(R.string.message_task_sync_works_with_cloud_sync_turn_on)
         }
         return try {
             val service = withContext(Dispatchers.IO) { target.service(context) }
             // A server without task lists: nothing to sync with yet (picture E, owner decision 68)
             if (!target.isGoogle && withContext(Dispatchers.IO) { service.lists() }.isEmpty()) {
-                "$name has no task lists. Make one there first, then turn Task Sync on again."
+                uiText(R.string.message_has_no_task_lists_make_one_there_first, name)
             } else {
                 if (TaskSync.isOn(context) && TaskSync.target(context)?.key != target.key) TaskSync.turnOff(context)
                 if (!TaskSync.isOn(context)) TaskSync.choose(context, target)
@@ -40,17 +42,17 @@ internal object TaskSyncStart {
                 null
             }
         } catch (e: TaskSyncServiceException.Offline) {
-            "No connection to $name. Try again when the tablet is online."
+            uiText(R.string.message_no_connection_to_try_again_when_the_tablet, name)
         } catch (e: TaskSyncServiceException.SignInNeeded) {
-            if (target.isMicrosoft) "Microsoft needs you to sign in again. Turn Task Sync on again to sign in."
-            else "$name refused the password. Sign in again in Settings → Calendar Accounts."
+            if (target.isMicrosoft) uiText(R.string.message_microsoft_needs_you_to_sign_in_again_turn)
+            else uiText(R.string.message_refused_the_password_sign_in_again_in_settings_2, name)
         } catch (e: TaskSyncServiceException.NotAvailable) {
             // A work or school account without To Do, or a mailbox outside Microsoft's cloud
-            "This Microsoft account has no Microsoft To Do. At work or school, your admin may have turned it off."
+            uiText(R.string.message_this_microsoft_account_has_no_microsoft_to_do)
         } catch (e: TaskSyncServiceException) {
-            "$name didn't answer as expected. Try again in a moment."
+            uiText(R.string.message_didn_t_answer_as_expected_try_again_in, name)
         } catch (e: Exception) {
-            "Task Sync couldn't be turned on. Try again in a moment."
+            uiText(R.string.message_task_sync_couldn_t_be_turned_on_try)
         }
     }
 }

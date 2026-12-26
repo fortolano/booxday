@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.actionitems.ActionItemsUi
 import com.boox.day.data.db.CalendarEvent
 import com.boox.day.editor.EditorTabManager
@@ -61,7 +64,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -85,7 +87,7 @@ object MeetingNotes {
         val service = EventMemoService(context.applicationContext)
         return when (val result = service.createOrGetMemo(event)) {
             is EventMemoService.MemoResult.Error -> {
-                SnackState.globalSnackFlow.tryEmit(SnackConf(text = "Couldn't start notes: ${result.message}", duration = SnackConf.DURATION_STANDARD))
+                SnackState.globalSnackFlow.tryEmit(SnackConf(text = uiText(R.string.writing_couldn_t_start_notes, result.message), duration = SnackConf.DURATION_STANDARD))
                 null
             }
             else -> service.getLinkedMemo(event.id)
@@ -179,7 +181,7 @@ private fun MeetingPickerPopup(date: String, onDismiss: () -> Unit) {
     }
 
     NotesPopupFrame(onDismiss = onDismiss) {
-        Text("Meeting notes", fontSize = EInkTheme.ModernDialog.titleFontSize, fontWeight = FontWeight.Bold, color = EInkTheme.ModernDialog.titleColor)
+        Text(uiText(R.string.label_meeting_notes), fontSize = EInkTheme.ModernDialog.titleFontSize, fontWeight = FontWeight.Bold, color = EInkTheme.ModernDialog.titleColor)
         Text(dayLabel(date), fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.gray)
         Spacer(Modifier.height(10.dp))
         Column(
@@ -190,9 +192,9 @@ private fun MeetingPickerPopup(date: String, onDismiss: () -> Unit) {
         ) {
             val list = events
             when {
-                opening != null -> Message("Opening notes for ${opening?.title}…", italic = true)
-                list == null -> Message("Loading the day's events…", italic = true)
-                list.isEmpty() -> Message("No events on this day. Notes start from a calendar event.")
+                opening != null -> Message(uiText(R.string.writing_opening_notes_for, opening?.title), italic = true)
+                list == null -> Message(uiText(R.string.writing_loading_the_day_s_events), italic = true)
+                list.isEmpty() -> Message(uiText(R.string.writing_no_events_on_this_day_notes_start_from))
                 else -> list.forEach { event ->
                     EventRow(
                         event = event,
@@ -206,7 +208,7 @@ private fun MeetingPickerPopup(date: String, onDismiss: () -> Unit) {
         Spacer(Modifier.height(12.dp))
         Divider(color = EInkTheme.Colors.borderStrong, thickness = 0.5.dp)
         Spacer(Modifier.height(12.dp))
-        EinkSecondaryButton(text = "Close", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+        EinkSecondaryButton(text = uiText(R.string.label_close), onClick = onDismiss, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -224,7 +226,7 @@ private fun EventRow(event: CalendarEvent, now: Boolean, hasNotes: Boolean, onCl
         Column(modifier = Modifier.weight(1f)) {
             Text(event.title, fontSize = EInkTheme.Typography.bodyLarge, fontWeight = if (now) FontWeight.Bold else FontWeight.Normal, color = EInkTheme.Colors.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
-                text = listOfNotNull(timeLabel(event), "Now".takeIf { now }, "Has notes".takeIf { hasNotes }).joinToString(" · "),
+                text = listOfNotNull(timeLabel(event), uiText(R.string.label_now).takeIf { now }, uiText(R.string.label_has_notes).takeIf { hasNotes }).joinToString(" · "),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
@@ -275,13 +277,13 @@ fun MeetingNotesSection(event: CalendarEvent, onDismiss: () -> Unit) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Outlined.Groups, contentDescription = null, tint = EInkTheme.Colors.primary, modifier = Modifier.size(20.dp))
-            Text("Meeting notes", fontSize = EInkTheme.Typography.bodyLarge, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
+            Text(uiText(R.string.label_meeting_notes), fontSize = EInkTheme.Typography.bodyLarge, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
             val memo = notes
             Text(
                 text = when {
                     !loaded -> ""
-                    memo == null -> "Not started"
-                    else -> "In Memos · ${memo.pageIds.size} page${if (memo.pageIds.size == 1) "" else "s"}"
+                    memo == null -> uiText(R.string.label_not_started)
+                    else -> uiText(R.string.writing_in_memos_page, memo.pageIds.size, if (memo.pageIds.size == 1) "" else "s")
                 },
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
@@ -291,23 +293,23 @@ fun MeetingNotesSection(event: CalendarEvent, onDismiss: () -> Unit) {
         if (loaded) {
             if (memo == null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    EinkSecondaryButton(text = "Take Notes", onClick = ::openNotes, enabled = !busy, modifier = Modifier.weight(1f))
-                    if (beforeEnd) EinkSecondaryButton(text = "Prepare", onClick = { MeetingPrepUi.open(event, onDismiss) }, modifier = Modifier.weight(1f))
+                    EinkSecondaryButton(text = uiText(R.string.label_take_notes), onClick = ::openNotes, enabled = !busy, modifier = Modifier.weight(1f))
+                    if (beforeEnd) EinkSecondaryButton(text = uiText(R.string.label_prepare), onClick = { MeetingPrepUi.open(event, onDismiss) }, modifier = Modifier.weight(1f))
                 }
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    EinkSecondaryButton(text = "Open Notes", onClick = ::openNotes, enabled = !busy, modifier = Modifier.weight(1f))
-                    if (beforeEnd) EinkSecondaryButton(text = "Prepare", onClick = { MeetingPrepUi.open(event, onDismiss) }, modifier = Modifier.weight(1f))
+                    EinkSecondaryButton(text = uiText(R.string.label_open_notes), onClick = ::openNotes, enabled = !busy, modifier = Modifier.weight(1f))
+                    if (beforeEnd) EinkSecondaryButton(text = uiText(R.string.label_prepare), onClick = { MeetingPrepUi.open(event, onDismiss) }, modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    EinkSecondaryButton(text = "Recap", onClick = { MeetingRecapUi.open(event) }, modifier = Modifier.weight(1f))
+                    EinkSecondaryButton(text = uiText(R.string.label_recap), onClick = { MeetingRecapUi.open(event) }, modifier = Modifier.weight(1f))
                     EinkSecondaryButton(
-                        text = "Action Items",
-                        onClick = { ActionItemsUi.open(memo.date, memo.pageIds, title = "From your notes · ${event.title}") },
+                        text = uiText(R.string.label_action_items_2),
+                        onClick = { ActionItemsUi.open(memo.date, memo.pageIds, title = uiText(R.string.writing_from_your_notes, event.title)) },
                         modifier = Modifier.weight(1f)
                     )
                     EinkSecondaryButton(
-                        text = "Export",
+                        text = uiText(R.string.label_export),
                         onClick = {
                             scope.launch {
                                 val pages = MeetingPages.of(context, event.id) ?: return@launch
@@ -364,7 +366,7 @@ private fun Message(text: String, italic: Boolean = false) {
 }
 
 private fun timeLabel(event: CalendarEvent): String =
-    if (event.isAllDay) "All day" else DateTimeFormatUtils.formatTimeRange(event.startTime, event.endTime)
+    if (event.isAllDay) uiText(R.string.label_all_day) else DateTimeFormatUtils.formatTimeRange(event.startTime, event.endTime)
 
 private fun dayLabel(date: String): String =
-    runCatching { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())) }.getOrDefault(date)
+    runCatching { LocalDate.parse(date).format(DisplayDates.dateTime("EEE, MMM d", Locale.getDefault())) }.getOrDefault(date)

@@ -3,6 +3,8 @@ package com.boox.day.ui.dialogs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -251,7 +253,7 @@ fun TranslationDialog(
 
         TranslationDialogPhase.ScopeSelection -> {
             AiScopeSelectionDialog(
-                featureName = "Translate",
+                featureName = uiText(R.string.label_translate),
                 totalPages = totalPages,
                 onScopeSelected = { onScopeSelected(it) },
                 onDismiss = onDismiss
@@ -260,7 +262,7 @@ fun TranslationDialog(
 
         TranslationDialogPhase.Processing -> {
             TranslationProcessingDialog(
-                targetLanguage = selectedLanguage,
+                targetLanguage = translationLanguageLabel(selectedLanguage),
                 scope = selectedScope,
                 progress = processingProgress,
                 onCancel = { onCancel() }
@@ -269,7 +271,7 @@ fun TranslationDialog(
 
         TranslationDialogPhase.Error -> {
             TranslationErrorDialog(
-                message = errorMessage ?: "An error occurred",
+                message = errorMessage ?: uiText(R.string.dialog_an_error_occurred),
                 onRetry = { onRetry() },
                 onDismiss = onDismiss
             )
@@ -281,7 +283,7 @@ fun TranslationDialog(
                 MarkdownStripper.strip(translationResult)
             }
             AiResultDialog(
-                title = "Translation",
+                title = uiText(R.string.label_translation_2),
                 markdownText = translationResult,
                 displayText = displayText,
                 onAction = { onResultAction(it) },
@@ -342,7 +344,7 @@ private fun TranslationLanguageSelectionDialog(
             ) {
                 // Title
                 Text(
-                    text = "Translate",
+                    text = uiText(R.string.label_translate),
                     fontWeight = FontWeight.Bold,
                     fontSize = EInkTheme.ModernDialog.titleFontSize,
                     color = EInkTheme.ModernDialog.titleColor,
@@ -351,7 +353,7 @@ private fun TranslationLanguageSelectionDialog(
 
                 // Subtitle
                 Text(
-                    text = "Select target language",
+                    text = uiText(R.string.dialog_select_target_language),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.gray,
                     textAlign = TextAlign.Center
@@ -382,13 +384,13 @@ private fun TranslationLanguageSelectionDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = currentSelection,
+                                text = translationLanguageLabel(currentSelection),
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 color = EInkTheme.Colors.primary
                             )
                             Icon(
                                 imageVector = if (showDropdown) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                                contentDescription = "Expand",
+                                contentDescription = uiText(R.string.label_expand),
                                 tint = EInkTheme.Colors.gray
                             )
                         }
@@ -427,7 +429,7 @@ private fun TranslationLanguageSelectionDialog(
                                     contentAlignment = Alignment.CenterStart
                                 ) {
                                     Text(
-                                        text = language,
+                                        text = translationLanguageLabel(language),
                                         fontSize = EInkTheme.MenuItem.fontSize,
                                         color = if (language == currentSelection)
                                             EInkTheme.Selection.foreground
@@ -462,7 +464,7 @@ private fun TranslationLanguageSelectionDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            "Cancel",
+                            uiText(R.string.label_cancel),
                             color = EInkTheme.Button.textColor,
                             fontSize = EInkTheme.Typography.bodyMedium
                         )
@@ -488,7 +490,7 @@ private fun TranslationLanguageSelectionDialog(
                                 tint = EInkTheme.Button.primaryTextColor
                             )
                             Text(
-                                "Continue",
+                                uiText(R.string.label_continue),
                                 color = EInkTheme.Button.primaryTextColor,
                                 fontSize = EInkTheme.Typography.bodyMedium
                             )
@@ -542,7 +544,7 @@ private fun TranslationProcessingDialog(
                 ) {
                     // Title
                     Text(
-                        text = "Translating Your Notes",
+                        text = uiText(R.string.dialog_translating_your_notes),
                         fontSize = EInkTheme.PopupOverlay.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.PopupOverlay.titleColor,
@@ -553,9 +555,9 @@ private fun TranslationProcessingDialog(
 
                     // Scope and language indicator with more context
                     val scopeText = when (scope) {
-                        is AiScope.CurrentPage -> "Translating the current memo page to $targetLanguage"
-                        is AiScope.AllPages -> "Translating all memo pages to $targetLanguage"
-                        null -> "Preparing translation..."
+                        is AiScope.CurrentPage -> uiText(R.string.dialog_translating_the_current_memo_page_to, targetLanguage)
+                        is AiScope.AllPages -> uiText(R.string.dialog_translating_all_memo_pages_to, targetLanguage)
+                        null -> uiText(R.string.label_preparing_translation)
                     }
                     Text(
                         text = scopeText,
@@ -590,7 +592,7 @@ private fun TranslationProcessingDialog(
                                 color = EInkTheme.Colors.gray
                             ) {}
                             Text(
-                                text = "Processing page ${progress.first} of ${progress.second}",
+                                text = uiText(R.string.dialog_processing_page_of, progress.first, progress.second),
                                 fontSize = EInkTheme.Typography.bodyLarge,
                                 color = EInkTheme.Colors.gray
                             )
@@ -601,7 +603,7 @@ private fun TranslationProcessingDialog(
 
                     // Cancel button
                     EinkSecondaryButton(
-                        text = "Cancel",
+                        text = uiText(R.string.label_cancel),
                         onClick = onCancel,
                         modifier = Modifier.fillMaxWidth(0.5f)
                     )
@@ -676,7 +678,7 @@ private fun TranslationErrorDialog(
                             .noRippleClickable { onDismiss() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Close", color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
+                        Text(uiText(R.string.label_close), color = EInkTheme.Button.textColor, fontSize = EInkTheme.Typography.bodyMedium)
                     }
 
                     // Retry button (primary — rightmost)
@@ -699,7 +701,7 @@ private fun TranslationErrorDialog(
                                 tint = EInkTheme.Button.primaryTextColor
                             )
                             Text(
-                                "Retry",
+                                uiText(R.string.label_retry),
                                 color = EInkTheme.Button.primaryTextColor,
                                 fontSize = EInkTheme.Typography.bodyMedium
                             )
@@ -711,3 +713,33 @@ private fun TranslationErrorDialog(
     }
 }
 
+private fun translationLanguageLabel(value: String): String = when (value) {
+    "English" -> uiText(R.string.dialog_language_english)
+    "Arabic" -> uiText(R.string.dialog_language_arabic)
+    "Cantonese" -> uiText(R.string.dialog_language_cantonese)
+    "Danish" -> uiText(R.string.dialog_language_danish)
+    "Dutch" -> uiText(R.string.dialog_language_dutch)
+    "French" -> uiText(R.string.dialog_language_french)
+    "German" -> uiText(R.string.dialog_language_german)
+    "Greek" -> uiText(R.string.dialog_language_greek)
+    "Hebrew" -> uiText(R.string.dialog_language_hebrew)
+    "Hindi" -> uiText(R.string.dialog_language_hindi)
+    "Indonesian" -> uiText(R.string.dialog_language_indonesian)
+    "Italian" -> uiText(R.string.dialog_language_italian)
+    "Japanese" -> uiText(R.string.dialog_language_japanese)
+    "Korean" -> uiText(R.string.dialog_language_korean)
+    "Mandarin" -> uiText(R.string.dialog_language_mandarin)
+    "Norwegian" -> uiText(R.string.dialog_language_norwegian)
+    "Polish" -> uiText(R.string.dialog_language_polish)
+    "Portuguese" -> uiText(R.string.dialog_language_portuguese)
+    "Romanian" -> uiText(R.string.dialog_language_romanian)
+    "Russian" -> uiText(R.string.dialog_language_russian)
+    "Spanish" -> uiText(R.string.dialog_language_spanish)
+    "Swedish" -> uiText(R.string.dialog_language_swedish)
+    "Tagalog" -> uiText(R.string.dialog_language_tagalog)
+    "Thai" -> uiText(R.string.dialog_language_thai)
+    "Turkish" -> uiText(R.string.dialog_language_turkish)
+    "Ukrainian" -> uiText(R.string.dialog_language_ukrainian)
+    "Vietnamese" -> uiText(R.string.dialog_language_vietnamese)
+    else -> value
+}

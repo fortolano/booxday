@@ -28,6 +28,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
 
@@ -101,7 +103,7 @@ fun AiScopeSelectionDialog(
 
                 // Explanatory subtitle
                 Text(
-                    text = "Choose which content to $actionVerb",
+                    text = uiText(R.string.dialog_choose_which_content_to, actionVerb),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.gray,
                     textAlign = TextAlign.Center
@@ -112,8 +114,8 @@ fun AiScopeSelectionDialog(
                 // Current Page option
                 ScopeOptionButton(
                     icon = Icons.Default.Article,
-                    title = "Current Page",
-                    description = "Only $actionVerb the notes on this page",
+                    title = uiText(R.string.label_current_page),
+                    description = uiText(R.string.dialog_only_the_notes_on_this_page, actionVerb),
                     onClick = { onScopeSelected(AiScope.CurrentPage) }
                 )
 
@@ -122,11 +124,11 @@ fun AiScopeSelectionDialog(
                 // All Pages option (show page count)
                 ScopeOptionButton(
                     icon = Icons.Default.LibraryBooks,
-                    title = "All Pages",
+                    title = uiText(R.string.label_all_pages),
                     description = if (totalPages == 1)
-                        "Combine all content (1 page)"
+                        uiText(R.string.dialog_combine_all_content_1_page)
                     else
-                        "Combine all content ($totalPages pages)",
+                        uiText(R.string.dialog_combine_all_content_pages, totalPages),
                     onClick = { onScopeSelected(AiScope.AllPages) }
                 )
 
@@ -134,7 +136,7 @@ fun AiScopeSelectionDialog(
 
                 // Cancel link with better touch target
                 Text(
-                    text = "Cancel",
+                    text = uiText(R.string.label_cancel),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.gray,
                     modifier = Modifier

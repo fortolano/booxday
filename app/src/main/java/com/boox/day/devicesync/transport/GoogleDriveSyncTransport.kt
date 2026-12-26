@@ -1,6 +1,8 @@
 package com.boox.day.devicesync.transport
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.devicesync.SyncBatchCodec
 import com.boox.day.devicesync.SyncManifest
@@ -149,7 +151,7 @@ class GoogleDriveSyncTransport(
     }
 
     override suspend fun ensureSyncRoot(expectedSpaceId: String?): SyncRootState = withContext(Dispatchers.IO) {
-        val drive = getDrive() ?: return@withContext SyncRootState.AuthRequired("Sign in to Google Drive again")
+        val drive = getDrive() ?: return@withContext SyncRootState.AuthRequired(uiText(R.string.message_sign_in_to_google_drive_again))
         try {
             if (expectedSpaceId != null) {
                 // Previously synced device: verify cached root wasn't trashed or deleted (AC-9)
@@ -160,7 +162,7 @@ class GoogleDriveSyncTransport(
                     if (state == FolderStatus.TRASHED) {
                         invalidateFolderCache()
                         return@withContext SyncRootState.TrashedOrMissing(
-                            "BooxDay/Sync was moved to Google Drive Trash. Restore it from Trash or start fresh."
+                            uiText(R.string.message_booxday_sync_was_moved_to_google_drive_trash)
                         )
                     }
                     if (state == FolderStatus.ALIVE) {
@@ -198,7 +200,7 @@ class GoogleDriveSyncTransport(
                     folderName = DriveFolderRoles.SYNC_NAME,
                     createIfMissing = false
                 ) ?: return@withContext SyncRootState.TrashedOrMissing(
-                    "BooxDay/Sync folder could not be found in Google Drive."
+                    uiText(R.string.message_booxday_sync_folder_could_not_be_found_in)
                 )
 
                 syncRootFolderId = resolvedSyncRoot
@@ -208,7 +210,7 @@ class GoogleDriveSyncTransport(
 
                 val manifest = readManifestInternal(drive, resolvedSyncRoot)
                     ?: return@withContext SyncRootState.TrashedOrMissing(
-                        "BooxDay/Sync manifest.json is missing."
+                        uiText(R.string.message_booxday_sync_manifest_json_is_missing)
                     )
                 return@withContext SyncRootState.Ready(
                     syncSpaceId = manifest.content.syncSpaceId,
@@ -224,7 +226,7 @@ class GoogleDriveSyncTransport(
                 parentId = null,
                 folderName = DriveFolderRoles.ROOT_NAME,
                 createIfMissing = true
-            ) ?: return@withContext SyncRootState.TrashedOrMissing("Could not create BooxDay folder")
+            ) ?: return@withContext SyncRootState.TrashedOrMissing(uiText(R.string.message_could_not_create_booxday_folder))
 
             // Create sibling Backup/ folder under BooxDay/ (unified D1 layout)
             resolveTaggedFolder(
@@ -241,7 +243,7 @@ class GoogleDriveSyncTransport(
                 parentId = rootId,
                 folderName = DriveFolderRoles.SYNC_NAME,
                 createIfMissing = true
-            ) ?: return@withContext SyncRootState.TrashedOrMissing("Could not create BooxDay/Sync folder")
+            ) ?: return@withContext SyncRootState.TrashedOrMissing(uiText(R.string.message_could_not_create_booxday_sync_folder))
 
             syncRootFolderId = syncId
             saveSyncRootId(syncId)
@@ -256,7 +258,7 @@ class GoogleDriveSyncTransport(
             }
         } catch (e: SyncTransportException.AuthExpired) {
             invalidateCachedDrive()
-            SyncRootState.AuthRequired(e.message ?: "Google Drive sign-in expired")
+            SyncRootState.AuthRequired(e.message ?: uiText(R.string.message_google_drive_sign_in_expired))
         }
     }
 
@@ -568,7 +570,7 @@ class GoogleDriveSyncTransport(
         withContext(Dispatchers.IO) {
             val drive = requireDrive()
             val devOpsFolder = resolveDeviceOpsFolder(drive, deviceId, createIfMissing = true)
-                ?: throw SyncTransportException.ServerError(500, "Failed to resolve device ops folder")
+                ?: throw SyncTransportException.ServerError(500, uiText(R.string.message_failed_to_resolve_device_ops_folder))
             // Idempotent retry: if exact filename already uploaded, reuse its ID
             val existing = listAllInParentByName(drive, devOpsFolder, fileName).firstOrNull()
             if (existing != null) return@withContext OpUpload(existing.id, alreadyExists = true)
@@ -626,7 +628,7 @@ class GoogleDriveSyncTransport(
         val drive = requireDrive()
         val folder = requireBlobsFolder(drive)
         val file = listAllInParentByName(drive, folder, "$sha256.bin").firstOrNull()
-            ?: throw SyncTransportException.ServerError(404, "Blob not found: $sha256")
+            ?: throw SyncTransportException.ServerError(404, uiText(R.string.message_blob_not_found, sha256))
         downloadFile(file.id, destFile)
     }
 
@@ -826,37 +828,37 @@ class GoogleDriveSyncTransport(
     }
 
     private fun requireDrive(): Drive =
-        getDrive() ?: throw SyncTransportException.AuthExpired("Not signed in to Google Drive")
+        getDrive() ?: throw SyncTransportException.AuthExpired(uiText(R.string.message_not_signed_in_to_google_drive))
 
     private suspend fun requireSyncRoot(drive: Drive): String =
         syncRootFolderId ?: resolveTaggedFolder(
             drive, DriveFolderRoles.ROLE_SYNC_ROOT, null, DriveFolderRoles.SYNC_NAME, createIfMissing = false
         )?.also { syncRootFolderId = it }
-            ?: throw SyncTransportException.TrashedRoot("BooxDay/Sync folder not found")
+            ?: throw SyncTransportException.TrashedRoot(uiText(R.string.message_booxday_sync_folder_not_found))
 
     private suspend fun requireDevicesFolder(drive: Drive): String =
         devicesFolderId ?: resolveTaggedFolder(
             drive, DriveFolderRoles.ROLE_SYNC_DEVICES, requireSyncRoot(drive), "devices", createIfMissing = true
         )?.also { devicesFolderId = it }
-            ?: throw SyncTransportException.ServerError(500, "Could not resolve devices folder")
+            ?: throw SyncTransportException.ServerError(500, uiText(R.string.message_could_not_resolve_devices_folder))
 
     private suspend fun requireOpsFolder(drive: Drive): String =
         opsFolderId ?: resolveTaggedFolder(
             drive, DriveFolderRoles.ROLE_SYNC_OPS, requireSyncRoot(drive), "ops", createIfMissing = true
         )?.also { opsFolderId = it }
-            ?: throw SyncTransportException.ServerError(500, "Could not resolve ops folder")
+            ?: throw SyncTransportException.ServerError(500, uiText(R.string.message_could_not_resolve_ops_folder))
 
     private suspend fun requireBlobsFolder(drive: Drive): String =
         blobsFolderId ?: resolveTaggedFolder(
             drive, DriveFolderRoles.ROLE_SYNC_BLOBS, requireSyncRoot(drive), "blobs", createIfMissing = true
         )?.also { blobsFolderId = it }
-            ?: throw SyncTransportException.ServerError(500, "Could not resolve blobs folder")
+            ?: throw SyncTransportException.ServerError(500, uiText(R.string.message_could_not_resolve_blobs_folder))
 
     private suspend fun requireSnapshotsFolder(drive: Drive): String =
         snapshotsFolderId ?: resolveTaggedFolder(
             drive, DriveFolderRoles.ROLE_SYNC_SNAPSHOTS, requireSyncRoot(drive), "snapshots", createIfMissing = true
         )?.also { snapshotsFolderId = it }
-            ?: throw SyncTransportException.ServerError(500, "Could not resolve snapshots folder")
+            ?: throw SyncTransportException.ServerError(500, uiText(R.string.message_could_not_resolve_snapshots_folder))
 
     /** Exponential backoff + jitter for Drive 429, 403 rateLimitExceeded, 5xx, and transient IO errors. */
     private suspend fun <T> withDriveRetry(block: () -> T): T {
@@ -871,18 +873,18 @@ class GoogleDriveSyncTransport(
                 throw SyncTransportException.Offline("Google sign-in is not reachable right now", e)
             } catch (e: UserRecoverableAuthException) {
                 invalidateCachedDrive()
-                throw SyncTransportException.AuthExpired("Google Drive permission required", e)
+                throw SyncTransportException.AuthExpired(uiText(R.string.recovery_drive_permission), e)
             } catch (e: UserRecoverableAuthIOException) {
                 invalidateCachedDrive()
-                throw SyncTransportException.AuthExpired("Google Drive permission required", e)
+                throw SyncTransportException.AuthExpired(uiText(R.string.recovery_drive_permission), e)
             } catch (e: GoogleAuthException) {
                 invalidateCachedDrive()
-                throw SyncTransportException.AuthExpired("Google Drive authentication failed", e)
+                throw SyncTransportException.AuthExpired(uiText(R.string.recovery_drive_auth_failed), e)
             } catch (e: GoogleJsonResponseException) {
                 val code = e.statusCode
                 if (code == 401) {
                     invalidateCachedDrive()
-                    throw SyncTransportException.AuthExpired("Google Drive token expired", e)
+                    throw SyncTransportException.AuthExpired(uiText(R.string.recovery_drive_token_expired), e)
                 }
                 val isRateLimit = code == 429 || (code == 403 && isDriveRateLimitReason(e))
                 val isRetryableServer = code in 500..599

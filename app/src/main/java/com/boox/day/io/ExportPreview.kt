@@ -8,6 +8,9 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.A4_HEIGHT
 import com.boox.day.data.datastore.A4_WIDTH
 import com.boox.day.data.db.DayPageRepository
@@ -88,8 +91,8 @@ internal object ExportPreview {
 
         val strokes = plan.memoPages.sumOf { it.strokes }
         val bytes = ExportSize.pdf(plan.memoPages.size, strokes, plan.memoPages.sumOf { it.pictures }, choices.fitMore)
-        val pages = ExportSize.count(plan.pageCount, "page")
-        val summary = "${if (choices.typedText && plan.pageCount > 1) "About $pages" else pages} · ${ExportSize.label(bytes)}"
+        val pages = context.resources.getQuantityString(R.plurals.export_page_count, plan.pageCount, plan.pageCount)
+        val summary = "${if (choices.typedText && plan.pageCount > 1) uiText(R.string.label_about, pages) else pages} · ${ExportSize.label(bytes)}"
         return View(picture, summary, true)
     }
 
@@ -101,7 +104,7 @@ internal object ExportPreview {
         if (measured.isEmpty()) return nothing(target)
         val first = ExportEngine(context).renderBitmapForPage(measured.first().pageId) ?: return nothing(target)
         val bytes = ExportSize.images(measured.size, measured.sumOf { it.strokes }, measured.sumOf { it.pictures })
-        return View(shrink(first, widthPx), "${ExportSize.count(measured.size, "picture")} · ${ExportSize.label(bytes)}", true)
+        return View(shrink(first, widthPx), "${context.resources.getQuantityString(R.plurals.export_picture_count, measured.size, measured.size)} · ${ExportSize.label(bytes)}", true)
     }
 
     private suspend fun markdown(
@@ -111,10 +114,10 @@ internal object ExportPreview {
         val measured = days.map { engine.measureAllContent(it.date, it.pageIds) }.filter { it.isNotEmpty() }
         if (measured.isEmpty()) return nothing(target)
         val pages = measured.flatten()
-        val notes = ExportSize.count(measured.size, "note")
+        val notes = context.resources.getQuantityString(R.plurals.export_note_count, measured.size, measured.size)
         val summary = if (choices.pageImages) {
             val bytes = ExportSize.images(pages.size, pages.sumOf { it.strokes }, pages.sumOf { it.pictures })
-            "$notes, ${ExportSize.count(pages.size, "picture")} · ${ExportSize.label(bytes)}"
+            "$notes, ${context.resources.getQuantityString(R.plurals.export_picture_count, pages.size, pages.size)} · ${ExportSize.label(bytes)}"
         } else notes
 
         val date = pages.first().date
@@ -154,12 +157,12 @@ internal object ExportPreview {
                 canvas.drawText(it, left + 8f, y, body)
             }
         }
-        section("Schedule", digest.events.map { "- ${it.title}" })
-        section("Tasks", digest.tasks.map { "- [${if (it.completed) "x" else " "}] ${it.title ?: "Handwritten task"}" })
+        section(uiText(R.string.label_schedule_2), digest.events.map { "- ${it.title}" })
+        section(uiText(R.string.label_tasks_2), digest.tasks.map { "- [${if (it.completed) "x" else " "}] ${it.title ?: uiText(R.string.label_handwritten_task)}" })
         val memos = DailyNoteMarkdown.shownPages(digest)
         if (memos.isNotEmpty()) {
             y += 30f
-            canvas.drawText("Memos", left, y, heading)
+            canvas.drawText(uiText(R.string.label_memos_2), left, y, heading)
             y += 10f
             if (page != null) {
                 val width = NOTE_WIDTH - 2 * left
@@ -180,7 +183,7 @@ internal object ExportPreview {
         return picture
     }
 
-    private val NOTE_DATE = java.time.format.DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", java.util.Locale.ENGLISH)
+    private val NOTE_DATE get() = DisplayDates.dateTime("EEEE, MMMM d, yyyy", java.util.Locale.ENGLISH)
 
     /** [source] halved until close, then to [widthPx]: one big step drops thin ink. Recycles [source]. */
     private fun shrink(source: Bitmap, widthPx: Int): Bitmap {
@@ -213,9 +216,8 @@ internal object ExportSize {
         pages * 30 * KB + strokes * 750L + pictures * PICTURE
 
     fun label(bytes: Long): String = when {
-        bytes < 950 * KB -> "about ${maxOf((bytes / (100.0 * KB)).roundToInt(), 1) * 100} KB"
-        else -> "about ${maxOf((bytes.toDouble() / MB).roundToInt(), 1)} MB"
+        bytes < 950 * KB -> uiText(R.string.label_about_kb, maxOf((bytes / (100.0 * KB)).roundToInt(), 1) * 100)
+        else -> uiText(R.string.label_about_mb, maxOf((bytes.toDouble() / MB).roundToInt(), 1))
     }
 
-    fun count(n: Int, thing: String): String = if (n == 1) "1 $thing" else "$n ${thing}s"
 }

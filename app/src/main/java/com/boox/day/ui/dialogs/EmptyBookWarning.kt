@@ -1,6 +1,8 @@
 package com.boox.day.ui.dialogs
 
 import androidx.compose.runtime.Composable
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.Notebook
 
 @Composable
@@ -10,12 +12,12 @@ fun EmptyBookWarningHandler(
     val title = emptyBook.title
     val createdAt = emptyBook.createdAt
     ShowSimpleConfirmationDialog(
-        title = "There is a book without pages!!!",
-        message = "We suggest deleting book \"$title\", it was created at $createdAt. Do you want to do it?",
+        title = uiText(R.string.dialog_there_is_a_book_without_pages),
+        message = uiText(R.string.dialog_we_suggest_deleting_book_it_was_created_at, title, createdAt),
         onConfirm = {
             onDelete(emptyBook.id)
         },
         onCancel = { onDismiss() },
-        confirmButtonText = "Delete Book"
+        confirmButtonText = uiText(R.string.label_delete_book)
     )
 }

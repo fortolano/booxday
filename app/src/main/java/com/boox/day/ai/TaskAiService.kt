@@ -3,6 +3,8 @@ package com.boox.day.ai
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Base64
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.api.ModelConfigProvider
 import com.boox.day.api.ai.AiCapability
@@ -333,15 +335,17 @@ object TaskAiService {
     /**
      * Category for task suggestions to help with work-life balance.
      */
-    enum class SuggestionCategory(val displayName: String, val emoji: String) {
-        WORK("Work", "💼"),
-        PERSONAL("Personal", "🏠"),
-        HEALTH("Health & Wellness", "🏃"),
-        ERRANDS("Errands", "🛒"),
-        SOCIAL("Social", "👥"),
-        LEARNING("Learning", "📚"),
-        FINANCE("Finance", "💰"),
-        OTHER("Other", "📝")
+    enum class SuggestionCategory(private val displayNameRes: Int, val emoji: String) {
+        WORK(R.string.label_work, "💼"),
+        PERSONAL(R.string.label_personal, "🏠"),
+        HEALTH(R.string.label_health_wellness, "🏃"),
+        ERRANDS(R.string.label_errands, "🛒"),
+        SOCIAL(R.string.label_social, "👥"),
+        LEARNING(R.string.label_learning, "📚"),
+        FINANCE(R.string.label_finance, "💰"),
+        OTHER(R.string.label_other, "📝");
+
+        val displayName: String get() = uiText(displayNameRes)
     }
 
     /**
@@ -688,7 +692,7 @@ object TaskAiService {
         onStageChange: (String) -> Unit = {}
     ): VoiceTaskResult {
         if (transcribedText.isBlank()) {
-            return VoiceTaskResult.empty("No speech detected")
+            return VoiceTaskResult.empty(uiText(R.string.message_no_speech_detected))
         }
 
         Log.d(TAG, "parseTranscribedText: '${transcribedText.take(100)}...'")
@@ -700,7 +704,7 @@ object TaskAiService {
         // ─────────────────────────────────────────────────────────────────────
         // STAGE 2: Raw Text → Corrected Text (TextInferenceService)
         // ─────────────────────────────────────────────────────────────────────
-        onStageChange("Understanding what you said...")
+        onStageChange(uiText(R.string.message_understanding_what_you_said))
         Log.d(TAG, "Stage 2: Refining transcript with TextInferenceService...")
 
         val inferenceResult = TextInferenceService.refineText(
@@ -715,7 +719,7 @@ object TaskAiService {
         // ─────────────────────────────────────────────────────────────────────
         // STAGE 3: Corrected Text → Structured Task (GPT models with fallback)
         // ─────────────────────────────────────────────────────────────────────
-        onStageChange("Creating your tasks...")
+        onStageChange(uiText(R.string.message_creating_your_tasks))
         Log.d(TAG, "Stage 3: Parsing corrected text to structured task...")
 
         // Uses 3×3 retry via AiRetryExecutor
@@ -876,10 +880,10 @@ Return ONLY raw JSON (no markdown code blocks):
             // Length only (Oct 2026): AI answers carry the user's tasks and events, and error
             // lines stay in release builds and in crash reports
             Log.e(TAG, "Failed to parse voice task response (${json.length} chars)", e)
-            VoiceTaskResult.empty("Could not understand response")
+            VoiceTaskResult.empty(uiText(R.string.message_could_not_understand_response))
         } catch (e: Exception) {
             Log.e(TAG, "Unexpected error parsing voice task", e)
-            VoiceTaskResult.empty("Processing error")
+            VoiceTaskResult.empty(uiText(R.string.label_processing_error))
         }
     }
 
@@ -967,7 +971,7 @@ Return ONLY raw JSON (no markdown code blocks):
                 appendLine(contextBlock)
             }
             appendLine()
-            appendLine("## Schedule")
+            appendLine(uiText(R.string.label_schedule))
             appendLine(eventsSummary)
             appendLine()
             appendLine("## Request")
@@ -980,7 +984,7 @@ Return ONLY raw JSON (no markdown code blocks):
             if (isWeekend) appendLine("Note: It's a weekend - consider work-life balance.")
         }
 
-        onStageChange("Generating personalized insights...")
+        onStageChange(uiText(R.string.message_generating_personalized_insights))
 
         // Try to get AI-generated insights using 3×3 retry pattern
         val models = getReasoningModels()
@@ -1038,16 +1042,16 @@ OUTPUT FORMAT (JSON only, no markdown):
         if (events.isNotEmpty()) {
             insights.add(DailySummaryInsight(
                 type = "schedule",
-                text = "You have ${events.size} event${if (events.size > 1) "s" else ""} scheduled. " +
-                    "Consider adding tasks to prepare for or follow up on these appointments."
+                text = uiText(R.string.message_you_have_event_scheduled, events.size, if (events.size > 1) "s" else "") +
+                    uiText(R.string.message_consider_adding_tasks_to_prepare_for_or_follow)
             ))
         } else {
             insights.add(DailySummaryInsight(
                 type = "schedule",
                 text = if (isWeekend) {
-                    "Your $dayOfWeek looks open! A good time for rest, hobbies, or catching up on personal projects."
+                    uiText(R.string.message_your_looks_open_a_good_time_for_rest, dayOfWeek)
                 } else {
-                    "Your $dayOfWeek is wide open. Perfect for tackling that project you've been putting off!"
+                    uiText(R.string.message_your_is_wide_open_perfect_for_tackling_that, dayOfWeek)
                 }
             ))
         }
@@ -1055,17 +1059,17 @@ OUTPUT FORMAT (JSON only, no markdown):
         // Actionable suggestion
         insights.add(DailySummaryInsight(
             type = "suggestion",
-            text = "Try using Voice to Task to quickly capture what's on your mind, or Optimize My Day for AI-powered scheduling suggestions."
+            text = uiText(R.string.message_try_using_voice_to_task_to_quickly_capture)
         ))
 
         // Day-specific tip
         val dayTip = when (dayOfWeek) {
-            "Monday" -> "Mondays are great for weekly planning. Set your intentions for the week!"
-            "Tuesday", "Wednesday", "Thursday" -> "Mid-week is ideal for deep work. Block focused time for your priorities."
-            "Friday" -> "End the week strong! Review what you've accomplished and plan for next week."
-            "Saturday" -> "Weekend time! Balance rest with light tasks you've been meaning to get to."
-            "Sunday" -> "Perfect day for weekly review and mental preparation for the week ahead."
-            else -> "Make today count!"
+            "Monday" -> uiText(R.string.message_mondays_are_great_for_weekly_planning_set_your)
+            "Tuesday", "Wednesday", "Thursday" -> uiText(R.string.message_mid_week_is_ideal_for_deep_work_block)
+            "Friday" -> uiText(R.string.message_end_the_week_strong_review_what_you_ve)
+            "Saturday" -> uiText(R.string.message_weekend_time_balance_rest_with_light_tasks_you)
+            "Sunday" -> uiText(R.string.message_perfect_day_for_weekly_review_and_mental_preparation)
+            else -> uiText(R.string.message_make_today_count)
         }
         insights.add(DailySummaryInsight(type = "tip", text = dayTip))
 
@@ -1166,7 +1170,7 @@ OUTPUT FORMAT (JSON only, no markdown):
             appendLine("Be a supportive 'Chief of Staff' - don't criticize, inspire!")
         }
 
-        onStageChange("Generating weekly insights...")
+        onStageChange(uiText(R.string.message_generating_weekly_insights))
 
         val models = getReasoningModels()
         val systemPromptText = """
@@ -1220,28 +1224,28 @@ OUTPUT FORMAT (JSON only):
         if (weeklyEvents.isNotEmpty()) {
             insights.add(WeeklyInsight(
                 type = "overview",
-                text = "Busy Week! You had ${weeklyEvents.size} event${if (weeklyEvents.size > 1) "s" else ""} this week ($weekRange). " +
-                    "Consider adding related tasks next week to prepare for or follow up on your appointments."
+                text = uiText(R.string.message_busy_week_you_had_event_this_week, weeklyEvents.size, if (weeklyEvents.size > 1) "s" else "", weekRange) +
+                    uiText(R.string.message_consider_adding_related_tasks_next_week_to_prepare)
             ))
         } else {
             insights.add(WeeklyInsight(
                 type = "overview",
-                text = "Fresh Start: This week ($weekRange) was untracked. That's okay! " +
-                    "Start fresh next week by capturing tasks as they come to mind."
+                text = uiText(R.string.message_fresh_start_this_week_was_untracked_that_s, weekRange) +
+                    uiText(R.string.message_start_fresh_next_week_by_capturing_tasks_as)
             ))
         }
 
         // Actionable suggestion
         insights.add(WeeklyInsight(
             type = "suggestion",
-            text = "Next Week's Game Plan: Try the 'Optimize My Day' feature each morning for AI-powered scheduling suggestions, " +
-                "or use 'Voice to Task' to quickly capture thoughts throughout the day."
+            text = uiText(R.string.message_next_week_s_game_plan_try_the_optimize) +
+                uiText(R.string.message_or_use_voice_to_task_to_quickly_capture)
         ))
 
         // Encouragement
         insights.add(WeeklyInsight(
             type = "tip",
-            text = "Build the Habit: Even tracking 1-2 tasks daily can reveal powerful insights about your productivity patterns over time. Small steps lead to big gains!"
+            text = uiText(R.string.message_build_the_habit_even_tracking_1_2_tasks)
         ))
 
         return insights
@@ -1289,7 +1293,7 @@ OUTPUT FORMAT (JSON only):
     ): Pair<List<CategoryStats>, String?> {
         if (rawCategories.isNullOrEmpty() || totalTasks <= 0) {
             val warning = if (totalTasks > 0 && rawCategories.isNullOrEmpty()) {
-                "Category breakdown missing from AI response."
+                uiText(R.string.message_category_breakdown_missing_from_ai_response)
             } else null
             return Pair(emptyList(), warning)
         }
@@ -1307,14 +1311,14 @@ OUTPUT FORMAT (JSON only):
 
         val sum = counts.values.sum()
         if (sum == 0) {
-            return Pair(emptyList(), "Category breakdown returned zero counts.")
+            return Pair(emptyList(), uiText(R.string.message_category_breakdown_returned_zero_counts))
         }
 
         var warning: String? = null
         if (sum < totalTasks) {
             val remainder = totalTasks - sum
             counts[SuggestionCategory.OTHER] = (counts[SuggestionCategory.OTHER] ?: 0) + remainder
-            warning = "Category counts below total tasks; assigned remainder to OTHER."
+            warning = uiText(R.string.message_category_counts_below_total_tasks_assigned_remainder_to)
         } else if (sum > totalTasks) {
             val ratio = totalTasks.toFloat() / sum.toFloat()
             val normalized = counts.mapValues { (_, count) ->
@@ -1332,7 +1336,7 @@ OUTPUT FORMAT (JSON only):
             }
             counts.clear()
             counts.putAll(normalized)
-            warning = "Category counts exceeded total tasks; normalized."
+            warning = uiText(R.string.message_category_counts_exceeded_total_tasks_normalized)
         }
 
         val categoryStats = counts.entries
@@ -1409,7 +1413,7 @@ OUTPUT FORMAT (JSON only):
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to parse weekly insights response (${json.length} chars)", e)
-            WeeklyInsightsResult(emptyList(), emptyList(), "Failed to parse weekly insights response.")
+            WeeklyInsightsResult(emptyList(), emptyList(), uiText(R.string.message_failed_to_parse_weekly_insights_response))
         }
     }
 
@@ -1552,7 +1556,7 @@ OUTPUT FORMAT (JSON only):
         }
 
         if (tasksWithoutText.isNotEmpty()) {
-            onStageChange("Detecting handwritten tasks...")
+            onStageChange(uiText(R.string.message_detecting_handwritten_tasks))
 
             val ocrResult = TaskOcrService.getTextForTasks(tasksWithoutText, density)
 
@@ -1646,7 +1650,7 @@ OUTPUT FORMAT (JSON only):
         Log.d(TAG, "Generating Smart Suggestions V3 with ${scoredContext.scoredItems.size} pre-scored items")
         Log.d(TAG, "Feature: ${scoredContext.feature}, Avg score: ${scoredContext.aggregateMetrics.avgFinalScore}")
 
-        onStageChange("Creating personalized suggestions with pre-analysis...")
+        onStageChange(uiText(R.string.message_creating_personalized_suggestions_with_pre_analysis))
 
         // Build the base context section (existing V2 logic)
         val existingContextSection = SuggestionContextBuilder.buildContextPromptSection(
@@ -1693,7 +1697,7 @@ OUTPUT FORMAT (JSON only):
             },
             processResponse = { response, _ ->
                 Log.d(TAG, "V3 suggestions response: ${response.data.take(500)}...")
-                onStageChange("Organizing your suggestions...")
+                onStageChange(uiText(R.string.message_organizing_your_suggestions))
                 // An answer that can't be read goes to the next model (29 Oct 2026: it ended the
                 // feature with "Could not parse suggestions", no other model tried)
                 parseSuggestionsResponse(response.data).takeIf { it.error == null }?.let { parsed ->
@@ -1979,7 +1983,7 @@ OUTPUT FORMAT (JSON only):
                 originalTask = taskText,
                 subtasks = emptyList(),
                 keepOriginal = false,
-                error = "No task text provided"
+                error = uiText(R.string.ai_status_task_text_missing)
             )
         }
 
@@ -2183,7 +2187,7 @@ If the task is already mostly represented by existing tasks, return the smallest
         val dateFormatter = DateTimeFormatter.ofPattern("EEEE, MMMM d")
         val dateString = currentDate.format(dateFormatter)
 
-        onStageChange("Gathering your tasks...")
+        onStageChange(uiText(R.string.message_gathering_your_tasks))
 
         // ═══════════════════════════════════════════════════════════════════════
         // Get text for all tasks via TaskOcrService (same as V2)
@@ -2207,7 +2211,7 @@ If the task is already mostly represented by existing tasks, return the smallest
 
         if (allTasksWithContent.isEmpty()) {
             // INTELLIGENT FALLBACK: Generate insights based on events and preferences
-            onStageChange("No tasks found - analyzing your schedule...")
+            onStageChange(uiText(R.string.message_no_tasks_found_analyzing_your_schedule))
 
             // Synced and tablet events (AiCalendarEvents, Oct 2026: tablet events only before)
             val events = if (context != null) AiCalendarEvents.forDay(context, currentDate) else emptyList()
@@ -2235,7 +2239,7 @@ If the task is already mostly represented by existing tasks, return the smallest
         val handwrittenCount = handwrittenOcrMap.size
         Log.d(TAG, "Daily summary V3: $textCount text + $handwrittenCount handwritten tasks")
 
-        onStageChange("Analyzing ${allTasksWithContent.size} tasks with priority scores...")
+        onStageChange(uiText(R.string.message_analyzing_tasks_with_priority_scores, allTasksWithContent.size))
 
         // Separate completed vs incomplete
         val completedTasks = allTasksWithContent.filter { it.isCompleted }
@@ -2247,7 +2251,7 @@ If the task is already mostly represented by existing tasks, return the smallest
 
         Log.d(TAG, "Generating daily summary V3: ${completedTasks.size} completed, ${incompleteTasks.size} incomplete")
 
-        onStageChange("Generating insights with priority analysis...")
+        onStageChange(uiText(R.string.message_generating_insights_with_priority_analysis))
 
         // Generate AI insights with scored context
         val insights = generateInsightsV3(
@@ -2371,8 +2375,8 @@ If the task is already mostly represented by existing tasks, return the smallest
             is AiRetryExecutor.RetryResult.Failure -> listOf(
                 DailySummaryInsight(
                     type = "productivity",
-                    text = "Completed ${completedTasks.size} of ${totalCount} tasks today " +
-                        "(${(completedTasks.size * 100 / totalCount)}% completion rate)"
+                    text = uiText(R.string.message_completed_of_tasks_today, completedTasks.size, totalCount) +
+                        uiText(R.string.label_completion_rate, (completedTasks.size * 100 / totalCount))
                 )
             )
         }
@@ -2495,13 +2499,13 @@ ${if (eventsSection != null) "Consider how today's schedule may have affected ta
         // Get text for all tasks via TaskOcrService
         val density = context?.resources?.displayMetrics?.density ?: 2.75f
 
-        onStageChange("Reading handwritten tasks...")
+        onStageChange(uiText(R.string.message_reading_handwritten_tasks))
 
         val allTasks = weeklyTasks.values.flatten()
         val ocrResult = TaskOcrService.getTextForTasks(allTasks, density)
         val textMap = ocrResult.results.mapValues { it.value.text }
 
-        onStageChange("Gathering 7 days of tasks...")
+        onStageChange(uiText(R.string.message_gathering_7_days_of_tasks))
 
         // Calculate daily stats
         val dailyStats = mutableListOf<DayStats>()
@@ -2529,7 +2533,7 @@ ${if (eventsSection != null) "Consider how today's schedule may have affected ta
 
         if (totalTasks == 0) {
             // Fallback for no tasks
-            onStageChange("No tasks found - analyzing your week...")
+            onStageChange(uiText(R.string.message_no_tasks_found_analyzing_your_week))
             // Synced and tablet events, day by day (AiCalendarEvents, Oct 2026: tablet events only before)
             val weeklyEvents = if (context != null) {
                 (0..6).flatMap { AiCalendarEvents.forDay(context, startDate.plusDays(it.toLong())) }
@@ -2558,13 +2562,13 @@ ${if (eventsSection != null) "Consider how today's schedule may have affected ta
             )
         }
 
-        onStageChange("Analyzing ${dailyStats.size} days...")
+        onStageChange(uiText(R.string.label_analyzing_days, dailyStats.size))
 
         // Find best and worst days
         val bestDay = dailyStats.filter { it.total > 0 }.maxByOrNull { it.completionRate }
         val worstDay = dailyStats.filter { it.total > 0 }.minByOrNull { it.completionRate }
 
-        onStageChange("Detecting recurring incomplete tasks...")
+        onStageChange(uiText(R.string.message_detecting_recurring_incomplete_tasks))
 
         // Find recurring incomplete tasks
         val incompleteTaskTexts = mutableMapOf<String, MutableSet<String>>()
@@ -2594,7 +2598,7 @@ ${if (eventsSection != null) "Consider how today's schedule may have affected ta
 
         Log.d(TAG, "Weekly summary V3: $totalCompleted/$totalTasks completed, ${recurringIncompleteTasks.size} recurring incomplete")
 
-        onStageChange("Generating insights with Intelligence Engine...")
+        onStageChange(uiText(R.string.message_generating_insights_with_intelligence_engine))
 
         // Generate V3 insights with pre-computed scores
         val insightsResult = generateWeeklyInsightsV3(
@@ -2702,7 +2706,7 @@ ${if (eventsSection != null) "Consider how today's schedule may have affected ta
             is AiRetryExecutor.RetryResult.Failure -> {
                 Log.e(TAG, "Weekly insights V3 generation failed: ${result.message}")
                 WeeklyInsightsResult(
-                    insights = listOf(WeeklyInsight("overview", "Week Complete: You completed $totalCompleted of $totalTasks tasks.")),
+                    insights = listOf(WeeklyInsight("overview", uiText(R.string.message_week_complete_you_completed_of_tasks, totalCompleted, totalTasks))),
                     categories = localCategoryBreakdown
                 )
             }
@@ -2918,7 +2922,7 @@ ${if (totalEvents > 0) "Consider how meeting load correlated with task completio
             TaskSuggestion(
                 text = text,
                 reason = collapseWhitespace(suggestion.reason).ifBlank {
-                    "Suggested from your current context."
+                    uiText(R.string.message_suggested_from_your_current_context)
                 },
                 confidence = suggestion.confidence.coerceIn(0f, 1f),
                 category = normalizeSuggestionCategory(suggestion.category),

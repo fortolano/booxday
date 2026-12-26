@@ -1,5 +1,7 @@
 package com.boox.day.api
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.api.ai.AiConfig
 import com.boox.day.api.ai.AiModel
@@ -38,9 +40,9 @@ object ModelConfigProvider {
     // Free models, for accounts without credit only. No level: they reason as the feature asks.
     // Oct 2026: nvidia/nemotron-3-super-120b-a12b:free was in the writing and planning lists;
     // OpenRouter no longer lists it.
-    private val GEMMA_4_26B_FREE = ModelEntry(id = "google/gemma-4-26b-a4b-it:free", name = "Gemma 4 26B (free)")
-    private val GEMMA_4_31B_FREE = ModelEntry(id = "google/gemma-4-31b-it:free", name = "Gemma 4 31B (free)")
-    private val NEMOTRON_3_NANO_OMNI_FREE = ModelEntry(id = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", name = "Nemotron 3 Nano Omni (free)")
+    private val GEMMA_4_26B_FREE = ModelEntry(id = "google/gemma-4-26b-a4b-it:free", name = uiText(R.string.message_gemma_4_26b_free))
+    private val GEMMA_4_31B_FREE = ModelEntry(id = "google/gemma-4-31b-it:free", name = uiText(R.string.message_gemma_4_31b_free))
+    private val NEMOTRON_3_NANO_OMNI_FREE = ModelEntry(id = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", name = uiText(R.string.message_nemotron_3_nano_omni_free))
 
     /**
      * With credit: paid models only. Free models were the last backups here until Oct 2026, but

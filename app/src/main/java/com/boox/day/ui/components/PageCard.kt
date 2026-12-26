@@ -1,5 +1,7 @@
 package com.boox.day.ui.components
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -92,14 +94,14 @@ fun PageCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconPill(icon = FeatherIcons.Trash, contentDesc = "Delete page") {
+                IconPill(icon = FeatherIcons.Trash, contentDesc = uiText(R.string.label_delete_page_3)) {
                     onDelete()
                 }
-                IconPill(icon = FeatherIcons.Copy, contentDesc = "Duplicate page") {
+                IconPill(icon = FeatherIcons.Copy, contentDesc = uiText(R.string.label_duplicate_page)) {
                     onDuplicate()
                 }
                 IconPill(
-                    icon = FeatherIcons.PlusCircle, contentDesc = "Add page after"
+                    icon = FeatherIcons.PlusCircle, contentDesc = uiText(R.string.planner_add_page_after)
                 ) {
                     onAddAfter()
                 }

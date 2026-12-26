@@ -1,5 +1,7 @@
 package com.boox.day.io
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -27,6 +29,6 @@ object FileShare {
         intent.clipData = ClipData.newRawUri(null, shared.first()).apply {
             shared.drop(1).forEach { addItem(ClipData.Item(it)) }
         }
-        context.startActivity(Intent.createChooser(intent, "Share").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent.createChooser(intent, uiText(R.string.label_share)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }

@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.db.TextAnnotationRepository
@@ -671,9 +672,9 @@ fun TextBoxOverlay(
                                             horizontalArrangement = Arrangement.spacedBy(EInkTheme.SizePicker.buttonSpacing)
                                         ) {
                                             listOf(
-                                                Triple(R.drawable.format_align_left_40px, "left", "Align left"),
-                                                Triple(R.drawable.format_align_center_40px, "center", "Align center"),
-                                                Triple(R.drawable.format_align_right_40px, "right", "Align right")
+                                                Triple(R.drawable.format_align_left_40px, "left", uiText(R.string.label_align_left)),
+                                                Triple(R.drawable.format_align_center_40px, "center", uiText(R.string.label_align_center)),
+                                                Triple(R.drawable.format_align_right_40px, "right", uiText(R.string.label_align_right))
                                             ).forEach { (iconId, align, _) ->
                                                 val isCurrent = selectedTextBox.textAlign == align
                                                 Box(
@@ -732,7 +733,7 @@ fun TextBoxOverlay(
                                 isSelected = false,
                                 onSelect = {
                                     if (pasteTextFromClipboard(context, textBoxState, scope, textAnnotationRepository)) {
-                                        android.widget.Toast.makeText(context, "Text pasted", android.widget.Toast.LENGTH_SHORT).show()
+                                        android.widget.Toast.makeText(context, uiText(R.string.label_text_pasted), android.widget.Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 modifier = Modifier.size(miniButtonSize.dp),
@@ -794,7 +795,7 @@ fun TextBoxOverlay(
                         // Duplicate
                         ToolbarButton(
                             iconId = R.drawable.stack_48px,
-                            contentDescription = "Duplicate",
+                            contentDescription = uiText(R.string.label_duplicate),
                             isSelected = false,
                             onSelect = { duplicateTextBox(controlTower, textBoxState, scope, textAnnotationRepository) },
                             modifier = Modifier.size(miniButtonSize.dp),
@@ -804,7 +805,7 @@ fun TextBoxOverlay(
                         // Edit - enters edit mode with advanced toolbar
                         ToolbarButton(
                             vectorIcon = FeatherIcons.Edit2,
-                            contentDescription = "Edit",
+                            contentDescription = uiText(R.string.label_edit),
                             isSelected = false,
                             onSelect = { textBoxState.startEditing(selectedTextBox) },
                             modifier = Modifier.size(miniButtonSize.dp),
@@ -938,7 +939,7 @@ private fun copyTextToClipboard(
 
     // Store in system clipboard (plain text only)
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-    val clip = ClipData.newPlainText("Text", text)
+    val clip = ClipData.newPlainText(uiText(R.string.label_text), text)
     clipboard.setPrimaryClip(clip)
 
     // Also store in app-local rich text clipboard (text + spans)
@@ -949,7 +950,7 @@ private fun copyTextToClipboard(
     controlTower.clearDrawingClipboard()
 
     // Show feedback to user
-    android.widget.Toast.makeText(context, "Text copied to clipboard", android.widget.Toast.LENGTH_SHORT).show()
+    android.widget.Toast.makeText(context, uiText(R.string.writing_text_copied_to_clipboard), android.widget.Toast.LENGTH_SHORT).show()
 }
 
 /**

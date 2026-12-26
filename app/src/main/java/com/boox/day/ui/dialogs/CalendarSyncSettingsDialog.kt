@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Warning
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.painterResource
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -90,21 +91,21 @@ internal data class SyncFinishedBanner(val failed: Boolean, val title: String, v
  */
 internal fun syncFinishedBanner(results: Collection<SyncResult>, funMessage: String): SyncFinishedBanner {
     if (results.isEmpty()) return SyncFinishedBanner(
-        failed = true, title = "Sync didn't finish", subtext = "No sync result was received. Please try again."
+        failed = true, title = uiText(R.string.dialog_sync_didn_t_finish), subtext = uiText(R.string.dialog_no_sync_result_was_received_please_try_again)
     )
     val problem = results.firstOrNull { it !is SyncResult.Success }
-    if (problem != null) return SyncFinishedBanner(failed = true, title = "Sync didn't finish", subtext = problem.getDisplayMessage())
+    if (problem != null) return SyncFinishedBanner(failed = true, title = uiText(R.string.dialog_sync_didn_t_finish), subtext = problem.getDisplayMessage())
     val successResults = results.filterIsInstance<SyncResult.Success>()
     successResults.firstOrNull { it.hasConflicts }?.let {
-        return SyncFinishedBanner(failed = true, title = "Check your calendar", subtext = it.getDisplayMessage())
+        return SyncFinishedBanner(failed = true, title = uiText(R.string.dialog_check_your_calendar), subtext = it.getDisplayMessage())
     }
     val totalNew = successResults.sumOf { it.newEvents }
     val totalUpdated = successResults.sumOf { it.updatedEvents }
     val subtext = when {
-        totalNew > 0 && totalUpdated > 0 -> "$totalNew new, $totalUpdated updated"
-        totalNew > 0 -> "$totalNew new events"
-        totalUpdated > 0 -> "$totalUpdated events updated"
-        else -> "Events up to date"
+        totalNew > 0 && totalUpdated > 0 -> uiText(R.string.label_new_updated, totalNew, totalUpdated)
+        totalNew > 0 -> uiText(R.string.label_new_events, totalNew)
+        totalUpdated > 0 -> uiText(R.string.label_events_updated, totalUpdated)
+        else -> uiText(R.string.dialog_events_up_to_date)
     }
     return SyncFinishedBanner(failed = false, title = funMessage, subtext = subtext)
 }
@@ -370,7 +371,7 @@ fun CalendarSyncSettingsDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "Close",
+                                    text = uiText(R.string.label_close),
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                     color = EInkTheme.Colors.white
@@ -479,7 +480,7 @@ fun CalendarSyncSettingsDialog(
                         shape = RoundedCornerShape(EInkTheme.Global.cornerRadius)
                     ) {
                         Text(
-                            text = "Close",
+                            text = uiText(R.string.label_close),
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Medium
                         )
@@ -528,7 +529,7 @@ private fun DialogHeader() {
                 modifier = Modifier.size(EInkTheme.Global.iconSize)
             )
             Text(
-                text = "Calendar Sync Settings",
+                text = uiText(R.string.dialog_calendar_sync_settings),
                 fontSize = EInkTheme.PopupOverlay.titleFontSize,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.PopupOverlay.titleColor
@@ -614,7 +615,7 @@ private fun GoogleTabContent(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Loading accounts...",
+                text = uiText(R.string.label_loading_accounts),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray
             )
@@ -640,14 +641,14 @@ private fun GoogleTabContent(
 
     // Google sign-in in progress: plain text (a spinner ghosts on e-ink)
     if (isConnecting) {
-        ConnectingMessage(message = "Connecting your Google account\u2026")
+        ConnectingMessage(message = uiText(R.string.dialog_connecting_your_google_account_u2026))
     }
 
     // Accounts list
     if (accounts.isEmpty()) {
         if (!isConnecting) {
             EmptyStateMessage(
-                message = "No Google accounts connected.\nAdd an account to sync your Google Calendar."
+                message = uiText(R.string.dialog_no_google_accounts_connected_nadd_an_account_to)
             )
         }
     } else {
@@ -690,15 +691,15 @@ private fun GoogleTabContent(
     AddAccountButtons(
         onAddPersonal = { onSignIn(AccountType.GOOGLE_PERSONAL) },
         onAddWorkspace = { onSignIn(AccountType.GOOGLE_WORKSPACE) },
-        personalLabel = if (hasPersonalAccount) "Gmail Connected" else "Add Gmail Account",
-        workspaceLabel = if (hasWorkspaceAccount) "Workspace Connected" else "Add Workspace Account",
+        personalLabel = if (hasPersonalAccount) uiText(R.string.label_gmail_connected) else uiText(R.string.dialog_add_gmail_account),
+        workspaceLabel = if (hasWorkspaceAccount) uiText(R.string.label_workspace_connected) else uiText(R.string.dialog_add_workspace_account),
         personalDescription = when {
-            hasPersonalAccount -> "Account already connected"
-            else -> "Regular Free Gmail Account"
+            hasPersonalAccount -> uiText(R.string.dialog_account_already_connected)
+            else -> uiText(R.string.dialog_regular_free_gmail_account)
         },
         workspaceDescription = when {
-            hasWorkspaceAccount -> "Account already connected"
-            else -> "Google Business Account"
+            hasWorkspaceAccount -> uiText(R.string.dialog_account_already_connected)
+            else -> uiText(R.string.dialog_google_business_account)
         },
         // Off while a sign-in is in progress, so a second tap can't start another one
         personalEnabled = !hasPersonalAccount && !isConnecting,
@@ -735,7 +736,7 @@ private fun OutlookTabContent(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Loading accounts...",
+                text = uiText(R.string.label_loading_accounts),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray
             )
@@ -762,7 +763,7 @@ private fun OutlookTabContent(
     // Accounts list
     if (accounts.isEmpty()) {
         EmptyStateMessage(
-            message = "No Outlook accounts connected.\nAdd an account to sync your Outlook Calendar."
+            message = uiText(R.string.dialog_no_outlook_accounts_connected_nadd_an_account_to)
         )
     } else {
         accounts.forEach { accountWithCalendars ->
@@ -806,15 +807,15 @@ private fun OutlookTabContent(
     AddAccountButtons(
         onAddPersonal = { onSignIn(AccountType.OUTLOOK_PERSONAL) },
         onAddWorkspace = { onSignIn(AccountType.OUTLOOK_WORK_SCHOOL) },
-        personalLabel = if (hasPersonalAccount) "Outlook.com Connected" else "Add Outlook.com Account",
-        workspaceLabel = if (hasWorkspaceAccount) "Work/School Connected" else "Add Work/School Account",
+        personalLabel = if (hasPersonalAccount) uiText(R.string.dialog_outlook_com_connected) else uiText(R.string.dialog_add_outlook_com_account),
+        workspaceLabel = if (hasWorkspaceAccount) uiText(R.string.dialog_work_school_connected) else uiText(R.string.dialog_add_work_school_account),
         personalDescription = when {
-            hasPersonalAccount -> "Account already connected"
-            else -> "Personal Microsoft Account"
+            hasPersonalAccount -> uiText(R.string.dialog_account_already_connected)
+            else -> uiText(R.string.dialog_personal_microsoft_account)
         },
         workspaceDescription = when {
-            hasWorkspaceAccount -> "Account already connected"
-            else -> "Microsoft 365 Business"
+            hasWorkspaceAccount -> uiText(R.string.dialog_account_already_connected)
+            else -> uiText(R.string.dialog_microsoft_365_business)
         },
         personalEnabled = !hasPersonalAccount,
         workspaceEnabled = !hasWorkspaceAccount,
@@ -901,7 +902,7 @@ private fun CalDavTabContent(
     }
 
     if (isLoading && accounts.isEmpty()) {
-        ConnectingMessage(message = "Loading accounts...")
+        ConnectingMessage(message = uiText(R.string.label_loading_accounts))
         return
     }
     error?.let { errorMsg ->
@@ -914,7 +915,7 @@ private fun CalDavTabContent(
             Text(text = errorMsg, fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary)
         }
     }
-    (if (tasksWorking) "Starting Task Sync…" else tasksMessage)?.let { line ->
+    (if (tasksWorking) uiText(R.string.dialog_starting_task_sync) else tasksMessage)?.let { line ->
         Text(text = line, fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
     }
     if (accounts.isEmpty()) {
@@ -1167,10 +1168,10 @@ private fun SyncAllButton(
                 Text(
                     text = when (syncProgress?.phase) {
                         MultiAccountSyncViewModel.SyncPhase.INDEXING ->
-                            "Indexing ${syncProgress.current} of ${syncProgress.total}..."
+                            uiText(R.string.label_indexing_of, syncProgress.current, syncProgress.total)
                         MultiAccountSyncViewModel.SyncPhase.FETCHING ->
-                            "Fetching events..."
-                        null -> "Syncing..."
+                            uiText(R.string.label_fetching_events)
+                        null -> uiText(R.string.label_syncing)
                     },
                     fontSize = EInkTheme.Typography.bodyLarge,
                     fontWeight = FontWeight.Medium
@@ -1184,7 +1185,7 @@ private fun SyncAllButton(
                 )
                 Spacer(modifier = Modifier.width(EInkTheme.Global.spacingSmall))
                 Text(
-                    text = "Done - Close",
+                    text = uiText(R.string.label_done_close),
                     fontSize = EInkTheme.Typography.bodyLarge,
                     fontWeight = FontWeight.Medium
                 )
@@ -1197,7 +1198,7 @@ private fun SyncAllButton(
                 )
                 Spacer(modifier = Modifier.width(EInkTheme.Global.spacingSmall))
                 Text(
-                    text = "Sync All Now",
+                    text = uiText(R.string.dialog_sync_all_now),
                     fontSize = EInkTheme.Typography.bodyLarge,
                     fontWeight = FontWeight.Medium
                 )

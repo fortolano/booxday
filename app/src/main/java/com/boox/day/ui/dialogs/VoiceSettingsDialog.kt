@@ -1,5 +1,7 @@
 package com.boox.day.ui.dialogs
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.disabledButtonLook
 import com.boox.day.ui.permissions.AskState
 import com.boox.day.ui.permissions.rememberPermissionAsk
@@ -101,7 +103,7 @@ fun VoiceSettingsDialog(
                 // Header: title only. Cancel at the bottom is the one way out (Dialog Rulebook Rule 4;
                 // the header X went, 8 Dec 2026, owner's Palma 3 audit)
                 Text(
-                    text = "Voice-to-Text Settings",
+                    text = uiText(R.string.dialog_voice_to_text_settings),
                     fontWeight = FontWeight.Bold,
                     fontSize = EInkTheme.ModernDialog.titleFontSize,
                     color = EInkTheme.ModernDialog.titleColor
@@ -109,7 +111,7 @@ fun VoiceSettingsDialog(
 
                 // Explanatory header
                 Text(
-                    text = "Choose your voice transcription method:",
+                    text = uiText(R.string.dialog_choose_your_voice_transcription_method),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
@@ -117,9 +119,9 @@ fun VoiceSettingsDialog(
                 // Recommendation tip
                 Text(
                     text = if (hasGoogleSearchApp)
-                        "This tablet has Google's speech recognition. It is free and is always used first."
+                        uiText(R.string.dialog_this_tablet_has_google_s_speech_recognition_it)
                     else
-                        "Tip: install the Google Search app for free speech to text.",
+                        uiText(R.string.dialog_tip_install_the_google_search_app_for_free),
                     fontSize = EInkTheme.Typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -128,9 +130,9 @@ fun VoiceSettingsDialog(
                 // Microphone permission (both ways need it)
                 Text(
                     text = when (micAsk.state) {
-                        AskState.GRANTED -> "Microphone: allowed"
-                        AskState.CAN_ASK -> "Microphone: BooxDay asks the first time you speak"
-                        AskState.OPEN_SETTINGS -> "Microphone: off for BooxDay in Android settings. Tap here to open them."
+                        AskState.GRANTED -> uiText(R.string.label_microphone_allowed)
+                        AskState.CAN_ASK -> uiText(R.string.dialog_microphone_booxday_asks_the_first_time_you_speak)
+                        AskState.OPEN_SETTINGS -> uiText(R.string.dialog_microphone_off_for_booxday_in_android_settings_tap)
                     },
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = if (micAsk.state == AskState.OPEN_SETTINGS) FontWeight.Bold else FontWeight.Normal,
@@ -140,11 +142,11 @@ fun VoiceSettingsDialog(
 
                 // Option 1: Google Speech Recognition
                 VoiceOptionCard(
-                    title = "Google Speech Recognition",
+                    title = uiText(R.string.guide_google_speech_recognition),
                     isSelected = selectedMode == VoiceTextMode.AUTO || selectedMode == VoiceTextMode.SPEECH_RECOGNIZER,
                     isAvailable = hasGoogleSearchApp,
-                    statusText = if (hasGoogleSearchApp) "Ready on this tablet" else "Needs the Google Search app",
-                    descriptionText = "Free: no key or OpenRouter credit needed. Google may process the audio on its servers.",
+                    statusText = if (hasGoogleSearchApp) uiText(R.string.dialog_ready_on_this_tablet) else uiText(R.string.dialog_needs_the_google_search_app),
+                    descriptionText = uiText(R.string.dialog_free_no_key_or_openrouter_credit_needed_google),
                     showInstallButton = !hasGoogleSearchApp,
                     onSelect = {
                         if (hasGoogleSearchApp) {
@@ -161,15 +163,15 @@ fun VoiceSettingsDialog(
                 // title said "Gemini 2.5 AI" whatever the AI Models card had)
                 val voiceModel = ModelConfigProvider.modelInUse(AiJob.VOICE)
                 val geminiStatusText = if (hasGoogleSearchApp) {
-                    "Not used while Google Speech is ready, which is free"
+                    uiText(R.string.dialog_not_used_while_google_speech_is_ready_which)
                 } else {
-                    "Runs on your own OpenRouter account"
+                    uiText(R.string.dialog_runs_on_your_own_openrouter_account)
                 }
-                val geminiDescriptionText = "Model: ${voiceModel.name}, " +
-                    (if (voiceModel.isUserChoice) "your choice" else "BooxDay's choice") +
-                    ". Change it in AI Settings → AI Models."
+                val geminiDescriptionText = uiText(R.string.label_model, voiceModel.name) +
+                    (if (voiceModel.isUserChoice) uiText(R.string.label_your_choice_3) else uiText(R.string.dialog_booxday_s_choice_2)) +
+                    uiText(R.string.dialog_change_it_in_ai_settings_ai_models)
                 VoiceOptionCard(
-                    title = "AI on OpenRouter",
+                    title = uiText(R.string.dialog_ai_on_openrouter),
                     isSelected = selectedMode == VoiceTextMode.GEMINI,
                     isAvailable = !hasGoogleSearchApp,
                     statusText = geminiStatusText,
@@ -200,7 +202,7 @@ fun VoiceSettingsDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = uiText(R.string.label_cancel),
                             fontSize = EInkTheme.Typography.button,
                             color = EInkTheme.Button.textColor
                         )
@@ -228,7 +230,7 @@ fun VoiceSettingsDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Save",
+                            text = uiText(R.string.label_save),
                             fontSize = EInkTheme.Typography.button,
                             color = if (canSave) EInkTheme.Button.primaryTextColor
                             else EInkTheme.Button.disabledTextColor
@@ -349,13 +351,13 @@ private fun VoiceOptionCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.Download,
-                            contentDescription = "Install",
+                            contentDescription = uiText(R.string.label_install),
                             modifier = Modifier.size(16.dp),
                             tint = EInkTheme.Colors.primary
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Install",
+                            text = uiText(R.string.label_install),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.primary
                         )

@@ -62,6 +62,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.data.StorageCalculator
 import com.boox.day.data.datastore.GlobalAppSettings
@@ -280,7 +282,7 @@ fun DataBackupDialog(
                     availableBackups = result.backups
                 }
                 is DriveBackupService.ListResult.Error -> {
-                    restoreStatus = "Failed to load backups: ${result.message}"
+                    restoreStatus = uiText(R.string.dialog_failed_to_load_backups, result.message)
                 }
             }
             isLoadingBackups = false
@@ -299,28 +301,28 @@ fun DataBackupDialog(
         }
         coroutineScope.launch {
             isBackupInProgress = true
-            status("Creating backup...")
+            status(uiText(R.string.label_creating_backup))
             // Only to the account on screen: Turn Off Backup or another account meanwhile stops it
             val account = authManager.backupAccountOf(cloud)
 
             when (val exportResult = exportService.createBackup()) {
                 is ExportService.ExportResult.Success -> {
                     try {
-                        status("Uploading to ${cloud.label}...")
+                        status(uiText(R.string.label_uploading_to, cloud.label))
 
                         val stillWanted = { account != null && authManager.backupAccountOf(cloud) == account }
                         when (val uploadResult = serviceFor(cloud).uploadBackup(exportResult.backupFile, stillWanted)) {
                             is DriveBackupService.UploadResult.Success -> {
                                 val now = System.currentTimeMillis()
                                 if (cloud == BackupCloud.GOOGLE_DRIVE) lastBackupTime = now else oneDriveLastBackupTime = now
-                                status("✓ Backup complete: ${uploadResult.fileName}")
+                                status(uiText(R.string.label_backup_complete, uploadResult.fileName))
                                 currentPhase = BackupDialogPhase.Success(
-                                    title = if (exportResult.warnings.isEmpty()) "Backup Complete" else "Backup Complete (with notes)",
-                                    details = listOf("Saved to ${cloud.label}: ${uploadResult.fileName}") + exportResult.warnings
+                                    title = if (exportResult.warnings.isEmpty()) uiText(R.string.label_backup_complete_2) else uiText(R.string.dialog_backup_complete_with_notes),
+                                    details = listOf(uiText(R.string.label_saved_to_2, cloud.label, uploadResult.fileName)) + exportResult.warnings
                                 )
                             }
                             is DriveBackupService.UploadResult.Error -> {
-                                status("Upload failed: ${uploadResult.message}")
+                                status(uiText(R.string.label_upload_failed, uploadResult.message))
                             }
                             // Turned off or another account: the user has left this screen already
                             is DriveBackupService.UploadResult.Stopped -> status(null)
@@ -330,7 +332,7 @@ fun DataBackupDialog(
                     }
                 }
                 is ExportService.ExportResult.Error -> {
-                    status("Backup failed: ${exportResult.message}")
+                    status(uiText(R.string.label_backup_failed, exportResult.message))
                 }
             }
 
@@ -357,7 +359,7 @@ fun DataBackupDialog(
                     authManager.setOneDriveAccount(account)
                     oneDriveAccount = account
                     oneDriveLastBackupTime = authManager.getLastBackupTime(BackupCloud.ONEDRIVE)
-                    oneDriveStatus = "✓ Connected to OneDrive"
+                    oneDriveStatus = uiText(R.string.dialog_connected_to_onedrive)
                     // Like Google Drive: automatic backup starts by itself only when no cloud is
                     // chosen yet and the folder was read and has no backups to restore first; never
                     // on the way to restoring. A list that couldn't be read is said, Auto Backup stays off
@@ -385,11 +387,11 @@ fun DataBackupDialog(
     // Function to handle enabling backup after overwrite confirmation
     fun enableBackupAfterOverwrite() {
         coroutineScope.launch {
-            folderStatus = "Deleting old backups..."
+            folderStatus = uiText(R.string.dialog_deleting_old_backups)
             val deleteResult = driveBackupService.deleteAllBackups()
             if (deleteResult.isSuccess) {
                 val deletedCount = deleteResult.getOrNull() ?: 0
-                folderStatus = "Deleted $deletedCount old backup(s)"
+                folderStatus = uiText(R.string.dialog_deleted_old_backup_s, deletedCount)
 
                 // Enable backup
                 setDestination(BackupCloud.GOOGLE_DRIVE)
@@ -400,14 +402,14 @@ fun DataBackupDialog(
                 // Ensure folder exists
                 when (val folderResult = driveBackupService.ensureBackupFolder()) {
                     is DriveBackupService.FolderResult.Success -> {
-                        folderStatus = "✓ Backup enabled"
+                        folderStatus = uiText(R.string.label_backup_enabled)
                     }
                     is DriveBackupService.FolderResult.Error -> {
-                        folderStatus = "Folder setup failed: ${folderResult.message}"
+                        folderStatus = uiText(R.string.dialog_folder_setup_failed, folderResult.message)
                     }
                 }
             } else {
-                folderStatus = "Failed to delete old backups: ${deleteResult.exceptionOrNull()?.message}"
+                folderStatus = uiText(R.string.dialog_failed_to_delete_old_backups, deleteResult.exceptionOrNull()?.message)
             }
         }
     }
@@ -446,7 +448,7 @@ fun DataBackupDialog(
                 val forRestore = googleSignInForRestore
                 coroutineScope.launch {
                     val lookup = if (!forRestore && backupDestination == null) {
-                        folderStatus = "Checking for existing backups..."
+                        folderStatus = uiText(R.string.dialog_checking_for_existing_backups)
                         driveBackupService.listBackups()
                     } else {
                         null
@@ -458,18 +460,18 @@ fun DataBackupDialog(
                         when (val folderResult = driveBackupService.ensureBackupFolder()) {
                             is DriveBackupService.FolderResult.Success -> {
                                 folderStatus = if (folderResult.wasCreated) {
-                                    "✓ Backup folder created on Google Drive"
+                                    uiText(R.string.dialog_backup_folder_created_on_google_drive)
                                 } else {
-                                    "✓ Connected to backup folder"
+                                    uiText(R.string.dialog_connected_to_backup_folder)
                                 }
                             }
                             is DriveBackupService.FolderResult.Error -> {
-                                folderStatus = "Folder setup failed: ${folderResult.message}"
+                                folderStatus = uiText(R.string.dialog_folder_setup_failed, folderResult.message)
                             }
                         }
                     } else if (backupDestination == BackupCloud.GOOGLE_DRIVE) {
                         // Backup already enabled
-                        folderStatus = "✓ Backup folder ready"
+                        folderStatus = uiText(R.string.dialog_backup_folder_ready)
                     } else {
                         // Backups there to restore first, a list that couldn't be read, or on the
                         // way to restoring: Auto Backup stays off until turned on on Drive's screen
@@ -492,7 +494,7 @@ fun DataBackupDialog(
         if (uri != null) {
             coroutineScope.launch {
                 // Navigate to Processing phase to show user we're working
-                currentPhase = BackupDialogPhase.Processing("Creating backup...")
+                currentPhase = BackupDialogPhase.Processing(uiText(R.string.label_creating_backup))
                 phaseHistory.clear() // Clear history so back button doesn't interfere
 
                 when (val result = localBackupService.saveBackupToUri(uri)) {
@@ -506,12 +508,12 @@ fun DataBackupDialog(
                         storageInfo = StorageCalculator.calculateStorage(context)
                         // Navigate to success with file name + any media/stroke omission warnings (Decision D2)
                         currentPhase = BackupDialogPhase.Success(
-                            title = if (result.warnings.isEmpty()) "Backup Complete" else "Backup Complete (with notes)",
-                            details = listOf("Saved to: ${result.fileName}") + result.warnings
+                            title = if (result.warnings.isEmpty()) uiText(R.string.label_backup_complete_2) else uiText(R.string.dialog_backup_complete_with_notes),
+                            details = listOf(uiText(R.string.label_saved_to_3, result.fileName)) + result.warnings
                         )
                     }
                     is LocalBackupService.SaveResult.Error -> {
-                        currentPhase = BackupDialogPhase.Error("Backup failed: ${result.message}")
+                        currentPhase = BackupDialogPhase.Error(uiText(R.string.label_backup_failed, result.message))
                     }
                 }
             }
@@ -528,25 +530,25 @@ fun DataBackupDialog(
                 // Backup enabled - verify folder and show normal UI
                 val existingFolderId = authManager.getBackupFolderId()
                 if (existingFolderId != null) {
-                    folderStatus = "✓ Backup folder ready"
+                    folderStatus = uiText(R.string.dialog_backup_folder_ready)
                 } else {
-                    folderStatus = "Verifying backup folder..."
+                    folderStatus = uiText(R.string.dialog_verifying_backup_folder)
                     when (val folderResult = driveBackupService.ensureBackupFolder()) {
                         is DriveBackupService.FolderResult.Success -> {
                             folderStatus = if (folderResult.wasCreated) {
-                                "✓ Backup folder created on Google Drive"
+                                uiText(R.string.dialog_backup_folder_created_on_google_drive)
                             } else {
-                                "✓ Connected to existing backup folder"
+                                uiText(R.string.dialog_connected_to_existing_backup_folder)
                             }
                         }
                         is DriveBackupService.FolderResult.Error -> {
-                            folderStatus = "Folder setup failed: ${folderResult.message}"
+                            folderStatus = uiText(R.string.dialog_folder_setup_failed, folderResult.message)
                         }
                     }
                 }
             } else {
                 // Backup not enabled - detect state to determine UI
-                folderStatus = "Checking for existing backups..."
+                folderStatus = uiText(R.string.dialog_checking_for_existing_backups)
                 isDetectingState = true
                 detectedBackupState = backupStateDetector.detectState()
                 isDetectingState = false
@@ -587,19 +589,19 @@ fun DataBackupDialog(
             ) {
                 // Dynamic header title based on phase
                 val headerTitle = when {
-                    selectedTab == DataBackupTab.Maintenance -> "Maintenance"
-                    currentPhase is BackupDialogPhase.IntentSelection -> "Data & Backup"
-                    currentPhase is BackupDialogPhase.BackupDestination -> "Create Backup"
-                    currentPhase is BackupDialogPhase.RestoreSource -> "Restore Backup"
-                    currentPhase is BackupDialogPhase.CloudBackupFlow -> "Cloud Backup"
-                    currentPhase is BackupDialogPhase.CloudRestoreFlow -> "Cloud Restore"
-                    currentPhase is BackupDialogPhase.MicrosoftAccountChoice -> "Microsoft Account"
-                    currentPhase is BackupDialogPhase.LocalBackupFlow -> "Local Backup"
-                    currentPhase is BackupDialogPhase.LocalRestoreFlow -> "Local Restore"
-                    currentPhase is BackupDialogPhase.Processing -> "Processing"
-                    currentPhase is BackupDialogPhase.Success -> "Complete"
-                    currentPhase is BackupDialogPhase.Error -> "Error"
-                    else -> "Data & Backup"
+                    selectedTab == DataBackupTab.Maintenance -> uiText(R.string.label_maintenance)
+                    currentPhase is BackupDialogPhase.IntentSelection -> uiText(R.string.label_data_backup)
+                    currentPhase is BackupDialogPhase.BackupDestination -> uiText(R.string.label_create_backup)
+                    currentPhase is BackupDialogPhase.RestoreSource -> uiText(R.string.label_restore_backup)
+                    currentPhase is BackupDialogPhase.CloudBackupFlow -> uiText(R.string.label_cloud_backup)
+                    currentPhase is BackupDialogPhase.CloudRestoreFlow -> uiText(R.string.label_cloud_restore)
+                    currentPhase is BackupDialogPhase.MicrosoftAccountChoice -> uiText(R.string.label_microsoft_account)
+                    currentPhase is BackupDialogPhase.LocalBackupFlow -> uiText(R.string.label_local_backup_2)
+                    currentPhase is BackupDialogPhase.LocalRestoreFlow -> uiText(R.string.label_local_restore)
+                    currentPhase is BackupDialogPhase.Processing -> uiText(R.string.label_processing_2)
+                    currentPhase is BackupDialogPhase.Success -> uiText(R.string.label_complete)
+                    currentPhase is BackupDialogPhase.Error -> uiText(R.string.label_error_2)
+                    else -> uiText(R.string.label_data_backup)
                 }
 
                 // Header
@@ -616,7 +618,7 @@ fun DataBackupDialog(
                         if (phaseHistory.isNotEmpty() && selectedTab == DataBackupTab.BackupRestore) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
+                                contentDescription = uiText(R.string.label_back),
                                 modifier = Modifier
                                     .size(24.dp)
                                     .noRippleClickable { navigateBack() },
@@ -625,7 +627,7 @@ fun DataBackupDialog(
                         } else {
                             Icon(
                                 imageVector = Icons.Default.CloudSync,
-                                contentDescription = "Data & Backup",
+                                contentDescription = uiText(R.string.label_data_backup),
                                 modifier = Modifier.size(24.dp),
                                 tint = EInkTheme.Colors.primary
                             )
@@ -648,7 +650,7 @@ fun DataBackupDialog(
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
                         Text(
-                            text = "Close",
+                            text = uiText(R.string.label_close),
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Medium
                         )
@@ -665,7 +667,7 @@ fun DataBackupDialog(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     TabButton(
-                        text = "Backup & Restore",
+                        text = uiText(R.string.label_backup_restore),
                         isSelected = selectedTab == DataBackupTab.BackupRestore,
                         onClick = {
                             selectedTab = DataBackupTab.BackupRestore
@@ -674,7 +676,7 @@ fun DataBackupDialog(
                         modifier = Modifier.weight(1f)
                     )
                     TabButton(
-                        text = "Maintenance",
+                        text = uiText(R.string.label_maintenance),
                         isSelected = selectedTab == DataBackupTab.Maintenance,
                         onClick = { selectedTab = DataBackupTab.Maintenance },
                         isDanger = true,
@@ -803,7 +805,7 @@ fun DataBackupDialog(
                                                 // Owner decision 87: downloaded and previewed, then the
                                                 // same "Restore from Backup?" as a device file. Cancel
                                                 // goes back to this list.
-                                                navigateTo(BackupDialogPhase.Processing("Downloading backup from ${cloud.label}..."))
+                                                navigateTo(BackupDialogPhase.Processing(uiText(R.string.dialog_downloading_backup_from, cloud.label)))
                                                 val problem = pendingRestore.offerDownload(
                                                     { serviceFor(cloud).downloadBackupToFile(backup.fileId) },
                                                     { localBackupService.previewBackupFromFile(it) }
@@ -821,7 +823,7 @@ fun DataBackupDialog(
                                 is BackupDialogPhase.LocalRestoreFlow -> {
                                     // These are handled by SAF launchers, show processing state
                                     BackupProgressContent(
-                                        message = if (isLocalSaveInProgress) "Creating backup..." else "Restoring data..."
+                                        message = if (isLocalSaveInProgress) uiText(R.string.label_creating_backup) else uiText(R.string.label_restoring_data)
                                     )
                                 }
 
@@ -910,7 +912,7 @@ fun DataBackupDialog(
                 showBackupFilePicker = false
                 coroutineScope.launch {
                     isLocalRestoreInProgress = true
-                    localRestoreStatus = "Reading backup file..."
+                    localRestoreStatus = uiText(R.string.dialog_reading_backup_file)
 
                     when (val result = localBackupService.previewBackupFromFile(file)) {
                         is LocalBackupService.PreviewResult.Success -> {
@@ -918,8 +920,8 @@ fun DataBackupDialog(
                             localRestoreStatus = null
                         }
                         is LocalBackupService.PreviewResult.Error -> {
-                            localRestoreStatus = "Preview failed: ${result.message}"
-                            currentPhase = BackupDialogPhase.Error("Cannot open backup: ${result.message}")
+                            localRestoreStatus = uiText(R.string.label_preview_failed, result.message)
+                            currentPhase = BackupDialogPhase.Error(uiText(R.string.dialog_cannot_open_backup, result.message))
                         }
                     }
 
@@ -937,7 +939,7 @@ fun DataBackupDialog(
             onConfirm = {
                 coroutineScope.launch {
                     // Navigate to Processing phase to show user we're working
-                    currentPhase = BackupDialogPhase.Processing("Restoring your data...")
+                    currentPhase = BackupDialogPhase.Processing(uiText(R.string.dialog_restoring_your_data))
                     phaseHistory.clear() // Clear history so back button doesn't interfere
 
                     when (val restoreResult = pendingRestore.confirm { localBackupService.restoreBackupFromFile(it) }) {
@@ -946,7 +948,7 @@ fun DataBackupDialog(
                             PostRestore.invalidateCachesAndRestart(context)
                         }
                         is LocalBackupService.RestoreResult.Error -> {
-                            currentPhase = BackupDialogPhase.Error("Restore failed: ${restoreResult.message}")
+                            currentPhase = BackupDialogPhase.Error(uiText(R.string.label_restore_failed, restoreResult.message))
                         }
                         null -> resetToIntent()
                     }
@@ -994,7 +996,7 @@ private fun TabButton(
             if (showWarning) {
                 Icon(
                     imageVector = Icons.Default.Warning,
-                    contentDescription = "Warning",
+                    contentDescription = uiText(R.string.label_warning),
                     tint = textColor,
                     modifier = Modifier.size(16.dp)
                 )
@@ -1039,12 +1041,12 @@ private fun MaintenanceContent(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.warning_40px),
-                        contentDescription = "Warning",
+                        contentDescription = uiText(R.string.label_warning),
                         modifier = Modifier.size(24.dp),
                         tint = EInkTheme.Colors.primary
                     )
                     Text(
-                        text = "Actions in this section can permanently delete your data. Proceed with caution.",
+                        text = uiText(R.string.dialog_actions_in_this_section_can_permanently_delete_your),
                         fontSize = EInkTheme.Preferences.explanationFontSize,
                         color = EInkTheme.Colors.primary
                     )
@@ -1054,8 +1056,8 @@ private fun MaintenanceContent(
             // Clear Synced Data - styled like SettingCard
             if (showClearSyncedOption) {
                 SettingCard(
-                    title = "Clear All Synced Data",
-                    description = "Remove all Google Calendar events that BooxDay has cached locally. Your events on Google Calendar will not be deleted."
+                    title = uiText(R.string.dialog_clear_all_synced_data),
+                    description = uiText(R.string.dialog_remove_all_google_calendar_events_that_booxday_has)
                 ) {
                     Box(
                         modifier = Modifier
@@ -1066,7 +1068,7 @@ private fun MaintenanceContent(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Clear Synced Data",
+                            text = uiText(R.string.dialog_clear_synced_data),
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.black
@@ -1078,8 +1080,8 @@ private fun MaintenanceContent(
             // Wipe All Data - styled like SettingCard but with warning emphasis
             if (onWipeAllData != null) {
                 SettingCard(
-                    title = "Wipe All App Data",
-                    description = "Erase everything BooxDay keeps on this tablet: memos, tasks, events, Boox Notes links, settings and your OpenRouter key. BooxDay then closes. This CANNOT be undone."
+                    title = uiText(R.string.dialog_wipe_all_app_data),
+                    description = uiText(R.string.dialog_erase_everything_booxday_keeps_on_this_tablet_memos)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1088,12 +1090,12 @@ private fun MaintenanceContent(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.warning_40px),
-                            contentDescription = "Warning",
+                            contentDescription = uiText(R.string.label_warning),
                             modifier = Modifier.size(20.dp),
                             tint = EInkTheme.Colors.primary
                         )
                         Text(
-                            text = "WARNING: This cannot be undone!",
+                            text = uiText(R.string.dialog_warning_this_cannot_be_undone),
                             fontSize = EInkTheme.Preferences.subLabelFontSize,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.primary
@@ -1109,7 +1111,7 @@ private fun MaintenanceContent(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Wipe Everything",
+                            text = uiText(R.string.label_wipe_everything),
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.white
@@ -1155,7 +1157,7 @@ private fun WipeAllDataConfirmationDialog(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.warning_40px),
-                    contentDescription = "Warning",
+                    contentDescription = uiText(R.string.label_warning),
                     modifier = Modifier.size(48.dp),
                     tint = EInkTheme.Colors.primary
                 )
@@ -1163,7 +1165,7 @@ private fun WipeAllDataConfirmationDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
                 Text(
-                    text = "PERMANENTLY DELETE ALL DATA?",
+                    text = uiText(R.string.dialog_permanently_delete_all_data),
                     fontSize = EInkTheme.Typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = EInkTheme.Colors.primary,
@@ -1173,13 +1175,13 @@ private fun WipeAllDataConfirmationDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacingLarge))
 
                 Text(
-                    text = "This erases from this tablet:\n" +
-                            "• Memos and handwriting\n" +
-                            "• Tasks and task pages\n" +
-                            "• Events, and the copies of your synced calendars\n" +
-                            "• Boox Notes links and the search index\n" +
-                            "• Settings, AI preferences and your OpenRouter key\n" +
-                            "• Calendar account sign-ins",
+                    text = uiText(R.string.dialog_this_erases_from_this_tablet_n) +
+                            uiText(R.string.dialog_memos_and_handwriting_n) +
+                            uiText(R.string.dialog_tasks_and_task_pages_n) +
+                            uiText(R.string.dialog_events_and_the_copies_of_your_synced_calendars) +
+                            uiText(R.string.dialog_boox_notes_links_and_the_search_index_n) +
+                            uiText(R.string.dialog_settings_ai_preferences_and_your_openrouter_key_n) +
+                            uiText(R.string.dialog_calendar_account_sign_ins),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary,
                     textAlign = TextAlign.Start,
@@ -1190,12 +1192,12 @@ private fun WipeAllDataConfirmationDialog(
 
                 // Oct 2026: say what stays, so nobody believes it is gone
                 Text(
-                    text = "Not erased: your Google, Outlook or iCloud calendars online, " +
-                            (if (com.boox.day.BuildConfig.TASK_SYNC_ENABLED) "your tasks in Google Tasks or on your CalDAV server, " else "") +
-                            "Google Drive and OneDrive backups and " +
-                            "Android's own backup, files saved to Documents or Downloads (exports, backups, " +
-                            "daily notes), and your OpenRouter key in your OpenRouter account " +
-                            "(delete it at openrouter.ai/settings/keys).\n\nBooxDay closes when it's done.",
+                    text = uiText(R.string.dialog_not_erased_your_google_outlook_or_icloud_calendars) +
+                            (if (com.boox.day.BuildConfig.TASK_SYNC_ENABLED) uiText(R.string.dialog_your_tasks_in_google_tasks_or_on_your) else "") +
+                            uiText(R.string.dialog_google_drive_and_onedrive_backups_and) +
+                            uiText(R.string.dialog_android_s_own_backup_files_saved_to_documents) +
+                            uiText(R.string.dialog_daily_notes_and_your_openrouter_key_in_your) +
+                            uiText(R.string.dialog_delete_it_at_openrouter_ai_settings_keys_n),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray,
                     textAlign = TextAlign.Start,
@@ -1205,7 +1207,7 @@ private fun WipeAllDataConfirmationDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacingLarge))
 
                 Text(
-                    text = "This action CANNOT be undone.",
+                    text = uiText(R.string.dialog_this_action_cannot_be_undone),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary,
@@ -1215,7 +1217,7 @@ private fun WipeAllDataConfirmationDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.padding))
 
                 Text(
-                    text = "Type \"delete\" to confirm:",
+                    text = uiText(R.string.dialog_type_delete_to_confirm),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
@@ -1271,7 +1273,7 @@ private fun WipeAllDataConfirmationDialog(
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = uiText(R.string.label_cancel),
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Medium
                         )
@@ -1304,7 +1306,7 @@ private fun WipeAllDataConfirmationDialog(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Wipe All Data",
+                                text = uiText(R.string.dialog_wipe_all_data),
                                 fontSize = EInkTheme.Typography.button,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1344,7 +1346,7 @@ private fun ClearSyncedDataConfirmationDialog(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.warning_40px),
-                    contentDescription = "Warning",
+                    contentDescription = uiText(R.string.label_warning),
                     modifier = Modifier.size(40.dp),
                     tint = EInkTheme.Colors.primary
                 )
@@ -1352,7 +1354,7 @@ private fun ClearSyncedDataConfirmationDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
                 Text(
-                    text = "Clear Synced Calendar Data",
+                    text = uiText(R.string.dialog_clear_synced_calendar_data_2),
                     fontSize = EInkTheme.Typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary,
@@ -1362,8 +1364,8 @@ private fun ClearSyncedDataConfirmationDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacingLarge))
 
                 Text(
-                    text = "This will remove all Google Calendar events that BooxDay has cached locally.\n\n" +
-                            "Your events on Google Calendar will not be deleted.",
+                    text = uiText(R.string.dialog_this_will_remove_all_google_calendar_events_that) +
+                            uiText(R.string.dialog_your_events_on_google_calendar_will_not_be),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary,
                     textAlign = TextAlign.Center
@@ -1372,7 +1374,7 @@ private fun ClearSyncedDataConfirmationDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
                 Text(
-                    text = "You can optionally run a fresh sync right after clearing.",
+                    text = uiText(R.string.dialog_you_can_optionally_run_a_fresh_sync_right),
                     fontSize = EInkTheme.Preferences.explanationFontSize,
                     color = EInkTheme.Colors.darkGray,
                     textAlign = TextAlign.Center
@@ -1393,7 +1395,7 @@ private fun ClearSyncedDataConfirmationDialog(
                         onClick = onDismiss,
                         contentPadding = buttonPadding,
                         modifier = Modifier
-                            .weight(share("Cancel"))
+                            .weight(share(uiText(R.string.label_cancel)))
                             .height(EInkTheme.Button.height),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = EInkTheme.Colors.primary
@@ -1402,7 +1404,7 @@ private fun ClearSyncedDataConfirmationDialog(
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = uiText(R.string.label_cancel),
                             maxLines = 1,
                             softWrap = false,
                             fontSize = EInkTheme.Typography.button,
@@ -1415,7 +1417,7 @@ private fun ClearSyncedDataConfirmationDialog(
                         onClick = onClearOnly,
                         contentPadding = buttonPadding,
                         modifier = Modifier
-                            .weight(share("Clear"))
+                            .weight(share(uiText(R.string.label_clear_2)))
                             .height(EInkTheme.Button.height),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = EInkTheme.Colors.primary
@@ -1424,7 +1426,7 @@ private fun ClearSyncedDataConfirmationDialog(
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
                         Text(
-                            text = "Clear",
+                            text = uiText(R.string.label_clear_2),
                             maxLines = 1,
                             softWrap = false,
                             fontSize = EInkTheme.Typography.button,
@@ -1437,7 +1439,7 @@ private fun ClearSyncedDataConfirmationDialog(
                         onClick = onClearAndResync,
                         contentPadding = buttonPadding,
                         modifier = Modifier
-                            .weight(share("Clear & Sync"))
+                            .weight(share(uiText(R.string.label_clear_sync)))
                             .height(EInkTheme.Button.height),
                         colors = ButtonDefaults.outlinedButtonColors(
                             contentColor = EInkTheme.Colors.white,
@@ -1447,7 +1449,7 @@ private fun ClearSyncedDataConfirmationDialog(
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
                         Text(
-                            text = "Clear & Sync",
+                            text = uiText(R.string.label_clear_sync),
                             maxLines = 1,
                             softWrap = false,
                             fontSize = EInkTheme.Typography.button,
@@ -1480,7 +1482,7 @@ private fun IntentSelectionContent(
     ) {
         // Question prompt
         Text(
-            text = "What would you like to do?",
+            text = uiText(R.string.dialog_what_would_you_like_to_do),
             fontSize = EInkTheme.Typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary,
@@ -1495,8 +1497,8 @@ private fun IntentSelectionContent(
             // Create Backup option
             IntentOptionCard(
                 icon = Icons.Default.Backup,
-                title = "Create Backup",
-                description = "Save your data to keep it safe",
+                title = uiText(R.string.label_create_backup),
+                description = uiText(R.string.dialog_save_your_data_to_keep_it_safe),
                 onClick = onBackupSelected,
                 modifier = Modifier.weight(1f)
             )
@@ -1504,8 +1506,8 @@ private fun IntentSelectionContent(
             // Restore Backup option
             IntentOptionCard(
                 icon = Icons.Default.Restore,
-                title = "Restore Backup",
-                description = "Get your data back from a backup",
+                title = uiText(R.string.label_restore_backup),
+                description = uiText(R.string.dialog_get_your_data_back_from_a_backup),
                 onClick = onRestoreSelected,
                 modifier = Modifier.weight(1f)
             )
@@ -1590,7 +1592,7 @@ private fun StorageSummaryRow(
         horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)
     ) {
         Text(
-            text = "Your Data:",
+            text = uiText(R.string.label_your_data),
             fontSize = EInkTheme.Preferences.subLabelFontSize,
             fontWeight = FontWeight.Medium,
             color = EInkTheme.Colors.primary
@@ -1598,13 +1600,13 @@ private fun StorageSummaryRow(
 
         if (isLoading) {
             Text(
-                text = "Loading...",
+                text = uiText(R.string.label_loading),
                 fontSize = EInkTheme.Preferences.explanationFontSize,
                 color = EInkTheme.Colors.darkGray
             )
         } else if (storageInfo != null) {
             Text(
-                text = "${storageInfo.memoPagesCount} pages, ${storageInfo.strokesCount} strokes, ${storageInfo.tasksCount} tasks, ${storageInfo.eventsCount} events",
+                text = uiText(R.string.dialog_pages_strokes_tasks_events, storageInfo.memoPagesCount, storageInfo.strokesCount, storageInfo.tasksCount, storageInfo.eventsCount),
                 fontSize = EInkTheme.Preferences.explanationFontSize,
                 color = EInkTheme.Colors.gray
             )
@@ -1635,11 +1637,11 @@ private fun CloudCard(info: CloudCardInfo, forRestore: Boolean, onOpen: () -> Un
         icon = Icons.Default.Cloud,
         title = info.cloud.label,
         status = when {
-            !info.isConnected -> (info.signInError ?: "Not connected") + " · Tap to connect"
-            info.isAutoBackupOn && !forRestore -> listOfNotNull(info.address, "Automatic backup on").joinToString(" · ")
-            else -> info.address ?: "Connected"
+            !info.isConnected -> (info.signInError ?: uiText(R.string.label_not_connected)) + uiText(R.string.dialog_tap_to_connect)
+            info.isAutoBackupOn && !forRestore -> listOfNotNull(info.address, uiText(R.string.dialog_automatic_backup_on)).joinToString(" · ")
+            else -> info.address ?: uiText(R.string.label_connected)
         },
-        hint = if (!forRestore && !info.isAutoBackupOn) "Can back up automatically" else null,
+        hint = if (!forRestore && !info.isAutoBackupOn) uiText(R.string.dialog_can_back_up_automatically) else null,
         onClick = if (info.isConnected) onOpen else onConnect
     )
 }
@@ -1662,7 +1664,7 @@ internal fun BackupDestinationContent(
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
         ) {
             Text(
-                text = "Where should the backup go?",
+                text = uiText(R.string.dialog_where_should_the_backup_go),
                 fontSize = EInkTheme.Preferences.cardTitleFontSize,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
@@ -1676,8 +1678,8 @@ internal fun BackupDestinationContent(
             // A file on this tablet
             PlaceRow(
                 icon = Icons.Default.PhoneAndroid,
-                title = "This Tablet",
-                status = "Save a file in Downloads or on an SD card",
+                title = uiText(R.string.label_this_tablet),
+                status = uiText(R.string.dialog_save_a_file_in_downloads_or_on_an),
                 hint = null,
                 onClick = onLocalSelected
             )
@@ -1706,7 +1708,7 @@ internal fun RestoreSourceContent(
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
         ) {
             Text(
-                text = "Where is your backup?",
+                text = uiText(R.string.dialog_where_is_your_backup),
                 fontSize = EInkTheme.Preferences.cardTitleFontSize,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
@@ -1720,8 +1722,8 @@ internal fun RestoreSourceContent(
             // A backup file on this tablet
             PlaceRow(
                 icon = Icons.Default.PhoneAndroid,
-                title = "A File on This Tablet",
-                status = "Pick the backup file",
+                title = uiText(R.string.dialog_a_file_on_this_tablet),
+                status = uiText(R.string.dialog_pick_the_backup_file),
                 hint = null,
                 onClick = onLocalSelected
             )
@@ -1739,7 +1741,7 @@ internal fun RestoreSourceContent(
                     tint = EInkTheme.Colors.primary
                 )
                 Text(
-                    text = "Restoring replaces everything on this tablet. You see what's in the backup before anything changes.",
+                    text = uiText(R.string.dialog_restoring_replaces_everything_on_this_tablet_you_see),
                     fontSize = EInkTheme.Preferences.explanationFontSize,
                     color = EInkTheme.Colors.primary
                 )
@@ -1768,7 +1770,7 @@ internal fun MicrosoftAccountChoiceContent(
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
         ) {
             Text(
-                text = "Which Microsoft account should keep your backups?",
+                text = uiText(R.string.dialog_which_microsoft_account_should_keep_your_backups),
                 fontSize = EInkTheme.Preferences.cardTitleFontSize,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
@@ -1776,13 +1778,13 @@ internal fun MicrosoftAccountChoiceContent(
 
             if (calendarAccounts.isNotEmpty()) {
                 Text(
-                    text = "Already in Calendar Accounts, no password needed:",
+                    text = uiText(R.string.dialog_already_in_calendar_accounts_no_password_needed),
                     fontSize = EInkTheme.Preferences.explanationFontSize,
                     color = EInkTheme.Colors.gray
                 )
                 calendarAccounts.forEach { account ->
                     AccountChoiceButton(
-                        label = "Use ${account.address}",
+                        label = uiText(R.string.label_use_2, account.address),
                         caption = null,
                         filled = true,
                         enabled = !isConnecting,
@@ -1790,22 +1792,22 @@ internal fun MicrosoftAccountChoiceContent(
                     )
                 }
                 Text(
-                    text = "Or sign in with another account:",
+                    text = uiText(R.string.dialog_or_sign_in_with_another_account),
                     fontSize = EInkTheme.Preferences.explanationFontSize,
                     color = EInkTheme.Colors.gray
                 )
             }
 
             AccountChoiceButton(
-                label = "Personal Account",
-                caption = "Outlook.com, Hotmail or Live",
+                label = uiText(R.string.label_personal_account),
+                caption = uiText(R.string.dialog_outlook_com_hotmail_or_live),
                 filled = calendarAccounts.isEmpty(),
                 enabled = !isConnecting,
                 onClick = { onSignIn(AccountType.OUTLOOK_PERSONAL) }
             )
             AccountChoiceButton(
-                label = "Work or School Account",
-                caption = "Microsoft 365 at work or school",
+                label = uiText(R.string.dialog_work_or_school_account),
+                caption = uiText(R.string.dialog_microsoft_365_at_work_or_school),
                 filled = false,
                 enabled = !isConnecting,
                 onClick = { onSignIn(AccountType.OUTLOOK_WORK_SCHOOL) }
@@ -1813,7 +1815,7 @@ internal fun MicrosoftAccountChoiceContent(
 
             if (isConnecting) {
                 Text(
-                    text = "Finish signing in on Microsoft's page...",
+                    text = uiText(R.string.dialog_finish_signing_in_on_microsoft_s_page),
                     fontSize = EInkTheme.Preferences.explanationFontSize,
                     color = EInkTheme.Colors.primary
                 )
@@ -1827,7 +1829,7 @@ internal fun MicrosoftAccountChoiceContent(
             }
 
             Text(
-                text = "BooxDay can see only its own folder in your OneDrive: Apps › BooxDay.",
+                text = uiText(R.string.dialog_booxday_can_see_only_its_own_folder_in),
                 fontSize = EInkTheme.Preferences.explanationFontSize,
                 color = EInkTheme.Colors.gray,
                 modifier = Modifier
@@ -1933,8 +1935,8 @@ private fun PlaceRow(
 @Composable
 private fun WhatsIncludedSection() {
     Text(
-        text = "A backup holds your memos and drawings, tasks, the events and calendars kept on this tablet, " +
-            "notebooks, read handwriting, daily summaries and settings.",
+        text = uiText(R.string.dialog_a_backup_holds_your_memos_and_drawings_tasks) +
+            uiText(R.string.dialog_notebooks_read_handwriting_daily_summaries_and_settings),
         fontSize = EInkTheme.Preferences.explanationFontSize,
         color = EInkTheme.Colors.darkGray
     )
@@ -1986,19 +1988,19 @@ internal fun CloudBackupFlowContent(
                     )
                     Column {
                         Text(
-                            text = "${cloud.label} Backup",
+                            text = uiText(R.string.label_backup, cloud.label),
                             fontSize = EInkTheme.Preferences.cardTitleFontSize,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.primary
                         )
                         Text(
-                            text = "Connected: ${userEmail ?: "Unknown"}",
+                            text = uiText(R.string.label_connected_3, userEmail ?: uiText(R.string.label_unknown)),
                             fontSize = EInkTheme.Preferences.infoLabelFontSize,
                             color = EInkTheme.Colors.gray
                         )
                         if (cloud == BackupCloud.ONEDRIVE) {
                             Text(
-                                text = "Kept in OneDrive › Apps › BooxDay",
+                                text = uiText(R.string.dialog_kept_in_onedrive_apps_booxday),
                                 fontSize = EInkTheme.Preferences.infoLabelFontSize,
                                 color = EInkTheme.Colors.gray
                             )
@@ -2009,7 +2011,7 @@ internal fun CloudBackupFlowContent(
                 // Review, Nov 2026: a button of the standard 44 dp height; the text alone was a
                 // touch target well under the 42 dp minimum
                 EinkSecondaryButton(
-                    text = "Turn Off Backup",
+                    text = uiText(R.string.dialog_turn_off_backup),
                     onClick = onTurnOffBackupClick
                 )
             }
@@ -2027,13 +2029,13 @@ internal fun CloudBackupFlowContent(
             ) {
                 Column {
                     Text(
-                        text = "Auto Backup",
+                        text = uiText(R.string.label_auto_backup),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary
                     )
                     Text(
-                        text = "Automatically backup your data",
+                        text = uiText(R.string.dialog_automatically_backup_your_data),
                         fontSize = EInkTheme.Preferences.infoLabelFontSize,
                         color = EInkTheme.Colors.gray
                     )
@@ -2047,8 +2049,8 @@ internal fun CloudBackupFlowContent(
             // Said before the switch is turned on: one backup cloud at a time (owner decision 85)
             if (otherCloudOn != null && !isAutoBackupOn) {
                 Text(
-                    text = "Auto Backup goes to ${otherCloudOn.label} now. Turning it on here stops that; " +
-                        "the backups on ${otherCloudOn.label} stay there.",
+                    text = uiText(R.string.dialog_auto_backup_goes_to_now_turning_it_on, otherCloudOn.label) +
+                        uiText(R.string.dialog_the_backups_on_stay_there, otherCloudOn.label),
                     fontSize = EInkTheme.Preferences.explanationFontSize,
                     color = EInkTheme.Colors.primary
                 )
@@ -2062,7 +2064,7 @@ internal fun CloudBackupFlowContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Frequency",
+                        text = uiText(R.string.label_frequency),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         color = EInkTheme.Colors.primary
                     )
@@ -2086,7 +2088,7 @@ internal fun CloudBackupFlowContent(
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(
-                                    text = freq,
+                                    text = frequencyLabel(freq),
                                     fontSize = EInkTheme.Preferences.chipFontSize,
                                     color = if (isSelected) EInkTheme.Colors.white else EInkTheme.Colors.primary
                                 )
@@ -2104,7 +2106,7 @@ internal fun CloudBackupFlowContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Last Backup",
+                        text = uiText(R.string.label_last_backup),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         color = EInkTheme.Colors.primary
                     )
@@ -2146,14 +2148,14 @@ internal fun CloudBackupFlowContent(
             ) {
                 if (isBackupInProgress) {
                     Text(
-                        text = "Backing up...",
+                        text = uiText(R.string.label_backing_up),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary
                     )
                 } else {
                     Text(
-                        text = "Backup Now",
+                        text = uiText(R.string.label_backup_now),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.white
@@ -2193,20 +2195,20 @@ internal fun CloudRestoreFlowContent(
             ) {
                 Column {
                     Text(
-                        text = "Backups on ${cloud.label}",
+                        text = uiText(R.string.label_backups_on, cloud.label),
                         fontSize = EInkTheme.Preferences.cardTitleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.Colors.primary
                     )
                     Text(
-                        text = "From: ${userEmail ?: "Unknown"}",
+                        text = uiText(R.string.label_from_4, userEmail ?: uiText(R.string.label_unknown)),
                         fontSize = EInkTheme.Preferences.infoLabelFontSize,
                         color = EInkTheme.Colors.gray
                     )
                 }
                 Icon(
                     imageVector = Icons.Default.Refresh,
-                    contentDescription = "Refresh",
+                    contentDescription = uiText(R.string.label_refresh),
                     modifier = Modifier
                         .size(24.dp)
                         .noRippleClickable(onClick = onRefreshBackups),
@@ -2254,14 +2256,14 @@ internal fun CloudRestoreFlowContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Loading backups...",
+                        text = uiText(R.string.label_loading_backups),
                         fontSize = EInkTheme.Preferences.explanationFontSize,
                         color = EInkTheme.Colors.darkGray
                     )
                 }
             } else if (backups.isEmpty()) {
                 Text(
-                    text = "No backups found on ${cloud.label}.",
+                    text = uiText(R.string.dialog_no_backups_found_on, cloud.label),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.gray,
                     modifier = Modifier.padding(vertical = EInkTheme.Global.paddingMedium)
@@ -2310,12 +2312,12 @@ private fun BackupListItem(
                     color = EInkTheme.Colors.primary
                 )
                 Text(
-                    text = "Created: ${formatBackupTimestamp(backup.createdTime)}",
+                    text = uiText(R.string.label_created_2, formatBackupTimestamp(backup.createdTime)),
                     fontSize = EInkTheme.Preferences.infoLabelFontSize,
                     color = EInkTheme.Colors.gray
                 )
                 Text(
-                    text = "Size: ${formatFileSize(backup.sizeBytes)}",
+                    text = uiText(R.string.label_size_2, formatFileSize(backup.sizeBytes)),
                     fontSize = EInkTheme.Preferences.infoLabelFontSize,
                     color = EInkTheme.Colors.gray
                 )
@@ -2333,7 +2335,7 @@ private fun BackupListItem(
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = "Restore",
+                    text = uiText(R.string.label_restore),
                     fontSize = EInkTheme.Preferences.chipFontSize,
                     fontWeight = FontWeight.Medium,
                     color = if (isRestoreInProgress) EInkTheme.Colors.gray else EInkTheme.Colors.white
@@ -2365,7 +2367,7 @@ internal fun BackupProgressContent(message: String) {
             // Static sync icon instead of animated spinner (e-ink friendly)
             Icon(
                 imageVector = Icons.Default.Sync,
-                contentDescription = "Processing",
+                contentDescription = uiText(R.string.label_processing_2),
                 modifier = Modifier.size(48.dp),
                 tint = EInkTheme.Colors.primary
             )
@@ -2377,7 +2379,7 @@ internal fun BackupProgressContent(message: String) {
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "Please wait...",
+                text = uiText(R.string.label_please_wait),
                 fontSize = EInkTheme.Preferences.explanationFontSize,
                 color = EInkTheme.Colors.gray
             )
@@ -2417,7 +2419,7 @@ private fun BackupSuccessContent(
             ) {
                 Icon(
                     imageVector = Icons.Default.Check,
-                    contentDescription = "Success",
+                    contentDescription = uiText(R.string.label_success),
                     modifier = Modifier.size(32.dp),
                     tint = EInkTheme.Colors.primary
                 )
@@ -2477,7 +2479,7 @@ private fun BackupSuccessContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Close",
+                    text = uiText(R.string.label_close),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.white
@@ -2506,12 +2508,12 @@ private fun BackupErrorContent(
         ) {
             Icon(
                 imageVector = Icons.Default.Warning,
-                contentDescription = "Error",
+                contentDescription = uiText(R.string.label_error_2),
                 modifier = Modifier.size(64.dp),
                 tint = EInkTheme.Colors.primary
             )
             Text(
-                text = "Something went wrong",
+                text = uiText(R.string.dialog_something_went_wrong),
                 fontSize = EInkTheme.Typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
@@ -2538,7 +2540,7 @@ private fun BackupErrorContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Try Again",
+                        text = uiText(R.string.label_try_again),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary
@@ -2554,7 +2556,7 @@ private fun BackupErrorContent(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Go Back",
+                        text = uiText(R.string.label_go_back_2),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.white
@@ -2569,7 +2571,7 @@ private fun BackupErrorContent(
  * Format timestamp for display.
  */
 private fun formatBackupTimestamp(timestamp: Long): String {
-    val sdf = java.text.SimpleDateFormat("MMM d, yyyy 'at' h:mm a", java.util.Locale.getDefault())
+    val sdf = DisplayDates.simple("MMM d, yyyy 'at' h:mm a", java.util.Locale.getDefault())
     return sdf.format(java.util.Date(timestamp))
 }
 

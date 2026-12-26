@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
 import android.net.Uri
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -113,19 +115,19 @@ internal fun SleepTurnOnCard(onCancel: () -> Unit, onSkip: () -> Unit, onPick: (
         verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
     ) {
         Text(
-            text = "Replace your sleep screen?",
+            text = uiText(R.string.planner_replace_your_sleep_screen),
             fontSize = EInkTheme.Typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
         )
         Text(
-            text = "BooxDay's page will replace your BOOX sleep screen. BOOX doesn't let apps read what you " +
-                "have now, so BooxDay can't bring it back by itself.",
+            text = uiText(R.string.planner_booxday_s_page_will_replace_your_boox_sleep) +
+                uiText(R.string.planner_have_now_so_booxday_can_t_bring_it),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
         )
         Text(
-            text = "Pick an image to go back to when you turn this off. If you skip this, BOOX shows its own image.",
+            text = uiText(R.string.planner_pick_an_image_to_go_back_to_when),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
         )
@@ -134,10 +136,10 @@ internal fun SleepTurnOnCard(onCancel: () -> Unit, onSkip: () -> Unit, onPick: (
             horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            EinkSecondaryButton(text = "Cancel", onClick = onCancel)
+            EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel)
             Spacer(Modifier.weight(1f))
-            EinkSecondaryButton(text = "Skip", onClick = onSkip)
-            ActionButton(text = "Pick Image", onClick = onPick)
+            EinkSecondaryButton(text = uiText(R.string.label_skip), onClick = onSkip)
+            ActionButton(text = uiText(R.string.label_pick_image), onClick = onPick)
         }
     }
 }
@@ -147,7 +149,7 @@ internal fun SleepTurnOnCard(onCancel: () -> Unit, onSkip: () -> Unit, onPick: (
 internal fun SleepBackImageRow(image: ImageBitmap?, onPick: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)) {
         Text(
-            text = "When turned off",
+            text = uiText(R.string.planner_when_turned_off),
             fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
@@ -169,12 +171,12 @@ internal fun SleepBackImageRow(image: ImageBitmap?, onPick: () -> Unit) {
                 )
             }
             Text(
-                text = if (image != null) "Your image comes back" else "BOOX's own image comes back",
+                text = if (image != null) uiText(R.string.planner_your_image_comes_back) else uiText(R.string.planner_boox_s_own_image_comes_back),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.primary,
                 modifier = Modifier.weight(1f)
             )
-            EinkSecondaryButton(text = if (image != null) "Change" else "Pick Image", onClick = onPick, width = 130.dp)
+            EinkSecondaryButton(text = if (image != null) uiText(R.string.label_change) else uiText(R.string.label_pick_image), onClick = onPick, width = 130.dp)
         }
     }
 }

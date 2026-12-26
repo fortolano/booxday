@@ -11,6 +11,9 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.core.graphics.createBitmap
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.ai.MemoPageContent
 import com.boox.day.data.datastore.A4_HEIGHT
 import com.boox.day.data.datastore.A4_WIDTH
@@ -34,7 +37,6 @@ import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -310,14 +312,14 @@ class CompactExportEngine(
         val events = digest.events.map { TextRow("${eventTime(it, use24Hour)}  ${it.title.trim()}") }
         val tasks = digest.tasks.map { task ->
             val text = (task.fullText ?: task.title)?.lines()?.firstOrNull { it.isNotBlank() }?.trim()
-            TextRow((if (task.isSubtask) "  " else "") + (text ?: "Handwritten task (not read yet)"), task.completed)
+            TextRow((if (task.isSubtask) "  " else "") + (text ?: uiText(R.string.message_handwritten_task_not_read_yet_2)), task.completed)
         }
         return if (events.isEmpty() && tasks.isEmpty()) null else DayInfoBlock(date, events, tasks, startsSheet)
     }
 
     private fun eventTime(event: DigestEvent, use24Hour: Boolean): String {
-        if (event.allDay) return "All day"
-        val pattern = DateTimeFormatter.ofPattern(if (use24Hour) "H:mm" else "h:mm a", Locale.ENGLISH)
+        if (event.allDay) return uiText(R.string.label_all_day)
+        val pattern = DisplayDates.dateTime(if (use24Hour) "H:mm" else "h:mm a", Locale.ENGLISH)
         return Instant.ofEpochMilli(event.startMs).atZone(ZoneId.systemDefault()).format(pattern)
     }
 
@@ -378,7 +380,7 @@ class CompactExportEngine(
     /** One block as a picture, on the page's background. The caller recycles it. */
     internal suspend fun renderBlock(block: ContentBlock): Bitmap {
         val content = MemoPageContent.load(context, block.page.pageId)
-        val row = pageRepo.getById(block.page.pageId) ?: throw IOException("Page not found")
+        val row = pageRepo.getById(block.page.pageId) ?: throw IOException(uiText(R.string.message_page_not_found))
         val bitmap = createBitmap(block.page.width, (block.bottom - block.top).coerceAtLeast(1))
         try {
             val canvas = Canvas(bitmap)
@@ -521,7 +523,7 @@ class CompactExportEngine(
         canvas: Canvas, pageId: String, x: Float, y: Float, scale: Float, corner: Offset, width: Int, height: Int
     ) {
         val content = MemoPageContent.load(context, pageId)
-        val row = pageRepo.getById(pageId) ?: throw IOException("Page not found")
+        val row = pageRepo.getById(pageId) ?: throw IOException(uiText(R.string.message_page_not_found))
         canvas.save()
         try {
             canvas.translate(x, y)
@@ -556,7 +558,7 @@ class CompactExportEngine(
             color = Color.LTGRAY
             strokeWidth = 0.5f
         }
-        canvas.drawText("BooxDay notes", CONTENTS_SIDE, 78f, title)
+        canvas.drawText(uiText(R.string.label_booxday_notes), CONTENTS_SIDE, 78f, title)
         dates?.let { canvas.drawText(it, CONTENTS_SIDE, 102f, Paint(body).apply { textSize = CONTENTS_SUBTITLE_SIZE }) }
 
         val right = PDF_A4_WIDTH - CONTENTS_SIDE
@@ -571,7 +573,7 @@ class CompactExportEngine(
     }
 
     private fun contentsDate(date: String): String =
-        LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEEE, MMMM d", Locale.ENGLISH))
+        LocalDate.parse(date).format(DisplayDates.dateTime("EEEE, MMMM d", Locale.ENGLISH))
 
     /**
      * Draw date header: ▬▬▬ December 14, 2025 ▬▬▬
@@ -654,7 +656,7 @@ class CompactExportEngine(
             isAntiAlias = true
             textAlign = Paint.Align.RIGHT
         }
-        canvas.drawText("Page $pageNumber of $pageCount", PDF_A4_WIDTH - CONTENTS_SIDE, PDF_A4_HEIGHT - 14f, textPaint)
+        canvas.drawText(uiText(R.string.label_page_of, pageNumber, pageCount), PDF_A4_WIDTH - CONTENTS_SIDE, PDF_A4_HEIGHT - 14f, textPaint)
     }
 
     /**
@@ -663,7 +665,7 @@ class CompactExportEngine(
     private fun formatDateForHeader(dateString: String): String {
         return try {
             val date = LocalDate.parse(dateString)
-            val formatter = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.ENGLISH)
+            val formatter = DisplayDates.dateTime("EEEE, MMMM d, yyyy", Locale.ENGLISH)
             date.format(formatter)
         } catch (e: Exception) {
             log.w("Failed to parse date: $dateString")

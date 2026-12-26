@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Spacer
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.Button
@@ -91,7 +93,7 @@ fun AddCalendarDialog(
                         tint = EInkTheme.ModernDialog.titleColor
                     )
                     Text(
-                        text = "Add Calendar",
+                        text = uiText(R.string.label_add_calendar),
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.ModernDialog.titleColor
@@ -102,7 +104,7 @@ fun AddCalendarDialog(
 
                 // Name input
                 Text(
-                    text = "Name",
+                    text = uiText(R.string.label_name),
                     fontSize = EInkTheme.Typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -121,7 +123,7 @@ fun AddCalendarDialog(
                         .focusRequester(focusRequester),
                     placeholder = {
                         Text(
-                            text = "e.g., Work, Family, Church",
+                            text = uiText(R.string.dialog_e_g_work_family_church),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.gray
                         )
@@ -150,7 +152,7 @@ fun AddCalendarDialog(
                 } else if (name.isNotBlank() && existingNames.any { it.equals(name.trim(), ignoreCase = true) }) {
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "A calendar with this name already exists",
+                        text = uiText(R.string.dialog_a_calendar_with_this_name_already_exists),
                         fontSize = EInkTheme.Typography.labelSmall,
                         color = EInkTheme.Colors.primary
                     )
@@ -160,7 +162,7 @@ fun AddCalendarDialog(
 
                 // Color selection (optional)
                 Text(
-                    text = "Color (optional)",
+                    text = uiText(R.string.label_color_optional),
                     fontSize = EInkTheme.Typography.labelLarge,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -191,7 +193,7 @@ fun AddCalendarDialog(
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = uiText(R.string.label_cancel),
                             fontSize = EInkTheme.Typography.bodyMedium
                         )
                     }
@@ -202,9 +204,9 @@ fun AddCalendarDialog(
                         onClick = {
                             val trimmedName = name.trim()
                             if (trimmedName.isBlank()) {
-                                errorMessage = "Please enter a name"
+                                errorMessage = uiText(R.string.dialog_please_enter_a_name)
                             } else if (existingNames.any { it.equals(trimmedName, ignoreCase = true) }) {
-                                errorMessage = "A calendar with this name already exists"
+                                errorMessage = uiText(R.string.dialog_a_calendar_with_this_name_already_exists)
                             } else {
                                 onAdd(trimmedName, selectedColor)
                             }
@@ -222,7 +224,7 @@ fun AddCalendarDialog(
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
                         Text(
-                            text = "Add",
+                            text = uiText(R.string.label_add_3),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = FontWeight.Medium
                         )
@@ -243,14 +245,14 @@ private fun ColorSelector(
 ) {
     // Predefined calendar colors (grayscale-friendly with good contrast)
     val colors = listOf(
-        null to "None",           // No color
-        "#000000" to "Black",
-        "#666666" to "Gray",
-        "#FF5722" to "Orange",
-        "#4CAF50" to "Green",
-        "#2196F3" to "Blue",
-        "#9C27B0" to "Purple",
-        "#F44336" to "Red"
+        null to uiText(R.string.label_none),           // No color
+        "#000000" to uiText(R.string.label_black),
+        "#666666" to uiText(R.string.label_gray),
+        "#FF5722" to uiText(R.string.label_orange),
+        "#4CAF50" to uiText(R.string.label_green),
+        "#2196F3" to uiText(R.string.label_blue),
+        "#9C27B0" to uiText(R.string.label_purple),
+        "#F44336" to uiText(R.string.label_red)
     )
 
     Row(
@@ -296,7 +298,7 @@ private fun ColorOption(
             if (isSelected) {
                 Icon(
                     imageVector = Icons.Default.Check,
-                    contentDescription = "Selected",
+                    contentDescription = uiText(R.string.label_selected_3),
                     modifier = Modifier.size(18.dp),
                     tint = if (colorHex == "#000000" || colorHex == "#666666")
                         Color.White else EInkTheme.Colors.primary

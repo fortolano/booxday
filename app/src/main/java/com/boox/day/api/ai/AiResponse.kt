@@ -1,5 +1,8 @@
 package com.boox.day.api.ai
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
+
 /**
  * Token usage statistics from the API response.
  */
@@ -55,25 +58,25 @@ sealed class AiResponse<out T> {
 
         /** API returned success but no content in response */
         data class NoContent(
-            override val message: String = "No content in response"
+            override val message: String = uiText(R.string.message_no_content_in_response)
         ) : Error()
 
         /** AI services temporarily unavailable (no API key, server unreachable) */
         data class ServiceUnavailable(
-            override val message: String = "Our AI hamsters are taking a power nap! 🐹💤 We'll have them back shortly. Please check your internet connection or try again in a few minutes."
+            override val message: String = uiText(R.string.message_our_ai_hamsters_are_taking_a_power_nap)
         ) : Error() {
             companion object {
                 /** Friendly messages for different scenarios */
                 fun noApiKey() = ServiceUnavailable(
-                    "Our AI hamsters are taking a power nap! 🐹💤 " +
-                    "We couldn't connect to our AI services. " +
-                    "Please check your internet connection or try again in a few minutes."
+                    uiText(R.string.message_our_ai_hamsters_are_taking_a_power_nap_2) +
+                    uiText(R.string.message_we_couldn_t_connect_to_our_ai_services) +
+                    uiText(R.string.message_please_check_your_internet_connection_or_try_again)
                 )
 
                 fun serverUnreachable() = ServiceUnavailable(
-                    "The AI hamsters can't find their way home! 🐹🏠 " +
-                    "Our servers seem to be having a moment. " +
-                    "Please try again shortly - they usually wake up fast!"
+                    uiText(R.string.message_the_ai_hamsters_can_t_find_their_way) +
+                    uiText(R.string.message_our_servers_seem_to_be_having_a_moment) +
+                    uiText(R.string.message_please_try_again_shortly_they_usually_wake_up)
                 )
             }
         }
@@ -82,12 +85,12 @@ sealed class AiResponse<out T> {
 
         /** No OpenRouter key saved: AI features need the user's own key */
         data class NoApiKey(
-            override val message: String = "Add your OpenRouter key in AI Settings to use AI features."
+            override val message: String = uiText(R.string.message_add_your_openrouter_key_in_ai_settings_to)
         ) : Error()
 
         /** OpenRouter did not accept the saved key (HTTP 401) */
         data class KeyRejected(
-            override val message: String = "OpenRouter did not accept your key. Check it in AI Settings."
+            override val message: String = uiText(R.string.message_openrouter_did_not_accept_your_key_check_it)
         ) : Error()
 
         /**
@@ -105,8 +108,7 @@ sealed class AiResponse<out T> {
                 get() = limitSource != IN_FLIGHT_BUDGET && reason != WEIGHT_EXCEEDS_BUDGET
 
             companion object {
-                const val NO_CREDIT_MESSAGE =
-                    "Your OpenRouter account is out of credit. Add credit at openrouter.ai/settings/credits, then try again."
+                val NO_CREDIT_MESSAGE: String get() = uiText(R.string.message_your_openrouter_account_is_out_of_credit_add)
                 private const val IN_FLIGHT_BUDGET = "openrouter_in_flight_budget"
                 private const val KEY_LIMIT = "openrouter_key_limit"
                 private const val WEIGHT_EXCEEDS_BUDGET = "weight_exceeds_budget"
@@ -114,11 +116,11 @@ sealed class AiResponse<out T> {
                 fun from(limitSource: String?, reason: String?) = OutOfCredit(
                     message = when {
                         limitSource == IN_FLIGHT_BUDGET ->
-                            "Too many paid AI requests are running for your OpenRouter credit. Try again in a moment."
+                            uiText(R.string.message_too_many_paid_ai_requests_are_running_for)
                         reason == WEIGHT_EXCEEDS_BUDGET ->
-                            "This request is too big for your OpenRouter credit. Lower Max output tokens in AI Settings, or add credit."
+                            uiText(R.string.message_this_request_is_too_big_for_your_openrouter)
                         limitSource == KEY_LIMIT ->
-                            "This OpenRouter key has reached its spending limit. Raise it at openrouter.ai/settings/keys, then try again."
+                            uiText(R.string.message_this_openrouter_key_has_reached_its_spending_limit)
                         else -> NO_CREDIT_MESSAGE
                     },
                     limitSource = limitSource,

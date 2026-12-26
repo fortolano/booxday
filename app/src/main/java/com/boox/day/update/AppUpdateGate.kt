@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -165,7 +167,7 @@ object AppUpdateGate {
                 is AppUpdateChecker.Result.Available -> State.Available(result.info)
                 AppUpdateChecker.Result.UpToDate -> State.UpToDate
                 is AppUpdateChecker.Result.Failed ->
-                    State.Failed(null, "Couldn't reach the update server. Check the Wi-Fi connection and try again.")
+                    State.Failed(null, uiText(R.string.message_couldn_t_reach_the_update_server_check_the))
             }
         }
     }
@@ -237,7 +239,7 @@ object AppUpdateGate {
                 .commit()
         }
         if (!AppUpdateInstaller.install(app, apk)) {
-            state = State.Failed(info, "The update couldn't be installed. Try again, or download it from the website.")
+            state = State.Failed(info, uiText(R.string.message_the_update_couldn_t_be_installed_try_again))
         }
     }
 
@@ -273,7 +275,7 @@ object AppUpdateGate {
             }
             if (notes.isEmpty()) {
                 SnackState.globalSnackFlow.tryEmit(
-                    SnackConf(text = "BooxDay was updated to ${BuildConfig.VERSION_NAME}.", duration = SnackConf.DURATION_STANDARD)
+                    SnackConf(text = uiText(R.string.message_booxday_was_updated_to, BuildConfig.VERSION_NAME), duration = SnackConf.DURATION_STANDARD)
                 )
                 return@launch
             }
@@ -305,12 +307,12 @@ object AppUpdateGate {
         val app = context.applicationContext
         val file = File(app.getExternalFilesDir(null), "update-test.apk")
         if (!file.exists()) {
-            state = State.Failed(null, "No test APK. Push one to ${file.path}")
+            state = State.Failed(null, uiText(R.string.message_no_test_apk_push_one_to, file.path))
             return
         }
         if (!AppUpdateInstaller.canInstall(app)) {
             AppUpdateInstaller.openInstallPermission(app)
-            state = State.Failed(null, "Allow installs from BooxDay, then tap the debug button again.")
+            state = State.Failed(null, uiText(R.string.message_allow_installs_from_booxday_then_tap_the_debug))
             return
         }
         job?.cancel()

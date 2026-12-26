@@ -1,5 +1,7 @@
 package com.boox.day.data.model
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import kotlinx.serialization.Serializable
 
 /**
@@ -115,7 +117,7 @@ data class ParsedEventData(
                 !titleLower.contains(attendee.lowercase())
             }
             if (attendeesNotInTitle.isNotEmpty()) {
-                parts.add("With: ${attendeesNotInTitle.joinToString(", ")}")
+                parts.add(uiText(R.string.label_with, attendeesNotInTitle.joinToString(", ")))
             }
         }
 
@@ -137,7 +139,7 @@ data class ParsedEventData(
         /**
          * Create an empty/failed result for error cases.
          */
-        fun empty(originalIntent: String = "Could not understand") = ParsedEventData(
+        fun empty(originalIntent: String = uiText(R.string.message_could_not_understand)) = ParsedEventData(
             title = "",
             confidence = 0f,
             originalIntent = originalIntent

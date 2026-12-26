@@ -10,6 +10,8 @@ import android.os.MemoryFile
 import android.os.Parcel
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.data.db.Stroke
 import kotlinx.coroutines.CancellationException
@@ -179,7 +181,7 @@ internal object BooxHandwritingReader {
                 return null
             }
         }
-        return withTimeoutOrNull(CONNECT_MS) { connected.await() } ?: if (absent) null else throw NoAnswer("BOOX handwriting service didn't connect")
+        return withTimeoutOrNull(CONNECT_MS) { connected.await() } ?: if (absent) null else throw NoAnswer(uiText(R.string.message_boox_handwriting_service_didn_t_connect))
     }
 
     /** Sets the service's recognizer to [language]; false when BOOX can't read it */
@@ -261,7 +263,7 @@ internal object BooxHandwritingReader {
         }
         return try {
             val result = withTimeoutOrNull(ANSWER_MS) { answer.await() }
-                ?: throw NoAnswer("BOOX handwriting service didn't answer in ${ANSWER_MS / 1000} s")
+                ?: throw NoAnswer(uiText(R.string.message_boox_handwriting_service_didn_t_answer_in_s, ANSWER_MS / 1000))
             deliveredToCaller.set(true)
             result
         } finally {

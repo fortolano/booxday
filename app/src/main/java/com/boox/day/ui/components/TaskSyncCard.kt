@@ -31,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.dialogs.ActionButton
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
@@ -105,7 +107,7 @@ internal fun TaskSyncCardContent(state: TaskSyncCardState, actions: TaskSyncCard
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = state.chosen?.let { "Sync with ${it.service}" } ?: "Sync tasks",
+                text = state.chosen?.let { uiText(R.string.label_sync_with, it.service) } ?: uiText(R.string.label_sync_tasks),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
@@ -114,9 +116,9 @@ internal fun TaskSyncCardContent(state: TaskSyncCardState, actions: TaskSyncCard
         }
 
         if (!state.on) {
-            state.cantTurnOn?.let { Section("Before you can turn it on") { Note(it) } }
+            state.cantTurnOn?.let { Section(uiText(R.string.planner_before_you_can_turn_it_on)) { Note(it) } }
             if (state.cantTurnOn == null && state.choices.size > 1) {
-                Section("Sync with") {
+                Section(uiText(R.string.label_sync_with_2)) {
                     Column {
                         for (choice in state.choices) {
                             RadioOption(label = choice.label, isSelected = choice.key == state.chosen?.key, onClick = { actions.choose(choice.key) })
@@ -125,12 +127,12 @@ internal fun TaskSyncCardContent(state: TaskSyncCardState, actions: TaskSyncCard
                     state.notListed?.let { Note(it) }
                 }
             }
-            state.status?.let { status -> Section("Sync status") { Note(status) } }
-            val service = state.chosen?.service ?: "your task service"
-            Section("When you turn it on") {
+            state.status?.let { status -> Section(uiText(R.string.label_sync_status_2)) { Note(status) } }
+            val service = state.chosen?.service ?: uiText(R.string.planner_your_task_service)
+            Section(uiText(R.string.planner_when_you_turn_it_on)) {
                 Note(
-                    "Your unfinished tasks from today on go to $service, and its unfinished tasks " +
-                        "come to their days here. Ticked tasks and older days stay on the tablet."
+                    uiText(R.string.planner_your_unfinished_tasks_from_today_on_go_to, service) +
+                        uiText(R.string.planner_come_to_their_days_here_ticked_tasks_and)
                 )
             }
             return@Column
@@ -138,64 +140,64 @@ internal fun TaskSyncCardContent(state: TaskSyncCardState, actions: TaskSyncCard
 
         // Each part in its own section, what needs the user first
         val chosen = state.chosen
-        val name = chosen?.shortName ?: "the service"
+        val name = chosen?.shortName ?: uiText(R.string.label_the_service)
         val noList = state.lists.isNotEmpty() && state.lists.none { it.ticked }
         val needsYou = state.needsReconnect || state.accountGone || state.deletesWaiting > 0 || state.fullDays.isNotEmpty() || noList
         if (needsYou) {
-            Section("Needs your attention") {
-                if (noList) Attention("Tick at least one list below: until then nothing syncs.") {}
+            Section(uiText(R.string.planner_needs_your_attention)) {
+                if (noList) Attention(uiText(R.string.planner_tick_at_least_one_list_below_until_then)) {}
                 if (state.accountGone) {
                     Attention(
-                        "The account Task Sync uses (${chosen?.label.orEmpty()}) isn't connected any more. " +
-                            "Connect it again in Calendar Accounts, or turn Task Sync off to choose another."
+                        uiText(R.string.planner_the_account_task_sync_uses_isn_t_connected, chosen?.label.orEmpty()) +
+                            uiText(R.string.planner_connect_it_again_in_calendar_accounts_or_turn)
                     ) {}
                 } else if (state.needsReconnect && chosen?.isGoogle != false) {
-                    Attention("Google needs you to sign in again before tasks can sync.") {
-                        ActionButton(text = "Reconnect", onClick = actions.reconnect)
+                    Attention(uiText(R.string.planner_google_needs_you_to_sign_in_again_before)) {
+                        ActionButton(text = uiText(R.string.label_reconnect), onClick = actions.reconnect)
                     }
                 } else if (state.needsReconnect && chosen?.isMicrosoft == true) {
-                    Attention("Microsoft needs you to sign in again before tasks can sync.") {
-                        ActionButton(text = "Reconnect", onClick = actions.reconnect)
+                    Attention(uiText(R.string.planner_microsoft_needs_you_to_sign_in_again_before)) {
+                        ActionButton(text = uiText(R.string.label_reconnect), onClick = actions.reconnect)
                     }
                 } else if (state.needsReconnect) {
                     // The password is the calendar account's: fixed once there, for both
-                    Attention("$name refused the password. Sign in again in Settings → Calendar Accounts.") {}
+                    Attention(uiText(R.string.message_refused_the_password_sign_in_again_in_settings_2, name)) {}
                 }
                 if (state.deletesWaiting > 0) {
                     Attention(
-                        "${state.deletesWaiting} tasks you cleared on the tablet would be deleted in ${chosen?.service ?: name}. " +
-                            "Sync waits until you choose."
+                        uiText(R.string.planner_tasks_you_cleared_on_the_tablet_would_be, state.deletesWaiting, chosen?.service ?: name) +
+                            uiText(R.string.planner_sync_waits_until_you_choose)
                     ) {
                         val where = when {
-                            chosen?.isGoogle != false -> "in Google"
-                            chosen?.isMicrosoft == true -> "in To Do"
-                            else -> "on Server"
+                            chosen?.isGoogle != false -> uiText(R.string.label_in_google)
+                            chosen?.isMicrosoft == true -> uiText(R.string.planner_in_to_do)
+                            else -> uiText(R.string.label_on_server)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
-                            EinkSecondaryButton(text = "Keep $where", onClick = actions.keepInService, width = 180.dp)
-                            ActionButton(text = "Delete $where", onClick = actions.deleteInService, modifier = Modifier.width(180.dp))
+                            EinkSecondaryButton(text = uiText(R.string.label_keep_2, where), onClick = actions.keepInService, width = 180.dp)
+                            ActionButton(text = uiText(R.string.label_delete_3, where), onClick = actions.deleteInService, modifier = Modifier.width(180.dp))
                         }
                     }
                 }
                 for (day in state.fullDays) {
-                    Attention("A task from $name is waiting: $day is full (10 pages). It comes once a row is free.") {}
+                    Attention(uiText(R.string.planner_a_task_from_is_waiting_is_full_10, name, day)) {}
                 }
             }
         }
 
-        Section("Synced with") {
+        Section(uiText(R.string.label_synced_with)) {
             Text(chosen?.label.orEmpty(), fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary)
             Note(
                 when {
-                    chosen?.isGoogle != false -> "Words, ticked, due date and subtasks."
+                    chosen?.isGoogle != false -> uiText(R.string.planner_words_ticked_due_date_and_subtasks)
                     // Owner decisions 79-81: subtasks as steps, priority A as the star
-                    chosen?.isMicrosoft == true -> "Words, ticked, due date, reminder, priority A as a star, and subtasks as steps."
-                    else -> "Words, ticked, due date, reminder, priority and subtasks."
+                    chosen?.isMicrosoft == true -> uiText(R.string.planner_words_ticked_due_date_reminder_priority_a_as)
+                    else -> uiText(R.string.planner_words_ticked_due_date_reminder_priority_and_subtasks)
                 }
             )
         }
 
-        Section("Lists to sync") {
+        Section(uiText(R.string.planner_lists_to_sync)) {
             // Two columns: people keep many lists (the owner has 8), in Google's own order
             Column {
                 for (pair in state.lists.chunked(2)) {
@@ -207,12 +209,12 @@ internal fun TaskSyncCardContent(state: TaskSyncCardState, actions: TaskSyncCard
             }
         }
 
-        Section("New tasks go to") {
-            Note("Tasks you write in BooxDay. Tasks from $name stay in their own list.")
+        Section(uiText(R.string.planner_new_tasks_go_to)) {
+            Note(uiText(R.string.planner_tasks_you_write_in_booxday_tasks_from_stay, name))
             NewTasksToPicker(state, actions)
         }
 
-        Section("Sync status") {
+        Section(uiText(R.string.label_sync_status_2)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -224,15 +226,15 @@ internal fun TaskSyncCardContent(state: TaskSyncCardState, actions: TaskSyncCard
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary
                 )
-                EinkSecondaryButton(text = "Sync Now", onClick = actions.syncNow, width = 120.dp)
+                EinkSecondaryButton(text = uiText(R.string.label_sync_now_2), onClick = actions.syncNow, width = 120.dp)
             }
         }
 
         if (state.keptChangedHere > 0) {
-            Section("Kept on the tablet") {
+            Section(uiText(R.string.planner_kept_on_the_tablet)) {
                 Note(
-                    if (state.keptChangedHere == 1) "1 task deleted in $name stays on the tablet only, because you changed it here."
-                    else "${state.keptChangedHere} tasks deleted in $name stay on the tablet only, because you changed them here."
+                    if (state.keptChangedHere == 1) uiText(R.string.planner_1_task_deleted_in_stays_on_the_tablet, name)
+                    else uiText(R.string.planner_tasks_deleted_in_stay_on_the_tablet_only, state.keptChangedHere, name)
                 )
             }
         }
@@ -300,7 +302,7 @@ private fun NewTasksToPicker(state: TaskSyncCardState, actions: TaskSyncCardActi
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = chosen?.title ?: "Choose a list",
+                text = chosen?.title ?: uiText(R.string.planner_choose_a_list),
                 modifier = Modifier.weight(1f),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
@@ -308,7 +310,7 @@ private fun NewTasksToPicker(state: TaskSyncCardState, actions: TaskSyncCardActi
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Icon(Icons.Default.ArrowDropDown, contentDescription = "Choose", tint = EInkTheme.Colors.primary)
+            Icon(Icons.Default.ArrowDropDown, contentDescription = uiText(R.string.label_choose), tint = EInkTheme.Colors.primary)
         }
         DropdownMenu(
             expanded = open,

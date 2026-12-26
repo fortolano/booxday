@@ -3,6 +3,8 @@ package com.boox.day.ui.dialogs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -31,7 +33,6 @@ import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.theme.EInkTheme
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -82,14 +83,14 @@ fun ConflictResolutionDialog(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.warning_40px),
-                        contentDescription = "Warning",
+                        contentDescription = uiText(R.string.label_warning),
                         modifier = Modifier
                             .size(24.dp)
                             .padding(end = EInkTheme.Global.spacing),
                         tint = EInkTheme.ModernDialog.titleColor
                     )
                     Text(
-                        text = "Sync Conflict",
+                        text = uiText(R.string.label_sync_conflict),
                         fontWeight = FontWeight.Bold,
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         color = EInkTheme.ModernDialog.titleColor
@@ -112,7 +113,7 @@ fun ConflictResolutionDialog(
 
                 // Conflict explanation
                 Text(
-                    text = "This event was modified both locally and on Google Calendar.",
+                    text = uiText(R.string.dialog_this_event_was_modified_both_locally_and_on),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.secondary
                 )
@@ -120,7 +121,7 @@ fun ConflictResolutionDialog(
                 if (conflict.overlappingFields.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(EInkTheme.Global.spacingSmall))
                     Text(
-                        text = "Conflicting fields: ${conflict.overlappingFields.joinToString(", ")}",
+                        text = uiText(R.string.label_conflicting_fields, conflict.overlappingFields.joinToString(", ")),
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.secondary
                     )
@@ -135,7 +136,7 @@ fun ConflictResolutionDialog(
                 ) {
                     // Local version (E-Ink: vector drawable icon)
                     VersionCard(
-                        title = "Local Version",
+                        title = uiText(R.string.label_local_version),
                         iconResId = R.drawable.mobile_40px,
                         event = conflict.localEvent,
                         changedFields = conflict.localChangedFields,
@@ -144,7 +145,7 @@ fun ConflictResolutionDialog(
 
                     // Remote version (E-Ink: vector drawable icon)
                     RemoteVersionCard(
-                        title = "Google Version",
+                        title = uiText(R.string.label_google_version),
                         iconResId = R.drawable.cloud_40px,
                         remoteEvent = conflict.remoteEvent,
                         changedFields = conflict.remoteChangedFields,
@@ -160,7 +161,7 @@ fun ConflictResolutionDialog(
 
                 // Resolution options
                 Text(
-                    text = "Choose Resolution",
+                    text = uiText(R.string.label_choose_resolution),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary,
@@ -171,8 +172,8 @@ fun ConflictResolutionDialog(
 
                 // Option: Keep Local (E-Ink: vector drawable icon)
                 ResolutionOption(
-                    title = "Keep Local Changes",
-                    description = "Your changes will overwrite Google Calendar",
+                    title = uiText(R.string.dialog_keep_local_changes),
+                    description = uiText(R.string.dialog_your_changes_will_overwrite_google_calendar),
                     iconResId = R.drawable.mobile_40px,
                     isSelected = selectedStrategy == ConflictResolutionStrategy.KEEP_LOCAL,
                     onClick = { selectedStrategy = ConflictResolutionStrategy.KEEP_LOCAL }
@@ -180,8 +181,8 @@ fun ConflictResolutionDialog(
 
                 // Option: Keep Remote (E-Ink: vector drawable icon)
                 ResolutionOption(
-                    title = "Use Google Version",
-                    description = "Discard local changes, use Google Calendar version",
+                    title = uiText(R.string.dialog_use_google_version),
+                    description = uiText(R.string.dialog_discard_local_changes_use_google_calendar_version),
                     iconResId = R.drawable.cloud_40px,
                     isSelected = selectedStrategy == ConflictResolutionStrategy.KEEP_REMOTE,
                     onClick = { selectedStrategy = ConflictResolutionStrategy.KEEP_REMOTE }
@@ -189,8 +190,8 @@ fun ConflictResolutionDialog(
 
                 // Option: Keep Both (E-Ink: vector drawable icon)
                 ResolutionOption(
-                    title = "Keep Both",
-                    description = "Create a local copy, sync with Google version",
+                    title = uiText(R.string.label_keep_both),
+                    description = uiText(R.string.dialog_create_a_local_copy_sync_with_google_version),
                     iconResId = R.drawable.content_copy_40px,
                     isSelected = selectedStrategy == ConflictResolutionStrategy.KEEP_BOTH,
                     onClick = { selectedStrategy = ConflictResolutionStrategy.KEEP_BOTH }
@@ -199,8 +200,8 @@ fun ConflictResolutionDialog(
                 // Option: Auto-merge (only if possible, E-Ink: vector drawable icon)
                 if (conflict.canAutoMerge) {
                     ResolutionOption(
-                        title = "Merge Automatically",
-                        description = "Combine non-conflicting changes from both",
+                        title = uiText(R.string.label_merge_automatically),
+                        description = uiText(R.string.dialog_combine_non_conflicting_changes_from_both),
                         iconResId = R.drawable.refresh_40px,
                         isSelected = selectedStrategy == ConflictResolutionStrategy.AUTO_MERGE,
                         onClick = { selectedStrategy = ConflictResolutionStrategy.AUTO_MERGE }
@@ -214,7 +215,7 @@ fun ConflictResolutionDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     EinkSecondaryButton(
-                        text = "Cancel",
+                        text = uiText(R.string.label_cancel),
                         onClick = onDismiss,
                         modifier = Modifier.weight(0.4f)
                     )
@@ -224,14 +225,14 @@ fun ConflictResolutionDialog(
                     // Only enable if a strategy is selected
                     if (selectedStrategy != null) {
                         ActionButton(
-                            text = "Resolve",
+                            text = uiText(R.string.label_resolve),
                             onClick = { selectedStrategy?.let { onResolve(it) } },
                             modifier = Modifier.weight(0.4f)
                         )
                     } else {
                         // Not usable until a version is picked: the app's disabled look (8 Dec 2026), no grey fill
                         ActionButton(
-                            text = "Resolve",
+                            text = uiText(R.string.label_resolve),
                             onClick = {},
                             enabled = false,
                             modifier = Modifier.weight(0.4f)
@@ -282,15 +283,15 @@ private fun VersionCard(
 
         // Title
         FieldRow(
-            label = "Title",
+            label = uiText(R.string.label_title_2),
             value = event.title,
             isChanged = "title" in changedFields
         )
 
         // Time
-        val timeFormatter = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
+        val timeFormatter = DisplayDates.simple("MMM d, h:mm a", Locale.getDefault())
         FieldRow(
-            label = "Time",
+            label = uiText(R.string.label_time),
             value = timeFormatter.format(Date(event.startTime)),
             isChanged = "time" in changedFields
         )
@@ -298,8 +299,8 @@ private fun VersionCard(
         // Location
         if (!event.location.isNullOrBlank() || "location" in changedFields) {
             FieldRow(
-                label = "Location",
-                value = event.location ?: "(none)",
+                label = uiText(R.string.label_location),
+                value = event.location ?: uiText(R.string.label_none_2),
                 isChanged = "location" in changedFields
             )
         }
@@ -345,25 +346,25 @@ private fun RemoteVersionCard(
 
         // Title
         FieldRow(
-            label = "Title",
-            value = remoteEvent.summary ?: "Untitled",
+            label = uiText(R.string.label_title_2),
+            value = remoteEvent.summary ?: uiText(R.string.label_untitled),
             isChanged = "title" in changedFields
         )
 
         // Time
         val startMillis = remoteEvent.start?.dateTime?.value ?: remoteEvent.start?.date?.value
-        val timeFormatter = SimpleDateFormat("MMM d, h:mm a", Locale.getDefault())
+        val timeFormatter = DisplayDates.simple("MMM d, h:mm a", Locale.getDefault())
         FieldRow(
-            label = "Time",
-            value = startMillis?.let { timeFormatter.format(Date(it)) } ?: "Unknown",
+            label = uiText(R.string.label_time),
+            value = startMillis?.let { timeFormatter.format(Date(it)) } ?: uiText(R.string.label_unknown),
             isChanged = "time" in changedFields
         )
 
         // Location
         if (!remoteEvent.location.isNullOrBlank() || "location" in changedFields) {
             FieldRow(
-                label = "Location",
-                value = remoteEvent.location ?: "(none)",
+                label = uiText(R.string.label_location),
+                value = remoteEvent.location ?: uiText(R.string.label_none_2),
                 isChanged = "location" in changedFields
             )
         }
@@ -385,7 +386,7 @@ private fun FieldRow(
             .padding(vertical = 2.dp)
     ) {
         Text(
-            text = "$label: ",
+            text = uiText(R.string.label_field_caption, label),
             fontSize = EInkTheme.Typography.labelSmall,
             color = EInkTheme.Colors.secondary
         )
@@ -498,14 +499,14 @@ fun ConflictListDialog(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.warning_40px),
-                        contentDescription = "Warning",
+                        contentDescription = uiText(R.string.label_warning),
                         modifier = Modifier
                             .size(24.dp)
                             .padding(end = EInkTheme.Global.spacing),
                         tint = EInkTheme.ModernDialog.titleColor
                     )
                     Text(
-                        text = "${conflicts.size} Sync Conflicts",
+                        text = uiText(R.string.label_sync_conflicts, conflicts.size),
                         fontWeight = FontWeight.Bold,
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         color = EInkTheme.ModernDialog.titleColor
@@ -515,7 +516,7 @@ fun ConflictListDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacing))
 
                 Text(
-                    text = "Select a conflict to resolve:",
+                    text = uiText(R.string.dialog_select_a_conflict_to_resolve),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.secondary
                 )
@@ -538,7 +539,7 @@ fun ConflictListDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
                 EinkSecondaryButton(
-                    text = "Close",
+                    text = uiText(R.string.label_close),
                     onClick = onDismiss
                 )
             }
@@ -565,7 +566,7 @@ private fun ConflictListItem(
     ) {
         Icon(
             painter = painterResource(R.drawable.warning_40px),
-            contentDescription = "Warning",
+            contentDescription = uiText(R.string.label_warning),
             modifier = Modifier
                 .size(20.dp)
                 .padding(end = EInkTheme.Global.paddingMedium),
@@ -581,7 +582,7 @@ private fun ConflictListItem(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "Fields: ${conflict.overlappingFields.joinToString(", ").ifEmpty { "multiple" }}",
+                text = uiText(R.string.label_fields, conflict.overlappingFields.joinToString(", ").ifEmpty { uiText(R.string.label_multiple) }),
                 fontSize = EInkTheme.Typography.labelSmall,
                 color = EInkTheme.Colors.secondary
             )

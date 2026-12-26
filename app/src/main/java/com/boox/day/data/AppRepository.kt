@@ -1,6 +1,8 @@
 package com.boox.day.data
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.AttachmentRepository
 import com.boox.day.data.db.BookRepository
 import com.boox.day.data.db.DayPageRepository
@@ -133,7 +135,7 @@ class AppRepository(val context: Context) {
 
         // Fetch the book or throw an exception if it doesn't exist.
         val book = bookRepository.getById(notebookId)
-            ?: throw NoSuchElementException("Notebook with ID '$notebookId' not found.")
+            ?: throw NoSuchElementException(uiText(R.string.message_notebook_with_id_not_found, notebookId))
 
         // Return the index of the page. indexOf() returns -1 if the element is not found, which is a standard convention.
         return book.pageIds.indexOf(pageId)

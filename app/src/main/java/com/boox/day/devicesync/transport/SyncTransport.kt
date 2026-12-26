@@ -1,5 +1,7 @@
 package com.boox.day.devicesync.transport
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.devicesync.SyncManifest
 import com.boox.day.devicesync.SyncProviderId
 import java.io.File
@@ -57,11 +59,11 @@ data class RemoteSnapshotFile(
 
 /** Transport-level failures mapped to actionable UI status and retry policy. */
 sealed class SyncTransportException(message: String, cause: Throwable? = null) : Exception(message, cause) {
-    class AuthExpired(message: String = "Sign in again", cause: Throwable? = null) : SyncTransportException(message, cause)
-    class Offline(message: String = "No internet connection", cause: Throwable? = null) : SyncTransportException(message, cause)
-    class RateLimited(val retryAfterMs: Long? = null, message: String = "Cloud storage is busy") : SyncTransportException(message)
-    class PayloadTooLarge(val sizeBytes: Long, message: String = "File exceeds server upload limit (HTTP 413)") : SyncTransportException(message)
-    class TrashedRoot(message: String = "BooxDay/Sync folder was deleted or moved to trash") : SyncTransportException(message)
+    class AuthExpired(message: String = uiText(R.string.message_sign_in_again), cause: Throwable? = null) : SyncTransportException(message, cause)
+    class Offline(message: String = uiText(R.string.message_no_internet_connection), cause: Throwable? = null) : SyncTransportException(message, cause)
+    class RateLimited(val retryAfterMs: Long? = null, message: String = uiText(R.string.message_cloud_storage_is_busy)) : SyncTransportException(message)
+    class PayloadTooLarge(val sizeBytes: Long, message: String = uiText(R.string.message_file_exceeds_server_upload_limit_http_413)) : SyncTransportException(message)
+    class TrashedRoot(message: String = uiText(R.string.message_booxday_sync_folder_was_deleted_or_moved_to)) : SyncTransportException(message)
     class UnsupportedAccount(message: String) : SyncTransportException(message)
     class ServerError(val statusCode: Int, message: String, cause: Throwable? = null) : SyncTransportException(message, cause)
 }

@@ -1,5 +1,7 @@
 package com.boox.day.export
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -47,8 +49,8 @@ object DailyNoteWriter {
     /** "Documents/BooxDay/Daily Notes" or the picked folder's name, for Settings. */
     fun folderLabel(context: Context): String {
         val tree = chosenFolder(context) ?: return "Documents/BooxDay/Daily Notes"
-        return runCatching { DocumentsContract.getTreeDocumentId(tree).substringAfter(':').ifEmpty { "Chosen folder" } }
-            .getOrDefault("Chosen folder")
+        return runCatching { DocumentsContract.getTreeDocumentId(tree).substringAfter(':').ifEmpty { uiText(R.string.label_chosen_folder) } }
+            .getOrDefault(uiText(R.string.label_chosen_folder))
     }
 
     /**
@@ -85,11 +87,11 @@ object DailyNoteWriter {
                 DocumentsContract.Document.MIME_TYPE_DIR,
                 subfolder
             )
-            ?: error("The folder refused a new folder")
+            ?: error(uiText(R.string.message_the_folder_refused_a_new_folder))
         val target = findChild(context, parent, fileName)
             ?: DocumentsContract.createDocument(resolver, parent, "image/png", fileName)
-            ?: error("The folder refused a new file")
-        resolver.openOutputStream(target, "wt")?.use(write) ?: error("Could not write $fileName")
+            ?: error(uiText(R.string.message_the_folder_refused_a_new_file))
+        resolver.openOutputStream(target, "wt")?.use(write) ?: error(uiText(R.string.message_could_not_write, fileName))
     }
 
     private fun writeFile(fileName: String, update: (String?) -> String) {
@@ -100,7 +102,7 @@ object DailyNoteWriter {
         dir.mkdirs()
         val target = File(dir, fileName)
         if (target.exists() && !target.isFile) {
-            error("Existing path is not a file: ${target.absolutePath}")
+            error(uiText(R.string.recovery_note_not_file, target.absolutePath))
         }
         val content = update(if (target.isFile) target.readText() else null)
         val tmp = File(dir, "$fileName.tmp")
@@ -120,7 +122,7 @@ object DailyNoteWriter {
         val backedUp = hadTarget && renameOp(target, backup)
         if (hadTarget && !backedUp) {
             tmp.delete()
-            error("Could not back up ${target.absolutePath} before replacing")
+            error(uiText(R.string.recovery_note_backup_failed, target.absolutePath))
         }
         if (renameOp(tmp, target)) {
             if (backedUp) backup.delete()
@@ -128,7 +130,7 @@ object DailyNoteWriter {
         }
         if (backedUp) renameOp(backup, target)
         tmp.delete()
-        error("Could not save ${target.absolutePath}")
+        error(uiText(R.string.recovery_note_save_failed, target.absolutePath))
     }
 
     @Synchronized
@@ -138,7 +140,7 @@ object DailyNoteWriter {
         val existing = findChild(context, tree, fileName)
         var target = existing
         fun readDocument() = target?.let { uri ->
-            val stream = resolver.openInputStream(uri) ?: error("Could not read existing $fileName")
+            val stream = resolver.openInputStream(uri) ?: error(uiText(R.string.message_could_not_read_existing, fileName))
             stream.use { it.readBytes() }
         }
         writeOverSafely(
@@ -150,9 +152,9 @@ object DailyNoteWriter {
         ) { bytes ->
             // application/octet-stream: providers keep the name as given (no ".txt" added)
             val doc = target ?: DocumentsContract.createDocument(resolver, parent, "application/octet-stream", fileName)
-                ?: error("The folder refused a new file")
+                ?: error(uiText(R.string.message_the_folder_refused_a_new_file))
             target = doc
-            resolver.openOutputStream(doc, "wt")?.use { it.write(bytes) } ?: error("Could not write $fileName")
+            resolver.openOutputStream(doc, "wt")?.use { it.write(bytes) } ?: error(uiText(R.string.message_could_not_write, fileName))
         }
     }
 
@@ -194,9 +196,9 @@ object DailyNoteWriter {
             if (!current.contentEquals(attempted) && (isStartOf(attempted) || isStartOf(kept))) {
                 // Restore before replacing either recovery file. If this is interrupted too,
                 // both prefixes still have the very same intact pair to recover from.
-                check(readCurrent == null || current.contentEquals(readCurrent())) { "Note changed during recovery" }
+                check(readCurrent == null || current.contentEquals(readCurrent())) { uiText(R.string.recovery_note_changed_during_recovery) }
                 write(kept)
-                check(readCurrent == null || kept.contentEquals(readCurrent())) { "Incomplete note recovery" }
+                check(readCurrent == null || kept.contentEquals(readCurrent())) { uiText(R.string.recovery_note_recovery_incomplete) }
                 old = kept
             } else forget()
         }
@@ -218,10 +220,10 @@ object DailyNoteWriter {
             if (!keptOld.exists()) stage(keptOld, before)
             stage(keptNew, content)
         }
-        check(readCurrent == null || before.contentEquals(readCurrent())) { "Note changed before writing" }
+        check(readCurrent == null || before.contentEquals(readCurrent())) { uiText(R.string.recovery_note_changed_before_write) }
         try {
             write(content)
-            check(readCurrent == null || content.contentEquals(readCurrent())) { "Incomplete note write" }
+            check(readCurrent == null || content.contentEquals(readCurrent())) { uiText(R.string.recovery_note_write_incomplete) }
         } catch (e: Exception) {
             // Roll back only a prefix of our own attempted write. A different
             // document may have been edited externally while the provider was busy.

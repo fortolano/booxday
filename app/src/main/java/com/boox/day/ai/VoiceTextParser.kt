@@ -1,5 +1,7 @@
 package com.boox.day.ai
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.api.Modality
 import com.boox.day.api.ModelConfigProvider
@@ -65,7 +67,7 @@ object VoiceTextParser {
         mimeType: String = "audio/wav"
     ): ParsedText {
         if (audioBase64.isBlank()) {
-            return ParsedText.empty("No audio recorded")
+            return ParsedText.empty(uiText(R.string.message_no_audio_recorded))
         }
 
         // The voice job's models: the user's pick, then BooxDay's choice (a backup since Oct 2026)
@@ -85,7 +87,7 @@ object VoiceTextParser {
         }
 
         // Execute AI call with retry logic
-        var lastError: String = "Unknown error"
+        var lastError: String = uiText(R.string.label_unknown_error)
         for (attempt in 1..MAX_RETRIES) {
             if (attempt > 1) {
                 Log.i(TAG, "Retry attempt $attempt/$MAX_RETRIES after delay")
@@ -99,17 +101,17 @@ object VoiceTextParser {
                     if (result.success) {
                         return result
                     }
-                    lastError = result.errorMessage ?: "Empty response"
+                    lastError = result.errorMessage ?: uiText(R.string.label_empty_response)
                 }
                 is AiResponse.Error.RateLimitError -> {
                     Log.w(TAG, "Rate limited (attempt $attempt), retry after ${response.retryAfterSeconds}s")
-                    lastError = "Service busy"
+                    lastError = uiText(R.string.label_service_busy)
                     // Continue to retry
                 }
                 is AiResponse.Error.NetworkError -> {
                     Log.e(TAG, "Network error: ${response.message}")
                     // Network errors - no point retrying
-                    return ParsedText.empty("No internet connection")
+                    return ParsedText.empty(uiText(R.string.message_no_internet_connection))
                 }
                 is AiResponse.Error -> {
                     Log.e(TAG, "AI error (attempt $attempt): ${response.message}")
@@ -120,7 +122,7 @@ object VoiceTextParser {
         }
 
         Log.e(TAG, "All retry attempts failed: $lastError")
-        return ParsedText.empty("Could not process audio: $lastError")
+        return ParsedText.empty(uiText(R.string.message_could_not_process_audio, lastError))
     }
 
     /**
@@ -291,7 +293,7 @@ If the audio is unclear or empty, return a brief note like "Could not understand
      */
     suspend fun formatTranscribedText(rawText: String): ParsedText {
         if (rawText.isBlank()) {
-            return ParsedText.empty("No text to format")
+            return ParsedText.empty(uiText(R.string.message_no_text_to_format))
         }
 
         Log.d(TAG, "formatTranscribedText: '${rawText.take(100)}...' (${rawText.length} chars)")
@@ -301,7 +303,7 @@ If the audio is unclear or empty, return a brief note like "Could not understand
             val capitalized = rawText.trim().replaceFirstChar { it.uppercaseChar() }
             com.boox.day.ui.SnackState.globalSnackFlow.tryEmit(
                 com.boox.day.ui.SnackConf(
-                    text = "Added as heard. Add an OpenRouter key in AI Settings for tidier text.",
+                    text = uiText(R.string.message_added_as_heard_add_an_openrouter_key_in),
                     duration = com.boox.day.ui.SnackConf.DURATION_STANDARD
                 )
             )
@@ -352,7 +354,7 @@ If the audio is unclear or empty, return a brief note like "Could not understand
             trimmedResponse.lowercase().contains("could not understand") ||
             trimmedResponse.lowercase().contains("no speech detected") ||
             trimmedResponse.lowercase().contains("audio is unclear")) {
-            return ParsedText.empty(trimmedResponse.ifEmpty { "No speech detected" })
+            return ParsedText.empty(trimmedResponse.ifEmpty { uiText(R.string.message_no_speech_detected) })
         }
 
         // Extract plain text by stripping Markdown

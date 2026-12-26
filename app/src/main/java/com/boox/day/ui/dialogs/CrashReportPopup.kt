@@ -23,11 +23,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.CrashReport
 import com.boox.day.diagnostics.CrashReportGate
 import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.theme.EInkTheme
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -48,7 +50,7 @@ fun CrashReportHost() {
 @Composable
 private fun CrashReportPopup(report: CrashReport) {
     val context = LocalContext.current
-    val whenText = SimpleDateFormat("MMM d 'at' HH:mm", Locale.getDefault()).format(Date(report.crashedAtMs))
+    val whenText = DisplayDates.simple("MMM d 'at' HH:mm", Locale.getDefault()).format(Date(report.crashedAtMs))
     Popup(
         alignment = Alignment.Center,
         onDismissRequest = { CrashReportGate.close(context) },
@@ -74,33 +76,33 @@ private fun CrashReportPopup(report: CrashReport) {
                         modifier = Modifier.size(24.dp)
                     )
                     Text(
-                        text = "BooxDay closed unexpectedly",
+                        text = uiText(R.string.dialog_booxday_closed_unexpectedly),
                         fontSize = EInkTheme.PopupOverlay.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.PopupOverlay.titleColor
                     )
                 }
-                Body("It stopped on $whenText. A report was saved on this tablet.")
+                Body(uiText(R.string.dialog_it_stopped_on_a_report_was_saved_on, whenText))
                 Body(
-                    "Sending it helps fix the problem. It has the error details and recent app " +
-                        "messages, not your memos or tasks."
+                    uiText(R.string.dialog_sending_it_helps_fix_the_problem_it_has) +
+                        uiText(R.string.dialog_messages_not_your_memos_or_tasks)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                 ) {
                     EinkSecondaryButton(
-                        text = "Close",
+                        text = uiText(R.string.label_close),
                         onClick = { CrashReportGate.close(context) },
                         modifier = Modifier.weight(11f)  // shares by the words: label length + 6
                     )
                     EinkSecondaryButton(
-                        text = "Copy Report",
+                        text = uiText(R.string.label_copy_report),
                         onClick = { CrashReportGate.copy(context) },
                         modifier = Modifier.weight(17f)
                     )
                     ActionButton(
-                        text = "Report on GitHub",
+                        text = uiText(R.string.dialog_report_on_github),
                         onClick = { CrashReportGate.reportOnGitHub(context) },
                         modifier = Modifier.weight(22f)
                     )

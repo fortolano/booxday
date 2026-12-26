@@ -1,5 +1,6 @@
 ﻿package com.boox.day.editor.ui.toolbar
 
+import com.boox.day.i18n.uiText
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -121,11 +122,11 @@ private fun exportResultSnack(context: Context, outcome: ExportOutcome): SnackCo
     is ExportOutcome.Saved -> SnackConf(
         text = outcome.message,
         duration = EXPORT_SAVED_SNACK_MS,
-        actions = if (outcome.uris.isEmpty()) null else listOf<Pair<String, () -> Unit>>("Share" to {
+        actions = if (outcome.uris.isEmpty()) null else listOf<Pair<String, () -> Unit>>(uiText(R.string.label_share) to {
             try {
                 FileShare.share(context, outcome.uris, outcome.mimeType)
             } catch (e: Exception) {
-                showHint("Couldn't open the share screen")
+                showHint(uiText(R.string.writing_couldn_t_open_the_share_screen))
             }
         })
     )
@@ -156,7 +157,7 @@ private suspend fun runExport(context: Context, snackManager: SnackState, job: E
             val now = System.currentTimeMillis()
             if (now - lastShown >= EXPORT_PROGRESS_MS) {
                 lastShown = now
-                dismiss = snackManager.displaySnack(SnackConf(key = EXPORT_PROGRESS_KEY, text = "$working $done of $total"))
+                dismiss = snackManager.displaySnack(SnackConf(key = EXPORT_PROGRESS_KEY, text = uiText(R.string.label_of_2, working, done, total)))
             }
         }
     } finally {
@@ -166,7 +167,7 @@ private suspend fun runExport(context: Context, snackManager: SnackState, job: E
         try {
             FileShare.share(context, outcome.uris, outcome.mimeType)
         } catch (e: Exception) {
-            showHint("Couldn't open the share screen")
+            showHint(uiText(R.string.writing_couldn_t_open_the_share_screen))
         }
     } else {
         snackManager.displaySnack(exportResultSnack(context, outcome))
@@ -278,10 +279,10 @@ fun ToolbarMenu(
     // Confirmation: Clear This Page (current page only)
     if (showClearPageConfirmation) {
         ShowSimpleConfirmationDialog(
-            title = "Clear This Page",
-            message = "This will remove all content from the current page. This action cannot be undone.",
-            confirmButtonText = "Clear Page",
-            cancelButtonText = "Cancel",
+            title = uiText(R.string.writing_clear_this_page),
+            message = uiText(R.string.writing_this_will_remove_all_content_from_the_current),
+            confirmButtonText = uiText(R.string.label_clear_page_2),
+            cancelButtonText = uiText(R.string.label_cancel),
             onConfirm = {
                 showClearPageConfirmation = false
                 onClose()
@@ -289,7 +290,7 @@ fun ToolbarMenu(
                 scope.launch {
                     snackManager.displaySnack(
                         SnackConf(
-                            text = "Page cleared",
+                            text = uiText(R.string.label_page_cleared),
                             duration = SnackConf.DURATION_QUICK
                         )
                     )
@@ -302,10 +303,10 @@ fun ToolbarMenu(
     // Confirmation: Delete Page (removes entire page)
     if (showDeletePageConfirmation) {
         ShowSimpleConfirmationDialog(
-            title = "Delete Page",
-            message = "This will delete the entire page. This action cannot be undone.",
-            confirmButtonText = "Delete Page",
-            cancelButtonText = "Cancel",
+            title = uiText(R.string.label_delete_page_2),
+            message = uiText(R.string.writing_this_will_delete_the_entire_page_this_action),
+            confirmButtonText = uiText(R.string.label_delete_page_2),
+            cancelButtonText = uiText(R.string.label_cancel),
             onConfirm = {
                 showDeletePageConfirmation = false
                 onClose()
@@ -313,7 +314,7 @@ fun ToolbarMenu(
                 scope.launch {
                     snackManager.displaySnack(
                         SnackConf(
-                            text = "Page deleted",
+                            text = uiText(R.string.label_page_deleted),
                             duration = SnackConf.DURATION_QUICK
                         )
                     )
@@ -324,15 +325,15 @@ fun ToolbarMenu(
     }
 
     // The clears work on the day on screen, which is often not today (Oct 2026: they said "Today")
-    val shownDay = state.dayDate?.let { DateTimeFormatUtils.formatDateFullFromString(it) } ?: "this day"
+    val shownDay = state.dayDate?.let { DateTimeFormatUtils.formatDateFullFromString(it) } ?: uiText(R.string.label_this_day)
 
     // Confirmation: Clear This Day's Memos
     if (showClearMemosConfirmation) {
         ShowSimpleConfirmationDialog(
-            title = "Clear This Day's Memos",
-            message = "This clears every memo page of $shownDay. It can't be undone.",
-            confirmButtonText = "Clear All",
-            cancelButtonText = "Cancel",
+            title = uiText(R.string.writing_clear_this_day_s_memos),
+            message = uiText(R.string.writing_this_clears_every_memo_page_of_it_can, shownDay),
+            confirmButtonText = uiText(R.string.label_clear_all),
+            cancelButtonText = uiText(R.string.label_cancel),
             onConfirm = {
                 showClearMemosConfirmation = false
                 onClose()
@@ -340,7 +341,7 @@ fun ToolbarMenu(
                     val pageCount = controlTower.clearMemoPages()
                     snackManager.displaySnack(
                         SnackConf(
-                            text = "Cleared $pageCount memo page(s)",
+                            text = uiText(R.string.writing_cleared_memo_page_s, pageCount),
                             duration = SnackConf.DURATION_QUICK
                         )
                     )
@@ -353,10 +354,10 @@ fun ToolbarMenu(
     // Confirmation: Clear This Day's Tasks
     if (showClearTasksConfirmation) {
         ShowSimpleConfirmationDialog(
-            title = "Clear This Day's Tasks",
-            message = "This clears every task page of $shownDay. It can't be undone.",
-            confirmButtonText = "Clear All",
-            cancelButtonText = "Cancel",
+            title = uiText(R.string.writing_clear_this_day_s_tasks),
+            message = uiText(R.string.writing_this_clears_every_task_page_of_it_can, shownDay),
+            confirmButtonText = uiText(R.string.label_clear_all),
+            cancelButtonText = uiText(R.string.label_cancel),
             onConfirm = {
                 showClearTasksConfirmation = false
                 onClose()
@@ -367,7 +368,7 @@ fun ToolbarMenu(
                         val pageCount = controlTower.clearTaskPages()
                         snackManager.displaySnack(
                             SnackConf(
-                                text = "Cleared $pageCount task page(s)",
+                                text = uiText(R.string.writing_cleared_task_page_s, pageCount),
                                 duration = SnackConf.DURATION_QUICK
                             )
                         )
@@ -440,7 +441,7 @@ fun ToolbarMenu(
 
                         // Screen Refresh (full e-ink GC refresh - moved from calendar toolbar)
                         MenuItemWithDrawableIcon(
-                            label = "Screen Refresh",
+                            label = uiText(R.string.label_screen_refresh),
                             iconResId = R.drawable.refresh_40px
                         ) {
                             onScreenRefresh()
@@ -461,7 +462,7 @@ fun ToolbarMenu(
                             }
                             EditorTab.Tasks -> {
                                 MenuItem(
-                                    label = "Share/Export Tasks",
+                                    label = uiText(R.string.writing_share_export_tasks),
                                     icon = Icons.Default.Share
                                 ) {
                                     showTaskExportDialog = true
@@ -475,7 +476,7 @@ fun ToolbarMenu(
                         if (activeTab == EditorTab.Memos) {
                             // Memos: Clear This Page (removes content, keeps page)
                             MenuItemWithDrawableIcon(
-                                label = "Clear This Page",
+                                label = uiText(R.string.writing_clear_this_page),
                                 iconResId = R.drawable.clear_all_40px
                             ) {
                                 showClearPageConfirmation = true
@@ -486,7 +487,7 @@ fun ToolbarMenu(
 
                         // Both tabs: Delete Page
                         MenuItemWithDrawableIcon(
-                            label = "Delete Page",
+                            label = uiText(R.string.label_delete_page_2),
                             iconResId = R.drawable.delete
                         ) {
                             showDeletePageConfirmation = true
@@ -498,7 +499,7 @@ fun ToolbarMenu(
                         when (activeTab) {
                             EditorTab.Memos -> {
                                 MenuItem(
-                                    label = "Clear This Day's Memos",
+                                    label = uiText(R.string.writing_clear_this_day_s_memos),
                                     icon = Icons.Default.DeleteSweep
                                 ) {
                                     showClearMemosConfirmation = true
@@ -506,7 +507,7 @@ fun ToolbarMenu(
                             }
                             EditorTab.Tasks -> {
                                 MenuItem(
-                                    label = "Clear This Day's Tasks",
+                                    label = uiText(R.string.writing_clear_this_day_s_tasks),
                                     icon = Icons.Default.DeleteSweep
                                 ) {
                                     showClearTasksConfirmation = true
@@ -611,7 +612,7 @@ private fun MenuPageHeader(label: String, onBack: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-            contentDescription = "Back to the menu",
+            contentDescription = uiText(R.string.writing_back_to_the_menu),
             modifier = Modifier.size(EInkTheme.MenuItem.iconSize),
             tint = EInkTheme.MenuItem.iconColor
         )

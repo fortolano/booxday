@@ -3,6 +3,8 @@ package com.boox.day.ui.views
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.Task
 import com.boox.day.data.db.TaskEdit
 import com.boox.day.data.db.TaskRepository
@@ -86,7 +88,7 @@ internal class TaskEditRequests(private val scope: CoroutineScope, private val r
 
     private fun problem() {
         SnackState.globalSnackFlow.tryEmit(
-            SnackConf(text = "The task changed or is still saving. Please reopen it.", duration = SnackConf.DURATION_ERROR)
+            SnackConf(text = uiText(R.string.planner_the_task_changed_or_is_still_saving_please), duration = SnackConf.DURATION_ERROR)
         )
     }
 }

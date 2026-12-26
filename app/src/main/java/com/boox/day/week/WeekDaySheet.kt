@@ -25,6 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.dialogs.ActionButton
 import com.boox.day.ui.noRippleClickable
@@ -72,11 +74,11 @@ fun WeekDaySheetCard(
         if (pages > 1) {
             Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).noRippleClickable { onPage(page - 1) }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.ChevronLeft, contentDescription = "Previous page", tint = Ink)
+                    Icon(Icons.Default.ChevronLeft, contentDescription = uiText(R.string.label_previous_page), tint = Ink)
                 }
-                Text(text = "$page of $pages", fontSize = EInkTheme.Typography.bodyMedium, color = Ink)
+                Text(text = uiText(R.string.label_of, page, pages), fontSize = EInkTheme.Typography.bodyMedium, color = Ink)
                 Box(Modifier.size(44.dp).noRippleClickable { onPage(page + 1) }, contentAlignment = Alignment.Center) {
-                    Icon(Icons.Default.ChevronRight, contentDescription = "Next page", tint = Ink)
+                    Icon(Icons.Default.ChevronRight, contentDescription = uiText(R.string.label_next_page), tint = Ink)
                 }
             }
         }
@@ -89,15 +91,15 @@ fun WeekDaySheetCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (isPalma && showDayButtons) {
-                EinkSecondaryButton(text = "Close", onClick = onClose, modifier = Modifier.weight(0.9f))
-                EinkSecondaryButton(text = "Add Event", onClick = onAddEvent, modifier = Modifier.weight(1.1f))
-                ActionButton(text = "Open Day", onClick = onOpenDay, modifier = Modifier.weight(1.1f))
+                EinkSecondaryButton(text = uiText(R.string.label_close), onClick = onClose, modifier = Modifier.weight(0.9f))
+                EinkSecondaryButton(text = uiText(R.string.label_add_event), onClick = onAddEvent, modifier = Modifier.weight(1.1f))
+                ActionButton(text = uiText(R.string.label_open_day), onClick = onOpenDay, modifier = Modifier.weight(1.1f))
             } else {
-                EinkSecondaryButton(text = "Close", onClick = onClose)
+                EinkSecondaryButton(text = uiText(R.string.label_close), onClick = onClose)
                 Spacer(Modifier.weight(1f))
                 if (showDayButtons) {
-                    EinkSecondaryButton(text = "Add Event", onClick = onAddEvent, width = 110.dp)
-                    ActionButton(text = "Open Day", onClick = onOpenDay)
+                    EinkSecondaryButton(text = uiText(R.string.label_add_event), onClick = onAddEvent, width = 110.dp)
+                    ActionButton(text = uiText(R.string.label_open_day), onClick = onOpenDay)
                 }
             }
         }
@@ -118,18 +120,18 @@ private fun SheetRow(row: WeekSheetRow, onTap: () -> Unit, onMove: () -> Unit) {
                 Spacer(Modifier.width(4.dp))
                 Text(text = row.text, fontSize = EInkTheme.Typography.bodyLarge, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             }
-            Icon(Icons.Default.ChevronRight, contentDescription = "Event details", tint = Ink)
+            Icon(Icons.Default.ChevronRight, contentDescription = uiText(R.string.label_event_details), tint = Ink)
         } else {
             Box(Modifier.size(44.dp).noRippleClickable(onClick = onTap), contentAlignment = Alignment.CenterStart) {
                 Box(Modifier.size(22.dp).border(1.dp, Ink), contentAlignment = Alignment.Center) {
-                    if (row.ticked) Icon(Icons.Default.Check, contentDescription = "Done", tint = Ink, modifier = Modifier.size(20.dp))
+                    if (row.ticked) Icon(Icons.Default.Check, contentDescription = uiText(R.string.label_done), tint = Ink, modifier = Modifier.size(20.dp))
                 }
             }
             Text(text = row.text, fontSize = EInkTheme.Typography.bodyLarge, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             row.note?.let { Text(text = it, fontSize = EInkTheme.Typography.bodySmall, color = Ink, maxLines = 1) }
             if (row.canAct) {
                 Row(Modifier.height(44.dp).noRippleClickable(onClick = onMove), verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = "Move", fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(text = uiText(R.string.label_move), fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink)
                     Icon(Icons.Default.ChevronRight, contentDescription = null, tint = Ink)
                 }
             }

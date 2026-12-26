@@ -1,5 +1,7 @@
 package com.boox.day.ai
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.ai.ZombieInfo
 import com.boox.day.data.ai.ZombieSuggestion
 import com.boox.day.data.db.Task
@@ -136,29 +138,29 @@ object RolloverTracker {
     ): String {
         return when (suggestion) {
             ZombieSuggestion.DROP -> {
-                "This task is ${daysSince} days old with no priority set. " +
-                "It may no longer be relevant."
+                uiText(R.string.message_this_task_is_days_old_with_no_priority, daysSince) +
+                uiText(R.string.message_it_may_no_longer_be_relevant)
             }
             ZombieSuggestion.SCHEDULE_TODAY -> {
-                "This is a priority A task that's been deferred ${task.migrationCount} times. " +
-                "Blocking time today will help you tackle it."
+                uiText(R.string.message_this_is_a_priority_a_task_that_s, task.migrationCount) +
+                uiText(R.string.message_blocking_time_today_will_help_you_tackle_it)
             }
             ZombieSuggestion.BREAK_DOWN -> {
                 if (taskText.length > LONG_TASK_THRESHOLD) {
-                    "This task seems complex. Breaking it into smaller steps " +
-                    "often makes it easier to start."
+                    uiText(R.string.message_this_task_seems_complex_breaking_it_into_smaller) +
+                    uiText(R.string.message_often_makes_it_easier_to_start)
                 } else {
-                    "This task has been moved ${task.migrationCount} times. " +
-                    "Breaking it down might reveal what's blocking you."
+                    uiText(R.string.message_this_task_has_been_moved_times, task.migrationCount) +
+                    uiText(R.string.message_breaking_it_down_might_reveal_what_s_blocking)
                 }
             }
             ZombieSuggestion.DELEGATE -> {
-                "This task has been lingering for ${daysSince} days. " +
-                "Consider if someone else could handle it."
+                uiText(R.string.message_this_task_has_been_lingering_for_days, daysSince) +
+                uiText(R.string.message_consider_if_someone_else_could_handle_it)
             }
             ZombieSuggestion.COMMIT_DATE -> {
-                "You've moved this task ${task.migrationCount} times. " +
-                "Pick a specific date and commit to completing it."
+                uiText(R.string.message_you_ve_moved_this_task_times, task.migrationCount) +
+                uiText(R.string.message_pick_a_specific_date_and_commit_to_completing)
             }
         }
     }
@@ -181,16 +183,16 @@ object RolloverTracker {
      * Get summary of zombie situation for prompt building.
      */
     fun getZombieSummary(zombies: List<Task>, today: LocalDate): String {
-        if (zombies.isEmpty()) return "No zombie tasks detected."
+        if (zombies.isEmpty()) return uiText(R.string.message_no_zombie_tasks_detected)
 
         val criticalCount = zombies.count { getZombieUrgency(it, today) == ZombieUrgency.CRITICAL }
         val highCount = zombies.count { getZombieUrgency(it, today) == ZombieUrgency.HIGH }
 
         return buildString {
-            append("${zombies.size} zombie task(s) detected")
-            if (criticalCount > 0) append(" ($criticalCount critical)")
-            else if (highCount > 0) append(" ($highCount high priority)")
-            append(". These have been moved 3+ times and need attention.")
+            append(uiText(R.string.message_zombie_task_s_detected, zombies.size))
+            if (criticalCount > 0) append(uiText(R.string.label_critical, criticalCount))
+            else if (highCount > 0) append(uiText(R.string.label_high_priority, highCount))
+            append(uiText(R.string.message_these_have_been_moved_3_times_and_need))
         }
     }
 

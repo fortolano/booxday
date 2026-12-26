@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.util.Base64
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ai.JsonExtractor
 import com.boox.day.ai.StructuredOutputSchemas
 import com.boox.day.api.ai.AiClient
@@ -38,8 +40,8 @@ object AiModelCheck {
         data class Fails(val reason: String) : Result()
     }
 
-    const val UNUSABLE_ANSWER = "The model answered, but not in the form BooxDay needs for this job."
-    private const val CANT_TAKE_INPUT = "This model can't take what this job sends."
+    val UNUSABLE_ANSWER: String get() = uiText(R.string.message_the_model_answered_but_not_in_the_form)
+    private val CANT_TAKE_INPUT: String get() = uiText(R.string.message_this_model_can_t_take_what_this_job)
 
     /** Sends the check for [choice] on [job] and reads the answer. */
     suspend fun check(job: AiJob, choice: AiModelChoice): Result {
@@ -115,14 +117,14 @@ object AiModelCheck {
     /** Why the check failed, as a full sentence. */
     internal fun reasonFor(error: AiResponse.Error): String = when {
         error is AiResponse.Error.ApiError && error.code == 404 && error.message.contains("data policy", ignoreCase = true) ->
-            "Your OpenRouter privacy settings block this model. You can change them at openrouter.ai/settings/privacy."
+            uiText(R.string.message_your_openrouter_privacy_settings_block_this_model_you)
         error is AiResponse.Error.ApiError && error.code == 404 && error.message.contains("No endpoints found", ignoreCase = true) ->
-            "None of this model's providers can take this job's requests."
-        error is AiResponse.Error.ApiError && error.code == 404 -> "OpenRouter no longer has this model."
-        error is AiResponse.Error.InvalidRequest -> "The model refused this job's request."
+            uiText(R.string.message_none_of_this_model_s_providers_can_take)
+        error is AiResponse.Error.ApiError && error.code == 404 -> uiText(R.string.message_openrouter_no_longer_has_this_model)
+        error is AiResponse.Error.InvalidRequest -> uiText(R.string.message_the_model_refused_this_job_s_request)
         error is AiResponse.Error.NoContent && error.message.contains("cut off", ignoreCase = true) ->
-            "The model used all its output tokens before answering. Try more output tokens or less reasoning."
-        error is AiResponse.Error.NoContent -> "The model gave an empty answer."
+            uiText(R.string.message_the_model_used_all_its_output_tokens_before)
+        error is AiResponse.Error.NoContent -> uiText(R.string.message_the_model_gave_an_empty_answer)
         // No internet, busy, key or credit: AiProblem's sentences
         else -> AiProblem.messageFor(error)
     }

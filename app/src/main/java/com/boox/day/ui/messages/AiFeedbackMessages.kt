@@ -1,5 +1,7 @@
 package com.boox.day.ui.messages
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import kotlin.random.Random
 
 /**
@@ -31,250 +33,250 @@ object AiFeedbackMessages {
 
     // Voice: events, Voice to Text, voice tasks
     private val audioMessages = listOf(
-        "Turning your words into ink...",
-        "Taking dictation. No shorthand class needed...",
-        "Writing it down so you don't have to...",
-        "Catching every word. Politely skipping the 'umms'...",
-        "Converting sound waves into something useful...",
-        "Translating 'you know, that thing' into actual words...",
-        "Decoding mumbles. Professionally...",
-        "Ears on. Pen ready...",
-        "Spelling 'Wednesday' right, so you don't have to...",
-        "Getting it in writing...",
-        "Your words are on their way to the page...",
-        "Listening like a cat to a can opener...",
-        "Houston, we have audio...",
-        "Adding commas where you took a breath...",
-        "Your personal stenographer is typing..."
+        uiText(R.string.planner_turning_your_words_into_ink),
+        uiText(R.string.planner_taking_dictation_no_shorthand_class_needed),
+        uiText(R.string.planner_writing_it_down_so_you_don_t_have),
+        uiText(R.string.planner_catching_every_word_politely_skipping_the_umms),
+        uiText(R.string.planner_converting_sound_waves_into_something_useful),
+        uiText(R.string.planner_translating_you_know_that_thing_into_actual_words),
+        uiText(R.string.planner_decoding_mumbles_professionally),
+        uiText(R.string.planner_ears_on_pen_ready),
+        uiText(R.string.planner_spelling_wednesday_right_so_you_don_t_have),
+        uiText(R.string.planner_getting_it_in_writing),
+        uiText(R.string.planner_your_words_are_on_their_way_to_the),
+        uiText(R.string.planner_listening_like_a_cat_to_a_can_opener),
+        uiText(R.string.planner_houston_we_have_audio),
+        uiText(R.string.planner_adding_commas_where_you_took_a_breath),
+        uiText(R.string.planner_your_personal_stenographer_is_typing)
     )
 
     // Reading handwriting: Recognize Handwriting, task recognition, Break Down's first step
     private val ocrMessages = listOf(
-        "Reading your handwriting. Squinting slightly...",
-        "Is that an 'a' or an 'o'? Taking a closer look...",
-        "Deciphering. Your doctor would be proud...",
-        "Turning ink into letters, one loop at a time...",
-        "Reading between the lines. And on them...",
-        "Uncurling the cursive...",
-        "Promoting your ink to text...",
-        "Finding the words hiding in your strokes...",
-        "Dotting your i's. Crossing your t's...",
-        "Reading your notes faster than you wrote them...",
-        "One does not simply read cursive...",
-        "These are the letters you're looking for...",
-        "Elementary, my dear... is that a 7 or a 1?",
-        "Somewhere, a calligraphy teacher is smiling...",
-        "A Rosetta Stone for your scribbles...",
-        "Treating every squiggle with respect..."
+        uiText(R.string.planner_reading_your_handwriting_squinting_slightly),
+        uiText(R.string.planner_is_that_an_a_or_an_o_taking),
+        uiText(R.string.planner_deciphering_your_doctor_would_be_proud),
+        uiText(R.string.planner_turning_ink_into_letters_one_loop_at_a),
+        uiText(R.string.planner_reading_between_the_lines_and_on_them),
+        uiText(R.string.planner_uncurling_the_cursive),
+        uiText(R.string.planner_promoting_your_ink_to_text),
+        uiText(R.string.planner_finding_the_words_hiding_in_your_strokes),
+        uiText(R.string.planner_dotting_your_i_s_crossing_your_t_s),
+        uiText(R.string.planner_reading_your_notes_faster_than_you_wrote_them),
+        uiText(R.string.planner_one_does_not_simply_read_cursive),
+        uiText(R.string.planner_these_are_the_letters_you_re_looking_for),
+        uiText(R.string.planner_elementary_my_dear_is_that_a_7_or),
+        uiText(R.string.planner_somewhere_a_calligraphy_teacher_is_smiling),
+        uiText(R.string.planner_a_rosetta_stone_for_your_scribbles),
+        uiText(R.string.planner_treating_every_squiggle_with_respect)
     )
 
     // Break Down Task
     private val breakdownMessages = listOf(
-        "Cutting this elephant into bite-sized pieces...",
-        "Big task, meet small steps...",
-        "Turning 'someday' into 'step one'...",
-        "Slicing it like a pizza. Fair slices only...",
-        "Finding the first domino...",
-        "Turning a mountain into a few gentle hills...",
-        "Every journey starts with a subtask...",
-        "You're gonna need a smaller task...",
-        "Hasta la vista, big task...",
-        "Dividing and conquering. Mostly dividing...",
-        "Taking the 'over' out of 'overwhelming'...",
-        "From 'ugh' to 'okay, I can do that'...",
-        "Unpacking this task like a suitcase...",
-        "Writing the instructions your task never came with...",
-        "Turning one big brick into Lego..."
+        uiText(R.string.planner_cutting_this_elephant_into_bite_sized_pieces),
+        uiText(R.string.planner_big_task_meet_small_steps),
+        uiText(R.string.planner_turning_someday_into_step_one),
+        uiText(R.string.planner_slicing_it_like_a_pizza_fair_slices_only),
+        uiText(R.string.planner_finding_the_first_domino),
+        uiText(R.string.planner_turning_a_mountain_into_a_few_gentle_hills),
+        uiText(R.string.planner_every_journey_starts_with_a_subtask),
+        uiText(R.string.planner_you_re_gonna_need_a_smaller_task),
+        uiText(R.string.planner_hasta_la_vista_big_task),
+        uiText(R.string.planner_dividing_and_conquering_mostly_dividing),
+        uiText(R.string.planner_taking_the_over_out_of_overwhelming),
+        uiText(R.string.planner_from_ugh_to_okay_i_can_do_that),
+        uiText(R.string.planner_unpacking_this_task_like_a_suitcase),
+        uiText(R.string.planner_writing_the_instructions_your_task_never_came_with),
+        uiText(R.string.planner_turning_one_big_brick_into_lego)
     )
 
     // Sort by Priority (runs on the tablet)
     private val prioritizationMessages = listOf(
-        "Sorting hat says... this one first!",
-        "Deciding what matters. No pressure...",
-        "First things first. Literally...",
-        "Putting the important stuff on top...",
-        "Ranking your tasks. No hurt feelings...",
-        "Moving 'urgent' ahead of 'whenever'...",
-        "There can be only one... at the top!",
-        "Giving your A tasks the window seat...",
-        "Someone has to go first. Picking who...",
-        "Tidying your list like a bookshelf...",
-        "The C tasks are being very patient about this...",
-        "VIP tasks to the front, please...",
-        "Lining up your tasks. Most important first..."
+        uiText(R.string.planner_sorting_hat_says_this_one_first),
+        uiText(R.string.planner_deciding_what_matters_no_pressure),
+        uiText(R.string.planner_first_things_first_literally),
+        uiText(R.string.planner_putting_the_important_stuff_on_top),
+        uiText(R.string.planner_ranking_your_tasks_no_hurt_feelings),
+        uiText(R.string.planner_moving_urgent_ahead_of_whenever),
+        uiText(R.string.planner_there_can_be_only_one_at_the_top),
+        uiText(R.string.planner_giving_your_a_tasks_the_window_seat),
+        uiText(R.string.planner_someone_has_to_go_first_picking_who),
+        uiText(R.string.planner_tidying_your_list_like_a_bookshelf),
+        uiText(R.string.planner_the_c_tasks_are_being_very_patient_about),
+        uiText(R.string.planner_vip_tasks_to_the_front_please),
+        uiText(R.string.planner_lining_up_your_tasks_most_important_first)
     )
 
     // Convert Memo to Tasks
     private val memoToTasksMessages = listOf(
-        "Panning your notes for to-do gold...",
-        "Separating the musings from the must-dos...",
-        "Giving your good intentions a checkbox...",
-        "Fishing to-dos out of your notes...",
-        "Looking for tasks hiding in your memo...",
-        "Every 'remember to' is getting a checkbox...",
-        "From 'I should really...' to a checkbox...",
-        "Spotting the verbs. They're usually tasks...",
-        "Running your notes through a to-do detector...",
-        "Turning thoughts into things to do...",
-        "Accio tasks!",
-        "There is no memo... only tasks...",
-        "Houston, we have tasks..."
+        uiText(R.string.planner_panning_your_notes_for_to_do_gold),
+        uiText(R.string.planner_separating_the_musings_from_the_must_dos),
+        uiText(R.string.planner_giving_your_good_intentions_a_checkbox),
+        uiText(R.string.planner_fishing_to_dos_out_of_your_notes),
+        uiText(R.string.planner_looking_for_tasks_hiding_in_your_memo),
+        uiText(R.string.planner_every_remember_to_is_getting_a_checkbox),
+        uiText(R.string.planner_from_i_should_really_to_a_checkbox),
+        uiText(R.string.planner_spotting_the_verbs_they_re_usually_tasks),
+        uiText(R.string.planner_running_your_notes_through_a_to_do_detector),
+        uiText(R.string.planner_turning_thoughts_into_things_to_do),
+        uiText(R.string.label_accio_tasks),
+        uiText(R.string.planner_there_is_no_memo_only_tasks),
+        uiText(R.string.planner_houston_we_have_tasks)
     )
 
     // Smart Suggestions
     private val suggestionsMessages = listOf(
-        "Brainstorming with your calendar...",
-        "Cooking up ideas. Chef's choice...",
-        "Reading your week for clues...",
-        "Ideas incoming. Some may even be brilliant...",
-        "What if I told you... I have ideas?",
-        "Finding things you forgot you wanted to do...",
-        "Looking for gaps worth filling...",
-        "Checking it's not already on your list...",
-        "Fresh ideas only. No reruns...",
-        "Rummaging through your week for inspiration...",
-        "Asking your calendar what it would do...",
-        "Thinking of things you'll thank me for later...",
-        "Use the ideas, Luke..."
+        uiText(R.string.planner_brainstorming_with_your_calendar),
+        uiText(R.string.planner_cooking_up_ideas_chef_s_choice),
+        uiText(R.string.planner_reading_your_week_for_clues),
+        uiText(R.string.planner_ideas_incoming_some_may_even_be_brilliant),
+        uiText(R.string.planner_what_if_i_told_you_i_have_ideas),
+        uiText(R.string.planner_finding_things_you_forgot_you_wanted_to_do),
+        uiText(R.string.planner_looking_for_gaps_worth_filling),
+        uiText(R.string.planner_checking_it_s_not_already_on_your_list),
+        uiText(R.string.planner_fresh_ideas_only_no_reruns),
+        uiText(R.string.planner_rummaging_through_your_week_for_inspiration),
+        uiText(R.string.planner_asking_your_calendar_what_it_would_do),
+        uiText(R.string.planner_thinking_of_things_you_ll_thank_me_for),
+        uiText(R.string.planner_use_the_ideas_luke)
     )
 
     // Optimize My Day (nothing changes until the user taps a proposal)
     private val planningMessages = listOf(
-        "Playing Tetris with your schedule...",
-        "Looking for the 25th hour. Still looking...",
-        "Making your day fit in your day...",
-        "Moving tasks around like chess pieces...",
-        "Come with me if you want to be productive...",
-        "Plan A loading. Plan B on standby...",
-        "Squeezing in a lunch break somewhere...",
-        "Untangling your day...",
-        "Clearing a runway for your big task...",
-        "Looking for focus time between meetings...",
-        "Drawing the map. You pick the route...",
-        "Just ideas for now. Nothing moves until you say so...",
-        "Air traffic control for your to-dos...",
-        "I love it when a plan comes together...",
-        "You shall not overbook!",
-        "Great Scott! Your day might actually work..."
+        uiText(R.string.planner_playing_tetris_with_your_schedule),
+        uiText(R.string.planner_looking_for_the_25th_hour_still_looking),
+        uiText(R.string.planner_making_your_day_fit_in_your_day),
+        uiText(R.string.planner_moving_tasks_around_like_chess_pieces),
+        uiText(R.string.planner_come_with_me_if_you_want_to_be),
+        uiText(R.string.planner_plan_a_loading_plan_b_on_standby),
+        uiText(R.string.planner_squeezing_in_a_lunch_break_somewhere),
+        uiText(R.string.planner_untangling_your_day),
+        uiText(R.string.planner_clearing_a_runway_for_your_big_task),
+        uiText(R.string.planner_looking_for_focus_time_between_meetings),
+        uiText(R.string.planner_drawing_the_map_you_pick_the_route),
+        uiText(R.string.planner_just_ideas_for_now_nothing_moves_until_you),
+        uiText(R.string.planner_air_traffic_control_for_your_to_dos),
+        uiText(R.string.planner_i_love_it_when_a_plan_comes_together),
+        uiText(R.string.planner_you_shall_not_overbook),
+        uiText(R.string.planner_great_scott_your_day_might_actually_work)
     )
 
     // Daily Summary and Weekly Summary
     private val reviewMessages = listOf(
-        "Counting checkmarks...",
-        "Rewinding the tape...",
-        "Looking back so you can look ahead...",
-        "Writing your highlight reel...",
-        "Giving credit where it's due. To you...",
-        "Gathering the receipts on your productivity...",
-        "Seeing which tasks made it and which ran off...",
-        "Previously, on your life...",
-        "Adding up the small wins. They add up...",
-        "Polishing your gold stars...",
-        "Spotting your patterns. Some are pretty good...",
-        "Reviewing the tape. No referees involved...",
-        "Finding a good home for unfinished tasks..."
+        uiText(R.string.label_counting_checkmarks),
+        uiText(R.string.planner_rewinding_the_tape),
+        uiText(R.string.planner_looking_back_so_you_can_look_ahead),
+        uiText(R.string.planner_writing_your_highlight_reel),
+        uiText(R.string.planner_giving_credit_where_it_s_due_to_you),
+        uiText(R.string.planner_gathering_the_receipts_on_your_productivity),
+        uiText(R.string.planner_seeing_which_tasks_made_it_and_which_ran),
+        uiText(R.string.planner_previously_on_your_life),
+        uiText(R.string.planner_adding_up_the_small_wins_they_add_up),
+        uiText(R.string.planner_polishing_your_gold_stars),
+        uiText(R.string.planner_spotting_your_patterns_some_are_pretty_good),
+        uiText(R.string.planner_reviewing_the_tape_no_referees_involved),
+        uiText(R.string.planner_finding_a_good_home_for_unfinished_tasks)
     )
 
     // Calendar sync messages - hamster + calendar/time themed
     private val syncingMessages = listOf(
         // Hamster + calendar context
-        "Hamsters are fetching your meetings...",
-        "Hamsters are rounding up your events...",
-        "The hamsters found your calendar. Now they're reading it...",
-        "Hamsters are double-checking your time zones...",
-        "Hamsters are arguing about which event comes first...",
-        "The hamsters counted your meetings. They need a nap.",
-        "Hamsters are untangling your schedule...",
-        "One hamster on Google, one on Outlook. Teamwork.",
+        uiText(R.string.planner_hamsters_are_fetching_your_meetings),
+        uiText(R.string.planner_hamsters_are_rounding_up_your_events),
+        uiText(R.string.planner_the_hamsters_found_your_calendar_now_they_re),
+        uiText(R.string.planner_hamsters_are_double_checking_your_time_zones),
+        uiText(R.string.planner_hamsters_are_arguing_about_which_event_comes_first),
+        uiText(R.string.planner_the_hamsters_counted_your_meetings_they_need_a),
+        uiText(R.string.planner_hamsters_are_untangling_your_schedule),
+        uiText(R.string.planner_one_hamster_on_google_one_on_outlook_teamwork),
         // Calendar/time puns
-        "Syncing your future... please hold.",
-        "Teaching your calendars to get along...",
-        "Your events are en route. Traffic was light.",
-        "Downloading your commitments... no take-backs.",
-        "Gathering your appointments from the cloud...",
-        "Time is an illusion. Your calendar is not.",
-        "Making sure 3 PM means 3 PM everywhere..."
+        uiText(R.string.planner_syncing_your_future_please_hold),
+        uiText(R.string.planner_teaching_your_calendars_to_get_along),
+        uiText(R.string.planner_your_events_are_en_route_traffic_was_light),
+        uiText(R.string.planner_downloading_your_commitments_no_take_backs),
+        uiText(R.string.planner_gathering_your_appointments_from_the_cloud),
+        uiText(R.string.planner_time_is_an_illusion_your_calendar_is_not),
+        uiText(R.string.planner_making_sure_3_pm_means_3_pm_everywhere)
     )
 
     private val syncCompleteMessages = listOf(
         // Hamster + calendar
-        "Hamsters delivered your calendar. Tips appreciated.",
-        "Synced. The hamsters say it wasn't easy.",
-        "All events accounted for. Hamsters are napping.",
-        "Hamsters have aligned your calendars. They're proud.",
-        "All caught up. Hamsters are on a coffee break.",
+        uiText(R.string.planner_hamsters_delivered_your_calendar_tips_appreciated),
+        uiText(R.string.planner_synced_the_hamsters_say_it_wasn_t_easy),
+        uiText(R.string.planner_all_events_accounted_for_hamsters_are_napping),
+        uiText(R.string.planner_hamsters_have_aligned_your_calendars_they_re_proud),
+        uiText(R.string.planner_all_caught_up_hamsters_are_on_a_coffee),
         // Calendar/time puns
-        "Your calendars are now in perfect harmony.",
-        "Past, present and future: all synced.",
-        "Your schedule has landed.",
-        "All your events are exactly where they should be.",
-        "Calendars synced. The timeline is intact.",
-        "Events synchronized. Chaos averted."
+        uiText(R.string.planner_your_calendars_are_now_in_perfect_harmony),
+        uiText(R.string.planner_past_present_and_future_all_synced),
+        uiText(R.string.planner_your_schedule_has_landed),
+        uiText(R.string.planner_all_your_events_are_exactly_where_they_should),
+        uiText(R.string.planner_calendars_synced_the_timeline_is_intact),
+        uiText(R.string.planner_events_synchronized_chaos_averted)
     )
 
     // Notes-to-events matching messages (Smart Link feature; no screen uses them yet)
     private val notesMatchingMessages = listOf(
-        "Matchmaking your notes and your events...",
-        "Finding where each note belongs...",
-        "Connecting the dots between notes and meetings...",
-        "Reuniting notes with their meetings...",
-        "Reading titles for clues...",
-        "One note to match them all...",
-        "Elementary, my dear... this note goes with that event..."
+        uiText(R.string.planner_matchmaking_your_notes_and_your_events),
+        uiText(R.string.planner_finding_where_each_note_belongs),
+        uiText(R.string.planner_connecting_the_dots_between_notes_and_meetings),
+        uiText(R.string.planner_reuniting_notes_with_their_meetings),
+        uiText(R.string.planner_reading_titles_for_clues),
+        uiText(R.string.planner_one_note_to_match_them_all),
+        uiText(R.string.planner_elementary_my_dear_this_note_goes_with_that)
     )
 
     // Summarize (memo pages)
     private val summarizationMessages = listOf(
-        "Finding the point. Every page has one...",
-        "Boiling it down. Keeping the flavor...",
-        "TL;DR incoming...",
-        "Turning pages into a paragraph...",
-        "Keeping the gist, losing the fluff...",
-        "CliffsNotes, but for your notes...",
-        "Reading everything so you don't have to...",
-        "Fewer words, same wisdom...",
-        "Squeezing the juice out of your notes...",
-        "Highlighting the highlights...",
-        "Shrinking it to fit in your head...",
-        "One summary to rule them all...",
-        "Hasta la vista, verbosity..."
+        uiText(R.string.planner_finding_the_point_every_page_has_one),
+        uiText(R.string.planner_boiling_it_down_keeping_the_flavor),
+        uiText(R.string.planner_tl_dr_incoming),
+        uiText(R.string.planner_turning_pages_into_a_paragraph),
+        uiText(R.string.planner_keeping_the_gist_losing_the_fluff),
+        uiText(R.string.planner_cliffsnotes_but_for_your_notes),
+        uiText(R.string.planner_reading_everything_so_you_don_t_have_to),
+        uiText(R.string.planner_fewer_words_same_wisdom),
+        uiText(R.string.planner_squeezing_the_juice_out_of_your_notes),
+        uiText(R.string.planner_highlighting_the_highlights),
+        uiText(R.string.planner_shrinking_it_to_fit_in_your_head),
+        uiText(R.string.planner_one_summary_to_rule_them_all),
+        uiText(R.string.planner_hasta_la_vista_verbosity)
     )
 
     // Translate (memo pages)
     private val translationMessages = listOf(
-        "Finding the right words. In another language...",
-        "Packing your words for a trip abroad...",
-        "Babel fish deployed...",
-        "Crossing the language border. Passport ready...",
-        "Keeping the meaning, changing the words...",
-        "Lost in translation? Not today...",
-        "Hasta la vista... wait, that IS Spanish!",
-        "Your notes are getting a new accent...",
-        "Un momento, por favor...",
-        "Translating idioms without breaking a leg...",
-        "Saying it again, in other words. Literally...",
-        "Toto, I don't think we're in English anymore..."
+        uiText(R.string.planner_finding_the_right_words_in_another_language),
+        uiText(R.string.planner_packing_your_words_for_a_trip_abroad),
+        uiText(R.string.planner_babel_fish_deployed),
+        uiText(R.string.planner_crossing_the_language_border_passport_ready),
+        uiText(R.string.planner_keeping_the_meaning_changing_the_words),
+        uiText(R.string.planner_lost_in_translation_not_today),
+        uiText(R.string.planner_hasta_la_vista_wait_that_is_spanish),
+        uiText(R.string.planner_your_notes_are_getting_a_new_accent),
+        uiText(R.string.planner_un_momento_por_favor),
+        uiText(R.string.planner_translating_idioms_without_breaking_a_leg),
+        uiText(R.string.planner_saying_it_again_in_other_words_literally),
+        uiText(R.string.planner_toto_i_don_t_think_we_re_in)
     )
 
     // Any other AI wait (AiProcessingDialog)
     private val generalMessages = listOf(
-        "Asking a very smart model very nicely...",
-        "Thinking. Faster than e-ink refreshes, promise...",
-        "Somewhere, a GPU is working hard for you...",
-        "Brewing something useful...",
-        "Thinking very hard. Look at it go...",
-        "Do not disturb. Genius at work. Allegedly...",
-        "Almost there. Probably. Definitely, maybe...",
-        "Making it look easy...",
-        "The model is thinking. Try to look impressed...",
-        "Turning electricity into answers...",
-        "Rome wasn't built in a day. This takes seconds...",
-        "Don't panic. Bring a towel...",
-        "Make it so...",
-        "The answer is out there...",
-        "Hang tight. Good stuff takes a moment...",
-        "Consulting the digital oracle...",
-        "Your request is in very capable circuits..."
+        uiText(R.string.planner_asking_a_very_smart_model_very_nicely),
+        uiText(R.string.planner_thinking_faster_than_e_ink_refreshes_promise),
+        uiText(R.string.planner_somewhere_a_gpu_is_working_hard_for_you),
+        uiText(R.string.planner_brewing_something_useful),
+        uiText(R.string.planner_thinking_very_hard_look_at_it_go),
+        uiText(R.string.planner_do_not_disturb_genius_at_work_allegedly),
+        uiText(R.string.planner_almost_there_probably_definitely_maybe),
+        uiText(R.string.planner_making_it_look_easy),
+        uiText(R.string.planner_the_model_is_thinking_try_to_look_impressed),
+        uiText(R.string.planner_turning_electricity_into_answers),
+        uiText(R.string.planner_rome_wasn_t_built_in_a_day_this),
+        uiText(R.string.planner_don_t_panic_bring_a_towel),
+        uiText(R.string.planner_make_it_so),
+        uiText(R.string.planner_the_answer_is_out_there),
+        uiText(R.string.planner_hang_tight_good_stuff_takes_a_moment),
+        uiText(R.string.planner_consulting_the_digital_oracle),
+        uiText(R.string.planner_your_request_is_in_very_capable_circuits)
     )
 
     /** Every list, by name (AiFeedbackMessagesTest). */

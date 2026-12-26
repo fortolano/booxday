@@ -6,6 +6,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import com.boox.day.data.db.AppDatabase
@@ -145,16 +147,16 @@ object DeviceSyncRuntime {
         val store = DeviceIdentityStore.get(context)
         if (!store.syncEnabled) return null
         return when (store.pausedReason) {
-            SyncPausedReason.AUTH_EXPIRED -> "Multi-Device Sync needs you to sign in again"
-            SyncPausedReason.TRASHED_FOLDER -> "BooxDay/Sync folder is missing in cloud storage"
+            SyncPausedReason.AUTH_EXPIRED -> uiText(R.string.message_multi_device_sync_needs_you_to_sign_in)
+            SyncPausedReason.TRASHED_FOLDER -> uiText(R.string.message_booxday_sync_folder_is_missing_in_cloud_storage)
             SyncPausedReason.MASS_DELETE_GUARD -> {
                 val n = store.pendingMassDeleteCount.coerceAtLeast(1)
-                "Multi-Device Sync paused: review $n remote deletions"
+                uiText(R.string.message_multi_device_sync_paused_review_remote_deletions, n)
             }
-            SyncPausedReason.POST_RESTORE -> "Multi-Device Sync paused after backup restore"
+            SyncPausedReason.POST_RESTORE -> uiText(R.string.message_multi_device_sync_paused_after_backup_restore)
             SyncPausedReason.NONE -> {
                 if (store.consecutiveFailures >= 3) {
-                    "Multi-Device Sync couldn't reach your cloud"
+                    uiText(R.string.message_multi_device_sync_couldn_t_reach_your_cloud)
                 } else {
                     null
                 }
@@ -331,7 +333,7 @@ object DeviceSyncRuntime {
         allowMassDeletes: Boolean = false
     ): SyncRunResult {
         if (!BuildConfig.MULTI_DEVICE_SYNC_ENABLED) {
-            return SyncRunResult.Failed("Multi-Device Sync is disabled in this build")
+            return SyncRunResult.Failed(uiText(R.string.message_multi_device_sync_is_disabled_in_this_build))
         }
         val app = context.applicationContext
         val deferred = enqueueOrJoinSync(app, allowMassDeletes)
@@ -340,7 +342,7 @@ object DeviceSyncRuntime {
         } catch (e: kotlinx.coroutines.CancellationException) {
             // The cycle was stopped (sync turned off), not the caller: the caller's loop must live on.
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            SyncRunResult.Failed("Sync was stopped")
+            SyncRunResult.Failed(uiText(R.string.message_sync_was_stopped))
         }
     }
 
@@ -366,7 +368,7 @@ object DeviceSyncRuntime {
 
     private suspend fun runSerializedSyncLoop(app: Context, initialAllowMassDeletes: Boolean): SyncRunResult {
         var allowDeletes = initialAllowMassDeletes
-        var lastResult: SyncRunResult = SyncRunResult.Failed("Sync did not run")
+        var lastResult: SyncRunResult = SyncRunResult.Failed(uiText(R.string.message_sync_did_not_run))
         try {
             while (true) {
                 lastResult = syncMutex.withLock {
@@ -407,7 +409,7 @@ object DeviceSyncRuntime {
         val store = DeviceIdentityStore.get(app)
         if (!store.syncEnabled) {
             refreshStatusSnapshot(app, isSyncing = false)
-            return SyncRunResult.Failed("Multi-Device Sync is turned off")
+            return SyncRunResult.Failed(uiText(R.string.message_multi_device_sync_is_turned_off))
         }
         val transport = try {
             getOrBuildTransport(app, store)
@@ -418,15 +420,15 @@ object DeviceSyncRuntime {
             refreshStatusSnapshot(app, isSyncing = false)
             return SyncRunResult.Failed(e.message ?: e.javaClass.simpleName, e)
         } ?: run {
-            store.recordSyncFailure("Cloud account isn't configured", SyncPausedReason.AUTH_EXPIRED)
+            store.recordSyncFailure(uiText(R.string.message_cloud_account_isn_t_configured), SyncPausedReason.AUTH_EXPIRED)
             refreshStatusSnapshot(app, isSyncing = false)
-            return SyncRunResult.Paused(SyncPausedReason.AUTH_EXPIRED, message = "Cloud account isn't configured")
+            return SyncRunResult.Paused(SyncPausedReason.AUTH_EXPIRED, message = uiText(R.string.message_cloud_account_isn_t_configured))
         }
 
-        val providerName = store.syncTransport?.displayName ?: "your cloud"
+        val providerName = store.syncTransport?.displayName ?: uiText(R.string.label_your_cloud)
         _status.value = _status.value.copy(
             isSyncing = true,
-            syncPhase = "Checking $providerName",
+            syncPhase = uiText(R.string.label_checking, providerName),
             lastError = null
         )
         return try {
@@ -706,7 +708,7 @@ object DeviceSyncRuntime {
             }
             PostRestoreChoice.UPDATE_OTHER_DEVICES -> {
                 val transport = getOrBuildTransport(app, store)
-                    ?: return@async SyncRunResult.Failed("Cloud account isn't connected")
+                    ?: return@async SyncRunResult.Failed(uiText(R.string.message_cloud_account_isn_t_connected))
                 val identity = store.ensureIdentity()
                 val hlc = getOrCreateHlc(identity, store)
                 val published = try {
@@ -716,10 +718,10 @@ object DeviceSyncRuntime {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    return@async SyncRunResult.Failed("Could not verify the backup. Sync is still paused.", e)
+                    return@async SyncRunResult.Failed(uiText(R.string.message_could_not_verify_the_backup_sync_is_still), e)
                 }
                 if (published !is CompactionResult.Compacted) {
-                    return@async SyncRunResult.Failed("Could not publish the backup. Sync is still paused.")
+                    return@async SyncRunResult.Failed(uiText(R.string.message_could_not_publish_the_backup_sync_is_still))
                 }
                 store.lastRemotePeekFingerprint = null
                 refreshStatusSnapshot(app)
@@ -919,40 +921,40 @@ object DeviceSyncRuntime {
 
     /** Formats a plain-English summary of what changed in a completed sync run (zero raw op/stroke counts). */
     fun formatSyncSummary(result: SyncRunResult.Success, providerName: String): String {
-        if (result.updatesPending) return "Some updates are waiting. BooxDay will retry."
+        if (result.updatesPending) return uiText(R.string.message_some_updates_are_waiting_booxday_will_retry)
         val didPull = result.pulledOps > 0 || result.appliedSnapshotEpoch != null
         val didPush = result.pushedOps > 0
         val peerSource = when (result.pulledFromPeerNames.size) {
             0 -> null
             1 -> result.pulledFromPeerNames.first()
-            else -> "your other tablets"
+            else -> uiText(R.string.message_your_other_tablets)
         }
 
         if (didPull && didPush) {
             return if (peerSource != null) {
-                "Sent your edits and updated from $peerSource"
+                uiText(R.string.message_sent_your_edits_and_updated_from, peerSource)
             } else {
-                "Sent your edits and pulled updates"
+                uiText(R.string.message_sent_your_edits_and_pulled_updates)
             }
         }
         if (didPush) {
-            return "Sent your latest edits to $providerName"
+            return uiText(R.string.message_sent_your_latest_edits_to, providerName)
         }
         if (didPull) {
             val kinds = buildList {
-                if (result.updatedMemoPages > 0) add("memos")
-                if (result.updatedTaskDays > 0) add("tasks")
-                if (result.updatedEventDays > 0) add("events")
+                if (result.updatedMemoPages > 0) add(uiText(R.string.label_memos))
+                if (result.updatedTaskDays > 0) add(uiText(R.string.label_tasks))
+                if (result.updatedEventDays > 0) add(uiText(R.string.label_events))
             }
             val what = when (kinds.size) {
-                1 -> "Updated ${kinds[0]}"
-                2 -> "Updated ${kinds[0]} and ${kinds[1]}"
-                3 -> "Updated memos, tasks, and events"
-                else -> if (result.settingsUpdated) "Updated settings" else "Got latest updates"
+                1 -> uiText(R.string.label_updated, kinds[0])
+                2 -> uiText(R.string.label_updated_and, kinds[0], kinds[1])
+                3 -> uiText(R.string.message_updated_memos_tasks_and_events)
+                else -> if (result.settingsUpdated) uiText(R.string.label_updated_settings) else uiText(R.string.message_got_latest_updates)
             }
-            return if (peerSource != null) "$what from $peerSource" else what
+            return if (peerSource != null) uiText(R.string.label_from, what, peerSource) else what
         }
-        return "Everything is up to date"
+        return uiText(R.string.message_everything_is_up_to_date)
     }
 
     private fun startWatcher(context: Context, db: AppDatabase, scope: CoroutineScope, initialScan: Boolean) {

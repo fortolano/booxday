@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.state.CalendarSource
@@ -90,7 +91,7 @@ fun CalendarSourceFilterIcons(
         if (hasGoogleAccount) {
             FilterIconButton(
                 iconRes = R.drawable.ic_google_calendar,
-                contentDesc = "Google calendar",
+                contentDesc = uiText(R.string.label_google_calendar_2),
                 isSelected = filter.showGoogle,
                 onClick = { onToggleSource(CalendarSource.GOOGLE) },
                 containerSize = containerSize,
@@ -104,7 +105,7 @@ fun CalendarSourceFilterIcons(
         if (hasOutlookAccount) {
             FilterIconButton(
                 iconRes = R.drawable.ic_outlook,
-                contentDesc = "Outlook calendar",
+                contentDesc = uiText(R.string.label_outlook_calendar_2),
                 isSelected = filter.showOutlook,
                 onClick = { onToggleSource(CalendarSource.OUTLOOK) },
                 containerSize = containerSize,
@@ -118,7 +119,7 @@ fun CalendarSourceFilterIcons(
         if (hasCalDavAccount) {
             FilterIconButton(
                 iconRes = null,
-                contentDesc = "iCloud and other calendars",
+                contentDesc = uiText(R.string.planner_icloud_and_other_calendars),
                 isSelected = filter.showCalDav,
                 onClick = { onToggleSource(CalendarSource.CALDAV) },
                 containerSize = containerSize,
@@ -168,7 +169,7 @@ private fun FilterIconButton(
             .semantics {
                 role = Role.Checkbox
                 contentDescription = contentDesc
-                stateDescription = if (isSelected) "selected" else "unselected"
+                stateDescription = if (isSelected) uiText(R.string.label_selected_2) else uiText(R.string.label_unselected)
             },
         contentAlignment = Alignment.Center
     ) {
@@ -211,8 +212,8 @@ private fun LocalCalendarFilterIcon(
             .noRippleClickable { onClick() }
             .semantics {
                 role = Role.Checkbox
-                contentDescription = "Local calendar, day $dayOfMonth"
-                stateDescription = if (isSelected) "selected" else "unselected"
+                contentDescription = uiText(R.string.planner_local_calendar_day, dayOfMonth)
+                stateDescription = if (isSelected) uiText(R.string.label_selected_2) else uiText(R.string.label_unselected)
             },
         contentAlignment = Alignment.Center
     ) {

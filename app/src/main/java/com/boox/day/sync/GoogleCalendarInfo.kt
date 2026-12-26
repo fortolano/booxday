@@ -1,5 +1,7 @@
 package com.boox.day.sync
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.google.api.client.googleapis.json.GoogleJsonResponseException
 import com.google.api.client.http.HttpResponseException
 import com.google.api.services.calendar.model.CalendarListEntry
@@ -43,10 +45,10 @@ data class GoogleCalendarInfo(
      */
     fun getAccessRoleDisplay(): String {
         return when (accessRole) {
-            "owner" -> "Owner"
-            "writer" -> "Can edit"
-            "reader" -> "View only"
-            "freeBusyReader" -> "Free/busy only"
+            "owner" -> uiText(R.string.label_owner)
+            "writer" -> uiText(R.string.label_can_edit)
+            "reader" -> uiText(R.string.label_view_only)
+            "freeBusyReader" -> uiText(R.string.message_free_busy_only)
             else -> accessRole
         }
     }
@@ -70,12 +72,12 @@ sealed class SyncResult {
     ) : SyncResult() {
         fun toDisplayMessage(): String {
             return when {
-                conflictCount > 0 -> "Synced with $conflictCount conflict(s) to resolve"
-                newEvents == 0 && updatedEvents == 0 -> "Events up to date ($eventCount total)"
-                newEvents > 0 && updatedEvents > 0 -> "Synced: $newEvents new, $updatedEvents updated"
-                newEvents > 0 -> "Synced: $newEvents new events"
-                updatedEvents > 0 -> "Updated: $updatedEvents events"
-                else -> "Synced $eventCount events"
+                conflictCount > 0 -> uiText(R.string.message_synced_with_conflict_s_to_resolve, conflictCount)
+                newEvents == 0 && updatedEvents == 0 -> uiText(R.string.message_events_up_to_date_total, eventCount)
+                newEvents > 0 && updatedEvents > 0 -> uiText(R.string.message_synced_new_updated, newEvents, updatedEvents)
+                newEvents > 0 -> uiText(R.string.message_synced_new_events, newEvents)
+                updatedEvents > 0 -> uiText(R.string.label_updated_events, updatedEvents)
+                else -> uiText(R.string.label_synced_events, eventCount)
             }
         }
 
@@ -99,7 +101,7 @@ sealed class SyncResult {
      * No sync performed (e.g., not signed in)
      */
     data class NotSignedIn(
-        val message: String = "Sign in to sync events"
+        val message: String = uiText(R.string.message_sign_in_to_sync_events)
     ) : SyncResult()
 
     /**
@@ -116,7 +118,7 @@ sealed class SyncResult {
         val errors: List<String>,
         val deletedCalendarIds: List<String> = emptyList()
     ) : SyncResult() {
-        fun toDisplayMessage(): String = "Synced $successCount, $failureCount failed"
+        fun toDisplayMessage(): String = uiText(R.string.label_synced_failed, successCount, failureCount)
     }
 
     /**
@@ -127,9 +129,9 @@ sealed class SyncResult {
         val deletedCalendarIds: List<String> = emptyList()
     ) : SyncResult() {
         fun toDisplayMessage(): String = if (pendingChanges > 0) {
-            "Offline - $pendingChanges change(s) pending"
+            uiText(R.string.message_offline_change_s_pending, pendingChanges)
         } else {
-            "No internet connection"
+            uiText(R.string.message_no_internet_connection)
         }
     }
 
@@ -138,7 +140,7 @@ sealed class SyncResult {
         is Success -> toDisplayMessage()
         is Error -> toDisplayMessage()
         is NotSignedIn -> message
-        is InProgress -> "Syncing..."
+        is InProgress -> uiText(R.string.label_syncing)
         is PartialSuccess -> toDisplayMessage()
         is NoNetwork -> toDisplayMessage()
     }
@@ -194,7 +196,11 @@ fun Exception.toSyncErrorType(): SyncErrorType {
         this is java.net.SocketTimeoutException -> SyncErrorType.NETWORK
         this is GoogleJsonResponseException -> googleErrorType(statusCode, details?.errors?.firstOrNull()?.reason)
         this is HttpResponseException -> googleErrorType(statusCode, null)
-        this is java.io.IOException && message?.contains("network", ignoreCase = true) == true -> SyncErrorType.NETWORK
+        this is java.io.IOException && message?.let {
+            it.contains("network", ignoreCase = true) ||
+                (com.boox.day.i18n.isSimplifiedChinese() &&
+                    (it.contains(uiText(R.string.label_no_network)) || it.contains(uiText(R.string.label_network_error))))
+        } == true -> SyncErrorType.NETWORK
         else -> SyncErrorType.UNKNOWN
     }
 }

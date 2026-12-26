@@ -1,6 +1,8 @@
 package com.boox.day.ocr.source
 
 import android.graphics.Bitmap
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.booxnotes.BooxNative
 import com.boox.day.ocr.model.OcrSource
@@ -42,7 +44,7 @@ class BooxNoteBitmapSource : OcrBitmapSource {
         try {
             if (!BooxNative.isLibraryLoaded) {
                 Log.w(TAG, "BooxNative library not loaded: ${BooxNative.libraryLoadError}")
-                return@withContext OcrRenderOutcome.RenderFailed("BooxNative library not loaded")
+                return@withContext OcrRenderOutcome.RenderFailed(uiText(R.string.message_booxnative_library_not_loaded))
             }
 
             // Distinguish genuinely empty pages (point dir checked cleanly, zero point files) from render errors
@@ -69,7 +71,7 @@ class BooxNoteBitmapSource : OcrBitmapSource {
 
             if (booxBitmap == null || !booxBitmap.isValid()) {
                 Log.w(TAG, "BooxNative returned null or invalid bitmap for $sourceId/$pageId")
-                return@withContext OcrRenderOutcome.RenderFailed("native renderer returned invalid bitmap")
+                return@withContext OcrRenderOutcome.RenderFailed(uiText(R.string.message_native_renderer_returned_invalid_bitmap))
             }
 
             // Convert BooxBitmap to Android Bitmap
@@ -85,7 +87,7 @@ class BooxNoteBitmapSource : OcrBitmapSource {
 
         } catch (e: Exception) {
             Log.e(TAG, "Failed to render page $sourceId/$pageId: ${e.javaClass.simpleName}", e)
-            OcrRenderOutcome.RenderFailed("native render error: ${e.javaClass.simpleName}")
+            OcrRenderOutcome.RenderFailed(uiText(R.string.message_native_render_error, e.javaClass.simpleName))
         }
     }
 

@@ -1,6 +1,8 @@
 package com.boox.day.startup
 
 import android.os.Build
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,12 +14,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-enum class StartupStage(val label: String) {
-    HIDDEN_API("Hidden API setup"),
-    RX_MANAGER("Onyx SDK setup"),
-    SETTINGS_LOAD("Loading settings"),
-    CANVAS_INIT("Canvas initialization"),
-    CANVAS_SURFACE("Canvas surface activation")
+enum class StartupStage(private val labelRes: Int) {
+    HIDDEN_API(R.string.message_hidden_api_setup),
+    RX_MANAGER(R.string.message_onyx_sdk_setup),
+    SETTINGS_LOAD(R.string.label_loading_settings),
+    CANVAS_INIT(R.string.label_canvas_initialization),
+    CANVAS_SURFACE(R.string.message_canvas_surface_activation);
+
+    val label: String get() = uiText(labelRes)
 }
 
 data class StartupFailureReport(
@@ -35,7 +39,7 @@ data class StartupFailureReport(
     val timestamp: String
 ) {
     fun toSupportDescription(): String = buildString {
-        appendLine("BooxDay failed during startup.")
+        appendLine(uiText(R.string.message_booxday_failed_during_startup))
         appendLine()
         appendLine("Summary: $summary")
         appendLine("Stage: ${stage.label}")

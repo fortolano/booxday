@@ -3,6 +3,7 @@ package com.boox.day.editor.ui
 import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.Stroke as DbStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -103,7 +104,7 @@ fun SelectedBitmap(
         val resizable = selectionState.isResizable()
         Image(
             bitmap = selectionState.selectedBitmap!!.asImageBitmap(),
-            contentDescription = "Selection bitmap",
+            contentDescription = uiText(R.string.label_selection_bitmap),
             contentScale = if (resizable) ContentScale.FillBounds else ContentScale.None,
             modifier = Modifier
                 .offset { selectionStartOffset + selectionDisplaceOffset }
@@ -319,7 +320,7 @@ internal fun LassoSelectionBar(
         ) {
             ToolbarButton(
                 vectorIcon = FeatherIcons.Scissors,
-                contentDescription = "Cut",
+                contentDescription = uiText(R.string.label_cut),
                 isSelected = false,
                 onSelect = onCut,
                 modifier = Modifier.size(buttonSize),
@@ -327,7 +328,7 @@ internal fun LassoSelectionBar(
             )
             ToolbarButton(
                 vectorIcon = FeatherIcons.Copy,
-                contentDescription = "Copy",
+                contentDescription = uiText(R.string.label_copy),
                 isSelected = false,
                 onSelect = onCopy,
                 modifier = Modifier.size(buttonSize),
@@ -335,7 +336,7 @@ internal fun LassoSelectionBar(
             )
             ToolbarButton(
                 iconId = R.drawable.stack_48px,
-                contentDescription = "Duplicate",
+                contentDescription = uiText(R.string.label_duplicate),
                 isSelected = false,
                 onSelect = onDuplicate,
                 modifier = Modifier.size(buttonSize),
@@ -345,7 +346,7 @@ internal fun LassoSelectionBar(
             LassoBarDivider()
             ToolbarButton(
                 iconId = R.drawable.delete,
-                contentDescription = "Delete",
+                contentDescription = uiText(R.string.label_delete),
                 isSelected = false,
                 onSelect = onDelete,
                 modifier = Modifier.size(buttonSize),
@@ -361,23 +362,23 @@ internal fun LassoSelectionBar(
         ) {
             LassoAiChip(
                 iconId = R.drawable.ai_rectangle,
-                label = "Read",
-                contentDescription = "Read handwriting with AI",
+                label = uiText(R.string.label_read),
+                contentDescription = uiText(R.string.writing_read_handwriting_with_ai),
                 onClick = onRead
             )
             if (onConvertToTasks != null) {
                 LassoAiChip(
                     iconId = R.drawable.ai_memo_to_task_lasso,
-                    label = "Tasks",
-                    contentDescription = "Convert selection to tasks",
+                    label = uiText(R.string.label_tasks_2),
+                    contentDescription = uiText(R.string.writing_convert_selection_to_tasks),
                     onClick = onConvertToTasks
                 )
             }
             if (onSchedule != null) {
                 LassoAiChip(
                     iconId = R.drawable.ai_schedule_lasso,
-                    label = "Schedule",
-                    contentDescription = "Add selection to calendar",
+                    label = uiText(R.string.label_schedule_2),
+                    contentDescription = uiText(R.string.writing_add_selection_to_calendar),
                     onClick = onSchedule
                 )
             }

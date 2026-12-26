@@ -1,6 +1,8 @@
 package com.boox.day.ai
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.data.ai.AgenticProposal
 import com.boox.day.data.ai.ProposalAction
@@ -78,16 +80,17 @@ class ProposalExecutor(
                     ProposalExecutionResult(
                         proposalId = proposal.id,
                         success = true,
-                        message = "Already done"
+                        message = uiText(R.string.label_already_done)
                     )
                 }
                 proposal.id in getInFlightProposalIds() -> {
                     Log.d(TAG, "Proposal already in flight: ${proposal.action} (${proposal.id})")
+                    val message = uiText(R.string.message_execution_already_in_progress)
                     ProposalExecutionResult(
                         proposalId = proposal.id,
                         success = false,
-                        message = "Execution already in progress",
-                        error = "Execution already in progress"
+                        message = message,
+                        error = message
                     )
                 }
                 else -> {
@@ -116,7 +119,7 @@ class ProposalExecutor(
             ProposalExecutionResult(
                 proposalId = proposal.id,
                 success = false,
-                message = "Execution failed",
+                message = uiText(R.string.label_execution_failed),
                 error = e.message
             )
         }
@@ -139,23 +142,23 @@ class ProposalExecutor(
      */
     private suspend fun executeMoveTask(proposal: AgenticProposal): ProposalExecutionResult {
         val taskId = proposal.taskId
-            ?: return failResult(proposal.id, "No task specified")
+            ?: return failResult(proposal.id, uiText(R.string.message_no_task_specified))
 
         val targetDate = proposal.targetDate
-            ?: return failResult(proposal.id, "No target date specified")
+            ?: return failResult(proposal.id, uiText(R.string.message_no_target_date_specified))
 
         // Validate target date
         val targetLocalDate = try {
             LocalDate.parse(targetDate, dateFormatter)
         } catch (e: Exception) {
-            return failResult(proposal.id, "Invalid target date: $targetDate")
+            return failResult(proposal.id, uiText(R.string.message_invalid_target_date, targetDate))
         }
 
         // Get the task
         val task = withContext(Dispatchers.IO) {
             taskRepository.getById(taskId)
         }
-            ?: return failResult(proposal.id, "Task not found")
+            ?: return failResult(proposal.id, uiText(R.string.message_task_not_found))
 
         // Record the original date for migration tracking
         val originalDate = task.originalDate ?: task.dayDate
@@ -180,7 +183,7 @@ class ProposalExecutor(
         }
 
         if (!moveResult.success) {
-            return failResult(proposal.id, moveResult.errorReason?.name ?: "Failed to move task")
+            return failResult(proposal.id, moveResult.errorReason?.name ?: uiText(R.string.message_failed_to_move_task))
         }
 
         Log.d(TAG, "Moved task $taskId to $targetDate")
@@ -188,7 +191,7 @@ class ProposalExecutor(
         return ProposalExecutionResult(
             proposalId = proposal.id,
             success = true,
-            message = "Task moved to $targetDate",
+            message = uiText(R.string.message_task_moved_to, targetDate),
             resultPageIndex = moveResult.targetPageIndex,
             affectedDate = targetDateStr
         )
@@ -199,7 +202,7 @@ class ProposalExecutor(
      */
     private suspend fun executeCreateTimeblock(proposal: AgenticProposal): ProposalExecutionResult {
         val timeBlock = proposal.suggestedTimeBlock
-            ?: return failResult(proposal.id, "No time block specified")
+            ?: return failResult(proposal.id, uiText(R.string.message_no_time_block_specified))
 
         // Use proposal.targetDate if set, otherwise use planningDate
         val eventDate = proposal.targetDate?.let {
@@ -210,13 +213,13 @@ class ProposalExecutor(
         val startTime = try {
             LocalTime.parse(timeBlock.startTime)
         } catch (e: Exception) {
-            return failResult(proposal.id, "Invalid start time: ${timeBlock.startTime}")
+            return failResult(proposal.id, uiText(R.string.message_invalid_start_time, timeBlock.startTime))
         }
 
         val endTime = try {
             LocalTime.parse(timeBlock.endTime)
         } catch (e: Exception) {
-            return failResult(proposal.id, "Invalid end time: ${timeBlock.endTime}")
+            return failResult(proposal.id, uiText(R.string.message_invalid_end_time, timeBlock.endTime))
         }
 
         // Convert to epoch millis using the correct event date
@@ -232,7 +235,7 @@ class ProposalExecutor(
             startTime = startInstant.toEpochMilli(),
             endTime = endInstant.toEpochMilli(),
             isAllDay = false,
-            description = if (timeBlock.isDeepWork) "Deep work block created by AI planner" else "Focus time block"
+            description = if (timeBlock.isDeepWork) uiText(R.string.message_deep_work_block_created_by_ai_planner) else uiText(R.string.message_focus_time_block)
         )
 
         val createdEvent = withContext(Dispatchers.IO) {
@@ -244,7 +247,7 @@ class ProposalExecutor(
         return ProposalExecutionResult(
             proposalId = proposal.id,
             success = true,
-            message = "Created \"${timeBlock.title}\" from ${timeBlock.startTime} to ${timeBlock.endTime}",
+            message = uiText(R.string.message_created_from_to, timeBlock.title, timeBlock.startTime, timeBlock.endTime),
             affectedDate = dayIdStr,
             createdEventId = createdEvent.id
         )
@@ -256,7 +259,7 @@ class ProposalExecutor(
     private suspend fun executeAddTask(proposal: AgenticProposal): ProposalExecutionResult {
         val taskText = proposal.taskText?.trim().orEmpty()
         if (taskText.isBlank()) {
-            return failResult(proposal.id, "No task text specified")
+            return failResult(proposal.id, uiText(R.string.message_no_task_text_specified))
         }
 
         val dateStr = planningDate.format(dateFormatter)
@@ -265,11 +268,11 @@ class ProposalExecutor(
             canvasHeight = canvasHeight,
             taskRepository = taskRepository,
             startPageIndex = startPageIndex
-        ) ?: return failResult(proposal.id, "No empty slots available")
+        ) ?: return failResult(proposal.id, uiText(R.string.message_no_empty_slots_available))
 
         val isValid = SlotAllocator.validateBeforeWrite(slot.task, canvasHeight, taskRepository)
         if (!isValid) {
-            return failResult(proposal.id, "Slot no longer available")
+            return failResult(proposal.id, uiText(R.string.message_slot_no_longer_available))
         }
 
         withContext(Dispatchers.IO) {
@@ -279,7 +282,7 @@ class ProposalExecutor(
         return ProposalExecutionResult(
             proposalId = proposal.id,
             success = true,
-            message = "Task added",
+            message = uiText(R.string.label_task_added),
             resultPageIndex = slot.pageIndex,
             affectedDate = dateStr,
             createdTaskId = slot.task.id
@@ -295,18 +298,18 @@ class ProposalExecutor(
         onOpenBreakdownDialog: ((taskId: String) -> Boolean)?
     ): ProposalExecutionResult {
         val taskId = proposal.taskId
-            ?: return failResult(proposal.id, "No task specified")
+            ?: return failResult(proposal.id, uiText(R.string.message_no_task_specified))
 
         // Trigger the breakdown dialog
         val openedDialog = onOpenBreakdownDialog?.invoke(taskId) == true
         if (!openedDialog) {
-            return failResult(proposal.id, "Could not open task breakdown")
+            return failResult(proposal.id, uiText(R.string.message_could_not_open_task_breakdown))
         }
 
         return ProposalExecutionResult(
             proposalId = proposal.id,
             success = true,
-            message = "Opening task breakdown dialog..."
+            message = uiText(R.string.message_opening_task_breakdown_dialog)
         )
     }
 
@@ -319,26 +322,26 @@ class ProposalExecutor(
         onNavigateToTask: ((taskId: String, date: String) -> Boolean)?
     ): ProposalExecutionResult {
         val taskId = proposal.taskId
-            ?: return failResult(proposal.id, "No task specified")
+            ?: return failResult(proposal.id, uiText(R.string.message_no_task_specified))
 
         val task = withContext(Dispatchers.IO) {
             taskRepository.getById(taskId)
         }
-            ?: return failResult(proposal.id, "Task not found")
+            ?: return failResult(proposal.id, uiText(R.string.message_task_not_found))
 
         // Navigate to the task
         val navigated = onNavigateToTask?.invoke(taskId, task.dayDate) == true
         if (!navigated) {
-            return failResult(proposal.id, "Could not navigate to task")
+            return failResult(proposal.id, uiText(R.string.message_could_not_navigate_to_task))
         }
 
         val zombieInfo = proposal.zombieInfo
-        val suggestion = zombieInfo?.suggestion?.displayName ?: "Review and decide"
+        val suggestion = zombieInfo?.suggestion?.displayName ?: uiText(R.string.message_review_and_decide)
 
         return ProposalExecutionResult(
             proposalId = proposal.id,
             success = true,
-            message = "Navigating to zombie task. Suggestion: $suggestion"
+            message = uiText(R.string.message_navigating_to_zombie_task_suggestion, suggestion)
         )
     }
 
@@ -347,12 +350,12 @@ class ProposalExecutor(
      */
     private suspend fun executeScheduleBuffer(proposal: AgenticProposal): ProposalExecutionResult {
         val timeBlock = proposal.suggestedTimeBlock
-            ?: return failResult(proposal.id, "No buffer time specified")
+            ?: return failResult(proposal.id, uiText(R.string.message_no_buffer_time_specified))
 
         // Reuse time block creation logic
         return executeCreateTimeblock(proposal.copy(
             suggestedTimeBlock = timeBlock.copy(
-                title = "Buffer: ${timeBlock.title}",
+                title = uiText(R.string.label_buffer, timeBlock.title),
                 isDeepWork = false
             )
         ))
@@ -363,13 +366,13 @@ class ProposalExecutor(
      */
     private fun executeDelegateOrDrop(proposal: AgenticProposal): ProposalExecutionResult {
         val taskId = proposal.taskId
-            ?: return failResult(proposal.id, "No task specified")
+            ?: return failResult(proposal.id, uiText(R.string.message_no_task_specified))
 
         // This is informational - user decides
         return ProposalExecutionResult(
             proposalId = proposal.id,
             success = true,
-            message = "Consider: ${proposal.reason}"
+            message = uiText(R.string.label_consider, proposal.reason)
         )
     }
 
@@ -393,7 +396,7 @@ class ProposalExecutor(
         return ProposalExecutionResult(
             proposalId = proposalId,
             success = false,
-            message = "Failed",
+            message = uiText(R.string.label_failed),
             error = error
         )
     }

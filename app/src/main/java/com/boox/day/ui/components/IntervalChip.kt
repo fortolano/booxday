@@ -11,6 +11,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
@@ -27,11 +29,11 @@ fun IntervalChip(
     modifier: Modifier = Modifier
 ) {
     val shortLabel = when (interval) {
-        AppSettings.TipInterval.EVERY_15_MINUTES -> "15m"
-        AppSettings.TipInterval.EVERY_30_MINUTES -> "30m"
-        AppSettings.TipInterval.EVERY_HOUR -> "1h"
-        AppSettings.TipInterval.EVERY_4_HOURS -> "4h"
-        AppSettings.TipInterval.ONCE_A_DAY -> "1d"
+        AppSettings.TipInterval.EVERY_15_MINUTES -> uiText(R.string.label_15m)
+        AppSettings.TipInterval.EVERY_30_MINUTES -> uiText(R.string.label_30m)
+        AppSettings.TipInterval.EVERY_HOUR -> uiText(R.string.label_1h)
+        AppSettings.TipInterval.EVERY_4_HOURS -> uiText(R.string.label_4h)
+        AppSettings.TipInterval.ONCE_A_DAY -> uiText(R.string.label_1d)
     }
 
     Box(

@@ -3,6 +3,8 @@ package com.boox.day.devicesync
 import android.content.Context
 import android.net.Uri
 import android.util.Base64
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.APP_SETTINGS_KEY
 import com.boox.day.data.PagePersistenceGate
@@ -202,7 +204,7 @@ class DeviceSyncApplier(
             if (t is SyncApplyDeferredException || t is kotlinx.coroutines.CancellationException) throw t
             throw SyncApplyFailedException("Remote batch could not be written: ${t.javaClass.simpleName}", t)
         }
-        return outcome ?: throw SyncApplyFailedException("Remote batch was not written")
+        return outcome ?: throw SyncApplyFailedException(uiText(R.string.message_remote_batch_was_not_written))
     }
 
     private fun applyBlocking(
@@ -355,7 +357,7 @@ class DeviceSyncApplier(
 
                     // Returning false is for a known, already superseded edit. An unknown change
                     // must roll back the batch and leave its cursor available to a newer build.
-                    else -> throw SyncIntegrityException("Update BooxDay to read this change")
+                    else -> throw SyncIntegrityException(uiText(R.string.message_update_booxday_to_read_this_change))
                 }
                 if (didApply) {
                     appliedCount++
@@ -1926,7 +1928,7 @@ class DeviceSyncApplier(
                     // No box at all (never sent by any build): read as written in this tablet's row
                     TaskRowFrameWire(task.rowIndex, it.top, it.height, it.left, it.width)
                 }
-            } ?: throw SyncApplyDeferredException("Task ink waits for its row")
+            } ?: throw SyncApplyDeferredException(uiText(R.string.message_task_ink_waits_for_its_row))
             val previousTask = db.taskInkOriginDao().get(payload.id)?.syncTaskId
             val stored = TaskInkStore.storeRemote(
                 db,

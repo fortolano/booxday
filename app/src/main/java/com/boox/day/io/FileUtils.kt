@@ -11,6 +11,8 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.core.net.toUri
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.utils.logCallStack
 import com.onyx.android.sdk.utils.UriUtils.getDataColumn
 import com.boox.day.utils.TaggedLog
@@ -52,7 +54,7 @@ fun createFileFromContentUri(context: Context, fileUri: Uri, outputDir: File): F
 
     // Open the input stream - handle null (file deleted, virtual file, no permission, etc.)
     val iStream: InputStream = context.contentResolver.openInputStream(fileUri)
-        ?: throw java.io.IOException("Cannot open file. It may have been deleted, moved, or is a cloud file that cannot be accessed.")
+        ?: throw java.io.IOException(uiText(R.string.message_cannot_open_file_it_may_have_been_deleted))
 
     fileName = sanitizeFileName(fileName)
     val outputFile = File(outputDir, fileName)

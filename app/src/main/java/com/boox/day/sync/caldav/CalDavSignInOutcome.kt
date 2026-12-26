@@ -1,5 +1,7 @@
 package com.boox.day.sync.caldav
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.model.AccountType
 import com.boox.day.data.model.ConnectedAccount
 
@@ -49,21 +51,21 @@ internal fun calDavSignInOutcome(result: Result<CalDavSignedIn>, type: AccountTy
 
 /** A failed sign-in in plain words, with the hint the service needs. */
 internal fun calDavFailureMessage(failure: Throwable?, type: AccountType): String = when (failure) {
-    is CalDavConnection.Failure.NotHttps -> "This address isn't secure (http). BooxDay connects only over https."
-    is CalDavConnection.Failure.BadAddress -> "That isn't a server address. Check it and try again."
+    is CalDavConnection.Failure.NotHttps -> uiText(R.string.message_this_address_isn_t_secure_http_booxday_connects)
+    is CalDavConnection.Failure.BadAddress -> uiText(R.string.message_that_isn_t_a_server_address_check_it)
     is CalDavConnection.Failure.WrongPassword -> when (type) {
-        AccountType.CALDAV_ICLOUD -> "iCloud refused this password. Use an app-specific password, not your Apple Account password."
-        AccountType.CALDAV_FASTMAIL -> "Fastmail refused this password. Use an app password, not your usual password."
-        AccountType.CALDAV_NEXTCLOUD -> "Nextcloud refused this name or password. Use an app password."
-        else -> "The server refused this name or password."
+        AccountType.CALDAV_ICLOUD -> uiText(R.string.message_icloud_refused_this_password_use_an_app_specific)
+        AccountType.CALDAV_FASTMAIL -> uiText(R.string.message_fastmail_refused_this_password_use_an_app_password)
+        AccountType.CALDAV_NEXTCLOUD -> uiText(R.string.message_nextcloud_refused_this_name_or_password_use_an)
+        else -> uiText(R.string.message_the_server_refused_this_name_or_password)
     }
     is CalDavConnection.Failure.NoCalendars -> when (type) {
-        AccountType.CALDAV_FASTMAIL -> "No calendars found. Check that the app password has access to Calendars (CalDAV)."
-        else -> "No calendar server found at this address. Check it and try again."
+        AccountType.CALDAV_FASTMAIL -> uiText(R.string.message_no_calendars_found_check_that_the_app_password)
+        else -> uiText(R.string.message_no_calendar_server_found_at_this_address_check)
     }
     is CalDavConnection.Failure.Offline ->
         if (failure.cause is java.net.UnknownHostException) "Can't find this server. Check the address and the internet connection."
-        else "Couldn't reach the server. Check the internet connection and try again."
-    is CalDavConnection.Failure.Server -> "The server answered with an error (${failure.code}). Try again later."
-    else -> "Couldn't connect. Try again."
+        else uiText(R.string.message_couldn_t_reach_the_server_check_the_internet)
+    is CalDavConnection.Failure.Server -> uiText(R.string.message_the_server_answered_with_an_error_try_again, failure.code)
+    else -> uiText(R.string.message_couldn_t_connect_try_again)
 }

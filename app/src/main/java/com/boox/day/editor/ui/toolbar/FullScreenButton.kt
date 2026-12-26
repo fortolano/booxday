@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.editor.DrawCanvas
 import com.boox.day.ui.FullScreenState
 import com.boox.day.ui.theme.EInkTheme
@@ -38,7 +40,7 @@ fun FullScreenToolbarButton(
                 FullScreenState.toggle()
             },
             vectorIcon = if (isOn) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
-            contentDescription = if (isOn) "normal view" else if (moreBelow) "full screen, more below" else "full screen"
+            contentDescription = if (isOn) uiText(R.string.label_normal_view) else if (moreBelow) uiText(R.string.writing_full_screen_more_below) else uiText(R.string.label_full_screen)
         )
         if (moreBelow) {
             Canvas(

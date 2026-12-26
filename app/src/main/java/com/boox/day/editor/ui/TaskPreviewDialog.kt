@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.ai.TaskAiService
 import com.boox.day.ui.components.EinkPrimaryButton
 import com.boox.day.ui.components.EinkSecondaryButton
@@ -63,7 +66,7 @@ fun TaskPreviewDialog(
     onDismiss: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
-    val displayDateFormat = remember { SimpleDateFormat("MMM d, yyyy", Locale.US) }
+    val displayDateFormat = remember { DisplayDates.simple("MMM d, yyyy", Locale.US) }
 
     // Default dates (shared across all tasks)
     var defaultTargetDate by remember { mutableStateOf(currentDate.toString()) }  // yyyy-MM-dd
@@ -122,7 +125,7 @@ fun TaskPreviewDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Voice to Tasks",
+                        text = uiText(R.string.writing_voice_to_tasks),
                         fontSize = EInkTheme.PopupOverlay.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.PopupOverlay.titleColor
@@ -134,7 +137,7 @@ fun TaskPreviewDialog(
                     ) {
                         Icon(
                             Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = uiText(R.string.label_close),
                             tint = EInkTheme.Colors.primary
                         )
                     }
@@ -143,7 +146,7 @@ fun TaskPreviewDialog(
                 Spacer(Modifier.height(8.dp))
 
                 Text(
-                    text = "Review and customize tasks from your voice input",
+                    text = uiText(R.string.writing_review_and_customize_tasks_from_your_voice_input),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
@@ -159,7 +162,7 @@ fun TaskPreviewDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "No tasks to create",
+                            text = uiText(R.string.writing_no_tasks_to_create),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.gray
                         )
@@ -168,7 +171,7 @@ fun TaskPreviewDialog(
                     Spacer(Modifier.height(16.dp))
 
                     EinkSecondaryButton(
-                        text = "Close",
+                        text = uiText(R.string.label_close),
                         onClick = onDismiss,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -189,7 +192,7 @@ fun TaskPreviewDialog(
 
                     // Tasks list header (fixed)
                     Text(
-                        text = "Select tasks to add ($selectedCount selected)",
+                        text = uiText(R.string.writing_select_tasks_to_add_selected, selectedCount),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary
@@ -281,13 +284,13 @@ fun TaskPreviewDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             EinkSecondaryButton(
-                                text = "Cancel",
+                                text = uiText(R.string.label_cancel),
                                 onClick = onDismiss,
                                 modifier = Modifier.weight(1f)
                             )
 
                             EinkPrimaryButton(
-                                text = "Add $selectedCount Task${if (selectedCount != 1) "s" else ""}",
+                                text = uiText(R.string.label_add_task_3, selectedCount, if (selectedCount != 1) "s" else ""),
                                 onClick = {
                                     // Apply default dates to tasks without overrides
                                     val finalTasks = tasks.map { task ->
@@ -334,7 +337,7 @@ private fun DefaultDatesCard(
     ) {
         Column {
             Text(
-                text = "DEFAULT DATES",
+                text = uiText(R.string.label_default_dates),
                 fontSize = EInkTheme.Typography.bodySmall,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.darkGray,
@@ -344,7 +347,7 @@ private fun DefaultDatesCard(
             Spacer(Modifier.height(2.dp))
 
             Text(
-                text = "Applies to all tasks unless customized",
+                text = uiText(R.string.writing_applies_to_all_tasks_unless_customized),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.gray
             )
@@ -357,7 +360,7 @@ private fun DefaultDatesCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Add to:",
+                    text = uiText(R.string.label_add_to),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
@@ -371,7 +374,7 @@ private fun DefaultDatesCard(
                 )
 
                 Text(
-                    text = "Due:",
+                    text = uiText(R.string.label_due_4),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
@@ -402,7 +405,7 @@ private fun DefaultDatesCard(
             Spacer(Modifier.height(6.dp))
 
             Text(
-                text = "Tip: Tap a task below to set different dates",
+                text = uiText(R.string.writing_tip_tap_a_task_below_to_set_different),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.gray,
                 fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
@@ -447,7 +450,7 @@ private fun DateDropdown(
 
     // Format display text
     val displayText = if (dateString == null) {
-        "None"
+        uiText(R.string.label_none)
     } else {
         try {
             val date = dateFormat.parse(dateString)
@@ -479,7 +482,7 @@ private fun DateDropdown(
             )
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = "Select date",
+                contentDescription = uiText(R.string.label_select_date),
                 tint = EInkTheme.Colors.darkGray,
                 modifier = Modifier.size(18.dp)
             )
@@ -523,7 +526,7 @@ private fun DateDropdown(
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
-                                    text = "No due date",
+                                    text = uiText(R.string.writing_no_due_date),
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     color = if (dateString == null) EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
                                 )
@@ -608,7 +611,7 @@ private fun ExpandableTaskItem(
                 ) {
                     Icon(
                         imageVector = if (task.isSelected) Icons.Default.Check else Icons.Default.CheckBoxOutlineBlank,
-                        contentDescription = if (task.isSelected) "Selected" else "Not selected",
+                        contentDescription = if (task.isSelected) uiText(R.string.label_selected) else uiText(R.string.label_not_selected),
                         tint = if (task.isSelected) EInkTheme.Colors.primary else EInkTheme.Colors.darkGray,
                         modifier = Modifier.size(24.dp)
                     )
@@ -635,9 +638,9 @@ private fun ExpandableTaskItem(
                     // Status hint
                     Text(
                         text = if (hasCustomDates) {
-                            "Custom dates set"
+                            uiText(R.string.writing_custom_dates_set)
                         } else {
-                            "Using defaults \u00B7 Tap to customize"
+                            uiText(R.string.writing_using_defaults_u00b7_tap_to_customize)
                         },
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = if (hasCustomDates) EInkTheme.Colors.primary else EInkTheme.Colors.gray,
@@ -655,7 +658,7 @@ private fun ExpandableTaskItem(
                 ) {
                     Icon(
                         imageVector = if (isExpanded) Icons.Default.KeyboardArrowDown else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = if (isExpanded) "Collapse" else "Expand",
+                        contentDescription = if (isExpanded) uiText(R.string.label_collapse) else uiText(R.string.label_expand),
                         tint = EInkTheme.Colors.darkGray,
                         modifier = Modifier.size(20.dp)
                     )
@@ -668,7 +671,7 @@ private fun ExpandableTaskItem(
                 ) {
                     Icon(
                         Icons.Default.Delete,
-                        contentDescription = "Delete task",
+                        contentDescription = uiText(R.string.label_delete_task),
                         tint = EInkTheme.Colors.gray,
                         modifier = Modifier.size(20.dp)
                     )
@@ -691,7 +694,7 @@ private fun ExpandableTaskItem(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Add to:",
+                            text = uiText(R.string.label_add_to),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -708,7 +711,7 @@ private fun ExpandableTaskItem(
                         )
 
                         Text(
-                            text = "Due:",
+                            text = uiText(R.string.label_due_4),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -741,7 +744,7 @@ private fun ExpandableTaskItem(
                         // Reset button
                         if (hasCustomDates) {
                             Text(
-                                text = "Reset",
+                                text = uiText(R.string.label_reset),
                                 fontSize = EInkTheme.Typography.bodySmall,
                                 color = EInkTheme.Colors.primary,
                                 fontWeight = FontWeight.Medium,
@@ -799,7 +802,7 @@ private fun PriorityDropdown(
             )
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = "Select priority",
+                contentDescription = uiText(R.string.label_select_priority),
                 tint = textColor,
                 modifier = Modifier.size(14.dp)
             )
@@ -841,7 +844,7 @@ private fun PriorityDropdown(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = if (priority.isBlank()) "None" else priority,
+                                text = if (priority.isBlank()) uiText(R.string.label_none) else priority,
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 color = itemTextColor
@@ -875,7 +878,7 @@ private fun CompactWeekDatePicker(
     onDateSelected: (String) -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
-    val dayNameFormat = remember { SimpleDateFormat("EEE", Locale.US) }
+    val dayNameFormat = remember { DisplayDates.simple("EEE", Locale.US) }
     val dayNumFormat = remember { SimpleDateFormat("d", Locale.US) }
 
     // Parse minDate once
@@ -926,7 +929,7 @@ private fun CompactWeekDatePicker(
             val isDisabled = minDate != null && dayDate.before(minDate)
             WeekDayInfo(
                 dateString = dateFormat.format(dayDate),
-                dayName = dayNameFormat.format(dayDate).first().uppercaseChar().toString(),
+                dayName = DisplayDates.dayInitial(dayNameFormat.format(dayDate)),
                 dayNum = dayNumFormat.format(dayDate),
                 isToday = isSameDay(dayCal, Calendar.getInstance()),
                 isDisabled = isDisabled
@@ -936,7 +939,7 @@ private fun CompactWeekDatePicker(
 
     // Month/Year label for current week
     val monthYearLabel = remember(weekStartCalendar.timeInMillis) {
-        val monthFormat = SimpleDateFormat("MMM yyyy", Locale.US)
+        val monthFormat = DisplayDates.simple("MMM yyyy", Locale.US)
         monthFormat.format(weekStartCalendar.time)
     }
 
@@ -955,7 +958,7 @@ private fun CompactWeekDatePicker(
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                    contentDescription = "Previous week",
+                    contentDescription = uiText(R.string.label_previous_week),
                     tint = EInkTheme.Colors.primary,
                     modifier = Modifier.size(28.dp)
                 )
@@ -974,7 +977,7 @@ private fun CompactWeekDatePicker(
             ) {
                 Icon(
                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                    contentDescription = "Next week",
+                    contentDescription = uiText(R.string.label_next_week_2),
                     tint = EInkTheme.Colors.primary,
                     modifier = Modifier.size(28.dp)
                 )

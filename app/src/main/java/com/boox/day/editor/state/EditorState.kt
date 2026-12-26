@@ -5,6 +5,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.AppRepository
 import com.boox.day.data.db.DayPageInfo
 import com.boox.day.data.datastore.EditorSettingCacheManager
@@ -129,7 +131,7 @@ class EditorState(
         } else {
             Log.d("EditorView", "Tried to change to same page!")
             SnackState.globalSnackFlow.tryEmit(
-                SnackConf(key = "page-change-error", text = "Tried to change to same page!", duration = SnackConf.DURATION_ERROR)
+                SnackConf(key = "page-change-error", text = uiText(R.string.writing_tried_to_change_to_same_page), duration = SnackConf.DURATION_ERROR)
             )
         }
     }

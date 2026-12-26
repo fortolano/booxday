@@ -2,6 +2,8 @@ package com.boox.day.ocr
 
 import android.graphics.Bitmap
 import android.util.Base64
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.ai.AiRetryExecutor
 import com.boox.day.ai.JsonExtractor
@@ -99,7 +101,7 @@ RULES:
         network: () -> NetworkState = { NetworkStatus.current() },
         executeModel: suspend (AiRequest) -> AiResponse<String> = { req -> AiClient.execute(req, promptForKey = false) }
     ): Result {
-        if (models.isEmpty()) return Result.Failed("no OCR models configured")
+        if (models.isEmpty()) return Result.Failed(uiText(R.string.message_no_ocr_models_configured))
         var creditRefusal: AiResponse.Error.OutOfCredit? = null
         var lastError: AiResponse.Error? = null
         var lastParseFailure: Result.Failed? = null
@@ -147,7 +149,7 @@ RULES:
         val error = creditRefusal ?: lastError
         return error?.let { resultFor(it, network()) }
             ?: lastParseFailure
-            ?: Result.Failed("all OCR models failed")
+            ?: Result.Failed(uiText(R.string.message_all_ocr_models_failed))
     }
 
     internal fun parse(data: String): Result {
@@ -159,7 +161,7 @@ RULES:
             val hasTextBool = if (hasTextElem != null && !hasTextElem.isString) hasTextElem.booleanOrNull else null
             if (hasTextBool == null || textElem == null || !textElem.isString) {
                 Log.w(TAG, "OCR JSON missing required fields (${data.length} chars)")
-                return Result.Failed("missing required OCR fields")
+                return Result.Failed(uiText(R.string.message_missing_required_ocr_fields))
             }
             val text = textElem.content.trim()
             val hasText = hasTextBool && text.isNotEmpty()
@@ -176,7 +178,7 @@ RULES:
             )
         } catch (e: Exception) {
             Log.w(TAG, "Could not parse OCR answer (${data.length} chars, ${e.javaClass.simpleName})")
-            Result.Failed("unreadable answer")
+            Result.Failed(uiText(R.string.label_unreadable_answer))
         }
     }
 

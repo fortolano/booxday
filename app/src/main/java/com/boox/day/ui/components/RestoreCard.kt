@@ -26,10 +26,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.sync.DriveBackupService
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -89,7 +91,7 @@ fun RestoreCard(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Restore from Backup",
+                        text = uiText(R.string.planner_restore_from_backup),
                         fontSize = EInkTheme.Typography.bodyLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = EInkTheme.Colors.black
@@ -106,7 +108,7 @@ fun RestoreCard(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Refresh,
-                            contentDescription = "Refresh",
+                            contentDescription = uiText(R.string.label_refresh),
                             tint = EInkTheme.Colors.darkGray,
                             modifier = Modifier.size(20.dp)
                         )
@@ -121,7 +123,7 @@ fun RestoreCard(
                         .fillMaxWidth()
                         .background(
                             if (restoreStatus.startsWith("✓")) EInkTheme.Colors.offWhite
-                            else if (restoreStatus.contains("failed", ignoreCase = true)) EInkTheme.Colors.offWhite
+                            else if (restoreStatus.contains("failed", ignoreCase = true) || restoreStatus.contains("失败")) EInkTheme.Colors.offWhite
                             else EInkTheme.Colors.white
                         )
                         .border(1.dp, EInkTheme.Colors.lightGray)
@@ -136,7 +138,7 @@ fun RestoreCard(
                             tint = EInkTheme.Colors.black,
                             modifier = Modifier.size(16.dp)
                         )
-                    } else if (restoreStatus.contains("failed", ignoreCase = true)) {
+                    } else if (restoreStatus.contains("failed", ignoreCase = true) || restoreStatus.contains("失败")) {
                         Icon(
                             imageVector = Icons.Default.Warning,
                             contentDescription = null,
@@ -155,7 +157,7 @@ fun RestoreCard(
             // Content
             if (!isSignedIn) {
                 Text(
-                    text = "Connect your Google account above to restore from cloud backups",
+                    text = uiText(R.string.planner_connect_your_google_account_above_to_restore_from),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.gray,
                     textAlign = TextAlign.Center,
@@ -169,7 +171,7 @@ fun RestoreCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Loading backups...",
+                        text = uiText(R.string.label_loading_backups),
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.darkGray
                     )
@@ -182,14 +184,14 @@ fun RestoreCard(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Restoring backup...",
+                        text = uiText(R.string.label_restoring_backup),
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.darkGray
                     )
                 }
             } else if (backups.isEmpty() && fullBackups.isEmpty()) {
                 Text(
-                    text = "No backups found. Create a backup first using the button above.",
+                    text = uiText(R.string.planner_no_backups_found_create_a_backup_first_using),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.gray,
                     textAlign = TextAlign.Center,
@@ -209,7 +211,7 @@ fun RestoreCard(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "Full Database Backups (${fullBackups.size})",
+                            text = uiText(R.string.planner_full_database_backups, fullBackups.size),
                             fontSize = EInkTheme.Typography.bodySmall,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.primary
@@ -242,7 +244,7 @@ fun RestoreCard(
                 // JSON Backups
                 if (backups.isNotEmpty()) {
                     Text(
-                        text = "Basic Backups (${backups.size})",
+                        text = uiText(R.string.label_basic_backups, backups.size),
                         fontSize = EInkTheme.Typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.darkGray
@@ -265,7 +267,7 @@ fun RestoreCard(
 
                         if (backups.size > 5) {
                             Text(
-                                text = "... and ${backups.size - 5} more",
+                                text = uiText(R.string.label_and_more, backups.size - 5),
                                 fontSize = EInkTheme.Typography.labelSmall,
                                 color = EInkTheme.Colors.gray,
                                 modifier = Modifier.padding(start = 8.dp)
@@ -320,9 +322,9 @@ private fun RestoreConfirmationPopup(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.getDefault()) }
+    val dateFormat = remember { DisplayDates.simple("MMM d, yyyy 'at' h:mm a", Locale.getDefault()) }
     val formattedDate = remember(backup.createdTime) {
-        if (backup.createdTime > 0) dateFormat.format(Date(backup.createdTime)) else "Unknown date"
+        if (backup.createdTime > 0) dateFormat.format(Date(backup.createdTime)) else uiText(R.string.label_unknown_date)
     }
 
     Popup(
@@ -354,7 +356,7 @@ private fun RestoreConfirmationPopup(
 
                 // Title
                 Text(
-                    text = "Restore from Backup?",
+                    text = uiText(R.string.planner_restore_from_backup_2),
                     fontSize = EInkTheme.Typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.black,
@@ -365,7 +367,7 @@ private fun RestoreConfirmationPopup(
 
                 // Warning message
                 Text(
-                    text = "This will REPLACE all your current data with the backup from:",
+                    text = uiText(R.string.planner_this_will_replace_all_your_current_data_with),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary,
                     textAlign = TextAlign.Center
@@ -393,17 +395,17 @@ private fun RestoreConfirmationPopup(
                         .padding(12.dp)
                 ) {
                     Text(
-                        text = "The following will be replaced:",
+                        text = uiText(R.string.planner_the_following_will_be_replaced),
                         fontSize = EInkTheme.Typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "• All memos and handwritten notes\n" +
-                                "• All tasks and task pages\n" +
-                                "• All local calendar events\n" +
-                                "• All app settings",
+                        text = uiText(R.string.planner_all_memos_and_handwritten_notes_n) +
+                                uiText(R.string.planner_all_tasks_and_task_pages_n) +
+                                uiText(R.string.planner_all_local_calendar_events_n) +
+                                uiText(R.string.planner_all_app_settings),
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.darkGray
                     )
@@ -412,7 +414,7 @@ private fun RestoreConfirmationPopup(
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "Any changes made since this backup will be lost.",
+                    text = uiText(R.string.planner_any_changes_made_since_this_backup_will_be),
                     fontSize = EInkTheme.Typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.black,
@@ -436,7 +438,7 @@ private fun RestoreConfirmationPopup(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = uiText(R.string.label_cancel),
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.black
@@ -453,7 +455,7 @@ private fun RestoreConfirmationPopup(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Restore",
+                            text = uiText(R.string.label_restore),
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.white
@@ -473,12 +475,12 @@ private fun FullBackupItem(
     backup: DriveBackupService.FullBackupInfo,
     onRestore: () -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.getDefault()) }
+    val dateFormat = remember { DisplayDates.simple("MMM d, yyyy 'at' h:mm a", Locale.getDefault()) }
     val formattedDate = remember(backup.createdTime) {
         if (backup.createdTime > 0) {
             dateFormat.format(Date(backup.createdTime))
         } else {
-            "Unknown date"
+            uiText(R.string.label_unknown_date)
         }
     }
     val formattedSize = remember(backup.databaseSizeBytes) {
@@ -521,7 +523,7 @@ private fun FullBackupItem(
                         .padding(horizontal = 6.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "FULL",
+                        text = uiText(R.string.label_full_2),
                         fontSize = EInkTheme.Typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.Colors.white
@@ -547,7 +549,7 @@ private fun FullBackupItem(
         }
 
         Text(
-            text = "Restore",
+            text = uiText(R.string.label_restore),
             fontSize = EInkTheme.Typography.bodySmall,
             fontWeight = FontWeight.Medium,
             color = EInkTheme.Colors.white,
@@ -563,12 +565,12 @@ private fun BackupItem(
     backup: DriveBackupService.BackupInfo,
     onRestore: () -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("MMM d, yyyy 'at' h:mm a", Locale.getDefault()) }
+    val dateFormat = remember { DisplayDates.simple("MMM d, yyyy 'at' h:mm a", Locale.getDefault()) }
     val formattedDate = remember(backup.createdTime) {
         if (backup.createdTime > 0) {
             dateFormat.format(Date(backup.createdTime))
         } else {
-            "Unknown date"
+            uiText(R.string.label_unknown_date)
         }
     }
     val formattedSize = remember(backup.sizeBytes) {
@@ -608,7 +610,7 @@ private fun BackupItem(
         }
 
         Text(
-            text = "Restore",
+            text = uiText(R.string.label_restore),
             fontSize = EInkTheme.Typography.bodySmall,
             fontWeight = FontWeight.Medium,
             color = EInkTheme.Colors.black,

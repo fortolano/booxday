@@ -2,6 +2,8 @@ package com.boox.day.sync.provider
 
 import android.app.Activity
 import android.content.Intent
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.model.AccountType
 import com.boox.day.data.model.ConnectedAccount
 import com.boox.day.data.model.ProviderId
@@ -215,7 +217,7 @@ sealed class CalendarProviderException(
      * Authentication failed or token expired.
      */
     class AuthenticationException(
-        message: String = "Authentication failed",
+        message: String = uiText(R.string.label_authentication_failed),
         cause: Throwable? = null
     ) : CalendarProviderException(message, cause)
 
@@ -223,7 +225,7 @@ sealed class CalendarProviderException(
      * Network error during operation.
      */
     class NetworkException(
-        message: String = "Network error",
+        message: String = uiText(R.string.label_network_error),
         cause: Throwable? = null
     ) : CalendarProviderException(message, cause)
 
@@ -231,7 +233,7 @@ sealed class CalendarProviderException(
      * Permission denied for the requested operation.
      */
     class PermissionException(
-        message: String = "Permission denied",
+        message: String = uiText(R.string.label_permission_denied_2),
         cause: Throwable? = null
     ) : CalendarProviderException(message, cause)
 
@@ -239,7 +241,7 @@ sealed class CalendarProviderException(
      * Resource not found (calendar or event deleted).
      */
     class NotFoundException(
-        message: String = "Resource not found",
+        message: String = uiText(R.string.message_resource_not_found),
         cause: Throwable? = null
     ) : CalendarProviderException(message, cause)
 
@@ -247,7 +249,7 @@ sealed class CalendarProviderException(
      * Rate limited by the provider.
      */
     class RateLimitException(
-        message: String = "Rate limited",
+        message: String = uiText(R.string.label_rate_limited),
         val retryAfterMs: Long? = null,
         cause: Throwable? = null
     ) : CalendarProviderException(message, cause)
@@ -256,7 +258,7 @@ sealed class CalendarProviderException(
      * User cancelled the operation.
      */
     class CancelledException(
-        message: String = "Operation cancelled",
+        message: String = uiText(R.string.label_operation_cancelled),
         cause: Throwable? = null
     ) : CalendarProviderException(message, cause)
 

@@ -4,6 +4,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.data.db.BooxNoteIndex
 import kotlinx.coroutines.Dispatchers
@@ -132,9 +134,9 @@ class BooxNotePreviewCoordinator(
         val textContent = fetchTextContent(note.uniqueId)
         if (!textContent.isNullOrBlank()) {
             val message = if (recoveredPageIds.isEmpty()) {
-                "This note has typed text but no drawable handwriting pages."
+                uiText(R.string.writing_this_note_has_typed_text_but_no_drawable)
             } else {
-                "Showing typed text because the handwriting preview could not be rendered."
+                uiText(R.string.writing_showing_typed_text_because_the_handwriting_preview_could)
             }
             return@withContext BooxNotePreviewResult.TextPreview(
                 text = textContent,
@@ -151,9 +153,9 @@ class BooxNotePreviewCoordinator(
         val fallbackDiagnostics = lastDiagnostics ?: BooxPreviewDiagnostics(
             reasonCode = if (recoveredPageIds.isEmpty()) "NO_PAGE_IDS" else "NO_RENDERABLE_CONTENT",
             message = if (recoveredPageIds.isEmpty()) {
-                "No valid Boox page files were found for this note."
+                uiText(R.string.writing_no_valid_boox_page_files_were_found_for)
             } else {
-                "The note was found, but no drawable content could be rendered."
+                uiText(R.string.writing_the_note_was_found_but_no_drawable_content)
             },
             attemptedPageIds = attemptOrder
         )
@@ -339,12 +341,12 @@ class BooxNotePreviewCoordinator(
         }
 
         val message = when (reasonCode) {
-            "BLANK_NATIVE_BITMAP" -> "The page rendered as a blank bitmap, so the app treated it as no visible content."
-            "BAD_PAGE_ID" -> "The stored page ID did not match a readable page on the device."
-            "NO_POINT_FILES" -> "No stroke point files were found for this page."
-            "SHAPE_POINTS_MISMATCH" -> "The page has shape metadata, but it did not match any stroke data."
-            "NATIVE_RENDER_ERROR" -> errors.firstOrNull() ?: "Native rendering failed for this page."
-            else -> "The note exists, but no renderable Boox content was found for this page."
+            "BLANK_NATIVE_BITMAP" -> uiText(R.string.writing_the_page_rendered_as_a_blank_bitmap_so)
+            "BAD_PAGE_ID" -> uiText(R.string.writing_the_stored_page_id_did_not_match_a)
+            "NO_POINT_FILES" -> uiText(R.string.writing_no_stroke_point_files_were_found_for_this)
+            "SHAPE_POINTS_MISMATCH" -> uiText(R.string.writing_the_page_has_shape_metadata_but_it_did)
+            "NATIVE_RENDER_ERROR" -> errors.firstOrNull() ?: uiText(R.string.writing_native_rendering_failed_for_this_page)
+            else -> uiText(R.string.writing_the_note_exists_but_no_renderable_boox_content)
         }
 
         val debugSummary = buildString {

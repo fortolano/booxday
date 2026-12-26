@@ -193,4 +193,5 @@
     <string name="export_icon_clipboard">Copy to clipboard</string>
     <string name="export_icon_share">Share file externally</string>
 
+    <string name="share_add_booxday">Add to BooxDay</string>
 </resources>

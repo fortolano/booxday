@@ -27,6 +27,8 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.ui.Alignment as ComposeAlignment
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.io.ExportEngine
 import com.boox.day.io.ExportFormat
 import com.boox.day.io.ExportOptions
@@ -46,7 +48,7 @@ fun ShowSimpleConfirmationDialog(
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
     confirmButtonText: String,
-    cancelButtonText: String = "Cancel"
+    cancelButtonText: String = uiText(R.string.label_cancel)
 ) {
     ShowConfirmationDialog(
         title = title,
@@ -68,7 +70,7 @@ fun ShowConfirmationDialog(
     onCancel: () -> Unit,
     onDismiss: () -> Unit = onCancel,
     confirmButtonText: String,
-    cancelButtonText: String = "Cancel"
+    cancelButtonText: String = uiText(R.string.label_cancel)
 ) {
     // E-Ink: Use Popup instead of Dialog to avoid system scrim/dimming
     Popup(
@@ -149,13 +151,13 @@ fun ShowExportDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Choose Export Format",
+                    text = uiText(R.string.dialog_choose_export_format),
                     fontWeight = FontWeight.Bold,
                     fontSize = EInkTheme.ModernDialog.titleFontSize,
                     color = EInkTheme.ModernDialog.titleColor
                 )
                 Text(
-                    text = "Select the format in which you want to export the book:\n" + "- Xopp: Preserves all data and can be imported. " + "However, if opened and saved by Xournal++, tool-specific information will be lost, " + "and all strokes will be interpreted as ballpoint pen.\n" + "- PDF: A standard format for document sharing.",
+                    text = uiText(R.string.dialog_select_the_format_in_which_you_want_to) + uiText(R.string.dialog_xopp_preserves_all_data_and_can_be_imported) + uiText(R.string.dialog_however_if_opened_and_saved_by_xournal_tool) + uiText(R.string.dialog_and_all_strokes_will_be_interpreted_as_ballpoint) + uiText(R.string.dialog_pdf_a_standard_format_for_document_sharing),
                     fontSize = EInkTheme.Typography.bodyLarge,
                     color = EInkTheme.Colors.primary
                 )
@@ -170,14 +172,14 @@ fun ShowExportDialog(
                         .padding(top = EInkTheme.ModernDialog.contentSpacing)
                 ) {
                     EinkSecondaryButton(
-                        text = "Cancel", onClick = onCancel
+                        text = uiText(R.string.label_cancel), onClick = onCancel
                     )
                     ActionButton(
-                        text = "Export", onClick = {
+                        text = uiText(R.string.label_export), onClick = {
                             if (selectedFormat.value == ExportFormat.PDF) {
                                 CoroutineScope(Dispatchers.IO).launch {
                                     snackManager.runWithSnack(
-                                        "Exporting book to PDF.."
+                                        uiText(R.string.dialog_exporting_book_to_pdf)
                                     ) {
                                         ExportEngine(context).export(
                                             target = ExportTarget.Book(bookId = bookId),
@@ -191,7 +193,7 @@ fun ShowExportDialog(
                             } else {
                                 CoroutineScope(Dispatchers.IO).launch {
                                     snackManager.runWithSnack(
-                                        "Exporting the book to xopp..."
+                                        uiText(R.string.dialog_exporting_the_book_to_xopp)
                                     ) {
                                         ExportEngine(context).export(
                                             target = ExportTarget.Book(bookId = bookId),

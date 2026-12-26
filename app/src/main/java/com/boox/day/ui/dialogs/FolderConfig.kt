@@ -1,5 +1,7 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -79,7 +81,7 @@ fun FolderConfigDialog(folderId: String, onClose: () -> Unit) {
             Column(
                 Modifier.padding(20.dp, 10.dp)
             ) {
-                Text(text = "Folder Setting", fontWeight = FontWeight.Bold, fontSize = EInkTheme.PopupOverlay.titleFontSize, color = EInkTheme.PopupOverlay.titleColor)
+                Text(text = uiText(R.string.label_folder_setting), fontWeight = FontWeight.Bold, fontSize = EInkTheme.PopupOverlay.titleFontSize, color = EInkTheme.PopupOverlay.titleColor)
             }
             Box(
                 Modifier
@@ -94,7 +96,7 @@ fun FolderConfigDialog(folderId: String, onClose: () -> Unit) {
 
                 Row {
                     Text(
-                        text = "Folder Title",
+                        text = uiText(R.string.label_folder_title),
                         fontWeight = FontWeight.Bold,
                         fontSize = EInkTheme.Typography.bodyLarge,
                         color = EInkTheme.Colors.primary
@@ -145,7 +147,7 @@ fun FolderConfigDialog(folderId: String, onClose: () -> Unit) {
                 Modifier.padding(20.dp, 10.dp)
             ) {
                 Text(
-                    text = "Delete Folder",
+                    text = uiText(R.string.label_delete_folder),
                     textAlign = TextAlign.Center,
                     fontSize = EInkTheme.Typography.bodyLarge,
                     color = EInkTheme.Colors.primary,

@@ -1,5 +1,7 @@
 package com.boox.day.ai
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.annotation.VisibleForTesting
 import com.boox.day.api.AiPickStatus
@@ -33,7 +35,7 @@ object AiRetryExecutor {
     private const val INTER_CYCLE_DELAY_MS = 500L
 
     /** User-friendly error message when all attempts fail */
-    const val SERVICE_UNAVAILABLE_MESSAGE = "AI service temporarily unavailable. Please try again later."
+    val SERVICE_UNAVAILABLE_MESSAGE: String get() = uiText(R.string.message_ai_service_temporarily_unavailable_please_try_again_later)
 
     /** Why a try failed when the model answered in a shape the feature can't read (LastAiProblem). */
     const val UNUSABLE_ANSWER = "answer not in the expected format"
@@ -66,7 +68,7 @@ object AiRetryExecutor {
     ): RetryResult<T> {
         if (models.isEmpty()) {
             Log.e(TAG, "No models provided for retry execution")
-            return RetryResult.Failure(SERVICE_UNAVAILABLE_MESSAGE, "No models configured")
+            return RetryResult.Failure(SERVICE_UNAVAILABLE_MESSAGE, uiText(R.string.message_no_models_configured))
         }
 
         var lastError: String? = null
@@ -102,7 +104,7 @@ object AiRetryExecutor {
                             return RetryResult.Success(result, model, cycle, attemptInCycle)
                         } else {
                             Log.w(TAG, "${model.displayName} returned invalid response, trying next...")
-                            lastError = "Invalid response from ${model.displayName}"
+                            lastError = uiText(R.string.message_invalid_response_from, model.displayName)
                             lastProblem = AiProblem.MODEL_FAILED
                             AiPickStatus.noteUnusableAnswer(model)
                             com.boox.day.api.ai.LastAiProblem.noteTry(request, UNUSABLE_ANSWER)
@@ -113,17 +115,17 @@ object AiRetryExecutor {
                         response.retryAfterSeconds?.let { sec ->
                             cycleRetryAfterMs = maxOf(cycleRetryAfterMs, (sec * 1000L).coerceAtMost(15_000L))
                         }
-                        lastError = "Rate limited"
+                        lastError = uiText(R.string.label_rate_limited)
                         lastProblem = AiProblem.of(response)
                     }
                     is AiResponse.Error.NetworkError -> {
                         Log.w(TAG, "${model.displayName} network error (${response.cause?.javaClass?.simpleName ?: "unknown"})")
-                        lastError = "Network error"
+                        lastError = uiText(R.string.label_network_error)
                         lastProblem = AiProblem.of(response)
                     }
                     is AiResponse.Error.ServiceUnavailable -> {
                         Log.w(TAG, "${model.displayName} service unavailable")
-                        return RetryResult.Failure(response.message, "Service unavailable")
+                        return RetryResult.Failure(response.message, uiText(R.string.label_service_unavailable))
                     }
                     // The user's own key: missing or rejected. No other model can help.
                     is AiResponse.Error.NoApiKey,

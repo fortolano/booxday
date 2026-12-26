@@ -2,6 +2,8 @@ package com.boox.day.api
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,8 +58,22 @@ object AiPickStatus {
     }
 
     /** The failure to show for [job], only while [currentPickId] is still the model that failed. */
-    fun failureFor(job: AiJob, currentPickId: String?): Failure? =
-        failures[job]?.takeIf { currentPickId != null && it.modelId == currentPickId }
+    fun failureFor(job: AiJob, currentPickId: String?): Failure? {
+        val failure = failures[job]?.takeIf { currentPickId != null && it.modelId == currentPickId } ?: return null
+        // Translate the saved reason for the card only. Keep diagnostics and stored values intact.
+        val label = when (failure.reason) {
+            "blocked by your OpenRouter settings" -> R.string.message_blocked_by_your_openrouter_settings
+            "model not found" -> R.string.message_model_not_found
+            "refused by OpenRouter" -> R.string.message_refused_by_openrouter
+            "request not accepted" -> R.string.message_request_not_accepted
+            "answer cut off" -> R.string.ai_status_answer_cut_off
+            "empty answer" -> R.string.ai_status_empty_answer
+            "needs credit" -> R.string.label_needs_credit
+            "unusable answer" -> R.string.label_unusable_answer
+            else -> return failure
+        }
+        return failure.copy(reason = uiText(label))
+    }
 
     /**
      * Why [error] counts as the picked model's failure, in a few words, or null when it doesn't

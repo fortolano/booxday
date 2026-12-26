@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.keyboardHeight
 import com.boox.day.ui.noRippleClickable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,13 +83,13 @@ fun VoiceTextResultDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        "Voice Transcription",
+                        uiText(R.string.label_voice_transcription),
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.ModernDialog.titleColor
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Default.Close, "Close", modifier = Modifier.size(20.dp))
+                        Icon(Icons.Default.Close, uiText(R.string.label_close), modifier = Modifier.size(20.dp))
                     }
                 }
 
@@ -100,7 +102,7 @@ fun VoiceTextResultDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 80.dp, max = 150.dp),
-                    label = { Text("Transcribed Text") },
+                    label = { Text(uiText(R.string.label_transcribed_text)) },
                     colors = TextFieldDefaults.outlinedTextFieldColors(
                         focusedBorderColor = EInkTheme.Colors.primary,
                         unfocusedBorderColor = EInkTheme.Colors.primary,
@@ -112,13 +114,13 @@ fun VoiceTextResultDialog(
                 Spacer(Modifier.height(16.dp))
 
                 // Action buttons
-                Text("What would you like to do?", fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.gray)
+                Text(uiText(R.string.dialog_what_would_you_like_to_do), fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.gray)
                 Spacer(Modifier.height(8.dp))
 
                 // Copy to clipboard
                 VoiceActionRow(
                     icon = Icons.Default.ContentCopy,
-                    text = "Copy to clipboard",
+                    text = uiText(R.string.dialog_copy_to_clipboard),
                     onClick = {
                         onAction(VoiceTextAction.CopyToClipboard(editedText))
                     }
@@ -127,7 +129,7 @@ fun VoiceTextResultDialog(
                 // Place on current page
                 VoiceActionRow(
                     icon = Icons.Default.NoteAdd,
-                    text = "Place on current page",
+                    text = uiText(R.string.dialog_place_on_current_page),
                     onClick = {
                         onAction(VoiceTextAction.PlaceOnCurrentPage(editedText))
                     }
@@ -136,7 +138,7 @@ fun VoiceTextResultDialog(
                 // Place on new page
                 VoiceActionRow(
                     icon = Icons.Default.PostAdd,
-                    text = "Place on new page",
+                    text = uiText(R.string.dialog_place_on_new_page),
                     onClick = {
                         onAction(VoiceTextAction.PlaceOnNewPage(editedText))
                     }

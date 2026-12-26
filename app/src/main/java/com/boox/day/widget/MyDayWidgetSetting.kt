@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.ui.components.SettingCard
 import com.boox.day.ui.dialogs.ActionButton
@@ -67,10 +68,10 @@ fun MyDayHomeScreenSetting() {
     var asked by remember { mutableStateOf(false) }
 
     SettingCard(
-        title = "My Day on your home screen",
+        title = uiText(R.string.planner_my_day_on_your_home_screen),
         // The Small widget (the only one on 6 and 7 inch tablets) has no task boxes
-        description = if (look == WidgetLook.COMPACT) "Your next events and how many tasks are left, on your BOOX home screen."
-        else "Today's events and open tasks on your BOOX home screen. Tick a task right there."
+        description = if (look == WidgetLook.COMPACT) uiText(R.string.planner_your_next_events_and_how_many_tasks_are)
+        else uiText(R.string.planner_today_s_events_and_open_tasks_on_your)
     ) {
         MyDayHomeScreenContent(
             look = look,
@@ -108,7 +109,7 @@ private fun WidgetPicture(look: WidgetLook, width: Dp) {
     else R.drawable.widget_my_day_tall_preview_image
     Image(
         painter = painterResource(picture),
-        contentDescription = "My Day as it shows on the home screen",
+        contentDescription = uiText(R.string.planner_my_day_as_it_shows_on_the_home),
         contentScale = ContentScale.FillWidth,
         modifier = Modifier
             .width(width)
@@ -123,30 +124,30 @@ private fun HomeScreenWords(placed: Int, canAsk: Boolean, asked: Boolean, onAdd:
         if (placed > 0) {
             MyDayStatusLine(
                 confirmed = true,
-                title = if (placed == 1) "On your home screen" else "On your home screen ($placed)",
-                detail = "It changes as your day does: new events, ticked tasks, the next meeting."
+                title = if (placed == 1) uiText(R.string.planner_on_your_home_screen) else uiText(R.string.planner_on_your_home_screen_2, placed),
+                detail = uiText(R.string.planner_it_changes_as_your_day_does_new_events)
             )
         } else {
-            MyDayStatusLine(confirmed = false, title = "Not on your home screen yet", detail = null)
+            MyDayStatusLine(confirmed = false, title = uiText(R.string.planner_not_on_your_home_screen_yet), detail = null)
             if (canAsk) {
-                ActionButton(text = "Add to Home Screen", onClick = onAdd)
+                ActionButton(text = uiText(R.string.planner_add_to_home_screen), onClick = onAdd)
                 if (asked) {
                     Text(
-                        text = "Confirm in the home screen's window.",
+                        text = uiText(R.string.planner_confirm_in_the_home_screen_s_window),
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.primary
                     )
                 }
             }
             Text(
-                text = if (canAsk) "Or add it yourself:" else "To add it:",
+                text = if (canAsk) uiText(R.string.planner_or_add_it_yourself) else uiText(R.string.planner_to_add_it),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = EInkTheme.Colors.primary
             )
-            NumberedStep(1, "Hold an empty spot on the home screen.")
-            NumberedStep(2, "Tap Widgets.")
-            NumberedStep(3, "Near the end of the list, under BooxDay, pick My Day.")
+            NumberedStep(1, uiText(R.string.planner_hold_an_empty_spot_on_the_home_screen))
+            NumberedStep(2, uiText(R.string.label_tap_widgets))
+            NumberedStep(3, uiText(R.string.planner_near_the_end_of_the_list_under_booxday))
         }
     }
 }

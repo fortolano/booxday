@@ -1,5 +1,7 @@
 package com.boox.day.ui.components
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ocr.model.Domain
 import com.boox.day.ocr.model.Intent
 
@@ -12,29 +14,29 @@ import com.boox.day.ocr.model.Intent
 internal fun formatDomainLabel(domain: Domain): String {
     return when (domain) {
         // Merged domains
-        Domain.EDUCATION -> "Education"
-        Domain.PROFESSIONAL -> "Professional"
-        Domain.LIFE -> "Life"
+        Domain.EDUCATION -> uiText(R.string.label_education)
+        Domain.PROFESSIONAL -> uiText(R.string.label_professional)
+        Domain.LIFE -> uiText(R.string.label_life)
         // Distinct domains
-        Domain.TEACHING -> "Teaching"
-        Domain.TECH -> "Tech"
-        Domain.FINANCE -> "Finance"
-        Domain.HEALTH -> "Health"
-        Domain.SPIRITUAL -> "Spiritual"
-        Domain.CREATIVE -> "Creative"
-        Domain.TRAVEL -> "Travel"
-        Domain.LEGAL -> "Legal"
-        Domain.HOME -> "Home"
-        Domain.SHOPPING -> "Shopping"
-        Domain.BUSINESS -> "Business"
-        Domain.STRATEGY -> "Strategy"
-        Domain.SOCIAL_MEDIA -> "Social Media"
-        Domain.ENTREPRENEURSHIP -> "Startup"
-        Domain.LDS_LEADERSHIP -> "Church"
-        Domain.FOOD -> "Food"
-        Domain.COMMUNITY -> "Community"
-        Domain.PET -> "Pets"
-        Domain.MISC -> "Other"
+        Domain.TEACHING -> uiText(R.string.label_teaching)
+        Domain.TECH -> uiText(R.string.label_tech)
+        Domain.FINANCE -> uiText(R.string.label_finance)
+        Domain.HEALTH -> uiText(R.string.label_health)
+        Domain.SPIRITUAL -> uiText(R.string.label_spiritual)
+        Domain.CREATIVE -> uiText(R.string.label_creative)
+        Domain.TRAVEL -> uiText(R.string.label_travel)
+        Domain.LEGAL -> uiText(R.string.label_legal)
+        Domain.HOME -> uiText(R.string.label_home)
+        Domain.SHOPPING -> uiText(R.string.label_shopping)
+        Domain.BUSINESS -> uiText(R.string.label_business)
+        Domain.STRATEGY -> uiText(R.string.label_strategy)
+        Domain.SOCIAL_MEDIA -> uiText(R.string.label_social_media)
+        Domain.ENTREPRENEURSHIP -> uiText(R.string.label_startup)
+        Domain.LDS_LEADERSHIP -> uiText(R.string.label_church)
+        Domain.FOOD -> uiText(R.string.label_food)
+        Domain.COMMUNITY -> uiText(R.string.label_community)
+        Domain.PET -> uiText(R.string.label_pets)
+        Domain.MISC -> uiText(R.string.label_other)
     }
 }
 
@@ -43,65 +45,65 @@ internal fun formatDomainLabel(domain: Domain): String {
  */
 internal fun formatIntentLabel(intent: Intent): String {
     return when (intent) {
-        Intent.TODO_LIST -> "To-Do"
-        Intent.PLANNING -> "Planning"
-        Intent.GOAL_SETTING -> "Goals"
-        Intent.DAILY_REVIEW -> "Review"
-        Intent.FOCUS_SESSION -> "Focus"
-        Intent.MEETING_NOTES -> "Meeting"
-        Intent.CALL_LOG -> "Call"
-        Intent.BRAINSTORM -> "Ideas"
-        Intent.JOURNAL -> "Journal"
-        Intent.LECTURE_NOTES -> "Lecture"
-        Intent.LESSON_PLAN -> "Lesson"
-        Intent.GRADING -> "Grading"
-        Intent.CLASSROOM_MGMT -> "Class Mgmt"
-        Intent.CURRICULUM_DEV -> "Curriculum"
-        Intent.PARENT_COMM -> "Parent"
-        Intent.IEP_504 -> "IEP/504"
-        Intent.FACULTY_MEETING -> "Faculty"
-        Intent.STUDENT_RECORD -> "Student"
-        Intent.ADVISING -> "Advising"
-        Intent.STUDY_PLAN -> "Study"
-        Intent.ASSIGNMENT_WORK -> "Assignment"
-        Intent.READING_NOTES -> "Reading"
-        Intent.LAB_NOTES -> "Lab"
-        Intent.THESIS_WORK -> "Thesis"
-        Intent.COURSE_PLANNING -> "Course"
-        Intent.REFERENCE -> "Reference"
-        Intent.INSTRUCTIONS -> "Instructions"
-        Intent.CONTACT_INFO -> "Contacts"
-        Intent.EXPENSE_LOG -> "Expenses"
-        Intent.BUDGET -> "Budget"
-        Intent.DRAFT_MESSAGE -> "Draft"
-        Intent.TALKING_POINTS -> "Talking Pts"
-        Intent.PROS_CONS -> "Pros/Cons"
-        Intent.COMPARISON -> "Compare"
-        Intent.ACTION_REVIEW -> "Review"
-        Intent.TROUBLESHOOTING -> "Troubleshoot"
-        Intent.RESEARCH -> "Research"
-        Intent.LEADERSHIP_NOTES -> "Leadership"
-        Intent.PEOPLE_MANAGEMENT -> "People Mgmt"
-        Intent.STRATEGY_PLANNING -> "Strategy"
-        Intent.BUSINESS_MODEL -> "Biz Model"
-        Intent.METRICS_TRACKING -> "Metrics"
-        Intent.STAKEHOLDER_UPDATE -> "Stakeholder"
-        Intent.STARTUP_IDEAS -> "Startup"
-        Intent.FUNDRAISING -> "Fundraising"
-        Intent.PRODUCT_DEV -> "Product"
-        Intent.CONTENT_PLAN -> "Content"
-        Intent.SOCIAL_ANALYTICS -> "Analytics"
-        Intent.CAMPAIGN_NOTES -> "Campaign"
-        Intent.LDS_COUNCIL -> "Council"
-        Intent.LDS_MINISTERING -> "Ministering"
-        Intent.CREATIVE_WRITING -> "Writing"
-        Intent.RECIPE -> "Recipe"
-        Intent.PACKING_LIST -> "Packing"
-        Intent.DEVOTIONAL -> "Devotional"
-        Intent.TRANSCRIPT -> "Transcript"
-        Intent.CHEAT_SHEET -> "Cheat Sheet"
-        Intent.QUOTE_SNIPPET -> "Quote"
-        Intent.WISHLIST -> "Wishlist"
-        Intent.FREEFORM -> "Notes"
+        Intent.TODO_LIST -> uiText(R.string.label_to_do)
+        Intent.PLANNING -> uiText(R.string.label_planning)
+        Intent.GOAL_SETTING -> uiText(R.string.label_goals)
+        Intent.DAILY_REVIEW -> uiText(R.string.label_review)
+        Intent.FOCUS_SESSION -> uiText(R.string.label_focus)
+        Intent.MEETING_NOTES -> uiText(R.string.label_meeting)
+        Intent.CALL_LOG -> uiText(R.string.label_call)
+        Intent.BRAINSTORM -> uiText(R.string.label_ideas)
+        Intent.JOURNAL -> uiText(R.string.label_journal)
+        Intent.LECTURE_NOTES -> uiText(R.string.label_lecture)
+        Intent.LESSON_PLAN -> uiText(R.string.label_lesson)
+        Intent.GRADING -> uiText(R.string.label_grading)
+        Intent.CLASSROOM_MGMT -> uiText(R.string.label_class_mgmt)
+        Intent.CURRICULUM_DEV -> uiText(R.string.label_curriculum)
+        Intent.PARENT_COMM -> uiText(R.string.label_parent)
+        Intent.IEP_504 -> uiText(R.string.label_iep_504)
+        Intent.FACULTY_MEETING -> uiText(R.string.label_faculty)
+        Intent.STUDENT_RECORD -> uiText(R.string.label_student_2)
+        Intent.ADVISING -> uiText(R.string.label_advising)
+        Intent.STUDY_PLAN -> uiText(R.string.label_study)
+        Intent.ASSIGNMENT_WORK -> uiText(R.string.label_assignment)
+        Intent.READING_NOTES -> uiText(R.string.label_reading)
+        Intent.LAB_NOTES -> uiText(R.string.label_lab)
+        Intent.THESIS_WORK -> uiText(R.string.label_thesis)
+        Intent.COURSE_PLANNING -> uiText(R.string.label_course)
+        Intent.REFERENCE -> uiText(R.string.label_reference)
+        Intent.INSTRUCTIONS -> uiText(R.string.label_instructions)
+        Intent.CONTACT_INFO -> uiText(R.string.label_contacts)
+        Intent.EXPENSE_LOG -> uiText(R.string.label_expenses)
+        Intent.BUDGET -> uiText(R.string.label_budget)
+        Intent.DRAFT_MESSAGE -> uiText(R.string.label_draft)
+        Intent.TALKING_POINTS -> uiText(R.string.label_talking_pts)
+        Intent.PROS_CONS -> uiText(R.string.label_pros_cons)
+        Intent.COMPARISON -> uiText(R.string.label_compare)
+        Intent.ACTION_REVIEW -> uiText(R.string.label_review)
+        Intent.TROUBLESHOOTING -> uiText(R.string.label_troubleshoot)
+        Intent.RESEARCH -> uiText(R.string.label_research)
+        Intent.LEADERSHIP_NOTES -> uiText(R.string.label_leadership)
+        Intent.PEOPLE_MANAGEMENT -> uiText(R.string.label_people_mgmt)
+        Intent.STRATEGY_PLANNING -> uiText(R.string.label_strategy)
+        Intent.BUSINESS_MODEL -> uiText(R.string.label_biz_model)
+        Intent.METRICS_TRACKING -> uiText(R.string.label_metrics)
+        Intent.STAKEHOLDER_UPDATE -> uiText(R.string.label_stakeholder)
+        Intent.STARTUP_IDEAS -> uiText(R.string.label_startup)
+        Intent.FUNDRAISING -> uiText(R.string.label_fundraising)
+        Intent.PRODUCT_DEV -> uiText(R.string.label_product)
+        Intent.CONTENT_PLAN -> uiText(R.string.label_content)
+        Intent.SOCIAL_ANALYTICS -> uiText(R.string.label_analytics)
+        Intent.CAMPAIGN_NOTES -> uiText(R.string.label_campaign)
+        Intent.LDS_COUNCIL -> uiText(R.string.label_council)
+        Intent.LDS_MINISTERING -> uiText(R.string.label_ministering)
+        Intent.CREATIVE_WRITING -> uiText(R.string.label_writing)
+        Intent.RECIPE -> uiText(R.string.label_recipe)
+        Intent.PACKING_LIST -> uiText(R.string.label_packing)
+        Intent.DEVOTIONAL -> uiText(R.string.label_devotional)
+        Intent.TRANSCRIPT -> uiText(R.string.label_transcript)
+        Intent.CHEAT_SHEET -> uiText(R.string.label_cheat_sheet)
+        Intent.QUOTE_SNIPPET -> uiText(R.string.label_quote)
+        Intent.WISHLIST -> uiText(R.string.label_wishlist)
+        Intent.FREEFORM -> uiText(R.string.label_notes_2)
     }
 }

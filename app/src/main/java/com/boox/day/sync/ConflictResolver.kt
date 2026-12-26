@@ -1,5 +1,7 @@
 package com.boox.day.sync
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.LocalEvent
 import com.boox.day.data.db.LocalEventRepository
 import com.boox.day.data.db.SyncStatus
@@ -93,7 +95,7 @@ class ConflictResolver(
         return ConflictResolutionResult.Resolved(
             resolvedEvent = localEvent,
             strategy = ConflictResolutionStrategy.KEEP_LOCAL,
-            message = "Local changes will be synced to Google"
+            message = uiText(R.string.message_local_changes_will_be_synced_to_google)
         )
     }
 
@@ -118,7 +120,7 @@ class ConflictResolver(
         return ConflictResolutionResult.Resolved(
             resolvedEvent = updatedEvent,
             strategy = ConflictResolutionStrategy.KEEP_REMOTE,
-            message = "Updated with Google Calendar version"
+            message = uiText(R.string.message_updated_with_google_calendar_version)
         )
     }
 
@@ -136,7 +138,7 @@ class ConflictResolver(
         // Create a copy of the local version (local-only, not synced)
         val localCopy = localEvent.copy(
             id = java.util.UUID.randomUUID().toString(),
-            title = "${localEvent.title} (Local Copy)",
+            title = uiText(R.string.label_local_copy, localEvent.title),
             syncEnabled = false,
             syncStatus = SyncStatus.LOCAL_ONLY,
             googleEventId = null,
@@ -159,7 +161,7 @@ class ConflictResolver(
             resolvedEvent = updatedOriginal,
             localCopy = localCopy,
             strategy = ConflictResolutionStrategy.KEEP_BOTH,
-            message = "Created local copy, synced version updated"
+            message = uiText(R.string.message_created_local_copy_synced_version_updated)
         )
     }
 
@@ -175,7 +177,7 @@ class ConflictResolver(
             Log.w(TAG, "AUTO_MERGE: Cannot auto-merge, overlapping fields: ${conflict.overlappingFields}")
             return ConflictResolutionResult.CannotAutoMerge(
                 conflict = conflict,
-                message = "Fields changed on both sides: ${conflict.overlappingFields.joinToString(", ")}"
+                message = uiText(R.string.message_fields_changed_on_both_sides, conflict.overlappingFields.joinToString(", "))
             )
         }
 
@@ -230,7 +232,7 @@ class ConflictResolver(
         return ConflictResolutionResult.Resolved(
             resolvedEvent = mergedEvent,
             strategy = ConflictResolutionStrategy.AUTO_MERGE,
-            message = "Changes merged automatically"
+            message = uiText(R.string.message_changes_merged_automatically)
         )
     }
 
@@ -282,10 +284,10 @@ data class ConflictInfo(
      */
     fun getConflictSummary(): String {
         return buildString {
-            append("Local changes: ${localChangedFields.joinToString(", ")}\n")
-            append("Remote changes: ${remoteChangedFields.joinToString(", ")}\n")
+            append(uiText(R.string.message_local_changes_n, localChangedFields.joinToString(", ")))
+            append(uiText(R.string.message_remote_changes_n, remoteChangedFields.joinToString(", ")))
             if (overlappingFields.isNotEmpty()) {
-                append("Conflicting fields: ${overlappingFields.joinToString(", ")}")
+                append(uiText(R.string.label_conflicting_fields, overlappingFields.joinToString(", ")))
             }
         }
     }

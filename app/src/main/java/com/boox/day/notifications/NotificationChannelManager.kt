@@ -4,6 +4,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 
 /**
@@ -21,18 +23,18 @@ object NotificationChannelManager {
 
     // Task due date notifications
     const val CHANNEL_ID_DUE_TASKS = "due_tasks"
-    private const val CHANNEL_NAME_DUE_TASKS = "Task Due Dates"
-    private const val CHANNEL_DESC_DUE_TASKS = "Reminders for tasks due today"
+    private val CHANNEL_NAME_DUE_TASKS: String get() = uiText(R.string.writing_task_due_dates)
+    private val CHANNEL_DESC_DUE_TASKS: String get() = uiText(R.string.writing_reminders_for_tasks_due_today)
 
     // Event reminder notifications
     const val CHANNEL_ID_EVENT_REMINDERS = "event_reminders"
-    private const val CHANNEL_NAME_EVENT_REMINDERS = "Event Reminders"
-    private const val CHANNEL_DESC_EVENT_REMINDERS = "Reminders before calendar events"
+    private val CHANNEL_NAME_EVENT_REMINDERS: String get() = uiText(R.string.label_event_reminders)
+    private val CHANNEL_DESC_EVENT_REMINDERS: String get() = uiText(R.string.writing_reminders_before_calendar_events)
 
     // "BooxDay updated, tap to open" after an in-app update (Oct 2026, update/AppUpdatedReceiver)
     const val CHANNEL_ID_APP_UPDATES = "app_updates"
-    private const val CHANNEL_NAME_APP_UPDATES = "App Updates"
-    private const val CHANNEL_DESC_APP_UPDATES = "Tells you when BooxDay has updated itself"
+    private val CHANNEL_NAME_APP_UPDATES: String get() = uiText(R.string.label_app_updates)
+    private val CHANNEL_DESC_APP_UPDATES: String get() = uiText(R.string.writing_tells_you_when_booxday_has_updated_itself)
 
     /**
      * Create all notification channels.

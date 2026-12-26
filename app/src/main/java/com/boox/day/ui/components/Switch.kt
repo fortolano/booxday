@@ -1,5 +1,7 @@
 package com.boox.day.ui.components
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
@@ -122,7 +124,7 @@ fun OnOffSwitch(
             contentAlignment = if (checked) Alignment.CenterStart else Alignment.CenterEnd
         ) {
             Text(
-                text = if (checked) "ON" else "OFF",
+                text = if (checked) uiText(R.string.label_on_3) else uiText(R.string.label_off_3),
                 color = labelColor,
                 fontSize = 10.sp,
                 style = MaterialTheme.typography.caption,

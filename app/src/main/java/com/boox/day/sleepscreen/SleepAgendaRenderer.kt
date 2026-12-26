@@ -10,6 +10,9 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.text.TextPaint
 import android.text.TextUtils
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.today.DayDigest
 import com.boox.day.today.DigestEvent
 import com.boox.day.today.DigestTask
@@ -137,13 +140,14 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
         canvas.drawText(numeral, margin - spec.mm(0.6f), numeralBaseline, numeralPaint)
 
         val textX = margin + numeralPaint.measureText(numeral) + spec.mm(4f)
-        val weekday = date.dayOfWeek.getDisplayName(TextStyle.FULL, input.locale)
-        val monthYear = date.month.getDisplayName(TextStyle.FULL, input.locale) + " " + date.year
+        val weekday = date.dayOfWeek.getDisplayName(TextStyle.FULL, DisplayDates.locale(input.locale))
+        val monthYear = if (DisplayDates.chinese) date.format(DisplayDates.dateTime("MMMM yyyy"))
+            else date.month.getDisplayName(TextStyle.FULL, DisplayDates.locale(input.locale)) + " " + date.year
         val weekdayBaseline = margin + capHeight(weekdayPaint)
         canvas.drawText(weekday, textX, weekdayBaseline, weekdayPaint)
         canvas.drawText(monthYear, textX, numeralBaseline, monthPaint)
 
-        val week = "Week " + date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
+        val week = uiText(R.string.label_week_2) + date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)
         canvas.drawText(week, w - margin - secondaryPaint.measureText(week), weekdayBaseline, secondaryPaint)
 
         val ruleTop = numeralBaseline + gap * 1.2f
@@ -161,18 +165,18 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
         // app name, then the streak, so the two sides never meet.
         val digest = input.digest
         val showProgress = input.choice.tasks
-        val done = if (showProgress && digest.topLevelCount > 0) "${digest.doneCount} of ${digest.topLevelCount} done" else null
+        val done = if (showProgress && digest.topLevelCount > 0) uiText(R.string.label_of_done, digest.doneCount, digest.topLevelCount) else null
         val barW = spec.mm(if (spec.sizeClass == SleepSizeClass.COMPACT) 12f else 24f)
         val barSpace = barW + spec.mm(2.5f)
-        val streak = if (showProgress && digest.streakDays > 1) "${digest.streakDays}-day streak" else null
+        val streak = if (showProgress && digest.streakDays > 1) uiText(R.string.label_day_streak_2, digest.streakDays) else null
         fun leftWidth(withStreak: Boolean): Float {
             var lw = if (done != null) barSpace + secondaryStrongPaint.measureText(done) else 0f
             if (withStreak && streak != null) lw += secondaryPaint.measureText((if (done != null) "  ·  " else "") + streak)
             return lw
         }
         val minGap = spec.mm(4f)
-        var right = "Updated $timeText  ·  BooxDay"
-        if (leftWidth(true) + minGap + secondaryPaint.measureText(right) > w - 2 * margin) right = "Updated $timeText"
+        var right = uiText(R.string.label_updated_booxday, timeText)
+        if (leftWidth(true) + minGap + secondaryPaint.measureText(right) > w - 2 * margin) right = uiText(R.string.label_updated_2, timeText)
         val showStreak = leftWidth(true) + minGap + secondaryPaint.measureText(right) <= w - 2 * margin
         canvas.drawText(right, w - margin - secondaryPaint.measureText(right), baseline, secondaryPaint)
 
@@ -208,7 +212,7 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
         val noTasks = !choice.tasks || digest.tasks.isEmpty()
         val listsWanted = choice.events || choice.tasks
         if (noEvents && noTasks && input.memo == null && (listsWanted || choice.month != true)) {
-            val message = "Nothing planned today."
+            val message = uiText(R.string.planner_nothing_planned_today)
             val y = top + (bottom - top) * 0.3f
             canvas.drawText(message, (left + right) / 2f - weekdayPaint.measureText(message) / 2f, y, weekdayPaint)
             if (choice.month != false && bottom - y - metrics.gap * 2 >= metrics.monthPanel) {
@@ -301,9 +305,9 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
         allDay: List<DigestEvent>, past: List<DigestEvent>, coming: List<DigestEvent>,
     ) {
         val count = allDay.size + past.size + coming.size
-        var y = sectionHeader(canvas, "Schedule", if (count > 0) plural(count, "event") else null, left, top, right)
+        var y = sectionHeader(canvas, uiText(R.string.label_schedule_3), if (count > 0) plural(count, uiText(R.string.label_event_2)) else null, left, top, right)
         if (count == 0) {
-            canvas.drawText("No events today.", left, y + baselineIn(rowHeight, secondaryItalicPaint), secondaryItalicPaint)
+            canvas.drawText(uiText(R.string.planner_no_events_today), left, y + baselineIn(rowHeight, secondaryItalicPaint), secondaryItalicPaint)
             return
         }
         if (allDay.isNotEmpty()) {
@@ -315,7 +319,7 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
         data class Row(val event: DigestEvent?, val note: String?)
         val rows = mutableListOf<Row>()
         if (plan.collapsePast) {
-            if (past.isNotEmpty()) rows += Row(null, if (past.size == 1) "1 earlier event" else "${past.size} earlier events")
+            if (past.isNotEmpty()) rows += Row(null, if (past.size == 1) uiText(R.string.planner_1_earlier_event) else uiText(R.string.label_earlier_events, past.size))
         } else {
             past.forEach { rows += Row(it, null) }
         }
@@ -323,7 +327,7 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
         val limit = plan.eventRows
         // Beside a month the user asked for there may be room for very few rows: what's coming goes first
         if (plan.monthPinned && limit != null && coming.isNotEmpty()) rows.removeAll { it.event == null }
-        val shown = if (limit != null && limit < rows.size) rows.take(limit - 1) + Row(null, "+${rows.size - limit + 1} more") else rows
+        val shown = if (limit != null && limit < rows.size) rows.take(limit - 1) + Row(null, uiText(R.string.label_more_3, rows.size - limit + 1)) else rows
         if (shown.isEmpty()) return
 
         val timeTexts = shown.mapNotNull { it.event?.let { e -> formatTime(e.startMs, input) } }
@@ -413,9 +417,9 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
     private fun drawTasks(canvas: Canvas, input: Input, plan: SleepAgendaLayout.Plan, left: Float, top: Float, right: Float) {
         val tasks = input.digest.tasks
         val open = tasks.count { !it.completed && !it.isSubtask }
-        var y = sectionHeader(canvas, "Tasks", if (tasks.isNotEmpty()) "$open open" else null, left, top, right)
+        var y = sectionHeader(canvas, uiText(R.string.label_tasks_2), if (tasks.isNotEmpty()) uiText(R.string.label_open_2, open) else null, left, top, right)
         if (tasks.isEmpty()) {
-            canvas.drawText("No tasks for today.", left, y + baselineIn(rowHeight, secondaryItalicPaint), secondaryItalicPaint)
+            canvas.drawText(uiText(R.string.planner_no_tasks_for_today), left, y + baselineIn(rowHeight, secondaryItalicPaint), secondaryItalicPaint)
             return
         }
 
@@ -431,9 +435,9 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
             }
             rows += Row(task, null)
         }
-        if (hiddenDone > 0) rows += Row(null, "$hiddenDone done", doneMark = true)
+        if (hiddenDone > 0) rows += Row(null, uiText(R.string.label_done_3, hiddenDone), doneMark = true)
         val limit = plan.taskRows
-        val shown = if (limit != null && limit < rows.size) rows.take(limit - 1) + Row(null, "+${rows.size - limit + 1} more") else rows
+        val shown = if (limit != null && limit < rows.size) rows.take(limit - 1) + Row(null, uiText(R.string.label_more_3, rows.size - limit + 1)) else rows
 
         val box = spec.px(spec.bodyPt) * 0.78f
         for (row in shown) {
@@ -459,7 +463,7 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
                 task.title == null -> bodyItalicPaint
                 else -> bodyPaint
             }
-            val text = ellipsize(task.title ?: "Handwritten task", paint, right - x)
+            val text = ellipsize(task.title ?: uiText(R.string.label_handwritten_task), paint, right - x)
             canvas.drawText(text, x, baseline, paint)
             if (task.completed) {
                 val strikeY = baseline - capHeight(paint) * 0.42f
@@ -502,7 +506,7 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
 
     // ── Memo panel ────────────────────────────────────────────────────────────────────────────
     private fun drawMemo(canvas: Canvas, memo: Bitmap, left: Float, top: Float, right: Float, bottom: Float) {
-        val y = sectionHeader(canvas, "Today's memo", null, left, top, right)
+        val y = sectionHeader(canvas, uiText(R.string.planner_today_s_memo), null, left, top, right)
         val frame = RectF(left, y, right, bottom)
         val radius = spec.mm(2f)
         val pad = spec.mm(2.5f)
@@ -551,7 +555,8 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
         height: Float = metrics.monthPanel, wide: Boolean = false,
     ) {
         val date = input.digest.date
-        val label = date.month.getDisplayName(TextStyle.FULL, input.locale) + " " + date.year
+        val label = if (DisplayDates.chinese) date.format(DisplayDates.dateTime("MMMM yyyy"))
+            else date.month.getDisplayName(TextStyle.FULL, DisplayDates.locale(input.locale)) + " " + date.year
         val gridW = if (wide) right - left else min(right - left, spec.mm(if (spec.sizeClass == SleepSizeClass.COMPACT) 80f else 110f))
         val y = sectionHeader(canvas, label, null, left, top, left + gridW)
         val firstDay = input.firstDayOfWeek ?: java.time.temporal.WeekFields.of(input.locale).firstDayOfWeek
@@ -563,7 +568,7 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
         val headPaint = TextPaint(secondaryStrongPaint).apply { textAlign = Paint.Align.CENTER; textSize *= grow }
         for (col in 0 until 7) {
             val day = firstDay.plus(col.toLong())
-            canvas.drawText(day.getDisplayName(TextStyle.NARROW, input.locale), centre(col), y + baselineIn(cellH, headPaint), headPaint)
+            canvas.drawText(day.getDisplayName(TextStyle.NARROW, DisplayDates.locale(input.locale)), centre(col), y + baselineIn(cellH, headPaint), headPaint)
         }
         val first = date.withDayOfMonth(1)
         val offset = (first.dayOfWeek.value - firstDay.value + 7) % 7
@@ -585,7 +590,7 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
 
     // ── Next days (large screens) ─────────────────────────────────────────────────────────────
     private fun drawNextDays(canvas: Canvas, input: Input, left: Float, top: Float, right: Float) {
-        val y = sectionHeader(canvas, "Next days", null, left, top, right)
+        val y = sectionHeader(canvas, uiText(R.string.label_next_days), null, left, top, right)
         val days = input.digest.nextDays.take(3)
         if (days.isEmpty()) return
         val colGap = spec.mm(5f)
@@ -593,22 +598,23 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
         days.forEachIndexed { i, (date, events) ->
             val x = left + i * (colW + colGap)
             var baseline = y + capHeight(bodyStrongPaint) + gap * 0.3f
-            val head = date.dayOfWeek.getDisplayName(TextStyle.SHORT, input.locale) + " " + date.dayOfMonth
+            val head = if (DisplayDates.chinese) date.format(DisplayDates.dateTime("EEE d"))
+                else date.dayOfWeek.getDisplayName(TextStyle.SHORT, DisplayDates.locale(input.locale)) + " " + date.dayOfMonth
             canvas.drawText(head, x, baseline, bodyStrongPaint)
             val lineH = lineHeight(secondaryPaint) * 1.35f
             baseline += lineHeight(bodyStrongPaint) * 0.45f
             if (events.isEmpty()) {
-                canvas.drawText("Nothing planned", x, baseline + lineH, secondaryItalicPaint)
+                canvas.drawText(uiText(R.string.label_nothing_planned), x, baseline + lineH, secondaryItalicPaint)
             } else {
                 val shown = if (events.size > 3) events.take(2) else events
                 shown.forEach { e ->
                     baseline += lineH
-                    val time = if (e.allDay) "All day" else formatTime(e.startMs, input)
+                    val time = if (e.allDay) uiText(R.string.label_all_day) else formatTime(e.startMs, input)
                     canvas.drawText(time, x, baseline, secondaryStrongPaint)
                     val tx = x + secondaryStrongPaint.measureText(time) + spec.mm(2f)
                     canvas.drawText(ellipsize(e.title, secondaryPaint, x + colW - tx), tx, baseline, secondaryPaint)
                 }
-                if (events.size > 3) canvas.drawText("+${events.size - 2} more", x, baseline + lineH, secondaryItalicPaint)
+                if (events.size > 3) canvas.drawText(uiText(R.string.label_more_3, events.size - 2), x, baseline + lineH, secondaryItalicPaint)
             }
             if (i > 0) canvas.drawLine(x - colGap / 2f, y, x - colGap / 2f, y + metrics.nextDaysPanel - metrics.sectionHeader, hair)
         }
@@ -618,13 +624,13 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
     /** "until 10:00 · Room 4": the end time and the place, or null when there is neither. */
     private fun secondLineOf(event: DigestEvent, input: Input): String? {
         val parts = mutableListOf<String>()
-        event.endMs?.let { if (!event.allDay && it > event.startMs) parts += "until " + formatTime(it, input) }
+        event.endMs?.let { if (!event.allDay && it > event.startMs) parts += uiText(R.string.label_until) + formatTime(it, input) }
         event.location?.trim()?.takeIf { it.isNotEmpty() }?.let { parts += it }
         return parts.takeIf { it.isNotEmpty() }?.joinToString("  ·  ")
     }
 
     private fun timeFormatter(input: Input): DateTimeFormatter =
-        DateTimeFormatter.ofPattern(if (input.use24Hour) "H:mm" else "h:mm a", input.locale)
+        DisplayDates.dateTime(if (input.use24Hour) "H:mm" else "h:mm a", input.locale)
 
     private fun formatTime(ms: Long, input: Input): String =
         Instant.ofEpochMilli(ms).atZone(input.zone).format(timeFormatter(input))
@@ -637,7 +643,7 @@ class SleepAgendaRenderer(private val spec: SleepAgendaStyle) {
     private fun ellipsize(text: String, paint: TextPaint, width: Float): String =
         if (width <= 0f) "" else TextUtils.ellipsize(text.replace('\n', ' '), paint, width, TextUtils.TruncateAt.END).toString()
 
-    private fun plural(n: Int, word: String) = if (n == 1) "1 $word" else "$n ${word}s"
+    private fun plural(n: Int, word: String) = if (n == 1) "1 $word" else uiText(R.string.label_s, n, word)
 
     /** Pure black and white: anti-aliased edges are cut at mid-grey, so nothing dithers. */
     private fun toBlackAndWhite(bitmap: Bitmap) {

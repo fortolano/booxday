@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.widget.Toast
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import androidx.compose.foundation.BorderStroke
@@ -58,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.KvProxy
@@ -163,10 +164,10 @@ fun PreferencesDialog(
     val anyNotificationsEnabled = taskNotificationsEnabled || eventNotificationsEnabled
     val disabledChannels = mutableListOf<String>().apply {
         if (taskNotificationsEnabled && !isTaskChannelEnabled) {
-            add("Task Due Date Reminders")
+            add(uiText(R.string.dialog_task_due_date_reminders))
         }
         if (eventNotificationsEnabled && !isEventChannelEnabled) {
-            add("Event Reminders")
+            add(uiText(R.string.label_event_reminders))
         }
     }
     val disabledChannelsText = disabledChannels.joinToString(", ")
@@ -238,12 +239,12 @@ fun PreferencesDialog(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Settings,
-                            contentDescription = "Preferences",
+                            contentDescription = uiText(R.string.label_preferences),
                             modifier = Modifier.size(24.dp),
                             tint = EInkTheme.Colors.primary
                         )
                         Text(
-                            text = "Preferences",
+                            text = uiText(R.string.label_preferences),
                             fontSize = EInkTheme.PopupOverlay.titleFontSize,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.PopupOverlay.titleColor
@@ -260,7 +261,7 @@ fun PreferencesDialog(
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
                         Text(
-                            text = "Close",
+                            text = uiText(R.string.label_close),
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Medium
                         )
@@ -278,20 +279,20 @@ fun PreferencesDialog(
                     ) {
                         // Date Format Setting
                         SettingCard(
-                            title = "Date Format",
-                            description = "Choose how dates are displayed"
+                            title = uiText(R.string.label_date_format),
+                            description = uiText(R.string.dialog_choose_how_dates_are_displayed)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingLarge)
                             ) {
                                 RadioOption(
-                                    label = "MM/DD/YYYY",
+                                    label = uiText(R.string.dialog_date_mdy),
                                     isSelected = dateFormat == AppSettings.DateFormat.MDY,
                                     onClick = { onDateFormatChanged(AppSettings.DateFormat.MDY) }
                                 )
                                 RadioOption(
-                                    label = "DD/MM/YYYY",
+                                    label = uiText(R.string.dialog_date_dmy),
                                     isSelected = dateFormat == AppSettings.DateFormat.DMY,
                                     onClick = { onDateFormatChanged(AppSettings.DateFormat.DMY) }
                                 )
@@ -300,20 +301,20 @@ fun PreferencesDialog(
 
                         // Time Format Setting
                         SettingCard(
-                            title = "Time Format",
-                            description = "Choose how times are displayed"
+                            title = uiText(R.string.label_time_format),
+                            description = uiText(R.string.dialog_choose_how_times_are_displayed)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingLarge)
                             ) {
                                 RadioOption(
-                                    label = "12-hour",
+                                    label = uiText(R.string.label_12_hour),
                                     isSelected = timeFormat == AppSettings.TimeFormat.TwelveHour,
                                     onClick = { onTimeFormatChanged(AppSettings.TimeFormat.TwelveHour) }
                                 )
                                 RadioOption(
-                                    label = "24-hour",
+                                    label = uiText(R.string.label_24_hour),
                                     isSelected = timeFormat == AppSettings.TimeFormat.TwentyFourHour,
                                     onClick = { onTimeFormatChanged(AppSettings.TimeFormat.TwentyFourHour) }
                                 )
@@ -322,20 +323,20 @@ fun PreferencesDialog(
 
                         // Start Tab Setting
                         SettingCard(
-                            title = "Default Tab",
-                            description = "Choose which tab opens by default"
+                            title = uiText(R.string.label_default_tab),
+                            description = uiText(R.string.dialog_choose_which_tab_opens_by_default)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingLarge)
                             ) {
                                 RadioOption(
-                                    label = "Memos",
+                                    label = uiText(R.string.label_memos_2),
                                     isSelected = startTab == AppSettings.StartTab.Memos,
                                     onClick = { onStartTabChanged(AppSettings.StartTab.Memos) }
                                 )
                                 RadioOption(
-                                    label = "Tasks",
+                                    label = uiText(R.string.label_tasks_2),
                                     isSelected = startTab == AppSettings.StartTab.Tasks,
                                     onClick = { onStartTabChanged(AppSettings.StartTab.Tasks) }
                                 )
@@ -360,8 +361,8 @@ fun PreferencesDialog(
 
                         // Show Tips Setting
                         SettingCard(
-                            title = "Show Tips",
-                            description = "Display helpful tips about app features periodically"
+                            title = uiText(R.string.label_show_tips),
+                            description = uiText(R.string.dialog_display_helpful_tips_about_app_features_periodically)
                         ) {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)
@@ -372,7 +373,7 @@ fun PreferencesDialog(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = if (tipsEnabled) "Enabled" else "Disabled",
+                                        text = if (tipsEnabled) uiText(R.string.label_enabled) else uiText(R.string.label_disabled),
                                         fontSize = EInkTheme.Typography.bodyMedium,
                                         color = EInkTheme.Colors.darkGray
                                     )
@@ -386,7 +387,7 @@ fun PreferencesDialog(
                                 if (tipsEnabled) {
                                     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingSmall))
                                     Text(
-                                        text = "Tip Frequency",
+                                        text = uiText(R.string.label_tip_frequency),
                                         fontSize = EInkTheme.Typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = EInkTheme.Colors.primary
@@ -440,7 +441,7 @@ fun PreferencesDialog(
 
                         Text(
                             modifier = Modifier.bringIntoViewRequester(remindersInView),
-                            text = "Notifications",
+                            text = uiText(R.string.label_notifications),
                             fontSize = EInkTheme.Preferences.sectionHeaderFontSize,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Preferences.sectionHeaderColor
@@ -456,22 +457,22 @@ fun PreferencesDialog(
                             SetupStep(
                                 step = 1,
                                 steps = reminderSteps,
-                                title = "Reminders need notifications",
+                                title = uiText(R.string.dialog_reminders_need_notifications),
                                 why = when {
                                     notificationAsk.state == AskState.OPEN_SETTINGS ->
-                                        "Notifications are turned off for BooxDay in Android settings. Turn them on there, then choose your reminders here."
+                                        uiText(R.string.dialog_notifications_are_turned_off_for_booxday_in_android)
                                     anyNotificationsEnabled ->
-                                        "Your reminders are on, but Android doesn't let BooxDay show notifications yet."
-                                    else -> "Allow BooxDay to show notifications, then choose which reminders you want."
+                                        uiText(R.string.dialog_your_reminders_are_on_but_android_doesn_t)
+                                    else -> uiText(R.string.dialog_allow_booxday_to_show_notifications_then_choose_which)
                                 },
-                                buttonText = if (notificationAsk.state == AskState.OPEN_SETTINGS) "Open Settings" else "Allow Notifications",
+                                buttonText = if (notificationAsk.state == AskState.OPEN_SETTINGS) uiText(R.string.label_open_settings) else uiText(R.string.label_allow_notifications),
                                 onClick = { notificationAsk.request() }
                             )
                         } else {
                         // Task Due Date Reminders Toggle
                         SettingCard(
-                            title = "Task Due Date Reminders",
-                            description = "Get notified when tasks are due"
+                            title = uiText(R.string.dialog_task_due_date_reminders),
+                            description = uiText(R.string.dialog_get_notified_when_tasks_are_due)
                         ) {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)
@@ -517,8 +518,8 @@ fun PreferencesDialog(
 
                         // Event Reminders Toggle
                         SettingCard(
-                            title = "Event Reminders",
-                            description = "Get notified before events start"
+                            title = uiText(R.string.label_event_reminders),
+                            description = uiText(R.string.dialog_get_notified_before_events_start)
                         ) {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)
@@ -562,9 +563,9 @@ fun PreferencesDialog(
                         if (anyNotificationsEnabled && anyChannelDisabled) {
                             Spacer(modifier = Modifier.height(EInkTheme.Global.paddingSmall))
                             SetupStep(
-                                title = "Turned off in Android settings",
-                                why = "$disabledChannelsText ${if (disabledChannels.size > 1) "are" else "is"} off for BooxDay in Android's notification settings, so they don't show.",
-                                buttonText = "Open Settings",
+                                title = uiText(R.string.dialog_turned_off_in_android_settings),
+                                why = uiText(R.string.dialog_off_for_booxday_in_android_s_notification_settings, disabledChannelsText, if (disabledChannels.size > 1) "are" else "is"),
+                                buttonText = uiText(R.string.label_open_settings),
                                 onClick = { NotificationPermissionHelper.openNotificationSettings(context) }
                             )
                         }
@@ -574,9 +575,9 @@ fun PreferencesDialog(
                             SetupStep(
                                 step = 2,
                                 steps = reminderSteps,
-                                title = "Let reminders arrive on time",
-                                why = "BOOX pauses apps in the background to save battery. Allow BooxDay to run in the background so reminders come on time.",
-                                buttonText = "Allow in Android",
+                                title = uiText(R.string.dialog_let_reminders_arrive_on_time),
+                                why = uiText(R.string.dialog_boox_pauses_apps_in_the_background_to_save),
+                                buttonText = uiText(R.string.dialog_allow_in_android),
                                 onClick = { NotificationPermissionHelper.requestBatteryExemption(context) }
                             )
                         }
@@ -586,9 +587,9 @@ fun PreferencesDialog(
                             SetupStep(
                                 step = 2,
                                 steps = reminderSteps,
-                                title = "Exact reminder times",
-                                why = "Allow alarms and reminders in Android settings so reminders come at the exact minute.",
-                                buttonText = "Open Alarm Settings",
+                                title = uiText(R.string.dialog_exact_reminder_times),
+                                why = uiText(R.string.dialog_allow_alarms_and_reminders_in_android_settings_so),
+                                buttonText = uiText(R.string.dialog_open_alarm_settings),
                                 onClick = onOpenAlarmSettings
                             )
                         }
@@ -601,7 +602,7 @@ fun PreferencesDialog(
                         Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
 
                         Text(
-                            text = "Handwriting Recognition",
+                            text = uiText(R.string.label_handwriting_recognition),
                             fontSize = EInkTheme.Preferences.sectionHeaderFontSize,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Preferences.sectionHeaderColor
@@ -647,13 +648,13 @@ private fun NotificationTimePickerSection(
         // Task reminder time picker
         Column {
             Text(
-                text = "Task Reminder Time",
+                text = uiText(R.string.dialog_task_reminder_time),
                 fontSize = EInkTheme.Preferences.subLabelFontSize,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
             )
             Text(
-                text = "When to notify on the due date",
+                text = uiText(R.string.dialog_when_to_notify_on_the_due_date),
                 fontSize = EInkTheme.Preferences.explanationFontSize,
                 color = EInkTheme.Colors.gray
             )
@@ -682,12 +683,12 @@ private fun NotificationTimePickerSection(
                     ) {
                         Text(
                             text = when (hour) {
-                                6 -> "6 AM"
-                                7 -> "7 AM"
-                                8 -> "8 AM"
-                                9 -> "9 AM"
-                                12 -> "Noon"
-                                18 -> "6 PM"
+                                6 -> uiText(R.string.label_6_am)
+                                7 -> uiText(R.string.label_7_am)
+                                8 -> uiText(R.string.label_8_am)
+                                9 -> uiText(R.string.label_9_am)
+                                12 -> uiText(R.string.label_noon)
+                                18 -> uiText(R.string.label_6_pm)
                                 else -> "$hour:00"
                             },
                             fontSize = EInkTheme.Preferences.chipFontSize,
@@ -703,13 +704,13 @@ private fun NotificationTimePickerSection(
         // Event reminder preset chips
         Column {
             Text(
-                text = "Event Reminder",
+                text = uiText(R.string.label_event_reminder),
                 fontSize = EInkTheme.Preferences.subLabelFontSize,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary
             )
             Text(
-                text = "How long before the event",
+                text = uiText(R.string.dialog_how_long_before_the_event),
                 fontSize = EInkTheme.Preferences.explanationFontSize,
                 color = EInkTheme.Colors.gray
             )
@@ -721,7 +722,7 @@ private fun NotificationTimePickerSection(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 val presets = listOf(5, 15, 30, 60, 1440)
-                val labels = listOf("5m", "15m", "30m", "1h", "1d")
+                val labels = listOf(uiText(R.string.label_5m), uiText(R.string.label_15m_2), uiText(R.string.label_30m_2), uiText(R.string.label_1h_2), uiText(R.string.label_1d_2))
 
                 presets.forEachIndexed { index, minutes ->
                     val isSelected = defaultEventReminderMinutes == minutes
@@ -760,7 +761,7 @@ private fun TaskReminderTimePicker(
 ) {
     Column {
         Text(
-            text = "Reminder Time",
+            text = uiText(R.string.label_reminder_time_2),
             fontSize = EInkTheme.Preferences.subLabelFontSize,
             fontWeight = FontWeight.Medium,
             color = EInkTheme.Colors.gray
@@ -789,12 +790,12 @@ private fun TaskReminderTimePicker(
                 ) {
                     Text(
                         text = when (hour) {
-                            6 -> "6 AM"
-                            7 -> "7 AM"
-                            8 -> "8 AM"
-                            9 -> "9 AM"
-                            12 -> "Noon"
-                            18 -> "6 PM"
+                            6 -> uiText(R.string.label_6_am)
+                            7 -> uiText(R.string.label_7_am)
+                            8 -> uiText(R.string.label_8_am)
+                            9 -> uiText(R.string.label_9_am)
+                            12 -> uiText(R.string.label_noon)
+                            18 -> uiText(R.string.label_6_pm)
                             else -> "$hour:00"
                         },
                         fontSize = EInkTheme.Preferences.chipFontSize,
@@ -816,7 +817,7 @@ private fun EventReminderTimePicker(
 ) {
     Column {
         Text(
-            text = "Remind Before",
+            text = uiText(R.string.label_remind_before),
             fontSize = EInkTheme.Preferences.subLabelFontSize,
             fontWeight = FontWeight.Medium,
             color = EInkTheme.Colors.gray
@@ -829,7 +830,7 @@ private fun EventReminderTimePicker(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             val presets = listOf(5, 15, 30, 60, 1440)
-            val labels = listOf("5m", "15m", "30m", "1h", "1d")
+            val labels = listOf(uiText(R.string.label_5m), uiText(R.string.label_15m_2), uiText(R.string.label_30m_2), uiText(R.string.label_1h_2), uiText(R.string.label_1d_2))
 
             presets.forEachIndexed { index, minutes ->
                 val isSelected = defaultEventReminderMinutes == minutes
@@ -875,8 +876,8 @@ private fun HandwritingRecognitionSection() {
     val activeLanguageInfo = languageStates.find { it.isActive }
 
     SettingCard(
-        title = "Task Handwriting",
-        description = "Recognizes handwritten text on Task pages for search and suggestions"
+        title = uiText(R.string.label_task_handwriting),
+        description = uiText(R.string.dialog_recognizes_handwritten_text_on_task_pages_for_search)
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)
@@ -889,12 +890,12 @@ private fun HandwritingRecognitionSection() {
             ) {
                 Column {
                     Text(
-                        "Active Language",
+                        uiText(R.string.label_active_language),
                         fontSize = EInkTheme.Preferences.subLabelFontSize,
                         color = EInkTheme.Colors.gray
                     )
                     Text(
-                        activeLanguageInfo?.displayName ?: "Loading...",
+                        activeLanguageInfo?.displayName ?: uiText(R.string.label_loading),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary
@@ -913,7 +914,7 @@ private fun HandwritingRecognitionSection() {
                     shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                 ) {
                     Text(
-                        "Change",
+                        uiText(R.string.label_change),
                         fontSize = EInkTheme.Typography.button,
                         fontWeight = FontWeight.Medium
                     )
@@ -985,7 +986,7 @@ private fun BatteryExemptionExplanationDialog(
                             tint = EInkTheme.Colors.primary
                         )
                         Text(
-                            text = "Enable Reliable Notifications",
+                            text = uiText(R.string.dialog_enable_reliable_notifications),
                             fontSize = EInkTheme.Typography.bodyLarge,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.primary
@@ -997,14 +998,14 @@ private fun BatteryExemptionExplanationDialog(
                         verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)
                     ) {
                         Text(
-                            text = "Boox devices aggressively stop background apps to save battery. " +
-                                    "This means scheduled notifications may not be delivered.",
+                            text = uiText(R.string.dialog_boox_devices_aggressively_stop_background_apps_to_save) +
+                                    uiText(R.string.dialog_this_means_scheduled_notifications_may_not_be_delivered),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.darkGray
                         )
 
                         Text(
-                            text = "To fix this, Android will ask you to allow BooxDay to run in the background.",
+                            text = uiText(R.string.dialog_to_fix_this_android_will_ask_you_to),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -1025,8 +1026,8 @@ private fun BatteryExemptionExplanationDialog(
                                 .padding(EInkTheme.Global.paddingMedium)
                         ) {
                             Text(
-                                text = "This will NOT drain your battery. BooxDay only wakes briefly " +
-                                        "to deliver scheduled notifications.",
+                                text = uiText(R.string.dialog_this_will_not_drain_your_battery_booxday_only) +
+                                        uiText(R.string.dialog_to_deliver_scheduled_notifications),
                                 fontSize = EInkTheme.Preferences.explanationFontSize,
                                 fontWeight = FontWeight.Medium,
                                 color = EInkTheme.Colors.primary
@@ -1034,7 +1035,7 @@ private fun BatteryExemptionExplanationDialog(
                         }
 
                         Text(
-                            text = "On the next screen, tap \"Allow\" so BooxDay can send reminders on time.",
+                            text = uiText(R.string.dialog_on_the_next_screen_tap_allow_so_booxday),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.darkGray
@@ -1061,7 +1062,7 @@ private fun BatteryExemptionExplanationDialog(
                             shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                         ) {
                             Text(
-                                text = "Not Now",
+                                text = uiText(R.string.label_not_now),
                                 fontSize = EInkTheme.Typography.button,
                                 fontWeight = FontWeight.Medium
                             )
@@ -1081,7 +1082,7 @@ private fun BatteryExemptionExplanationDialog(
                             shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                         ) {
                             Text(
-                                text = "Allow in Android",
+                                text = uiText(R.string.dialog_allow_in_android),
                                 fontSize = EInkTheme.Typography.button,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -1099,9 +1100,9 @@ private fun BatteryExemptionExplanationDialog(
  * arrive; now it says what stands in the way.
  */
 internal fun reminderStatus(on: Boolean, notificationsAllowed: Boolean, channelOn: Boolean, batteryOk: Boolean): String = when {
-    !on -> "Off"
-    !notificationsAllowed -> "On, but notifications are off for BooxDay"
-    !channelOn -> "On, but this reminder type is off in Android settings"
-    !batteryOk -> "On, but reminders may be late (battery saving)"
-    else -> "On"
+    !on -> uiText(R.string.label_off_2)
+    !notificationsAllowed -> uiText(R.string.dialog_on_but_notifications_are_off_for_booxday)
+    !channelOn -> uiText(R.string.dialog_on_but_this_reminder_type_is_off_in)
+    !batteryOk -> uiText(R.string.dialog_on_but_reminders_may_be_late_battery_saving)
+    else -> uiText(R.string.label_on_4)
 }

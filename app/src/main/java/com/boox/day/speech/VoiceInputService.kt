@@ -7,6 +7,8 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -205,7 +207,7 @@ class VoiceInputService(private val context: Context) {
             Log.d(TAG, "Auto-complete triggered with text: $finalText")
             onAutoComplete?.invoke(finalText)
         } else {
-            _state.value = VoiceInputState.Error("No speech detected")
+            _state.value = VoiceInputState.Error(uiText(R.string.message_no_speech_detected))
         }
     }
 
@@ -285,7 +287,7 @@ class VoiceInputService(private val context: Context) {
             delay(INITIAL_SILENCE_TIMEOUT_MS)
             if (!hasSpeechStarted && _state.value is VoiceInputState.Listening) {
                 Log.d(TAG, "Initial silence timeout - no speech detected")
-                _state.value = VoiceInputState.Error("I didn't hear anything. Tap to try again.")
+                _state.value = VoiceInputState.Error(uiText(R.string.writing_i_didn_t_hear_anything_tap_to_try))
             }
         }
     }
@@ -399,23 +401,23 @@ class VoiceInputService(private val context: Context) {
             val errorMessage = when (error) {
                 SpeechRecognizer.ERROR_AUDIO -> {
                     Log.e(TAG, "  DIAGNOSIS: Microphone/audio issue - check if another app is using mic")
-                    "Audio recording error"
+                    uiText(R.string.writing_audio_recording_error)
                 }
                 SpeechRecognizer.ERROR_CLIENT -> {
                     Log.e(TAG, "  DIAGNOSIS: Client-side error - possibly mic contention or invalid state")
-                    "Client error"
+                    uiText(R.string.label_client_error)
                 }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                     Log.e(TAG, "  DIAGNOSIS: Missing RECORD_AUDIO permission")
-                    "Permission denied"
+                    uiText(R.string.label_permission_denied)
                 }
                 SpeechRecognizer.ERROR_NETWORK -> {
                     Log.e(TAG, "  DIAGNOSIS: Network unavailable - check WiFi/mobile data")
-                    "Network error - check your connection"
+                    uiText(R.string.writing_network_error_check_your_connection)
                 }
                 SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> {
                     Log.e(TAG, "  DIAGNOSIS: Network request timed out - slow connection?")
-                    "Network timeout"
+                    uiText(R.string.label_network_timeout)
                 }
                 SpeechRecognizer.ERROR_NO_MATCH -> {
                     Log.w(TAG, "  DIAGNOSIS: No speech recognized - user may have been too quiet or background noise")
@@ -429,15 +431,15 @@ class VoiceInputService(private val context: Context) {
                         completeAndSend()
                         return
                     }
-                    "No speech detected"
+                    uiText(R.string.message_no_speech_detected)
                 }
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> {
                     Log.e(TAG, "  DIAGNOSIS: SpeechRecognizer is busy - maybe previous session not cleaned up")
-                    "Recognizer busy"
+                    uiText(R.string.label_recognizer_busy)
                 }
                 SpeechRecognizer.ERROR_SERVER -> {
                     Log.e(TAG, "  DIAGNOSIS: Google's speech server returned an error")
-                    "Server error"
+                    uiText(R.string.label_server_error)
                 }
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                     Log.w(TAG, "  DIAGNOSIS: User was silent too long before speaking")
@@ -447,9 +449,9 @@ class VoiceInputService(private val context: Context) {
                         completeAndSend()
                         return
                     }
-                    "No speech input detected"
+                    uiText(R.string.writing_no_speech_input_detected)
                 }
-                else -> "Unknown error ($error)"
+                else -> uiText(R.string.label_unknown_error_3, error)
             }
 
             // If we have accumulated text, still offer to use it

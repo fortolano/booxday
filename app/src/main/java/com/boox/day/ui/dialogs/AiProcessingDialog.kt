@@ -1,5 +1,7 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +36,7 @@ import com.boox.day.ui.theme.EInkTheme
 @Composable
 fun AiProcessingDialog(
     isVisible: Boolean,
-    message: String = "Converting handwriting to text..."
+    message: String = uiText(R.string.dialog_converting_handwriting_to_text)
 ) {
     if (isVisible) {
         // E-Ink: Use Popup instead of Dialog to avoid system scrim/dimming

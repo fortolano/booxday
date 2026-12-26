@@ -1,5 +1,7 @@
 package com.boox.day.ai
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.api.ModelConfigProvider
 import com.boox.day.api.ai.AiModel
@@ -79,7 +81,7 @@ object VoiceEventParser {
         onStageChange: (String) -> Unit
     ): ParsedEventData {
         if (audioBase64.isBlank()) {
-            return ParsedEventData.empty("No audio recorded")
+            return ParsedEventData.empty(uiText(R.string.message_no_audio_recorded))
         }
 
         Log.d(TAG, "Parsing audio input (${audioBase64.length} chars base64)")
@@ -87,7 +89,7 @@ object VoiceEventParser {
         // ─────────────────────────────────────────────────────────────────────
         // STAGE 1: Audio → Raw Transcription (Gemini 2.0 Flash Lite)
         // ─────────────────────────────────────────────────────────────────────
-        onStageChange("Transcribing your voice...")
+        onStageChange(uiText(R.string.message_transcribing_your_voice))
         Log.d(TAG, "Stage 1: Transcribing audio...")
 
         val transcriptionResponse = AiRetryExecutor.executeWithBackup(getAudioModels()) { audioModel ->
@@ -111,26 +113,26 @@ object VoiceEventParser {
             }
             is AiResponse.Error.RateLimitError -> {
                 Log.w(TAG, "Stage 1: Rate limited")
-                return ParsedEventData.empty("Service busy, please try again")
+                return ParsedEventData.empty(uiText(R.string.message_service_busy_please_try_again))
             }
             is AiResponse.Error.NetworkError -> {
                 Log.e(TAG, "Stage 1: Network error: ${response.message}")
-                return ParsedEventData.empty("No internet connection")
+                return ParsedEventData.empty(uiText(R.string.message_no_internet_connection))
             }
             is AiResponse.Error -> {
                 Log.e(TAG, "Stage 1: AI error: ${response.message}")
-                return ParsedEventData.empty("Could not transcribe audio: ${response.message}")
+                return ParsedEventData.empty(uiText(R.string.message_could_not_transcribe_audio, response.message))
             }
         }
 
         if (rawTranscript.isBlank()) {
-            return ParsedEventData.empty("No speech detected")
+            return ParsedEventData.empty(uiText(R.string.message_no_speech_detected))
         }
 
         // ─────────────────────────────────────────────────────────────────────
         // STAGE 2: Raw Text → Corrected Text (TextInferenceService)
         // ─────────────────────────────────────────────────────────────────────
-        onStageChange("Understanding what you said...")
+        onStageChange(uiText(R.string.message_understanding_what_you_said))
         Log.d(TAG, "Stage 2: Refining transcript with TextInferenceService...")
 
         val inferenceResult = TextInferenceService.refineText(
@@ -145,7 +147,7 @@ object VoiceEventParser {
         // ─────────────────────────────────────────────────────────────────────
         // STAGE 3: Corrected Text → Structured Event (with paid safety net)
         // ─────────────────────────────────────────────────────────────────────
-        onStageChange("Creating your event...")
+        onStageChange(uiText(R.string.message_creating_your_event))
         Log.d(TAG, "Stage 3: Parsing corrected text to structured event...")
 
         // Models to try - uses 3×3 retry via AiRetryExecutor
@@ -335,7 +337,7 @@ Remember: The user is counting on you to be SMART. Fill in the gaps intelligentl
                 // Length only (Oct 2026): the answer is what the user said, and error lines stay
                 // in release builds and in crash reports
                 Log.e(TAG, "Gson returned null for JSON (${cleanJson.length} chars)")
-                return ParsedEventData.empty("Could not parse response").copy(
+                return ParsedEventData.empty(uiText(R.string.message_could_not_parse_response)).copy(
                     title = originalTranscript.take(100),
                     originalIntent = originalTranscript
                 )
@@ -348,7 +350,7 @@ Remember: The user is counting on you to be SMART. Fill in the gaps intelligentl
                 return ParsedEventData(
                     title = originalTranscript.take(100),
                     confidence = 0.2f,
-                    originalIntent = "Couldn't extract details from: $originalTranscript"
+                    originalIntent = uiText(R.string.message_couldn_t_extract_details_from, originalTranscript)
                 )
             }
 
@@ -372,14 +374,14 @@ Remember: The user is counting on you to be SMART. Fill in the gaps intelligentl
             )
         } catch (e: JsonSyntaxException) {
             Log.e(TAG, "JSON syntax error parsing (${cleanJson.length} chars)", e)
-            ParsedEventData.empty("Could not understand response").copy(
+            ParsedEventData.empty(uiText(R.string.message_could_not_understand_response)).copy(
                 title = originalTranscript.take(100),
                 confidence = 0.1f,
                 originalIntent = originalTranscript
             )
         } catch (e: Exception) {
             Log.e(TAG, "Unexpected error parsing response: ${e.message}", e)
-            ParsedEventData.empty("Processing error").copy(
+            ParsedEventData.empty(uiText(R.string.label_processing_error)).copy(
                 originalIntent = originalTranscript
             )
         }
@@ -393,31 +395,31 @@ Remember: The user is counting on you to be SMART. Fill in the gaps intelligentl
 
         return when {
             titleLower.contains("lunch") -> {
-                if (!attendees.isNullOrEmpty()) "Lunch with ${attendees.joinToString(", ")}"
-                else "Lunch meeting"
+                if (!attendees.isNullOrEmpty()) uiText(R.string.label_lunch_with, attendees.joinToString(", "))
+                else uiText(R.string.label_lunch_meeting)
             }
             titleLower.contains("dinner") -> {
-                if (!attendees.isNullOrEmpty()) "Dinner with ${attendees.joinToString(", ")}"
-                else "Dinner"
+                if (!attendees.isNullOrEmpty()) uiText(R.string.label_dinner_with, attendees.joinToString(", "))
+                else uiText(R.string.label_dinner)
             }
             titleLower.contains("coffee") -> {
-                if (!attendees.isNullOrEmpty()) "Coffee catch-up with ${attendees.joinToString(", ")}"
-                else "Coffee meeting"
+                if (!attendees.isNullOrEmpty()) uiText(R.string.message_coffee_catch_up_with, attendees.joinToString(", "))
+                else uiText(R.string.label_coffee_meeting)
             }
             titleLower.contains("meeting") -> {
-                if (!attendees.isNullOrEmpty()) "Meeting with ${attendees.joinToString(", ")}"
-                else "Meeting"
+                if (!attendees.isNullOrEmpty()) uiText(R.string.label_meeting_with, attendees.joinToString(", "))
+                else uiText(R.string.label_meeting)
             }
             titleLower.contains("call") -> {
-                if (!attendees.isNullOrEmpty()) "Phone call with ${attendees.joinToString(", ")}"
-                else "Phone call"
+                if (!attendees.isNullOrEmpty()) uiText(R.string.message_phone_call_with, attendees.joinToString(", "))
+                else uiText(R.string.label_phone_call)
             }
-            titleLower.contains("dentist") -> "Dental appointment"
-            titleLower.contains("doctor") -> "Medical appointment"
-            titleLower.contains("interview") -> "Job interview"
-            titleLower.contains("standup") || titleLower.contains("stand-up") -> "Daily team sync"
-            !attendees.isNullOrEmpty() -> "Meeting with ${attendees.joinToString(", ")}"
-            else -> "Calendar event"
+            titleLower.contains("dentist") -> uiText(R.string.label_dental_appointment)
+            titleLower.contains("doctor") -> uiText(R.string.label_medical_appointment)
+            titleLower.contains("interview") -> uiText(R.string.label_job_interview)
+            titleLower.contains("standup") || titleLower.contains("stand-up") -> uiText(R.string.message_daily_team_sync)
+            !attendees.isNullOrEmpty() -> uiText(R.string.label_meeting_with, attendees.joinToString(", "))
+            else -> uiText(R.string.label_calendar_event)
         }
     }
 
@@ -447,7 +449,7 @@ Remember: The user is counting on you to be SMART. Fill in the gaps intelligentl
         onStageChange: (String) -> Unit = {}
     ): ParsedEventData {
         if (transcribedText.isBlank()) {
-            return ParsedEventData.empty("No speech detected")
+            return ParsedEventData.empty(uiText(R.string.message_no_speech_detected))
         }
 
         Log.d(TAG, "parseTranscribedText: '${transcribedText.take(100)}...'")
@@ -459,7 +461,7 @@ Remember: The user is counting on you to be SMART. Fill in the gaps intelligentl
         // ─────────────────────────────────────────────────────────────────────
         // STAGE 2: Raw Text → Corrected Text (TextInferenceService)
         // ─────────────────────────────────────────────────────────────────────
-        onStageChange("Understanding what you said...")
+        onStageChange(uiText(R.string.message_understanding_what_you_said))
         Log.d(TAG, "Stage 2: Refining transcript with TextInferenceService...")
 
         val inferenceResult = TextInferenceService.refineText(
@@ -474,7 +476,7 @@ Remember: The user is counting on you to be SMART. Fill in the gaps intelligentl
         // ─────────────────────────────────────────────────────────────────────
         // STAGE 3: Corrected Text → Structured Event (with paid safety net)
         // ─────────────────────────────────────────────────────────────────────
-        onStageChange("Creating your event...")
+        onStageChange(uiText(R.string.message_creating_your_event))
         Log.d(TAG, "Stage 3: Parsing corrected text to structured event...")
 
         val modelsToTry = getReasoningModels()
@@ -519,7 +521,7 @@ Remember: The user is counting on you to be SMART. Fill in the gaps intelligentl
         currentDate: LocalDate = LocalDate.now()
     ): ParsedEventData {
         if (transcript.isBlank()) {
-            return ParsedEventData.empty("No speech detected")
+            return ParsedEventData.empty(uiText(R.string.message_no_speech_detected))
         }
 
         Log.d(TAG, "Text mode - Stage 1: Refining transcript...")

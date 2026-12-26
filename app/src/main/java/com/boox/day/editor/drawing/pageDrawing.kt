@@ -10,6 +10,8 @@ import android.graphics.RectF
 import android.util.LruCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.theme.EInkTheme
 import androidx.core.graphics.toRect
 import androidx.core.graphics.withClip
@@ -628,9 +630,9 @@ fun drawOnCanvasFromPage(
             pageDrawingLog.e("PageView.kt(${page.currentPageId}): Drawing images failed: ${e.message}", e)
 
             val errorMessage = if (e.message?.contains("does not have permission") == true) {
-                "Permission error: Unable to access image."
+                uiText(R.string.writing_permission_error_unable_to_access_image)
             } else {
-                "Failed to load images."
+                uiText(R.string.writing_failed_to_load_images)
             }
             showHint(errorMessage, page.coroutineScope)
         }
@@ -674,7 +676,7 @@ fun drawOnCanvasFromPage(
             }
         } catch (e: Exception) {
             pageDrawingLog.e("PageView.kt: Drawing strokes failed: ${e.message}", e)
-            showHint("Error drawing strokes", page.coroutineScope)
+            showHint(uiText(R.string.writing_error_drawing_strokes), page.coroutineScope)
         }
 
         runCatching { drawCompletedStrikes(this, page, zoomLevel) }

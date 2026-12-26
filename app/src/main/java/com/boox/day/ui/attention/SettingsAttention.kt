@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.api.AiPickStatus
 import com.boox.day.booxnotes.BooxNotesAccess
 import com.boox.day.data.datastore.AppSettings
@@ -84,23 +86,23 @@ object SettingsAttentionRules {
         with(inputs) {
             if (remindersOn) {
                 when {
-                    !notificationsAllowed -> add(AttentionItem(SettingsPlace.PREFERENCES, "Reminders are on, but notifications are off"))
-                    !reminderChannelsOn -> add(AttentionItem(SettingsPlace.PREFERENCES, "A reminder type is off in Android settings"))
-                    !batteryOk -> add(AttentionItem(SettingsPlace.PREFERENCES, "Reminders may be late (battery saving)"))
+                    !notificationsAllowed -> add(AttentionItem(SettingsPlace.PREFERENCES, uiText(R.string.planner_reminders_are_on_but_notifications_are_off)))
+                    !reminderChannelsOn -> add(AttentionItem(SettingsPlace.PREFERENCES, uiText(R.string.planner_a_reminder_type_is_off_in_android_settings)))
+                    !batteryOk -> add(AttentionItem(SettingsPlace.PREFERENCES, uiText(R.string.planner_reminders_may_be_late_battery_saving)))
                 }
             }
             taskSyncNeeds?.let { add(AttentionItem(SettingsPlace.TASK_SYNC, it)) }
             if (accountsToReconnect > 0) {
-                add(AttentionItem(SettingsPlace.CALENDAR_ACCOUNTS, if (accountsToReconnect == 1) "An account needs to reconnect" else "$accountsToReconnect accounts need to reconnect"))
+                add(AttentionItem(SettingsPlace.CALENDAR_ACCOUNTS, if (accountsToReconnect == 1) uiText(R.string.planner_an_account_needs_to_reconnect) else uiText(R.string.planner_accounts_need_to_reconnect, accountsToReconnect)))
             }
             if (aiEnabled && !hasKey) {
-                add(AttentionItem(SettingsPlace.AI_SETTINGS, "Connect OpenRouter, or turn AI Features off"))
+                add(AttentionItem(SettingsPlace.AI_SETTINGS, uiText(R.string.planner_connect_openrouter_or_turn_ai_features_off)))
             } else if (aiEnabled && failingPicks > 0) {
-                add(AttentionItem(SettingsPlace.AI_SETTINGS, "A model you picked isn't working"))
+                add(AttentionItem(SettingsPlace.AI_SETTINGS, uiText(R.string.planner_a_model_you_picked_isn_t_working)))
             }
             // Only access that was allowed and is gone: never using Boox Notes needs no action
             if (booxNotesUsed && !booxNotesAccess) {
-                add(AttentionItem(SettingsPlace.BOOX_NOTES, "Boox Notes lost its file access"))
+                add(AttentionItem(SettingsPlace.BOOX_NOTES, uiText(R.string.planner_boox_notes_lost_its_file_access)))
             }
             multiDeviceSyncNeeds?.let { add(AttentionItem(SettingsPlace.MULTI_DEVICE_SYNC, it)) }
         }

@@ -31,13 +31,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.data.ai.AiPreferences
 import com.boox.day.data.ai.AiPreferencesRepository
 import com.boox.day.data.ai.SuggestionCount
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -64,8 +66,8 @@ fun AiOptionsCard(aiEnabled: Boolean, modifier: Modifier = Modifier) {
     }
 
     SettingCard(
-        title = "AI options",
-        description = "How Smart Suggestions and Optimize My Day work for you.",
+        title = uiText(R.string.label_ai_options),
+        description = uiText(R.string.planner_how_smart_suggestions_and_optimize_my_day_work),
         modifier = modifier
     ) {
         val current = options ?: return@SettingCard
@@ -78,15 +80,15 @@ fun AiOptionsCard(aiEnabled: Boolean, modifier: Modifier = Modifier) {
 internal fun AiOptionsContent(current: AiPreferences, enabled: Boolean, change: ((AiPreferences) -> AiPreferences) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)) {
         Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)) {
-            OptionTitle("Number of suggestions", enabled)
+            OptionTitle(uiText(R.string.planner_number_of_suggestions), enabled)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)
             ) {
                 for ((count, label) in listOf(
-                    SuggestionCount.MINIMAL to "Fewer",
-                    SuggestionCount.MODERATE to "Normal",
-                    SuggestionCount.COMPREHENSIVE to "More"
+                    SuggestionCount.MINIMAL to uiText(R.string.label_fewer),
+                    SuggestionCount.MODERATE to uiText(R.string.label_normal),
+                    SuggestionCount.COMPREHENSIVE to uiText(R.string.label_more_4)
                 )) {
                     CountChip(
                         label = label,
@@ -99,8 +101,8 @@ internal fun AiOptionsContent(current: AiPreferences, enabled: Boolean, change: 
             }
         }
         OptionSwitch(
-            title = "Vacation mode",
-            detail = "Lighter plans and suggestions while you're away. It turns itself off after the last day.",
+            title = uiText(R.string.label_vacation_mode_2),
+            detail = uiText(R.string.planner_lighter_plans_and_suggestions_while_you_re_away),
             checked = current.vacationMode,
             enabled = enabled,
             // Oct 2026: a week by default, so it can't stay on unnoticed
@@ -118,22 +120,22 @@ internal fun AiOptionsContent(current: AiPreferences, enabled: Boolean, change: 
             )
         }
         OptionSwitch(
-            title = "Health suggestions",
-            detail = "Ideas like exercise, sleep and a walk.",
+            title = uiText(R.string.label_health_suggestions),
+            detail = uiText(R.string.planner_ideas_like_exercise_sleep_and_a_walk),
             checked = current.includeHealthReminders,
             enabled = enabled,
             onChange = { on -> change { it.copy(includeHealthReminders = on) } }
         )
         OptionSwitch(
-            title = "Social suggestions",
-            detail = "Ideas to call, meet or catch up with people.",
+            title = uiText(R.string.label_social_suggestions),
+            detail = uiText(R.string.planner_ideas_to_call_meet_or_catch_up_with),
             checked = current.includeSocialReminders,
             enabled = enabled,
             onChange = { on -> change { it.copy(includeSocialReminders = on) } }
         )
         if (!enabled) {
             Text(
-                text = "Turn on AI Features above to change these.",
+                text = uiText(R.string.planner_turn_on_ai_features_above_to_change_these),
                 fontSize = EInkTheme.Preferences.explanationFontSize,
                 color = EInkTheme.Colors.gray
             )
@@ -182,22 +184,22 @@ private fun VacationEnd(until: String?, enabled: Boolean, onChange: (String?) ->
                 horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                StepButton("A day less", Icons.Default.Remove, enabled && last.isAfter(today)) {
+                StepButton(uiText(R.string.planner_a_day_less), Icons.Default.Remove, enabled && last.isAfter(today)) {
                     onChange(last.minusDays(1).toString())
                 }
                 Text(
-                    text = "Until ${vacationDayLabel(last)}",
+                    text = uiText(R.string.label_until_2, vacationDayLabel(last)),
                     modifier = Modifier.weight(1f),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = if (enabled) EInkTheme.Colors.primary else EInkTheme.Colors.gray,
                     textAlign = TextAlign.Center
                 )
-                StepButton("A day more", Icons.Default.Add, enabled) { onChange(last.plusDays(1).toString()) }
+                StepButton(uiText(R.string.planner_a_day_more), Icons.Default.Add, enabled) { onChange(last.plusDays(1).toString()) }
             }
         } else {
             Text(
-                text = "On until you turn it off",
+                text = uiText(R.string.planner_on_until_you_turn_it_off),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = if (enabled) EInkTheme.Colors.primary else EInkTheme.Colors.gray
@@ -213,7 +215,7 @@ private fun VacationEnd(until: String?, enabled: Boolean, onChange: (String?) ->
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (last != null) "No end date" else "Set an end date",
+                text = if (last != null) uiText(R.string.planner_no_end_date) else uiText(R.string.planner_set_an_end_date),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = if (enabled) EInkTheme.Colors.primary else EInkTheme.Colors.gray,
                 textDecoration = TextDecoration.Underline
@@ -239,7 +241,7 @@ private fun StepButton(description: String, icon: ImageVector, enabled: Boolean,
 /** "Wed 5 Nov"; with the year when it isn't this year. */
 internal fun vacationDayLabel(day: LocalDate, today: LocalDate = LocalDate.now()): String {
     val pattern = if (day.year == today.year) "EEE d MMM" else "EEE d MMM yyyy"
-    return day.format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))  // the app is in English
+    return day.format(DisplayDates.dateTime(pattern, Locale.ENGLISH))
 }
 
 /** One of Fewer / Normal / More: 44 dp, black when picked. */

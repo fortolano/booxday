@@ -1,5 +1,7 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -69,7 +71,7 @@ internal fun ClearSyncedDataDialogContent(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "Clear synced calendar data",
+            text = uiText(R.string.dialog_clear_synced_calendar_data),
             fontWeight = FontWeight.Bold,
             fontSize = EInkTheme.ModernDialog.titleFontSize,
             color = EInkTheme.ModernDialog.titleColor
@@ -78,8 +80,8 @@ internal fun ClearSyncedDataDialogContent(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = "This will remove all synced calendar events (Google, Outlook, iCloud and others) that BooxDay has cached locally.\n\n" +
-                    "Your events online will not be deleted.",
+            text = uiText(R.string.dialog_this_will_remove_all_synced_calendar_events_google) +
+                    uiText(R.string.dialog_your_events_online_will_not_be_deleted),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary,
             textAlign = TextAlign.Center
@@ -88,7 +90,7 @@ internal fun ClearSyncedDataDialogContent(
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-            text = "You can optionally run a fresh sync right after clearing.",
+            text = uiText(R.string.dialog_you_can_optionally_run_a_fresh_sync_right),
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.darkGray,
             textAlign = TextAlign.Center
@@ -102,19 +104,19 @@ internal fun ClearSyncedDataDialogContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             EinkSecondaryButton(
-                text = "Cancel",
+                text = uiText(R.string.label_cancel),
                 onClick = onDismiss,
                 width = 0.dp,
                 modifier = Modifier.weight(1f)
             )
             EinkSecondaryButton(
-                text = "Clear Only",
+                text = uiText(R.string.label_clear_only),
                 onClick = onClearOnly,
                 width = 0.dp,
                 modifier = Modifier.weight(1f)
             )
             ActionButton(
-                text = "Clear & Sync",
+                text = uiText(R.string.label_clear_sync),
                 onClick = onClearAndResync,
                 modifier = Modifier.weight(1f)
             )

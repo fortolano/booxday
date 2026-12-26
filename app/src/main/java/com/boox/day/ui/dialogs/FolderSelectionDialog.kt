@@ -3,6 +3,8 @@ package com.boox.day.ui.dialogs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
@@ -44,7 +46,7 @@ fun ShowFolderSelectionDialog(
         .observeAsState()
     val currentFolderName = currentFolderId?.let {
         appRepository.folderRepository.get(it).title
-    } ?: "Library"
+    } ?: uiText(R.string.label_library)
     val parentFolder = appRepository.folderRepository.getParent(currentFolderId)
 
     // E-Ink: Use Popup instead of Dialog to avoid system scrim/dimming
@@ -67,7 +69,7 @@ fun ShowFolderSelectionDialog(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
             Text(
-                text = "Choose folder to move \"$notebookName\":",
+                text = uiText(R.string.dialog_choose_folder_to_move, notebookName),
                 fontWeight = FontWeight.Bold,
                 fontSize = EInkTheme.ModernDialog.titleFontSize,
                 color = EInkTheme.ModernDialog.titleColor,
@@ -114,8 +116,8 @@ fun ShowFolderSelectionDialog(
                 horizontalArrangement = Arrangement.SpaceAround,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                EinkSecondaryButton(text = "Cancel", onClick = onCancel)
-                ActionButton("Select Folder", onClick = { onConfirm(currentFolderId) })
+                EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel)
+                ActionButton(uiText(R.string.label_select_folder), onClick = { onConfirm(currentFolderId) })
             }
             }
         }

@@ -1,6 +1,7 @@
 package com.boox.day.widget
 
 import android.content.Context
+import com.boox.day.i18n.DisplayDates
 import com.boox.day.APP_SETTINGS_KEY
 import com.boox.day.R
 import com.boox.day.data.datastore.AppSettings
@@ -165,18 +166,18 @@ object MyDayWidgetData {
         strings: MyDayWidgetStrings,
     ): MyDayWidgetSnapshot {
         val dayNumber = date.dayOfMonth.toString()
-        val weekdayLabel = date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
-        val monthYearLabel = "${date.month.getDisplayName(TextStyle.FULL, locale)} ${date.year}"
+        val weekdayLabel = date.dayOfWeek.getDisplayName(TextStyle.FULL, DisplayDates.locale(locale))
+        val monthYearLabel = date.format(DisplayDates.dateTime("MMMM yyyy", locale))
         val shortPattern = when (dateFormat) {
             AppSettings.DateFormat.MDY -> "EEE, MMM d"
             AppSettings.DateFormat.DMY -> "EEE, d MMM"
         }
-        val shortDateLabel = date.format(DateTimeFormatter.ofPattern(shortPattern, locale))
+        val shortDateLabel = date.format(DisplayDates.dateTime(shortPattern, locale))
         val wideTitlePattern = when (dateFormat) {
             AppSettings.DateFormat.MDY -> "EEEE, MMMM d, yyyy"
             AppSettings.DateFormat.DMY -> "EEEE, d MMMM yyyy"
         }
-        val wideHeaderTitle = date.format(DateTimeFormatter.ofPattern(wideTitlePattern, locale))
+        val wideHeaderTitle = date.format(DisplayDates.dateTime(wideTitlePattern, locale))
 
         val timePattern = when (timeFormat) {
             AppSettings.TimeFormat.TwelveHour -> "h:mm"
@@ -187,7 +188,7 @@ object MyDayWidgetData {
             AppSettings.TimeFormat.TwentyFourHour -> "HH:mm"
         }
         val timeFormatter = DateTimeFormatter.ofPattern(timePattern, locale)
-        val fullTimeFormatter = DateTimeFormatter.ofPattern(compactTimePattern, locale)
+        val fullTimeFormatter = DisplayDates.dateTime(compactTimePattern, locale)
 
         val topLevelTasks = tasks.filterNot { it.isSubtask }
         val openTasks = topLevelTasks.filterNot { it.completed }

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.ScrollableWithIndicator
 import androidx.compose.material.Divider
 import androidx.compose.material.Icon
@@ -122,7 +124,7 @@ fun SyncErrorDialog(
                         if (errorInfo.suggestion.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Suggestion:",
+                                text = uiText(R.string.label_suggestion_2),
                                 fontSize = EInkTheme.Typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = EInkTheme.Colors.primary
@@ -143,7 +145,7 @@ fun SyncErrorDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     EinkSecondaryButton(
-                        text = "Close",
+                        text = uiText(R.string.label_close),
                         onClick = onDismiss,
                         modifier = Modifier.weight(0.4f)
                     )
@@ -154,7 +156,7 @@ fun SyncErrorDialog(
                     when {
                         syncResult.errorType == SyncErrorType.AUTHENTICATION && onSignIn != null -> {
                             ActionButton(
-                                text = "Sign In",
+                                text = uiText(R.string.label_sign_in_2),
                                 onClick = {
                                     onSignIn()
                                     onDismiss()
@@ -164,7 +166,7 @@ fun SyncErrorDialog(
                         }
                         syncResult.isRecoverable && onRetry != null -> {
                             ActionButton(
-                                text = "Retry",
+                                text = uiText(R.string.label_retry),
                                 onClick = {
                                     onRetry()
                                     onDismiss()
@@ -221,7 +223,7 @@ fun PartialSyncResultDialog(
                         modifier = Modifier.size(32.dp)
                     )
                     Text(
-                        text = "Partial Sync",
+                        text = uiText(R.string.label_partial_sync),
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.ModernDialog.titleColor
@@ -248,7 +250,7 @@ fun PartialSyncResultDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Synced successfully:",
+                            text = uiText(R.string.label_synced_successfully),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.primary
                         )
@@ -266,7 +268,7 @@ fun PartialSyncResultDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Failed:",
+                            text = uiText(R.string.label_failed_2),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.primary
                         )
@@ -282,7 +284,7 @@ fun PartialSyncResultDialog(
                     if (result.errors.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Errors:",
+                            text = uiText(R.string.label_errors),
                             fontSize = EInkTheme.Typography.labelLarge,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.primary
@@ -306,7 +308,7 @@ fun PartialSyncResultDialog(
                             }
                             if (result.errors.size > 5) {
                                 Text(
-                                    text = "... and ${result.errors.size - 5} more",
+                                    text = uiText(R.string.label_and_more_2, result.errors.size - 5),
                                     fontSize = EInkTheme.Typography.bodySmall,
                                     color = EInkTheme.Colors.gray
                                 )
@@ -322,7 +324,7 @@ fun PartialSyncResultDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     EinkSecondaryButton(
-                        text = "Close",
+                        text = uiText(R.string.label_close),
                         onClick = onDismiss,
                         modifier = Modifier.weight(0.4f)
                     )
@@ -331,7 +333,7 @@ fun PartialSyncResultDialog(
 
                     if (onRetryFailed != null && result.failureCount > 0) {
                         ActionButton(
-                            text = "Retry Failed",
+                            text = uiText(R.string.label_retry_failed),
                             onClick = {
                                 onRetryFailed()
                                 onDismiss()
@@ -384,7 +386,7 @@ fun OfflineModeDialog(
                         modifier = Modifier.size(32.dp)
                     )
                     Text(
-                        text = "Offline Mode",
+                        text = uiText(R.string.label_offline_mode),
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.ModernDialog.titleColor
@@ -394,7 +396,7 @@ fun OfflineModeDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.ModernDialog.contentSpacing))
 
                 Text(
-                    text = "You're currently offline. Your changes are saved locally and will sync when you reconnect.",
+                    text = uiText(R.string.dialog_you_re_currently_offline_your_changes_are_saved),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary
                 )
@@ -402,7 +404,7 @@ fun OfflineModeDialog(
                 if (pendingChanges > 0) {
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "$pendingChanges change(s) pending sync",
+                        text = uiText(R.string.dialog_change_s_pending_sync, pendingChanges),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.Colors.primary
@@ -412,7 +414,7 @@ fun OfflineModeDialog(
                 Spacer(modifier = Modifier.height(EInkTheme.ModernDialog.contentSpacing))
 
                 ActionButton(
-                    text = "Close",
+                    text = uiText(R.string.label_close),
                     onClick = onDismiss
                 )
             }
@@ -435,57 +437,57 @@ private fun getErrorInfo(errorType: SyncErrorType): ErrorInfo {
     return when (errorType) {
         SyncErrorType.NETWORK -> ErrorInfo(
             icon = Icons.Filled.CloudOff,
-            title = "Network Error",
-            description = "Unable to connect to your calendar service. Please check your internet connection.",
-            suggestion = "Make sure you have a stable internet connection and try again."
+            title = uiText(R.string.label_network_error_4),
+            description = uiText(R.string.dialog_unable_to_connect_to_your_calendar_service_please),
+            suggestion = uiText(R.string.dialog_make_sure_you_have_a_stable_internet_connection)
         )
         SyncErrorType.AUTHENTICATION -> ErrorInfo(
             icon = Icons.Filled.Lock,
-            title = "Authentication Required",
-            description = "Your calendar sign-in has expired or is invalid.",
-            suggestion = "Please sign in again to continue syncing."
+            title = uiText(R.string.label_authentication_required),
+            description = uiText(R.string.dialog_your_calendar_sign_in_has_expired_or_is),
+            suggestion = uiText(R.string.dialog_please_sign_in_again_to_continue_syncing)
         )
         SyncErrorType.PERMISSION -> ErrorInfo(
             icon = Icons.Filled.Lock,
-            title = "Permission Denied",
-            description = "You don't have permission to access this calendar.",
-            suggestion = "Check your calendar sharing settings or select a different calendar."
+            title = uiText(R.string.label_permission_denied_3),
+            description = uiText(R.string.dialog_you_don_t_have_permission_to_access_this),
+            suggestion = uiText(R.string.dialog_check_your_calendar_sharing_settings_or_select_a)
         )
         SyncErrorType.QUOTA -> ErrorInfo(
             icon = Icons.Filled.Speed,
-            title = "Rate Limit Exceeded",
-            description = "Too many requests to the calendar service. Please wait before trying again.",
-            suggestion = "Wait a few minutes and try syncing again."
+            title = uiText(R.string.dialog_rate_limit_exceeded),
+            description = uiText(R.string.dialog_too_many_requests_to_the_calendar_service_please),
+            suggestion = uiText(R.string.dialog_wait_a_few_minutes_and_try_syncing_again)
         )
         SyncErrorType.CONFLICT -> ErrorInfo(
             icon = Icons.Filled.Warning,
-            title = "Sync Conflict",
-            description = "This event was modified both locally and on your cloud calendar.",
-            suggestion = "Review the changes and choose which version to keep."
+            title = uiText(R.string.label_sync_conflict),
+            description = uiText(R.string.dialog_this_event_was_modified_both_locally_and_on_2),
+            suggestion = uiText(R.string.dialog_review_the_changes_and_choose_which_version_to)
         )
         SyncErrorType.SERVER -> ErrorInfo(
             icon = Icons.Filled.Error,
-            title = "Server Error",
-            description = "The calendar service is temporarily unavailable.",
-            suggestion = "Try Again later. If the problem persists, check the service status."
+            title = uiText(R.string.label_server_error_2),
+            description = uiText(R.string.dialog_the_calendar_service_is_temporarily_unavailable),
+            suggestion = uiText(R.string.dialog_try_again_later_if_the_problem_persists_check)
         )
         SyncErrorType.CLIENT -> ErrorInfo(
             icon = Icons.Filled.Error,
-            title = "Invalid Data",
-            description = "The event data is invalid and cannot be synced.",
-            suggestion = "Check the event details and make sure all required fields are filled."
+            title = uiText(R.string.label_invalid_data),
+            description = uiText(R.string.dialog_the_event_data_is_invalid_and_cannot_be),
+            suggestion = uiText(R.string.dialog_check_the_event_details_and_make_sure_all)
         )
         SyncErrorType.NOT_FOUND -> ErrorInfo(
             icon = Icons.Filled.Error,
-            title = "Calendar Removed",
-            description = "One of your selected calendars no longer exists in Google Calendar.",
-            suggestion = "Refresh your calendar list or re-enable the calendars you still want to sync."
+            title = uiText(R.string.label_calendar_removed),
+            description = uiText(R.string.dialog_one_of_your_selected_calendars_no_longer_exists),
+            suggestion = uiText(R.string.dialog_refresh_your_calendar_list_or_re_enable_the)
         )
         SyncErrorType.UNKNOWN -> ErrorInfo(
             icon = Icons.Filled.Error,
-            title = "Sync Error",
-            description = "An unexpected error occurred during sync.",
-            suggestion = "Try Again. If the problem persists, check the app logs."
+            title = uiText(R.string.label_sync_error_2),
+            description = uiText(R.string.dialog_an_unexpected_error_occurred_during_sync),
+            suggestion = uiText(R.string.dialog_try_again_if_the_problem_persists_check_the)
         )
     }
 }

@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Typeface
 import android.text.StaticLayout
 import android.text.TextPaint
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.db.CalendarEvent
 import com.boox.day.data.db.DayPageRepository
@@ -141,7 +143,7 @@ class EventMemoService(context: Context) {
 
         } catch (e: Exception) {
             Log.e(TAG, "Error creating memo for event ${event.id}", e)
-            MemoResult.Error(e.message ?: "Unknown error creating memo")
+            MemoResult.Error(e.message ?: uiText(R.string.message_unknown_error_creating_memo))
         }
     }
 
@@ -152,7 +154,7 @@ class EventMemoService(context: Context) {
     private suspend fun addEventHeader(pageId: String, event: CalendarEvent) {
         // Format the time
         val timeText = if (event.isAllDay) {
-            "All day"
+            uiText(R.string.label_all_day)
         } else {
             DateTimeFormatUtils.formatTimeRange(event.startTime, event.endTime)
         }

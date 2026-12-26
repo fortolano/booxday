@@ -2,6 +2,8 @@ package com.boox.day.api
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -145,22 +147,22 @@ object OpenRouterConnect {
 
     /** Why a returned code can't be used with [pending], or null when it can. */
     internal fun problemWith(pending: Pending?, code: String?, state: String?, checkState: Boolean): String? = when {
-        code.isNullOrBlank() -> "OpenRouter didn't send a connection code. Tap Connect OpenRouter again."
-        pending == null -> "This connection wasn't started on this tablet, or it already finished. Tap Connect OpenRouter again."
-        checkState && state != pending.state -> "This connection doesn't match the one started here. Tap Connect OpenRouter again."
+        code.isNullOrBlank() -> uiText(R.string.message_openrouter_didn_t_send_a_connection_code_tap)
+        pending == null -> uiText(R.string.message_this_connection_wasn_t_started_on_this_tablet)
+        checkState && state != pending.state -> uiText(R.string.message_this_connection_doesn_t_match_the_one_started)
         else -> null
     }
 
     /** What an exchange answer means; network and server trouble can be tried again with the same code. */
     internal fun exchangeResultFor(httpCode: Int, body: String): Exchange = when {
         httpCode in 200..299 -> keyFromExchange(body)?.let { Exchange.Key(it) }
-            ?: Exchange.Error("OpenRouter's answer had no key. Tap Connect OpenRouter again.", retryable = false)
+            ?: Exchange.Error(uiText(R.string.message_openrouter_s_answer_had_no_key_tap_connect), retryable = false)
         httpCode == 403 -> Exchange.Error(
-            "OpenRouter says this connection code has expired or was already used. Tap Connect OpenRouter again.",
+            uiText(R.string.message_openrouter_says_this_connection_code_has_expired_or),
             retryable = false
         )
-        httpCode >= 500 -> Exchange.Error("OpenRouter is having trouble right now. Tap Try Again in a moment.", retryable = true)
-        else -> Exchange.Error("OpenRouter couldn't finish the connection (error $httpCode). Tap Connect OpenRouter again.", retryable = false)
+        httpCode >= 500 -> Exchange.Error(uiText(R.string.message_openrouter_is_having_trouble_right_now_tap_try), retryable = true)
+        else -> Exchange.Error(uiText(R.string.message_openrouter_couldn_t_finish_the_connection_error_tap, httpCode), retryable = false)
     }
 
     internal fun exchangeBody(code: String, verifier: String): String = buildJsonObject {
@@ -239,7 +241,7 @@ object OpenRouterConnect {
     suspend fun retry(context: Context): Status = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         val code = loadPending(app)?.code
-            ?: return@withContext fail("This connection can't be finished any more. Tap Connect OpenRouter again.")
+            ?: return@withContext fail(uiText(R.string.message_this_connection_can_t_be_finished_any_more))
         finish(app, mapOf("code" to code), checkState = false)
     }
 
@@ -278,7 +280,7 @@ object OpenRouterConnect {
         return@withLock when (val check = OpenRouterKeyCheck.check(key)) {
             OpenRouterKeyCheck.Result.Rejected -> {
                 clearPending(context)
-                fail("OpenRouter didn't accept the new key. Tap Connect OpenRouter again.")
+                fail(uiText(R.string.message_openrouter_didn_t_accept_the_new_key_tap))
             }
             is OpenRouterKeyCheck.Result.Accepted -> saved(context, key, Status.Connected(true, check.isFreeTier, check.limitRemaining))
             is OpenRouterKeyCheck.Result.Unreachable -> saved(context, key, Status.Connected(false, false, null))
@@ -289,7 +291,7 @@ object OpenRouterConnect {
         if (!UserOpenRouterKey.save(context, key)) {
             Log.e(TAG, "Encrypted storage unavailable; OpenRouter key not saved")
             return fail(
-                "This tablet's encrypted storage isn't available right now, so BooxDay couldn't save your key safely. Restart the tablet and try again.",
+                uiText(R.string.message_this_tablet_s_encrypted_storage_isn_t_available),
                 canRetry = true
             )
         }
@@ -324,7 +326,7 @@ object OpenRouterConnect {
             }
         } catch (e: Exception) {
             Log.w(TAG, "Code exchange failed: ${e.javaClass.simpleName}")
-            Exchange.Error("Couldn't reach OpenRouter. Check the Wi-Fi, then tap Try Again.", retryable = true)
+            Exchange.Error(uiText(R.string.message_couldn_t_reach_openrouter_check_the_wi_fi), retryable = true)
         }
     }
 

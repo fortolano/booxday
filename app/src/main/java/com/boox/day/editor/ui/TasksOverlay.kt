@@ -3,6 +3,7 @@ package com.boox.day.editor.ui
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Size
+import com.boox.day.i18n.uiText
 import com.boox.day.editor.drawing.TasksRuledLinesSpec
 import com.boox.day.editor.drawing.TaskRuleLines
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -321,7 +322,7 @@ private fun TaskControlRow(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = if (hasContent) "Open task card" else "Type task",
+                        contentDescription = if (hasContent) uiText(R.string.writing_open_task_card) else uiText(R.string.label_type_task),
                         tint = EInkTheme.Colors.primary,
                         modifier = Modifier.size(EInkTheme.TasksTab.chevronIconCompact)
                     )
@@ -448,7 +449,7 @@ private fun PalmaTaskControlRowContent(
                         }
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = if (hasContent) "Open task card" else "Type task",
+                            contentDescription = if (hasContent) uiText(R.string.writing_open_task_card) else uiText(R.string.label_type_task),
                             tint = pillContentColor,
                             modifier = Modifier.size(if (priority.isNotEmpty()) 16.dp else 19.dp)
                         )
@@ -670,10 +671,10 @@ private fun EInkPriorityButton(
                         )
                 ) {
                     listOf(
-                        "" to "None",
-                        "A" to "A (High)",
-                        "B" to "B (Medium)",
-                        "C" to "C (Low)"
+                        "" to uiText(R.string.label_none),
+                        "A" to uiText(R.string.label_a_high),
+                        "B" to uiText(R.string.label_b_medium),
+                        "C" to uiText(R.string.label_c_low)
                     ).forEach { (value, label) ->
                         val isSelected = priority == value
                         Box(
@@ -725,7 +726,7 @@ private fun EInkPriorityButton(
                                     id = if (dueDay != null) R.drawable.ic_calendar_due_set
                                          else R.drawable.ic_calendar_due
                                 ),
-                                contentDescription = if (dueDay != null) "Change due date" else "Set due date",
+                                contentDescription = if (dueDay != null) uiText(R.string.writing_change_due_date) else uiText(R.string.writing_set_due_date),
                                 tint = EInkTheme.Colors.primary,
                                 modifier = Modifier.size(EInkTheme.TasksTab.calendarIconCompact)
                             )
@@ -778,9 +779,9 @@ private fun EInkDueDateButton(
                          else R.drawable.ic_calendar_due
                 ),
                 contentDescription = when {
-                    isOverdue -> "Overdue"
-                    hasDueDate -> "Due date set"
-                    else -> "Set due date"
+                    isOverdue -> uiText(R.string.label_overdue_2)
+                    hasDueDate -> uiText(R.string.writing_due_date_set)
+                    else -> uiText(R.string.writing_set_due_date)
                 },
                 tint = when {
                     isOverdue -> EInkTheme.Colors.primary

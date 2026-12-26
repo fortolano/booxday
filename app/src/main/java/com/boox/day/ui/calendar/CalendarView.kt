@@ -48,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -246,8 +248,8 @@ fun MonthHeaderWithToolbar(
     }
 
     val monthNames = listOf(
-        "January", "February", "March", "April", "May", "June",
-        "July", "August", "September", "October", "November", "December"
+        uiText(R.string.label_january), uiText(R.string.label_february), uiText(R.string.label_march), uiText(R.string.label_april), uiText(R.string.label_may), uiText(R.string.label_june),
+        uiText(R.string.label_july), uiText(R.string.label_august), uiText(R.string.label_september), uiText(R.string.label_october), uiText(R.string.label_november), uiText(R.string.label_december)
     )
 
     val years = (2023..2030).toList()
@@ -261,7 +263,7 @@ fun MonthHeaderWithToolbar(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     painter = painterResource(R.drawable.calendar_today_thin),  // Custom thin lines
-                    contentDescription = "Go to today",
+                    contentDescription = uiText(R.string.planner_go_to_today),
                     modifier = Modifier.size(EInkTheme.CalendarToolbar.iconSizeStandard),
                     tint = EInkTheme.Colors.primary
                 )
@@ -292,7 +294,7 @@ fun MonthHeaderWithToolbar(
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_voice_input),
-                contentDescription = if (aiEnabled) "Voice input" else "Voice input (AI is off)",
+                contentDescription = if (aiEnabled) uiText(R.string.label_voice_input) else uiText(R.string.planner_voice_input_ai_is_off),
                 modifier = Modifier.size(EInkTheme.CalendarToolbar.iconSizeStandard),
                 tint = if (aiEnabled) EInkTheme.Colors.primary else EInkTheme.Disabled.foreground
             )
@@ -304,7 +306,7 @@ fun MonthHeaderWithToolbar(
         IconButton(onClick = onAddEventClick, modifier = Modifier.size(EInkTheme.Global.touchTarget)) {
             Icon(
                 imageVector = Icons.Filled.Add,
-                contentDescription = "Add event",
+                contentDescription = uiText(R.string.label_add_event_2),
                 modifier = Modifier.size(EInkTheme.CalendarToolbar.iconSizeStandard),
                 tint = EInkTheme.Colors.primary
             )
@@ -318,11 +320,11 @@ fun MonthHeaderWithToolbar(
                     Icon(
                         painter = painterResource(R.drawable.cloud_sync),
                         contentDescription = when {
-                            !isSignedIn -> "Not signed in"
-                            isSyncing -> "Syncing..."
-                            hasSyncError -> "Sync error"
-                            pendingSyncCount > 0 -> "$pendingSyncCount pending"
-                            else -> "Synced"
+                            !isSignedIn -> uiText(R.string.message_not_signed_in)
+                            isSyncing -> uiText(R.string.label_syncing)
+                            hasSyncError -> uiText(R.string.label_sync_error)
+                            pendingSyncCount > 0 -> uiText(R.string.label_pending, pendingSyncCount)
+                            else -> uiText(R.string.label_synced)
                         },
                         modifier = Modifier.size(EInkTheme.CalendarToolbar.iconSizeStandard),
                         tint = when {
@@ -387,7 +389,7 @@ fun MonthHeaderWithToolbar(
                 when {
                     !isSignedIn -> {
                         Text(
-                            text = "Sign in",
+                            text = uiText(R.string.label_sign_in),
                             fontSize = EInkTheme.Typography.labelSmall,
                             color = EInkTheme.Colors.gray,
                             maxLines = 1,
@@ -397,7 +399,7 @@ fun MonthHeaderWithToolbar(
                     }
                     isSyncing -> {
                         Text(
-                            text = "Syncing...",
+                            text = uiText(R.string.label_syncing),
                             fontSize = EInkTheme.Typography.labelSmall,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.primary,
@@ -408,7 +410,7 @@ fun MonthHeaderWithToolbar(
                     }
                     hasSyncError -> {
                         Text(
-                            text = "Sync failed",
+                            text = uiText(R.string.label_sync_failed),
                             fontSize = EInkTheme.Typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.primary,
@@ -419,7 +421,7 @@ fun MonthHeaderWithToolbar(
                     }
                     pendingSyncCount > 0 -> {
                         Text(
-                            text = "$pendingSyncCount pending",
+                            text = uiText(R.string.label_pending, pendingSyncCount),
                             fontSize = EInkTheme.Typography.labelSmall,
                             color = EInkTheme.Colors.gray,
                             maxLines = 1,
@@ -469,7 +471,7 @@ fun MonthHeaderWithToolbar(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.local_fire_department_40px),
-                    contentDescription = "Task streak",
+                    contentDescription = uiText(R.string.label_task_streak),
                     modifier = Modifier.size(EInkTheme.CalendarToolbar.iconSizeSmall),
                     tint = EInkTheme.Colors.primary
                 )
@@ -492,7 +494,7 @@ fun MonthHeaderWithToolbar(
         IconButton(onClick = onSearchClick, modifier = Modifier.size(EInkTheme.Global.touchTarget)) {
             Icon(
                 imageVector = Icons.Default.Search,
-                contentDescription = "Search",
+                contentDescription = uiText(R.string.label_search),
                 modifier = Modifier.size(EInkTheme.CalendarToolbar.iconSizeStandard),
                 tint = EInkTheme.Colors.primary
             )
@@ -510,7 +512,7 @@ fun MonthHeaderWithToolbar(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Settings,
-                        contentDescription = "Settings",
+                        contentDescription = uiText(R.string.label_settings),
                         modifier = Modifier.size(EInkTheme.CalendarToolbar.iconSizeStandard),
                         tint = EInkTheme.Colors.primary
                     )
@@ -602,29 +604,13 @@ fun MonthHeaderWithToolbar(
         Spacer(modifier = Modifier.width(2.dp))
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Left side: Month navigation
-        IconButton(onClick = onPreviousMonth, modifier = Modifier.size(EInkTheme.Global.touchTarget)) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                contentDescription = "Previous month",
-                modifier = Modifier.size(EInkTheme.Global.iconSizeLarge),
-                tint = EInkTheme.Colors.primary
-            )
-        }
-
-        Spacer(modifier = Modifier.width(EInkTheme.CalendarToolbar.chevronToMonthSpacing))
-
+    val monthMenu: @Composable () -> Unit = {
         // Month label with dropdown - fixed width to prevent layout shift. The width grows with the
         // system font scale (Go 6: 1.15), else "September" ran into the year (Oct 2026). Narrow screens
         // (Go 6): the label takes the month's own width, so the six header buttons fit at touch size
         Box(
-            modifier = if (LayoutProfiles.isNarrowScreen) Modifier.padding(end = 8.dp)
+            modifier = if (DisplayDates.chinese) Modifier
+            else if (LayoutProfiles.isNarrowScreen) Modifier.padding(end = 8.dp)
             else Modifier.width(EInkTheme.CalendarToolbar.monthLabelWidth * LocalDensity.current.fontScale),
             contentAlignment = Alignment.CenterStart
         ) {
@@ -662,13 +648,13 @@ fun MonthHeaderWithToolbar(
                 }
             }
         }
+    }
 
-        Spacer(modifier = Modifier.width(EInkTheme.CalendarToolbar.monthToYearSpacing))
-
+    val yearMenu: @Composable () -> Unit = {
         // Year label with dropdown
         Box {
             Text(
-                text = year.toString(),
+                text = if (DisplayDates.chinese) "${year}年" else year.toString(),
                 fontSize = EInkTheme.CalendarToolbar.yearFontSize,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier
@@ -693,7 +679,7 @@ fun MonthHeaderWithToolbar(
                         modifier = if (isSelected) Modifier.background(EInkTheme.Selection.background) else Modifier
                     ) {
                         Text(
-                            text = yearOption.toString(),
+                            text = if (DisplayDates.chinese) "${yearOption}年" else yearOption.toString(),
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             color = if (isSelected) EInkTheme.Selection.foreground else EInkTheme.Colors.primary
                         )
@@ -701,13 +687,36 @@ fun MonthHeaderWithToolbar(
                 }
             }
         }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Left side: Month navigation
+        IconButton(onClick = onPreviousMonth, modifier = Modifier.size(EInkTheme.Global.touchTarget)) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = uiText(R.string.label_previous_month),
+                modifier = Modifier.size(EInkTheme.Global.iconSizeLarge),
+                tint = EInkTheme.Colors.primary
+            )
+        }
+
+        Spacer(modifier = Modifier.width(EInkTheme.CalendarToolbar.chevronToMonthSpacing))
+
+        if (DisplayDates.chinese) yearMenu() else monthMenu()
+        Spacer(modifier = Modifier.width(EInkTheme.CalendarToolbar.monthToYearSpacing))
+        if (DisplayDates.chinese) monthMenu() else yearMenu()
 
         Spacer(modifier = Modifier.width(EInkTheme.CalendarToolbar.yearToChevronSpacing))
 
         IconButton(onClick = onNextMonth, modifier = Modifier.size(EInkTheme.Global.touchTarget)) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Next month",
+                contentDescription = uiText(R.string.label_next_month),
                 modifier = Modifier.size(EInkTheme.Global.iconSizeLarge),
                 tint = EInkTheme.Colors.primary
             )
@@ -785,10 +794,10 @@ fun DayHeader(
         try { LocalDate.parse(selectedDate) } catch (e: Exception) { null }
     }
     val weekdayName = remember(date) {
-        date?.dayOfWeek?.getDisplayName(java.time.format.TextStyle.FULL, Locale.getDefault()).orEmpty()
+        date?.dayOfWeek?.getDisplayName(java.time.format.TextStyle.FULL, DisplayDates.locale(Locale.getDefault())).orEmpty()
     }
     val dateText = remember(date) {
-        date?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault())).orEmpty()
+        date?.format(DisplayDates.dateTime("d MMM yyyy", Locale.getDefault())).orEmpty()
     }
 
     Row(
@@ -826,7 +835,7 @@ fun DayHeader(
 
         // Marks of the selected day (each only when the day has it)
         if (hasBooxNotes) {
-            DayMark(contentDescription = "Boox Notes of this day", onClick = onBooxNotesClick) {
+            DayMark(contentDescription = uiText(R.string.planner_boox_notes_of_this_day), onClick = onBooxNotesClick) {
                 Box(
                     modifier = Modifier
                         .size(22.dp)
@@ -844,7 +853,7 @@ fun DayHeader(
             }
         }
         if (hasMemo) {
-            DayMark(contentDescription = "Memo of this day", onClick = onMemoClick) {
+            DayMark(contentDescription = uiText(R.string.planner_memo_of_this_day), onClick = onMemoClick) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_memo_badge),
                     contentDescription = null,
@@ -854,7 +863,7 @@ fun DayHeader(
             }
         }
         if (hasTasks) {
-            DayMark(contentDescription = "Tasks of this day", onClick = onTasksClick) {
+            DayMark(contentDescription = uiText(R.string.planner_tasks_of_this_day), onClick = onTasksClick) {
                 Icon(
                     painter = painterResource(id = R.drawable.ic_check_badge),
                     contentDescription = null,
@@ -878,7 +887,7 @@ internal fun WeekWordButton(onClick: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "Week",
+            text = uiText(R.string.label_week),
             fontSize = EInkTheme.Typography.bodyMedium,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary,
@@ -920,7 +929,7 @@ fun DayOfWeekHeader(
 
     // Base days list (Sunday = index 0). Three letters on one line: the second line with the full
     // name broke mid-word in the narrow columns of the Go 6 (e.g. "Wednes / day") and made this row 77 dp tall.
-    val baseDaysOfWeek = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
+    val baseDaysOfWeek = listOf(uiText(R.string.label_sun), uiText(R.string.label_mon), uiText(R.string.label_tue), uiText(R.string.label_wed), uiText(R.string.label_thu), uiText(R.string.label_fri), uiText(R.string.label_sat))
 
     // Reorder days based on first day of week setting
     val daysOfWeek = remember(firstDayOfWeekSetting) {
@@ -970,7 +979,7 @@ fun DayOfWeekHeader(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Wk",
+                        text = uiText(R.string.label_wk),
                         fontSize = EInkTheme.Typography.labelSmall,
                         fontWeight = FontWeight.Normal,
                         color = EInkTheme.Colors.gray,
@@ -1265,7 +1274,7 @@ private fun DayCell(
             ) {
                 Icon(
                     painter = painterResource(id = R.drawable.boox_b_letter_tiny),
-                    contentDescription = "Has Boox Notes",
+                    contentDescription = uiText(R.string.planner_has_boox_notes),
                     tint = if (isSelected) EInkTheme.Colors.primary else EInkTheme.Colors.background,
                     modifier = Modifier.size(EInkTheme.CalendarGrid.booxNoteIconSize)
                 )
@@ -1315,12 +1324,12 @@ private fun formatLastSyncTime(timestamp: Long): String {
     val days = hours / 24
 
     return when {
-        seconds < 60 -> "Just now"
-        minutes < 60 -> "${minutes}m ago"
-        hours < 24 -> "${hours}h ago"
-        days < 7 -> "${days}d ago"
+        seconds < 60 -> uiText(R.string.label_just_now_2)
+        minutes < 60 -> uiText(R.string.label_m_ago, minutes)
+        hours < 24 -> uiText(R.string.label_h_ago, hours)
+        days < 7 -> uiText(R.string.label_d_ago, days)
         else -> {
-            val sdf = SimpleDateFormat("MMM d", Locale.getDefault())
+            val sdf = DisplayDates.simple("MMM d", Locale.getDefault())
             sdf.format(java.util.Date(timestamp))
         }
     }

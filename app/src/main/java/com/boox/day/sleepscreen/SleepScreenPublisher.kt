@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.os.Environment
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.data.db.DayPageRepository
 import com.boox.day.data.db.PageRepository
@@ -141,7 +143,7 @@ object SleepScreenPublisher {
 
             val accepted = ScreenResourceManager.setScreensaver(app, file.absolutePath, false)
             Log.i(TAG, "Sleep screen ${if (accepted) "set" else "refused"}: $today, ${sizeClass.name.lowercase()} ${width}x$height, ${file.name}")
-            if (accepted) lastWrite.succeeded(app) else lastWrite.failed(app, "BOOX didn't take the image")
+            if (accepted) lastWrite.succeeded(app) else lastWrite.failed(app, uiText(R.string.planner_boox_didn_t_take_the_image))
             if (accepted) {
                 val owned = ownedFiles(app) + receipt
                 prefs(app).edit()
@@ -160,7 +162,7 @@ object SleepScreenPublisher {
             throw c  // cut short, not failed
         } catch (t: Throwable) {
             Log.e(TAG, "Sleep screen not updated", t)
-            lastWrite.failed(app, "the image couldn't be made")
+            lastWrite.failed(app, uiText(R.string.planner_the_image_couldn_t_be_made))
             false
         }
     }

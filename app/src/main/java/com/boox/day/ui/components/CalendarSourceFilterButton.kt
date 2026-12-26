@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.theme.LayoutProfiles
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,7 +60,7 @@ internal fun CalendarSourceFilterButton(filtered: Boolean, onClick: () -> Unit) 
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            Icons.Default.FilterList, contentDescription = "Calendars shown",
+            Icons.Default.FilterList, contentDescription = uiText(R.string.label_calendars_shown),
             tint = if (filtered) Color.White else EInkTheme.Colors.primary,
             modifier = Modifier.size(if (isPalma) 24.dp else 20.dp)
         )
@@ -84,10 +85,10 @@ internal fun CalendarSourceFilterList(
             .padding(vertical = 4.dp)
     ) {
         Text(
-            "Show events from", fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray,
+            uiText(R.string.planner_show_events_from), fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray,
             modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 2.dp)
         )
-        FilterRow("This device", filter.showLocal, { Icon(Icons.Outlined.CalendarToday, null, tint = EInkTheme.Colors.primary, modifier = Modifier.size(iconSize)) }) {
+        FilterRow(uiText(R.string.label_this_device), filter.showLocal, { Icon(Icons.Outlined.CalendarToday, null, tint = EInkTheme.Colors.primary, modifier = Modifier.size(iconSize)) }) {
             onToggleSource(CalendarSource.LOCAL)
         }
         if (hasGoogleAccount) FilterRow("Google", filter.showGoogle, {

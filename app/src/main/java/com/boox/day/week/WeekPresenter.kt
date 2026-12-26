@@ -1,5 +1,8 @@
 package com.boox.day.week
 
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.ui.graphics.ImageBitmap
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -10,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** Turns a loaded week into what the page draws. Pure. */
 object WeekPresenter {
-    const val HANDWRITTEN = "Handwritten task"
+    val HANDWRITTEN: String get() = uiText(R.string.label_handwritten_task)
 
     private val formatterCache = ConcurrentHashMap<Pair<String, Locale>, DateTimeFormatter>()
 
@@ -27,11 +30,11 @@ object WeekPresenter {
         locale: Locale = Locale.getDefault()
     ): WeekPageData {
         val end = data.start.plusDays(6)
-        val dayTitleFormatter = formatter("EEE d", locale)
+        val dayTitleFormatter = formatter(DisplayDates.pattern("EEE d"), DisplayDates.locale(locale))
         // The tablet region's rule, as the month grid's week numbers and the sleep screen count
         val week = data.start.get(WeekFields.of(firstDay, WeekFields.of(locale).minimalDaysInFirstWeek).weekOfWeekBasedYear())
         return WeekPageData(
-            rangeLong = "${range(data.start, end, dayFirst, withYear = true, locale)} · Week $week",
+            rangeLong = uiText(R.string.label_week_3, range(data.start, end, dayFirst, withYear = true, locale), week),
             rangeShort = range(data.start, end, dayFirst, withYear = false, locale),
             isThisWeek = today in data.start..end,
             cells = data.days.map { day ->
@@ -44,7 +47,7 @@ object WeekPresenter {
                         day.tasks.map { taskLine(it, ink) }
                 )
             } + WeekCell(
-                title = "Overdue",
+                title = uiText(R.string.label_overdue_2),
                 count = data.overdue.size.takeIf { it > 0 },
                 lines = data.overdue.map { taskLine(it, ink) }
             )
@@ -69,6 +72,15 @@ object WeekPresenter {
         val month = formatter("MMM", locale)
         val sameMonth = start.month == end.month && start.year == end.year
         val sameYear = start.year == end.year
+        if (DisplayDates.chinese) {
+            val left = start.format(formatter(if (withYear) "yyyy年M月d日" else "M月d日", locale))
+            val rightPattern = when {
+                sameMonth -> "d日"
+                sameYear || !withYear -> "M月d日"
+                else -> "yyyy年M月d日"
+            }
+            return "$left–${end.format(formatter(rightPattern, locale))}"
+        }
         return if (dayFirst) {
             val left = if (sameMonth) "${start.dayOfMonth}" else "${start.dayOfMonth} ${month.format(start)}${if (sameYear || !withYear) "" else " ${start.year}"}"
             "$left – ${end.dayOfMonth} ${month.format(end)}${if (withYear) " ${end.year}" else ""}"

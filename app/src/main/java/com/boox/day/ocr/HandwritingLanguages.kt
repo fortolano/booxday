@@ -1,5 +1,6 @@
 package com.boox.day.ocr
 
+import com.boox.day.i18n.isSimplifiedChinese
 import com.google.mlkit.vision.digitalink.recognition.DigitalInkRecognitionModelIdentifier
 import java.util.Locale
 
@@ -39,6 +40,14 @@ object HandwritingLanguages {
     fun nameOf(tag: String): String {
         val name = Locale.forLanguageTag(tag).getDisplayName(Locale.ENGLISH)
         return name.ifBlank { tag }
+    }
+
+    // Retain the English name as the A–Z index key, localize only the visible label.
+    fun displayName(tag: String): String {
+        if (!isSimplifiedChinese()) return nameOf(tag)
+        val locale = Locale.forLanguageTag(tag)
+        val name = locale.getDisplayName(Locale.SIMPLIFIED_CHINESE)
+        return name.takeUnless { it.isBlank() || it == locale.language } ?: nameOf(tag)
     }
 
     /** The first letters with languages, in order. */

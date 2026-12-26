@@ -14,6 +14,9 @@ import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
 import com.aventrix.jnanoid.jnanoid.NanoIdUtils
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.UnsavedStrokes
@@ -1237,15 +1240,15 @@ class TaskRepository(internal val context: Context) {
 
     fun getRecurringSeriesBlockedReason(task: Task): String? {
         if (task.parentTaskId != null) {
-            return "Subtasks cannot repeat on their own yet."
+            return uiText(R.string.message_subtasks_cannot_repeat_on_their_own_yet)
         }
 
         if (taskDao.hasChildren(task.id)) {
-            return "Tasks with subtasks cannot repeat yet."
+            return uiText(R.string.message_tasks_with_subtasks_cannot_repeat_yet)
         }
 
         if (getRecurringSourceText(task) == null) {
-            return "This task needs typed or recognized text before it can repeat."
+            return uiText(R.string.message_this_task_needs_typed_or_recognized_text_before)
         }
 
         return null
@@ -1268,7 +1271,7 @@ class TaskRepository(internal val context: Context) {
         draft: RecurringTaskDraft
     ): SaveRecurringTaskTemplateResult {
         val task = taskDao.getById(taskId)
-            ?: return SaveRecurringTaskTemplateResult(blockedReason = "Task no longer exists.")
+            ?: return SaveRecurringTaskTemplateResult(blockedReason = uiText(R.string.message_task_no_longer_exists))
 
         val blockedReason = getRecurringSeriesBlockedReason(task)
         if (blockedReason != null) {
@@ -1277,26 +1280,26 @@ class TaskRepository(internal val context: Context) {
 
         val sourceText = getRecurringSourceText(task)
             ?: return SaveRecurringTaskTemplateResult(
-                blockedReason = "This task needs typed or recognized text before it can repeat."
+                blockedReason = uiText(R.string.message_this_task_needs_typed_or_recognized_text_before)
             )
 
         val recurrenceType = draft.recurrenceType.uppercase()
         val anchorDate = try {
             LocalDate.parse(draft.anchorDate)
         } catch (_: Exception) {
-            return SaveRecurringTaskTemplateResult(blockedReason = "Repeat start date is invalid.")
+            return SaveRecurringTaskTemplateResult(blockedReason = uiText(R.string.message_repeat_start_date_is_invalid))
         }
         val endDate = draft.endDate?.takeIf { it.isNotBlank() }?.let {
             try {
                 LocalDate.parse(it)
             } catch (_: Exception) {
-                return SaveRecurringTaskTemplateResult(blockedReason = "Repeat end date is invalid.")
+                return SaveRecurringTaskTemplateResult(blockedReason = uiText(R.string.message_repeat_end_date_is_invalid))
             }
         }
 
         if (endDate != null && endDate.isBefore(anchorDate)) {
             return SaveRecurringTaskTemplateResult(
-                blockedReason = "Repeat end date must be on or after the start date."
+                blockedReason = uiText(R.string.message_repeat_end_date_must_be_on_or_after)
             )
         }
 
@@ -1306,7 +1309,7 @@ class TaskRepository(internal val context: Context) {
             .sorted()
         if (recurrenceType == "CUSTOM_WEEKDAYS" && normalizedDaysOfWeek.isEmpty()) {
             return SaveRecurringTaskTemplateResult(
-                blockedReason = "Choose at least one weekday for this repeating task."
+                blockedReason = uiText(R.string.message_choose_at_least_one_weekday_for_this_repeating)
             )
         }
 
@@ -1315,7 +1318,7 @@ class TaskRepository(internal val context: Context) {
                 val day = draft.dayOfMonth
                 if (day !in 1..28) {
                     return SaveRecurringTaskTemplateResult(
-                        blockedReason = "Monthly repeat needs a day between 1 and 28."
+                        blockedReason = uiText(R.string.message_monthly_repeat_needs_a_day_between_1_and)
                     )
                 }
                 day
@@ -1765,7 +1768,7 @@ class TaskRepository(internal val context: Context) {
      */
     fun getTodayStats(): PeriodStats {
         val today = java.time.LocalDate.now().toString()
-        return getStatsForDateRange(today, today, "Today")
+        return getStatsForDateRange(today, today, uiText(R.string.label_today))
     }
 
     /**
@@ -1775,7 +1778,7 @@ class TaskRepository(internal val context: Context) {
         val today = java.time.LocalDate.now()
         val startOfWeek = com.boox.day.data.datastore.GlobalAppSettings.current.firstDayOfWeek.weekStart(today)
         val endOfWeek = startOfWeek.plusDays(6)
-        return getStatsForDateRange(startOfWeek.toString(), endOfWeek.toString(), "This Week")
+        return getStatsForDateRange(startOfWeek.toString(), endOfWeek.toString(), uiText(R.string.label_this_week))
     }
 
     /**
@@ -1785,7 +1788,7 @@ class TaskRepository(internal val context: Context) {
         val today = java.time.LocalDate.now()
         val startOfMonth = today.withDayOfMonth(1)
         val endOfMonth = today.withDayOfMonth(today.lengthOfMonth())
-        return getStatsForDateRange(startOfMonth.toString(), endOfMonth.toString(), "This Month")
+        return getStatsForDateRange(startOfMonth.toString(), endOfMonth.toString(), uiText(R.string.label_this_month))
     }
 
     /**
@@ -1794,7 +1797,7 @@ class TaskRepository(internal val context: Context) {
     fun getWeekStatsForDate(date: java.time.LocalDate): PeriodStats {
         val startOfWeek = com.boox.day.data.datastore.GlobalAppSettings.current.firstDayOfWeek.weekStart(date)
         val endOfWeek = startOfWeek.plusDays(6)
-        val formatter = java.time.format.DateTimeFormatter.ofPattern("MMM d")
+        val formatter = DisplayDates.dateTime("MMM d")
         val label = "${startOfWeek.format(formatter)} - ${endOfWeek.format(formatter)}"
         return getStatsForDateRange(startOfWeek.toString(), endOfWeek.toString(), label)
     }
@@ -1805,7 +1808,7 @@ class TaskRepository(internal val context: Context) {
     fun getMonthStatsForDate(date: java.time.LocalDate): PeriodStats {
         val startOfMonth = date.withDayOfMonth(1)
         val endOfMonth = date.withDayOfMonth(date.lengthOfMonth())
-        val label = date.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy"))
+        val label = date.format(DisplayDates.dateTime("MMMM yyyy"))
         return getStatsForDateRange(startOfMonth.toString(), endOfMonth.toString(), label)
     }
 
@@ -1892,7 +1895,7 @@ class TaskRepository(internal val context: Context) {
     fun getBestDay(): BestRecord? {
         val result = taskDao.getBestDay() ?: return null
         val date = java.time.LocalDate.parse(result.dayDate)
-        val label = date.format(java.time.format.DateTimeFormatter.ofPattern("MMM d, yyyy"))
+        val label = date.format(DisplayDates.dateTime("MMM d, yyyy"))
         return BestRecord(label, result.count)
     }
 
@@ -1914,7 +1917,7 @@ class TaskRepository(internal val context: Context) {
 
         val best = weekCounts.maxByOrNull { it.value } ?: return null
         val weekEnd = best.key.plusDays(6)
-        val formatter = java.time.format.DateTimeFormatter.ofPattern("MMM d")
+        val formatter = DisplayDates.dateTime("MMM d")
         val label = "${best.key.format(formatter)} - ${weekEnd.format(formatter)}"
         return BestRecord(label, best.value)
     }
@@ -1936,7 +1939,7 @@ class TaskRepository(internal val context: Context) {
 
         val best = monthCounts.maxByOrNull { it.value } ?: return null
         val date = java.time.LocalDate.parse("${best.key}-01")
-        val label = date.format(java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy"))
+        val label = date.format(DisplayDates.dateTime("MMMM yyyy"))
         return BestRecord(label, best.value)
     }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.boox.day.i18n.uiText
 import com.boox.day.BuildConfig
 import com.boox.day.R
 import com.boox.day.data.db.AppDatabase
@@ -44,7 +45,7 @@ internal fun newTasksMenuTool(context: Context): ToolbarMenuTool? {
     if (lists.size < 2) return null
     val chosen = lists.firstOrNull { it.isDefaultForNew }
     return ToolbarMenuTool(
-        label = "New tasks go to: ${chosen?.title ?: "none"}",
+        label = uiText(R.string.planner_new_tasks_go_to_2, chosen?.title ?: uiText(R.string.label_none)),
         icon = { tint ->
             Icon(painterResource(R.drawable.format_list_bulleted_48px), contentDescription = null, modifier = Modifier.fillMaxSize(), tint = tint)
         },

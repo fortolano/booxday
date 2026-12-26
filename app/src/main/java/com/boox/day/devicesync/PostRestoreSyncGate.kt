@@ -1,6 +1,8 @@
 package com.boox.day.devicesync
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.devicesync.transport.SyncTransport
 
@@ -42,7 +44,7 @@ object PostRestoreSyncGate {
     ): RestoreInProgress? {
         if (!identityStore.syncEnabled) return null
         val begun = RestoreInProgress(identityStore, identityStore.pausedReason, identityStore.postRestorePending)
-        check(identityStore.pauseAfterRestore()) { "Multi-Device Sync could not be paused, so nothing was restored" }
+        check(identityStore.pauseAfterRestore()) { uiText(R.string.recovery_pause_failed) }
         awaitSyncIdle()
         return begun
     }
@@ -105,11 +107,11 @@ object PostRestoreSyncGate {
             createdByDeviceId = identityStore.ensureIdentity().deviceId
         )
         if (!SyncBatchCodec.supportsManifest(manifest)) {
-            return CompactionResult.Aborted("Update BooxDay to read this sync folder")
+            return CompactionResult.Aborted(uiText(R.string.message_update_booxday_to_read_this_sync_folder))
         }
         val descriptors = transport.listDeviceDescriptors().map {
             SyncBatchCodec.readCompatibleDescriptor(it)
-                ?: return CompactionResult.Aborted("Could not read another device's sync information")
+                ?: return CompactionResult.Aborted(uiText(R.string.message_could_not_read_another_device_s_sync_information))
         }
         val syncDao = db.deviceSyncDao()
         val lastQueued = syncDao.lastOutboxId()

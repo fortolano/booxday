@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 
 /**
@@ -26,14 +28,14 @@ class AppUpdateResultReceiver : BroadcastReceiver() {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
                 if (confirm == null) {
-                    AppUpdateGate.fail("The update couldn't be installed.")
+                    AppUpdateGate.fail(uiText(R.string.message_the_update_couldn_t_be_installed))
                     return
                 }
                 try {
                     context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 } catch (e: Exception) {
                     Log.e(TAG, "Could not show the install confirmation: ${e.message}")
-                    AppUpdateGate.fail("The update couldn't be installed.")
+                    AppUpdateGate.fail(uiText(R.string.message_the_update_couldn_t_be_installed))
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> Unit
@@ -42,13 +44,13 @@ class AppUpdateResultReceiver : BroadcastReceiver() {
     }
 
     private fun messageFor(status: Int): String = when (status) {
-        PackageInstaller.STATUS_FAILURE_ABORTED -> "The update was cancelled."
-        PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough storage to install the update. Free some space, then try again."
-        PackageInstaller.STATUS_FAILURE_BLOCKED -> "Installing updates is blocked on this tablet."
+        PackageInstaller.STATUS_FAILURE_ABORTED -> uiText(R.string.message_the_update_was_cancelled)
+        PackageInstaller.STATUS_FAILURE_STORAGE -> uiText(R.string.message_not_enough_storage_to_install_the_update_free)
+        PackageInstaller.STATUS_FAILURE_BLOCKED -> uiText(R.string.message_installing_updates_is_blocked_on_this_tablet)
         PackageInstaller.STATUS_FAILURE_CONFLICT,
         PackageInstaller.STATUS_FAILURE_INCOMPATIBLE,
-        PackageInstaller.STATUS_FAILURE_INVALID -> "This update can't be installed over your current version."
-        else -> "The update couldn't be installed."
+        PackageInstaller.STATUS_FAILURE_INVALID -> uiText(R.string.message_this_update_can_t_be_installed_over_your)
+        else -> uiText(R.string.message_the_update_couldn_t_be_installed)
     }
 
     private companion object {

@@ -1,5 +1,6 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.dashedBorder
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -200,12 +201,12 @@ fun CalendarSettingsDialog(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.calendar_today_40px),
-                            contentDescription = "Calendar",
+                            contentDescription = uiText(R.string.label_calendar),
                             modifier = Modifier.size(24.dp),
                             tint = EInkTheme.Colors.primary
                         )
                         Text(
-                            text = "Calendar Settings",
+                            text = uiText(R.string.label_calendar_settings),
                             fontSize = EInkTheme.PopupOverlay.titleFontSize,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.PopupOverlay.titleColor
@@ -222,7 +223,7 @@ fun CalendarSettingsDialog(
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
                         Text(
-                            text = "Close",
+                            text = uiText(R.string.label_close),
                             fontSize = EInkTheme.Typography.button,
                             fontWeight = FontWeight.Medium
                         )
@@ -321,9 +322,11 @@ fun CalendarSettingsDialog(
  * Tab options for calendar settings.
  * RESTRUCTURED: Mode & Display, Your Calendars (consolidated from 3 tabs)
  */
-enum class CalendarSettingsTab(val label: String) {
-    DISPLAY_MODE("Mode & Display"),
-    CALENDARS("Your Calendars")
+enum class CalendarSettingsTab(private val labelRes: Int) {
+    DISPLAY_MODE(R.string.label_mode_display),
+    CALENDARS(R.string.label_your_calendars);
+
+    val label: String get() = uiText(labelRes)
 }
 
 /**
@@ -342,26 +345,26 @@ private fun DisplayModeTabContent(
 ) {
     // First Day of Week Setting (moved from General Settings)
     SettingCard(
-        title = "First Day of Week",
-        description = "Choose which day starts the week: on the calendars, in the date pickers and for this week's task stats"
+        title = uiText(R.string.dialog_first_day_of_week),
+        description = uiText(R.string.dialog_choose_which_day_starts_the_week_on_the)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingLarge)
         ) {
             RadioOption(
-                label = "Sunday",
+                label = uiText(R.string.label_sunday),
                 isSelected = firstDayOfWeek == AppSettings.FirstDayOfWeek.Sunday,
                 onClick = { onFirstDayOfWeekChanged(AppSettings.FirstDayOfWeek.Sunday) }
             )
             RadioOption(
-                label = "Monday",
+                label = uiText(R.string.label_monday),
                 isSelected = firstDayOfWeek == AppSettings.FirstDayOfWeek.Monday,
                 onClick = { onFirstDayOfWeekChanged(AppSettings.FirstDayOfWeek.Monday) }
             )
             // Oct 2026 (plan 3.7), asked for on Reddit
             RadioOption(
-                label = "Saturday",
+                label = uiText(R.string.label_saturday),
                 isSelected = firstDayOfWeek == AppSettings.FirstDayOfWeek.Saturday,
                 onClick = { onFirstDayOfWeekChanged(AppSettings.FirstDayOfWeek.Saturday) }
             )
@@ -370,8 +373,8 @@ private fun DisplayModeTabContent(
 
     // Show Week Numbers Setting (moved from General Settings)
     SettingCard(
-        title = "Show Week Numbers",
-        description = "Display week numbers on the calendar grid"
+        title = uiText(R.string.dialog_show_week_numbers),
+        description = uiText(R.string.dialog_display_week_numbers_on_the_calendar_grid)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -379,7 +382,7 @@ private fun DisplayModeTabContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (showWeekNumbers) "Enabled" else "Disabled",
+                text = if (showWeekNumbers) uiText(R.string.label_enabled) else uiText(R.string.label_disabled),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray
             )
@@ -415,12 +418,12 @@ private fun DisplayModeTabContent(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.info_40px),
-                    contentDescription = "Info",
+                    contentDescription = uiText(R.string.label_info_2),
                     modifier = Modifier.size(16.dp),
                     tint = EInkTheme.Colors.darkGray
                 )
                 Text(
-                    text = "Which Mode is Right for You?",
+                    text = uiText(R.string.dialog_which_mode_is_right_for_you),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -430,23 +433,23 @@ private fun DisplayModeTabContent(
             Spacer(modifier = Modifier.height(EInkTheme.Global.spacing))
 
             Text(
-                text = "Choose Private Mode if you...",
+                text = uiText(R.string.dialog_choose_private_mode_if_you),
                 fontSize = EInkTheme.Typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
                 color = EInkTheme.Colors.primary
             )
             Text(
-                text = "• Want maximum privacy (no cloud connection)",
+                text = uiText(R.string.dialog_want_maximum_privacy_no_cloud_connection),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
             Text(
-                text = "• Use BooxDay as your only calendar",
+                text = uiText(R.string.dialog_use_booxday_as_your_only_calendar),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
             Text(
-                text = "• Prefer offline-first simplicity",
+                text = uiText(R.string.dialog_prefer_offline_first_simplicity),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
@@ -454,23 +457,23 @@ private fun DisplayModeTabContent(
             Spacer(modifier = Modifier.height(EInkTheme.Global.spacing))
 
             Text(
-                text = "Choose Cloud Sync if you...",
+                text = uiText(R.string.dialog_choose_cloud_sync_if_you),
                 fontSize = EInkTheme.Typography.bodySmall,
                 fontWeight = FontWeight.SemiBold,
                 color = EInkTheme.Colors.primary
             )
             Text(
-                text = "• Already use Google, Outlook or iCloud calendars",
+                text = uiText(R.string.dialog_already_use_google_outlook_or_icloud_calendars),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
             Text(
-                text = "• Want to see all your events in one place",
+                text = uiText(R.string.dialog_want_to_see_all_your_events_in_one),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
             Text(
-                text = "• Need to share schedules with others",
+                text = uiText(R.string.dialog_need_to_share_schedules_with_others),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
@@ -500,7 +503,7 @@ private fun CalendarsTabContent(
 ) {
     // On-Device calendars section
     Text(
-        text = "On-Device Calendars",
+        text = uiText(R.string.dialog_on_device_calendars),
         fontSize = EInkTheme.Typography.bodyLarge,
         fontWeight = FontWeight.SemiBold,
         color = EInkTheme.Colors.primary
@@ -525,7 +528,7 @@ private fun CalendarsTabContent(
 
     // Cloud sync section (Google & Outlook)
     Text(
-        text = "Cloud Calendars",
+        text = uiText(R.string.label_cloud_calendars),
         fontSize = EInkTheme.Typography.bodyLarge,
         fontWeight = FontWeight.SemiBold,
         color = EInkTheme.Colors.primary
@@ -560,7 +563,7 @@ private fun CalendarsTabContent(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.cloud_off_40px),
-                    contentDescription = "Private Mode",
+                    contentDescription = uiText(R.string.label_private_mode),
                     modifier = Modifier.size(32.dp),
                     tint = EInkTheme.Colors.gray
                 )
@@ -568,7 +571,7 @@ private fun CalendarsTabContent(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacingSmall))
 
                 Text(
-                    text = "Private Mode Active",
+                    text = uiText(R.string.dialog_private_mode_active),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -577,7 +580,7 @@ private fun CalendarsTabContent(
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacingSmall))
 
                 Text(
-                    text = "All your calendars stay on this device. To connect Google, Outlook or iCloud calendars, switch to Cloud Sync in the Mode & Display tab.",
+                    text = uiText(R.string.dialog_all_your_calendars_stay_on_this_device_to),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.darkGray,
                     textAlign = TextAlign.Center
@@ -594,7 +597,7 @@ private fun CalendarsTabContent(
                     shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                 ) {
                     Text(
-                        text = "Enable Cloud Sync",
+                        text = uiText(R.string.dialog_enable_cloud_sync),
                         fontSize = EInkTheme.Typography.bodySmall
                     )
                 }
@@ -645,20 +648,20 @@ private fun NoAccountsContent(onOpenCalendarAccounts: () -> Unit) {
     ) {
         Icon(
             painter = painterResource(R.drawable.cloud_off_40px),
-            contentDescription = "Not connected",
+            contentDescription = uiText(R.string.label_not_connected),
             modifier = Modifier.size(32.dp),
             tint = EInkTheme.Colors.gray
         )
 
         Text(
-            text = "Cloud Sync Ready",
+            text = uiText(R.string.dialog_cloud_sync_ready),
             fontSize = EInkTheme.Typography.bodyLarge,
             fontWeight = FontWeight.Medium,
             color = EInkTheme.Colors.primary
         )
 
         Text(
-            text = "Connect a Google, Outlook or iCloud account to see your cloud calendars alongside your on-device calendars.",
+            text = uiText(R.string.dialog_connect_a_google_outlook_or_icloud_account_to),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.darkGray,
             textAlign = TextAlign.Center
@@ -684,7 +687,7 @@ private fun NoAccountsContent(onOpenCalendarAccounts: () -> Unit) {
             )
             Spacer(modifier = Modifier.width(EInkTheme.Global.spacing))
             Text(
-                text = "Connect Account",
+                text = uiText(R.string.label_connect_account),
                 fontSize = EInkTheme.Typography.bodyLarge,
                 fontWeight = FontWeight.Medium
             )
@@ -701,24 +704,24 @@ private fun NoAccountsContent(onOpenCalendarAccounts: () -> Unit) {
         ) {
             Column(modifier = Modifier.padding(EInkTheme.Global.paddingMedium)) {
                 Text(
-                    text = "What Cloud Sync gives you:",
+                    text = uiText(R.string.dialog_what_cloud_sync_gives_you),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
                 )
                 Spacer(modifier = Modifier.height(EInkTheme.Global.spacingSmall))
                 Text(
-                    text = "• See events from Google, Outlook and iCloud calendars",
+                    text = uiText(R.string.dialog_see_events_from_google_outlook_and_icloud_calendars),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.darkGray
                 )
                 Text(
-                    text = "• Your on-device calendars stay private",
+                    text = uiText(R.string.dialog_your_on_device_calendars_stay_private),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.darkGray
                 )
                 Text(
-                    text = "• Choose which calendars to display",
+                    text = uiText(R.string.dialog_choose_which_calendars_to_display),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.darkGray
                 )
@@ -786,7 +789,7 @@ private fun ConnectedAccountsSummary(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Check,
-                                contentDescription = "Connected",
+                                contentDescription = uiText(R.string.label_connected),
                                 tint = EInkTheme.Colors.primary,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -829,13 +832,13 @@ private fun ConnectedAccountsSummary(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Background auto-sync",
+                    text = uiText(R.string.dialog_background_auto_sync),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
                 )
                 Text(
-                    text = "Automatically sync in background",
+                    text = uiText(R.string.dialog_automatically_sync_in_background),
                     fontSize = EInkTheme.Typography.labelSmall,
                     color = EInkTheme.Colors.gray
                 )
@@ -865,7 +868,7 @@ private fun ConnectedAccountsSummary(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Sync frequency",
+                    text = uiText(R.string.label_sync_frequency),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary
                 )
@@ -875,10 +878,10 @@ private fun ConnectedAccountsSummary(
                         colors = ButtonDefaults.textButtonColors(contentColor = EInkTheme.Colors.primary)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = syncFrequency, fontSize = EInkTheme.Typography.bodyMedium)
+                            Text(text = frequencyLabel(syncFrequency), fontSize = EInkTheme.Typography.bodyMedium)
                             Icon(
                                 imageVector = Icons.Default.ArrowDropDown,
-                                contentDescription = "Expand",
+                                contentDescription = uiText(R.string.label_expand),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -897,7 +900,7 @@ private fun ConnectedAccountsSummary(
                                     showFrequencyMenu = false
                                 }
                             ) {
-                                Text(text = freq, fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary)
+                                Text(text = frequencyLabel(freq), fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary)
                             }
                         }
                     }
@@ -930,7 +933,7 @@ private fun ConnectedAccountsSummary(
             elevation = ButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp, 0.dp)
         ) {
             Text(
-                text = if (syncInProgress) "Syncing..." else "Sync Now",
+                text = if (syncInProgress) uiText(R.string.label_syncing) else uiText(R.string.label_sync_now_2),
                 fontSize = EInkTheme.Typography.bodyMedium
             )
         }
@@ -943,7 +946,7 @@ private fun ConnectedAccountsSummary(
             colors = ButtonDefaults.outlinedButtonColors(contentColor = EInkTheme.Button.textColor),
             border = BorderStroke(EInkTheme.Button.borderWidth, EInkTheme.Button.borderColor)
         ) {
-            Text(text = "Manage Accounts", fontSize = EInkTheme.Typography.bodyMedium)
+            Text(text = uiText(R.string.label_manage_accounts), fontSize = EInkTheme.Typography.bodyMedium)
             Spacer(modifier = Modifier.width(EInkTheme.Global.spacingSmall))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
@@ -956,7 +959,7 @@ private fun ConnectedAccountsSummary(
 
 private fun formatLastSyncTime(timestamp: Long): String {
     val now = System.currentTimeMillis()
-    if (timestamp <= 0L || timestamp > now) return "unknown"
+    if (timestamp <= 0L || timestamp > now) return uiText(R.string.label_unknown_2)
 
     val diff = now - timestamp
     val minuteMillis = 60_000L
@@ -964,18 +967,31 @@ private fun formatLastSyncTime(timestamp: Long): String {
     val dayMillis = 24 * hourMillis
 
     return when {
-        diff < minuteMillis -> "just now"
+        diff < minuteMillis -> uiText(R.string.label_just_now)
         diff < hourMillis -> {
             val minutes = diff / minuteMillis
-            if (minutes == 1L) "1 minute ago" else "$minutes minutes ago"
+            if (minutes == 1L) uiText(R.string.dialog_1_minute_ago) else uiText(R.string.label_minutes_ago, minutes)
         }
         diff < dayMillis -> {
             val hours = diff / hourMillis
-            if (hours == 1L) "1 hour ago" else "$hours hours ago"
+            if (hours == 1L) uiText(R.string.dialog_1_hour_ago) else uiText(R.string.label_hours_ago, hours)
         }
         else -> {
             val days = diff / dayMillis
-            if (days == 1L) "1 day ago" else "$days days ago"
+            if (days == 1L) uiText(R.string.dialog_1_day_ago) else uiText(R.string.label_days_ago, days)
         }
     }
+}
+
+// The stored values are also used by the scheduler. Translate only when displaying them.
+internal fun frequencyLabel(value: String): String = when (value) {
+    GoogleAuthManager.FREQUENCY_1_HOUR -> uiText(R.string.dialog_frequency_one_hour)
+    GoogleAuthManager.FREQUENCY_2_HOURS -> uiText(R.string.dialog_frequency_two_hours)
+    GoogleAuthManager.FREQUENCY_4_HOURS -> uiText(R.string.dialog_frequency_four_hours)
+    GoogleAuthManager.FREQUENCY_8_HOURS -> uiText(R.string.dialog_frequency_eight_hours)
+    GoogleAuthManager.FREQUENCY_DAILY -> uiText(R.string.dialog_backup_frequency_daily)
+    GoogleAuthManager.FREQUENCY_WEEKLY -> uiText(R.string.dialog_backup_frequency_weekly)
+    GoogleAuthManager.FREQUENCY_MONTHLY -> uiText(R.string.dialog_backup_frequency_monthly)
+    GoogleAuthManager.FREQUENCY_MANUAL -> uiText(R.string.dialog_backup_frequency_manual)
+    else -> value
 }

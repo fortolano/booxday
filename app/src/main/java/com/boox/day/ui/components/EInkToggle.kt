@@ -17,6 +17,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.theme.EInkTheme
 
 /**
@@ -87,7 +89,7 @@ fun EInkToggle(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
-                        text = "ON",
+                        text = uiText(R.string.label_on_3),
                         fontSize = EInkTheme.Toggle.labelFontSize,
                         fontWeight = FontWeight.Bold,
                         color = textColor
@@ -118,7 +120,7 @@ fun EInkToggle(
                     contentAlignment = Alignment.CenterEnd
                 ) {
                     Text(
-                        text = "OFF",
+                        text = uiText(R.string.label_off_3),
                         fontSize = EInkTheme.Toggle.labelFontSize,
                         fontWeight = FontWeight.Bold,
                         color = textColor

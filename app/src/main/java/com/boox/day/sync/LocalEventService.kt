@@ -2,6 +2,8 @@ package com.boox.day.sync
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.CalendarEvent
 import com.boox.day.data.datastore.AppSettings
@@ -207,7 +209,7 @@ class LocalEventService(
 
             is EventOperationResult.PermissionDenied -> {
                 Log.e(TAG, "CREATE: Permission denied for calendar")
-                LocalEventResult.Error("Permission denied for this calendar")
+                LocalEventResult.Error(uiText(R.string.message_permission_denied_for_this_calendar))
             }
 
             is EventOperationResult.Error -> {
@@ -347,7 +349,7 @@ class LocalEventService(
 
             is EventOperationResult.PermissionDenied -> {
                 Log.e(TAG, "UPDATE: Permission denied")
-                LocalEventResult.Error("Permission denied for this calendar")
+                LocalEventResult.Error(uiText(R.string.message_permission_denied_for_this_calendar))
             }
 
             is EventOperationResult.Error -> {
@@ -416,7 +418,7 @@ class LocalEventService(
 
             is EventOperationResult.PermissionDenied -> {
                 Log.e(TAG, "DELETE: Permission denied")
-                LocalEventResult.Error("Permission denied for this calendar")
+                LocalEventResult.Error(uiText(R.string.message_permission_denied_for_this_calendar))
             }
 
             is EventOperationResult.Error -> {
@@ -486,7 +488,7 @@ class LocalEventService(
                     }
                     val result = localEventRepository.withQueuedCreate(event) {
                         if (target !is PendingPushTarget.Nowhere && !createAttempts.record(event)) {
-                            return@withQueuedCreate LocalEventResult.Error("Could not save the details needed to retry this calendar change")
+                            return@withQueuedCreate LocalEventResult.Error(uiText(R.string.message_could_not_save_the_details_needed_to_retry))
                         }
                         when (target) {
                             is PendingPushTarget.Provider -> pushCreateToProvider(event, target.providerId, target.accountId)
@@ -569,7 +571,7 @@ class LocalEventService(
             confirmed.copy(syncStatus = SyncStatus.PENDING_UPDATE)
         } else confirmed
         val saved = localEventRepository.confirmQueuedWrite(sent, acknowledged, remote)
-            ?: return LocalEventResult.Error("Event changed while sending")
+            ?: return LocalEventResult.Error(uiText(R.string.message_event_changed_while_sending))
         if (creating) createAttempts.clear(sent)
         if (saved.syncStatus == SyncStatus.PENDING_UPDATE || saved.syncStatus == SyncStatus.PENDING_DELETE) {
             // An edit or delete during a create now has a server id.
@@ -580,7 +582,7 @@ class LocalEventService(
 
     private suspend fun confirmDelete(sent: LocalEvent): LocalEventResult<Unit> =
         if (localEventRepository.deleteIfUnchanged(sent)) LocalEventResult.Success(Unit)
-        else LocalEventResult.Error("Event changed while sending")
+        else LocalEventResult.Error(uiText(R.string.message_event_changed_while_sending))
 
     /**
      * Push a PENDING_CREATE event to its provider (Google or Outlook).
@@ -620,7 +622,7 @@ class LocalEventService(
         )
 
         if (result.isFailure) {
-            return LocalEventResult.Error(result.exceptionOrNull()?.message ?: "Create failed")
+            return LocalEventResult.Error(result.exceptionOrNull()?.message ?: uiText(R.string.label_create_failed))
         }
 
         return confirmProviderWrite(event, providerId, accountId, result.getOrThrow())
@@ -635,9 +637,9 @@ class LocalEventService(
         accountId: String
     ): LocalEventResult<LocalEvent> {
         val eventId = event.providerEventId ?: event.googleEventId
-            ?: return LocalEventResult.Error("No provider event ID")
+            ?: return LocalEventResult.Error(uiText(R.string.message_no_provider_event_id))
         val calendarId = event.providerCalendarId ?: event.googleCalendarId
-            ?: return LocalEventResult.Error("No calendar ID for sync")
+            ?: return LocalEventResult.Error(uiText(R.string.message_no_calendar_id_for_sync))
 
         val startDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(event.startTime), ZoneId.systemDefault())
         val endDateTime = event.endTime?.let {
@@ -672,12 +674,12 @@ class LocalEventService(
             // Deleted on its service meanwhile: the delete wins, the waiting edit goes (Nov 2026)
             if (isGoneOnService(result.exceptionOrNull())) {
                 if (!localEventRepository.deleteIfUnchanged(event)) {
-                    return LocalEventResult.Error("Event changed while sending")
+                    return LocalEventResult.Error(uiText(R.string.message_event_changed_while_sending))
                 }
                 Log.i(TAG, "SYNC_PENDING: ${event.id} was deleted on its service; the waiting edit is dropped")
                 return LocalEventResult.Success(event)
             }
-            return LocalEventResult.Error(result.exceptionOrNull()?.message ?: "Update failed")
+            return LocalEventResult.Error(result.exceptionOrNull()?.message ?: uiText(R.string.label_update_failed))
         }
 
         return confirmProviderWrite(event, providerId, accountId, result.getOrThrow())
@@ -693,7 +695,7 @@ class LocalEventService(
     ): LocalEventResult<Unit> {
         val eventId = event.providerEventId ?: event.googleEventId ?: return confirmDelete(event)
         val calendarId = event.providerCalendarId ?: event.googleCalendarId
-            ?: return LocalEventResult.Error("No calendar ID for sync")
+            ?: return LocalEventResult.Error(uiText(R.string.message_no_calendar_id_for_sync))
 
         val result = multiAccountSyncManager.deleteEvent(
             accountId = accountId,
@@ -704,7 +706,7 @@ class LocalEventService(
         return if (result.isSuccess || isGoneOnService(result.exceptionOrNull())) {
             confirmDelete(event)
         } else {
-            LocalEventResult.Error("${providerId.displayName} delete failed: ${result.exceptionOrNull()?.message ?: "Unknown error"}")
+            LocalEventResult.Error(uiText(R.string.label_delete_failed, providerId.displayName, result.exceptionOrNull()?.message ?: uiText(R.string.label_unknown_error)))
         }
     }
 
@@ -713,7 +715,7 @@ class LocalEventService(
      */
     private suspend fun pushCreateToGoogle(event: LocalEvent): LocalEventResult<LocalEvent> {
         val calendarId = event.googleCalendarId ?: authManager.getDefaultCalendarId()
-            ?: return LocalEventResult.Error("No calendar ID for sync")
+            ?: return LocalEventResult.Error(uiText(R.string.message_no_calendar_id_for_sync))
 
         val startDateTime = LocalDateTime.ofInstant(
             java.time.Instant.ofEpochMilli(event.startTime),
@@ -751,9 +753,9 @@ class LocalEventService(
                 )
                 confirmWrite(event, syncedEvent, result.data)
             }
-            is EventOperationResult.NoNetwork -> LocalEventResult.Error("No network")
-            is EventOperationResult.NotSignedIn -> LocalEventResult.Error("Not signed in")
-            is EventOperationResult.PermissionDenied -> LocalEventResult.Error("Permission denied")
+            is EventOperationResult.NoNetwork -> LocalEventResult.Error(uiText(R.string.label_no_network))
+            is EventOperationResult.NotSignedIn -> LocalEventResult.Error(uiText(R.string.message_not_signed_in))
+            is EventOperationResult.PermissionDenied -> LocalEventResult.Error(uiText(R.string.label_permission_denied_2))
             is EventOperationResult.Error -> LocalEventResult.Error(result.message)
         }
     }
@@ -762,9 +764,9 @@ class LocalEventService(
      * Push a PENDING_UPDATE event to Google.
      */
     private suspend fun pushUpdateToGoogle(event: LocalEvent): LocalEventResult<LocalEvent> {
-        val googleEventId = event.googleEventId ?: return LocalEventResult.Error("No Google event ID")
+        val googleEventId = event.googleEventId ?: return LocalEventResult.Error(uiText(R.string.message_no_google_event_id))
         val calendarId = event.googleCalendarId ?: authManager.getDefaultCalendarId()
-            ?: return LocalEventResult.Error("No calendar ID for sync")
+            ?: return LocalEventResult.Error(uiText(R.string.message_no_calendar_id_for_sync))
 
         val startDateTime = LocalDateTime.ofInstant(
             java.time.Instant.ofEpochMilli(event.startTime),
@@ -798,9 +800,9 @@ class LocalEventService(
                 )
                 confirmWrite(event, syncedEvent, result.data)
             }
-            is EventOperationResult.NoNetwork -> LocalEventResult.Error("No network")
-            is EventOperationResult.NotSignedIn -> LocalEventResult.Error("Not signed in")
-            is EventOperationResult.PermissionDenied -> LocalEventResult.Error("Permission denied")
+            is EventOperationResult.NoNetwork -> LocalEventResult.Error(uiText(R.string.label_no_network))
+            is EventOperationResult.NotSignedIn -> LocalEventResult.Error(uiText(R.string.message_not_signed_in))
+            is EventOperationResult.PermissionDenied -> LocalEventResult.Error(uiText(R.string.label_permission_denied_2))
             is EventOperationResult.Error -> LocalEventResult.Error(result.message)
         }
     }
@@ -812,13 +814,13 @@ class LocalEventService(
         val googleEventId = event.googleEventId ?: return confirmDelete(event)
 
         val calendarId = event.googleCalendarId ?: authManager.getDefaultCalendarId()
-            ?: return LocalEventResult.Error("No calendar ID for sync")
+            ?: return LocalEventResult.Error(uiText(R.string.message_no_calendar_id_for_sync))
 
         return when (val result = calendarSyncManager.deleteEvent(googleEventId, calendarId)) {
             is EventOperationResult.Success -> confirmDelete(event)
-            is EventOperationResult.NoNetwork -> LocalEventResult.Error("No network")
-            is EventOperationResult.NotSignedIn -> LocalEventResult.Error("Not signed in")
-            is EventOperationResult.PermissionDenied -> LocalEventResult.Error("Permission denied")
+            is EventOperationResult.NoNetwork -> LocalEventResult.Error(uiText(R.string.label_no_network))
+            is EventOperationResult.NotSignedIn -> LocalEventResult.Error(uiText(R.string.message_not_signed_in))
+            is EventOperationResult.PermissionDenied -> LocalEventResult.Error(uiText(R.string.label_permission_denied_2))
             is EventOperationResult.Error -> LocalEventResult.Error(result.message)
         }
     }
@@ -834,7 +836,7 @@ class LocalEventService(
     suspend fun pullFromGoogle(startDate: LocalDate, endDate: LocalDate): SyncResult = withContext(Dispatchers.IO) {
         if (!isHybridModeActive()) {
             Log.d(TAG, "PULL: Not in hybrid mode, skipping")
-            return@withContext SyncResult.NotSignedIn("Not in hybrid mode")
+            return@withContext SyncResult.NotSignedIn(uiText(R.string.message_not_in_hybrid_mode))
         }
 
         // Delegate to CalendarSyncManager for Google API call
@@ -859,7 +861,7 @@ class LocalEventService(
     suspend fun toggleEventSync(event: LocalEvent, syncEnabled: Boolean): LocalEventResult<LocalEvent> = withContext(Dispatchers.IO) {
         if (!isHybridModeActive()) {
             Log.w(TAG, "TOGGLE_SYNC: Not in hybrid mode, cannot enable sync")
-            return@withContext LocalEventResult.Error("Sign in to Google to enable sync")
+            return@withContext LocalEventResult.Error(uiText(R.string.message_sign_in_to_google_to_enable_sync))
         }
 
         val defaultCalendarId = authManager.getDefaultCalendarId()
@@ -909,7 +911,7 @@ class LocalEventService(
         // Get calendar info for the event
         val calendarId = conflict.localEvent.googleCalendarId ?: authManager.getDefaultCalendarId()
         if (calendarId == null) {
-            return@withContext ConflictResolutionResult.Error("No calendar ID available")
+            return@withContext ConflictResolutionResult.Error(uiText(R.string.message_no_calendar_id_available))
         }
 
         // Get calendar info from sync manager
@@ -917,7 +919,7 @@ class LocalEventService(
         val calendarInfo = calendars.find { it.id == calendarId }
             ?: GoogleCalendarInfo(
                 id = calendarId,
-                name = conflict.localEvent.googleCalendarName ?: "Unknown",
+                name = conflict.localEvent.googleCalendarName ?: uiText(R.string.label_unknown),
                 isPrimary = false,
                 accessRole = "writer",
                 isWritable = true
@@ -990,9 +992,9 @@ data class SyncPendingResult(
 
     fun toDisplayMessage(): String {
         return when {
-            totalSynced == 0 && !hasErrors -> "No pending changes"
-            hasErrors -> "Synced $totalSynced, ${errors.size} errors"
-            else -> "Synced: $created created, $updated updated, $deleted deleted"
+            totalSynced == 0 && !hasErrors -> uiText(R.string.message_no_pending_changes)
+            hasErrors -> uiText(R.string.label_synced_errors, totalSynced, errors.size)
+            else -> uiText(R.string.message_synced_created_updated_deleted, created, updated, deleted)
         }
     }
 }
@@ -1189,10 +1191,10 @@ internal fun pendingPushTarget(event: LocalEvent): PendingPushTarget {
     val accountId = event.accountId?.takeIf { it.isNotBlank() }
     return when {
         providerId != null && accountId != null -> PendingPushTarget.Provider(providerId, accountId)
-        accountId != null && (key.isBlank() || key == "LOCAL") -> PendingPushTarget.Nowhere("Missing calendar provider")
+        accountId != null && (key.isBlank() || key == "LOCAL") -> PendingPushTarget.Nowhere(uiText(R.string.message_missing_calendar_provider))
         providerId == ProviderId.GOOGLE || key.isBlank() || key == "LOCAL" -> PendingPushTarget.LegacyGoogle
-        providerId != null -> PendingPushTarget.Nowhere("Missing account for ${providerId.displayName}")
-        else -> PendingPushTarget.Nowhere("Its calendar's provider ($key) isn't known to this version")
+        providerId != null -> PendingPushTarget.Nowhere(uiText(R.string.message_missing_account_for, providerId.displayName))
+        else -> PendingPushTarget.Nowhere(uiText(R.string.message_its_calendar_s_provider_isn_t_known_to, key))
     }
 }
 

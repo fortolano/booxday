@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.booxnotes.BooxNotesDegradedReason
 import com.boox.day.booxnotes.BooxNotesRuntimeEvaluator
@@ -39,7 +40,7 @@ fun NotesButton(
             iconId = R.drawable.boox_b_letter,  // Actual Boox "B" logo
             isSelected = false,
             onSelect = { openBooxNotes(context) },
-            contentDescription = if (showAlert) "Boox Notes (needs file access)" else "Boox Notes",
+            contentDescription = if (showAlert) uiText(R.string.writing_boox_notes_needs_file_access) else uiText(R.string.label_boox_notes),
             modifier = Modifier.size(44.dp * LocalToolbarIconScale.current),
             iconPadding = 11  // More padding for PNG image (reduced icon by 10%)
         )
@@ -79,7 +80,7 @@ fun openBooxNotes(context: android.content.Context) {
     )
     when (runtimeState.booxReason) {
         BooxNotesDegradedReason.SCANNING_IN_PROGRESS -> SnackState.globalSnackFlow.tryEmit(
-            SnackConf(key = "boox-scan", text = "Please wait, checking for notes…", duration = SnackConf.DURATION_QUICK)
+            SnackConf(key = "boox-scan", text = uiText(R.string.writing_please_wait_checking_for_notes), duration = SnackConf.DURATION_QUICK)
         )
         BooxNotesDegradedReason.NO_PERMISSION,
         BooxNotesDegradedReason.INITIAL_SCAN_PENDING -> BooxNotesPlaces.openSetup()

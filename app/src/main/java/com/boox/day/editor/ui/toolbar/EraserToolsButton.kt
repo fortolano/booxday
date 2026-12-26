@@ -24,6 +24,7 @@ import androidx.compose.material.Icon
 import androidx.compose.material.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.CheckBox
@@ -97,7 +98,7 @@ fun EraserToolsButton(
                 }
             },
             hasDropdown = true,
-            contentDescription = "Eraser tools",
+            contentDescription = uiText(R.string.label_eraser_tools),
             iconPadding = 10  // Increased padding for smaller icon appearance
         )
 
@@ -117,7 +118,7 @@ fun EraserToolsButton(
                     // Standard Eraser (PEN mode)
                     EraserMenuItem(
                         icon = R.drawable.ink_eraser_40px,
-                        label = "Standard Eraser",
+                        label = uiText(R.string.label_standard_eraser),
                         selected = currentEraser == Eraser.PEN && currentMode == Mode.Erase,
                         onClick = {
                             pickedEraser = Eraser.PEN
@@ -128,7 +129,7 @@ fun EraserToolsButton(
                     // Stroke Eraser (SELECT mode)
                     EraserMenuItem(
                         icon = R.drawable.remove_selection_40px,
-                        label = "Stroke Eraser",
+                        label = uiText(R.string.label_stroke_eraser),
                         selected = currentEraser == Eraser.SELECT && currentMode == Mode.Erase,
                         onClick = {
                             pickedEraser = Eraser.SELECT
@@ -156,12 +157,12 @@ fun EraserToolsButton(
                     ) {
                         Icon(
                             imageVector = if (scribbleToErase) Icons.Default.CheckBox else Icons.Default.CheckBoxOutlineBlank,
-                            contentDescription = if (scribbleToErase) "On" else "Off",
+                            contentDescription = if (scribbleToErase) uiText(R.string.label_on_2) else uiText(R.string.label_off),
                             modifier = Modifier.size(EInkTheme.MenuItem.iconSize),
                             tint = EInkTheme.MenuItem.textColor
                         )
                         Text(
-                            text = "Scribble to Erase",
+                            text = uiText(R.string.writing_scribble_to_erase),
                             fontSize = EInkTheme.MenuItem.fontSize,
                             color = EInkTheme.MenuItem.textColor
                         )
@@ -208,7 +209,7 @@ private fun EraserMenuItem(
         if (selected) {
             Icon(
                 imageVector = Icons.Default.Check,
-                contentDescription = "Selected",
+                contentDescription = uiText(R.string.label_selected),
                 tint = contentColor,
                 modifier = Modifier.size(EInkTheme.Global.iconSizeSmall)
             )

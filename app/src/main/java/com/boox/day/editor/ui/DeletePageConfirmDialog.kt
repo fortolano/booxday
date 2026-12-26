@@ -1,5 +1,7 @@
 ﻿package com.boox.day.editor.ui
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,13 +41,13 @@ fun DeletePageConfirmDialog(
     onConfirm: () -> Unit
 ) {
     val isSinglePage = totalPages <= 1
-    val title = if (isSinglePage) "Clear Page?" else "Delete Page?"
+    val title = if (isSinglePage) uiText(R.string.label_clear_page) else uiText(R.string.label_delete_page)
     val message = if (isSinglePage) {
-        "This will clear all content on the current page.\n\nThis action cannot be undone."
+        uiText(R.string.writing_this_will_clear_all_content_on_the_current)
     } else {
-        "Delete page $pageNumber of $totalPages?\n\nThis will permanently remove all content on this page. This action cannot be undone."
+        uiText(R.string.writing_delete_page_of_n_nthis_will_permanently_remove, pageNumber, totalPages)
     }
-    val confirmText = if (isSinglePage) "Clear" else "Delete"
+    val confirmText = if (isSinglePage) uiText(R.string.label_clear) else uiText(R.string.label_delete)
 
     Popup(
         alignment = Alignment.Center,
@@ -70,7 +72,7 @@ fun DeletePageConfirmDialog(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Warning,
-                        contentDescription = "Warning",
+                        contentDescription = uiText(R.string.label_warning),
                         tint = EInkTheme.PopupPanel.titleColor,
                         modifier = Modifier.size(EInkTheme.Global.iconSize)
                     )
@@ -109,7 +111,7 @@ fun DeletePageConfirmDialog(
                         border = BorderStroke(EInkTheme.Button.borderWidth, EInkTheme.Button.borderColor),
                         shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                     ) {
-                        Text(text = "Cancel", fontSize = EInkTheme.Typography.button)
+                        Text(text = uiText(R.string.label_cancel), fontSize = EInkTheme.Typography.button)
                     }
 
                     Button(

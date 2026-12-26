@@ -12,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.dialogs.ActionButton
 import com.boox.day.ui.theme.EInkTheme
 
@@ -44,7 +46,7 @@ fun SetupStep(
         ) {
             if (step != null && steps != null && steps > 1) {
                 Text(
-                    text = "Step $step of $steps",
+                    text = uiText(R.string.label_step_of, step, steps),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.darkGray
                 )

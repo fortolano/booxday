@@ -42,6 +42,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.isSimplifiedChinese
+import com.boox.day.i18n.uiText
 import com.boox.day.booxnotes.BooxNotePreviewCoordinator
 import com.boox.day.booxnotes.BooxNotePreviewResult
 import com.boox.day.booxnotes.CrossDayLinkSuggestion
@@ -73,11 +77,11 @@ import kotlin.math.roundToInt
 // WORDING
 // ═══════════════════════════════════════════════════════════════════════════
 
-private val dayFullFormat = DateTimeFormatter.ofPattern("EEEE, MMM d, yyyy", Locale.US)
-private val dayShortFormat = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
-private val dayShortYearFormat = DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.US)
-private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
-private val clockFormat = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
+private val dayFullFormat get() = DisplayDates.dateTime("EEEE, MMM d, yyyy", Locale.US)
+private val dayShortFormat get() = DisplayDates.dateTime("EEE, MMM d", Locale.US)
+private val dayShortYearFormat get() = DisplayDates.dateTime("EEE, MMM d, yyyy", Locale.US)
+private val monthFormat get() = DisplayDates.dateTime("MMMM yyyy", Locale.US)
+private val clockFormat get() = DisplayDates.dateTime("h:mm a", Locale.US)
 private val titleDateFormat = DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US)
 
 internal fun parseNoteDay(date: String): LocalDate? = runCatching { LocalDate.parse(date) }.getOrNull()
@@ -100,13 +104,13 @@ internal fun formatClock(timeMillis: Long): String = runCatching {
 }.getOrDefault("")
 
 internal fun pagesLabel(count: Int): String = when (count) {
-    0 -> "No pages"
-    1 -> "1 page"
-    else -> "$count pages"
+    0 -> uiText(R.string.label_no_pages)
+    1 -> uiText(R.string.label_1_page)
+    else -> uiText(R.string.label_pages, count)
 }
 
-internal fun plural(count: Int, one: String, many: String = one + "s"): String =
-    if (count == 1) "1 $one" else "$count $many"
+internal fun plural(count: Int, one: String, many: String = if (isSimplifiedChinese()) one else one + "s"): String =
+    if (com.boox.day.i18n.isSimplifiedChinese()) "$count$one" else if (count == 1) "1 $one" else "$count $many"
 
 /** "Mon, Oct 12 · 1:39 PM · 1 page" ([withDay]) or "1:39 PM · 1 page" */
 internal fun noteMetaLine(note: BooxNoteIndex, withDay: Boolean, fullDay: Boolean = false): String = buildList {
@@ -117,15 +121,15 @@ internal fun noteMetaLine(note: BooxNoteIndex, withDay: Boolean, fullDay: Boolea
 
 /** "Wed, Oct 14 · 8:45 AM" ([withDay]) or "8:45 AM" / "All day" */
 internal fun eventWhen(event: CalendarEvent, withDay: Boolean): String {
-    val time = if (event.isAllDay) "All day" else formatClock(event.startTime)
+    val time = if (event.isAllDay) uiText(R.string.label_all_day) else formatClock(event.startTime)
     return if (withDay) "${formatDayShort(event.dayId)} · $time" else time
 }
 
 private fun durationText(minutes: Long): String {
-    if (minutes < 60) return "${minutes.coerceAtLeast(1)} min"
+    if (minutes < 60) return uiText(R.string.label_min, minutes.coerceAtLeast(1))
     val hours = minutes / 60
     val rest = minutes % 60
-    return if (rest == 0L || hours >= 3) "$hours h" else "$hours h $rest min"
+    return if (rest == 0L || hours >= 3) uiText(R.string.label_h_2, hours) else uiText(R.string.label_h_min, hours, rest)
 }
 
 /**
@@ -137,22 +141,22 @@ internal fun eventRelationToNote(note: BooxNoteIndex, event: CalendarEvent): Str
     val eventDay = parseNoteDay(event.dayId)
     if (noteDay != null && eventDay != null && noteDay != eventDay) {
         val days = abs(ChronoUnit.DAYS.between(noteDay, eventDay))
-        val span = if (days == 1L) "1 day" else "$days days"
-        return if (eventDay.isAfter(noteDay)) "$span after this note" else "$span before this note"
+        val span = if (days == 1L) uiText(R.string.label_1_day) else uiText(R.string.label_days_2, days)
+        return if (eventDay.isAfter(noteDay)) uiText(R.string.dialog_after_this_note, span) else uiText(R.string.dialog_before_this_note, span)
     }
     if (event.isAllDay) return null
     val noteTime = note.originalTimestamp
     val end = event.endTime ?: event.startTime
     return when {
-        noteTime in event.startTime..end -> "written during it"
-        end < noteTime -> "ended ${durationText((noteTime - end) / 60_000)} before the note"
-        else -> "starts ${durationText((event.startTime - noteTime) / 60_000)} after the note"
+        noteTime in event.startTime..end -> uiText(R.string.dialog_written_during_it)
+        end < noteTime -> uiText(R.string.dialog_ended_before_the_note, durationText((noteTime - end) / 60_000))
+        else -> uiText(R.string.dialog_starts_after_the_note, durationText((event.startTime - noteTime) / 60_000))
     }
 }
 
 /** "Likely" or "Maybe" (the only levels suggestions show) */
 internal fun confidenceWord(confidence: LinkConfidence): String =
-    if (confidence == LinkConfidence.HIGH) "Likely" else "Maybe"
+    if (confidence == LinkConfidence.HIGH) uiText(R.string.label_likely) else uiText(R.string.label_maybe)
 
 /**
  * Why Smart Link suggests this event, in words that match what the user can see: when the note was
@@ -161,15 +165,15 @@ internal fun confidenceWord(confidence: LinkConfidence): String =
 internal fun suggestionReason(suggestion: CrossDayLinkSuggestion, titleTerm: String?): String {
     val reasons = suggestion.matchReasons
     val days = abs(suggestion.dayOffset)
-    val span = if (days == 1) "1 day" else "$days days"
+    val span = if (days == 1) uiText(R.string.label_1_day) else uiText(R.string.label_days_2, days)
     val timing = when {
         // dayOffset > 0: the event is after the note's day
-        suggestion.dayOffset > 0 -> "Written $span before the event"
-        suggestion.dayOffset < 0 -> "Written $span after the event"
-        MatchReason.DURING_EVENT in reasons -> "Written during the event"
-        MatchReason.SHORTLY_AFTER_EVENT in reasons -> "Written soon after the event"
-        MatchReason.SHORTLY_BEFORE_EVENT in reasons -> "Written shortly before the event"
-        else -> "Same day"
+        suggestion.dayOffset > 0 -> uiText(R.string.dialog_written_before_the_event, span)
+        suggestion.dayOffset < 0 -> uiText(R.string.dialog_written_after_the_event, span)
+        MatchReason.DURING_EVENT in reasons -> uiText(R.string.dialog_written_during_the_event)
+        MatchReason.SHORTLY_AFTER_EVENT in reasons -> uiText(R.string.dialog_written_soon_after_the_event)
+        MatchReason.SHORTLY_BEFORE_EVENT in reasons -> uiText(R.string.dialog_written_shortly_before_the_event)
+        else -> uiText(R.string.label_same_day_3)
     }
     return (listOf(timing) + suggestionSignals(suggestion, titleTerm)).take(3).joinToString(" · ")
 }
@@ -178,13 +182,13 @@ internal fun suggestionReason(suggestion: CrossDayLinkSuggestion, titleTerm: Str
 internal fun suggestionSignals(suggestion: CrossDayLinkSuggestion, titleTerm: String?): List<String> {
     val reasons = suggestion.matchReasons
     return buildList {
-        if (titleTerm != null) add("both mention “$titleTerm”")
+        if (titleTerm != null) add(uiText(R.string.label_both_mention, titleTerm))
         when {
-            MatchReason.SEMANTIC_CONTEXT_MATCH in reasons -> add("similar content")
-            MatchReason.SEMANTIC_GROUP_MATCH in reasons -> add("similar topic words")
+            MatchReason.SEMANTIC_CONTEXT_MATCH in reasons -> add(uiText(R.string.label_similar_content))
+            MatchReason.SEMANTIC_GROUP_MATCH in reasons -> add(uiText(R.string.dialog_similar_topic_words))
         }
-        if (MatchReason.SPARSE_CONTEXT in reasons) add("few other events nearby")
-        if (MatchReason.WEEKDAY_PATTERN in reasons) add("same weekday")
+        if (MatchReason.SPARSE_CONTEXT in reasons) add(uiText(R.string.dialog_few_other_events_nearby))
+        if (MatchReason.WEEKDAY_PATTERN in reasons) add(uiText(R.string.label_same_weekday))
     }
 }
 
@@ -246,13 +250,13 @@ internal const val PROGRESS_REPAINT_MS = 500L
 
 /** The line under the suggestions progress bar: what Smart Link is doing right now */
 internal fun findingStepText(progress: SmartLinkProgress?, isScanning: Boolean): String {
-    if (progress == null) return if (isScanning) "Checking for new Boox notes" else "Getting ready"
-    val count = if (progress.total > 0) " · ${progress.done} of ${progress.total}" else ""
+    if (progress == null) return if (isScanning) uiText(R.string.dialog_checking_for_new_boox_notes) else uiText(R.string.label_getting_ready)
+    val count = if (progress.total > 0) uiText(R.string.label_of_4, progress.done, progress.total) else ""
     return when (progress.step) {
-        SmartLinkProgress.Step.READING_EVENTS -> "Reading your calendar"
-        SmartLinkProgress.Step.READING_NOTES -> "Reading your notes"
-        SmartLinkProgress.Step.READING_EVENT_DETAILS -> "Reading event details$count"
-        SmartLinkProgress.Step.COMPARING -> "Comparing notes with events$count"
+        SmartLinkProgress.Step.READING_EVENTS -> uiText(R.string.dialog_reading_your_calendar)
+        SmartLinkProgress.Step.READING_NOTES -> uiText(R.string.dialog_reading_your_notes)
+        SmartLinkProgress.Step.READING_EVENT_DETAILS -> uiText(R.string.dialog_reading_event_details, count)
+        SmartLinkProgress.Step.COMPARING -> uiText(R.string.dialog_comparing_notes_with_events, count)
     }
 }
 
@@ -337,7 +341,7 @@ internal fun NotePageThumbnail(
     val bitmap by produceState<Bitmap?>(initialValue = null, note.uniqueId, note.shapeFileModified, widthPx) {
         value = BooxNoteThumbnails.load(note, widthPx)
     }
-    NoteThumbnailSheet(bitmap, "First page of ${note.title}", modifier, width, height, onClick)
+    NoteThumbnailSheet(bitmap, uiText(R.string.dialog_first_page_of, note.title), modifier, width, height, onClick)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -459,7 +463,7 @@ internal fun BooxNotesMessageBar(
         )
         if (message.undo != null) {
             // Full 44dp Undo touch target (Phase 4 / Decision D3 P7)
-            EinkSecondaryButton(text = "Undo", onClick = onUndo, height = EInkTheme.Button.height)
+            EinkSecondaryButton(text = uiText(R.string.label_undo_2), onClick = onUndo, height = EInkTheme.Button.height)
         }
     }
 }
@@ -489,7 +493,7 @@ internal fun BooxNotesBar(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = uiText(R.string.label_back),
                     tint = EInkTheme.Colors.primary,
                     modifier = Modifier.size(EInkTheme.Global.iconSize)
                 )

@@ -12,6 +12,8 @@ import android.net.Uri
 import androidx.core.app.ShareCompat
 import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.TAG
 import com.boox.day.diagnostics.Log
 import java.io.File
@@ -53,7 +55,7 @@ fun shareBitmap(context: Context, bitmap: Bitmap) {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
 
-    context.startActivity(Intent.createChooser(shareIntent, "Choose an app"))
+    context.startActivity(Intent.createChooser(shareIntent, uiText(R.string.message_choose_an_app)))
 }
 
 

@@ -1,6 +1,8 @@
 package com.boox.day.speech
 
 import android.content.Context
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import com.boox.day.ai.AiRetryExecutor
 import com.boox.day.api.Modality
@@ -237,7 +239,7 @@ class TranscriptionService(
             Log.i(TAG, "████ AudioRecorder.startRecording() returned=$started, state=${audioRecorder.state.value}")
             if (!started) {
                 val errMsg = (audioRecorder.state.value as? AudioRecorder.State.Error)?.message
-                    ?: "Could not start microphone recording"
+                    ?: uiText(R.string.writing_could_not_start_microphone_recording)
                 _activeSource.value = null
                 _state.value = TranscriptionState.IDLE
                 return StartResult.RecordingFailed(errMsg)
@@ -340,7 +342,7 @@ class TranscriptionService(
                     Log.w(TAG, "    4. Language/accent not recognized")
 
                     _state.value = TranscriptionState.ERROR
-                    TranscriptionResult.Error("Speech not recognized. Please try again and speak clearly.")
+                    TranscriptionResult.Error(uiText(R.string.writing_speech_not_recognized_please_try_again_and_speak))
                 }
             }
 
@@ -352,7 +354,7 @@ class TranscriptionService(
                 if (audioBase64 == null) {
                     Log.w(TAG, "✗ No audio recorded for Gemini transcription")
                     _state.value = TranscriptionState.ERROR
-                    return TranscriptionResult.Error("No audio recorded")
+                    return TranscriptionResult.Error(uiText(R.string.writing_no_audio_recorded))
                 }
 
                 transcribeWithGemini(audioBase64)
@@ -361,7 +363,7 @@ class TranscriptionService(
             null -> {
                 Log.e(TAG, "✗ stopAndGetResult called but transcription was never started!")
                 _state.value = TranscriptionState.ERROR
-                TranscriptionResult.Error("Transcription not started")
+                TranscriptionResult.Error(uiText(R.string.writing_transcription_not_started))
             }
         }
     }
@@ -406,7 +408,7 @@ class TranscriptionService(
     private suspend fun transcribeWithGemini(audioBase64: String?): TranscriptionResult {
         if (audioBase64 == null) {
             _state.value = TranscriptionState.ERROR
-            return TranscriptionResult.Error("No audio recorded")
+            return TranscriptionResult.Error(uiText(R.string.writing_no_audio_recorded))
         }
 
         // The voice job's models: the user's pick, then BooxDay's choice (a backup since Oct 2026)
@@ -433,7 +435,7 @@ class TranscriptionService(
 
                 if (text.isBlank()) {
                     _state.value = TranscriptionState.IDLE
-                    TranscriptionResult.Error("No speech detected")
+                    TranscriptionResult.Error(uiText(R.string.message_no_speech_detected))
                 } else {
                     _state.value = TranscriptionState.IDLE
                     TranscriptionResult.Success(text, TranscriptionSource.GEMINI)

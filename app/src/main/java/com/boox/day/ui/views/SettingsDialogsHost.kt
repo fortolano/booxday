@@ -2,6 +2,9 @@ package com.boox.day.ui.views
 
 import android.content.Context
 import android.os.PowerManager
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -325,7 +328,7 @@ internal fun SettingsDialogsHost(
                         withContext(Dispatchers.Main) {
                             SnackState.globalSnackFlow.tryEmit(
                                 SnackConf(
-                                    text = "Couldn't erase automatically. In App info, tap Storage, then Clear storage.",
+                                    text = uiText(R.string.planner_couldn_t_erase_automatically_in_app_info_tap),
                                     duration = SnackConf.DURATION_ERROR
                                 )
                             )
@@ -424,7 +427,7 @@ internal fun SettingsDialogsHost(
 
             val displayDate = try {
                 val inputFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
-                val outputFormat = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault())
+                val outputFormat = DisplayDates.simple("MMMM d, yyyy", Locale.getDefault())
                 val parsed = inputFormat.parse(requestedQuickViewDate)
                 if (parsed != null) outputFormat.format(parsed) else requestedQuickViewDate
             } catch (_: Exception) {

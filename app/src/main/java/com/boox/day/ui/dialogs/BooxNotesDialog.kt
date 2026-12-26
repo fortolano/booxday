@@ -54,6 +54,8 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.booxnotes.BooxNoteIndexer
 import com.boox.day.booxnotes.BooxNotePreviewCoordinator
 import com.boox.day.booxnotes.BooxNotePreviewResult
@@ -246,7 +248,7 @@ fun BooxNotesDialog(
                         afterUndo()
                     }
                 } else {
-                    BooxNotesMessage("That link could not be saved. Try again.")
+                    BooxNotesMessage(uiText(R.string.dialog_that_link_could_not_be_saved_try_again))
                 }
             } finally {
                 busy = false
@@ -261,7 +263,7 @@ fun BooxNotesDialog(
         scope.launch {
             try {
                 undo()
-                message = BooxNotesMessage("Undone")
+                message = BooxNotesMessage(uiText(R.string.label_undone))
             } finally {
                 busy = false
             }
@@ -269,7 +271,7 @@ fun BooxNotesDialog(
     }
 
     fun shortTitle(note: BooxNoteIndex): String =
-        note.title.ifBlank { "Untitled note" }.let { if (it.length > 40) it.take(39) + "…" else it }
+        note.title.ifBlank { uiText(R.string.label_untitled_note_2) }.let { if (it.length > 40) it.take(39) + "…" else it }
 
     fun linkSuggestion(
         note: BooxNoteIndex,
@@ -278,14 +280,14 @@ fun BooxNotesDialog(
         afterUndo: () -> Unit = {}
     ) {
         val indexer = booxNoteIndexer ?: return
-        changeLinks(listOf(note.uniqueId), "Linked “${shortTitle(note)}” to ${suggestion.event.title}", afterUndo) {
+        changeLinks(listOf(note.uniqueId), uiText(R.string.label_linked_to_2, shortTitle(note), suggestion.event.title), afterUndo) {
             indexer.applyCrossDaySuggestion(suggestion, mode, userApproved = true)
             booxNoteRepository.getLinkForNote(note.uniqueId)?.linkedEventId == suggestion.event.id
         }
     }
 
     fun linkToEvent(note: BooxNoteIndex, event: CalendarEvent) {
-        changeLinks(listOf(note.uniqueId), "Linked “${shortTitle(note)}” to ${event.title}") {
+        changeLinks(listOf(note.uniqueId), uiText(R.string.label_linked_to_2, shortTitle(note), event.title)) {
             booxNoteRepository.linkNoteToEvent(note.uniqueId, event.id, isManual = true)
             booxNoteRepository.getLinkForNote(note.uniqueId)?.linkedEventId == event.id
         }
@@ -293,7 +295,7 @@ fun BooxNotesDialog(
 
     fun unlink(note: BooxNoteIndex) {
         val previousEventId = links[note.uniqueId]?.linkedEventId
-        changeLinks(listOf(note.uniqueId), "Unlinked “${shortTitle(note)}”") {
+        changeLinks(listOf(note.uniqueId), uiText(R.string.label_unlinked, shortTitle(note))) {
             // A manual "no link", so auto-link leaves it alone, and the same event isn't suggested again
             booxNoteRepository.linkNoteToEvent(note.uniqueId, null, isManual = true)
             if (previousEventId != null) booxNoteRepository.dismissSuggestion(note.uniqueId, previousEventId)
@@ -302,7 +304,7 @@ fun BooxNotesDialog(
     }
 
     fun reject(note: BooxNoteIndex, suggestion: CrossDayLinkSuggestion, afterUndo: () -> Unit = {}) {
-        changeLinks(listOf(note.uniqueId), "Rejected ${suggestion.event.title} for “${shortTitle(note)}”", afterUndo) {
+        changeLinks(listOf(note.uniqueId), uiText(R.string.label_rejected_for, suggestion.event.title, shortTitle(note)), afterUndo) {
             booxNoteRepository.dismissSuggestion(note.uniqueId, suggestion.event.id)
             true
         }
@@ -310,7 +312,7 @@ fun BooxNotesDialog(
 
     fun linkLikely(items: List<SuggestionItem>) {
         val indexer = booxNoteIndexer ?: return
-        changeLinks(items.map { it.note.uniqueId }, "Linked ${plural(items.size, "note")}") {
+        changeLinks(items.map { it.note.uniqueId }, uiText(R.string.label_linked, plural(items.size, uiText(R.string.label_note_2)))) {
             items.forEach { indexer.applyCrossDaySuggestion(it.suggestion, SmartLinkDecisionMode.CROSS_DAY_BULK_APPLY, userApproved = true) }
             items.all { booxNoteRepository.getLinkForNote(it.note.uniqueId)?.linkedEventId == it.suggestion.event.id }
         }
@@ -322,7 +324,7 @@ fun BooxNotesDialog(
         deferred = deferred - noteId + noteId
         reviewPassed++
         reviewNoteId = null
-        message = BooxNotesMessage("“${shortTitle(item.note)}” left for later") {
+        message = BooxNotesMessage(uiText(R.string.dialog_left_for_later, shortTitle(item.note))) {
             deferred = deferred - noteId
             reviewPassed--
             reviewNoteId = noteId
@@ -347,7 +349,7 @@ fun BooxNotesDialog(
                 loadNotes()
                 loadLinks()
                 noteOpen = false
-                message = BooxNotesMessage("“${shortTitle(note)}” is no longer in Boox Notes. The list is updated.")
+                message = BooxNotesMessage(uiText(R.string.dialog_is_no_longer_in_boox_notes_the_list, shortTitle(note)))
             }
         }
     }
@@ -402,7 +404,7 @@ fun BooxNotesDialog(
             if (start.noteId != null) {
                 selectedId = null
                 noteOpen = false
-                message = BooxNotesMessage("That note is no longer in Boox Notes.")
+                message = BooxNotesMessage(uiText(R.string.dialog_that_note_is_no_longer_in_boox_notes))
             }
             val dates = allNotes.map { it.originalDate }.filter { it.isNotBlank() }.distinct()
             if (dates.isNotEmpty() && currentDate !in dates) {
@@ -412,7 +414,7 @@ fun BooxNotesDialog(
                         .thenBy { it }
                 )
                 if (nearest != null) {
-                    dateNotice = "No notes on ${formatDayShort(currentDate)}. Showing ${formatDayShort(nearest)}."
+                    dateNotice = uiText(R.string.dialog_no_notes_on_showing, formatDayShort(currentDate), formatDayShort(nearest))
                     currentDate = nearest
                 }
             }
@@ -737,7 +739,7 @@ fun BooxNotesDialog(
                                 scopeAll = suggestionsForAll,
                                 dayLabel = formatDayShort(currentDate),
                                 onScopeChange = { suggestionsForAll = it },
-                                indexingNote = if (isOcrIndexingInProgress) "Handwriting is still being read, so suggestions may change." else null,
+                                indexingNote = if (isOcrIndexingInProgress) uiText(R.string.dialog_handwriting_is_still_being_read_so_suggestions_may) else null,
                                 onBack = { showSuggestions = false },
                                 onClose = onDismiss,
                                 onLinkLikely = { linkLikely(it) },
@@ -812,7 +814,7 @@ fun BooxNotesDialog(
                                 modifier = placeModifier,
                                 bar = {
                                     BooxNotesBar(
-                                        title = note?.title?.ifBlank { "Untitled note" }.orEmpty(),
+                                        title = note?.title?.ifBlank { uiText(R.string.label_untitled_note_2) }.orEmpty(),
                                         onClose = onDismiss,
                                         onBack = { noteOpen = false }
                                     )
@@ -844,9 +846,9 @@ fun BooxNotesDialog(
                                         )
                                     },
                                     allControls = {
-                                        ToggleChip("Not Linked", unlinkedOnly) { unlinkedOnly = it }
+                                        ToggleChip(uiText(R.string.label_not_linked_2), unlinkedOnly) { unlinkedOnly = it }
                                         EinkSecondaryButton(
-                                            text = filters.activeCount.let { if (it > 0) "Filter ($it)" else "Filter" },
+                                            text = filters.activeCount.let { if (it > 0) uiText(R.string.label_filter, it) else uiText(R.string.label_filter_2) },
                                             onClick = { filterOpen = true }
                                         )
                                     }
@@ -866,7 +868,7 @@ fun BooxNotesDialog(
                                             NotesSearchField(
                                                 query = query,
                                                 onQueryChange = { query = it },
-                                                hint = if (ocrRepository != null) "Search titles and handwriting" else "Search titles"
+                                                hint = if (ocrRepository != null) uiText(R.string.dialog_search_titles_and_handwriting) else uiText(R.string.label_search_titles)
                                             )
                                         }
                                         if (!hintClosed && allNotes.isNotEmpty()) {
@@ -903,12 +905,12 @@ fun BooxNotesDialog(
                                             .weight(1f)
                                             .fillMaxWidth()
                                         when {
-                                            !loaded -> CenteredText(if (isScanning) "Checking for new notes…" else "Loading notes…", listModifier)
+                                            !loaded -> CenteredText(if (isScanning) uiText(R.string.dialog_checking_for_new_notes) else uiText(R.string.label_loading_notes), listModifier)
                                             allNotes.isEmpty() -> CenteredText(
-                                                "No Boox Notes yet. Notes you write in the Notes app show up here on the days you wrote them.",
+                                                uiText(R.string.dialog_no_boox_notes_yet_notes_you_write_in),
                                                 listModifier
                                             )
-                                            entries.isEmpty() -> CenteredText("No notes match.", listModifier)
+                                            entries.isEmpty() -> CenteredText(uiText(R.string.dialog_no_notes_match), listModifier)
                                             else -> PagedNoteList(
                                                 entries = entries,
                                                 pageIndex = listPage,
@@ -1058,10 +1060,10 @@ private fun RemeasureAfterKeyboard() {
 
 /** The line above the list: what is listed, or what is going on */
 private fun notesCaption(scanning: Boolean, notice: String?, listed: Int, shownTotal: Int, linked: Int): String = when {
-    scanning -> "Checking for new notes…"
+    scanning -> uiText(R.string.dialog_checking_for_new_notes)
     notice != null -> notice
-    listed != shownTotal -> "$listed of ${plural(shownTotal, "note")}"
-    else -> "${plural(listed, "note")} · $linked linked"
+    listed != shownTotal -> uiText(R.string.label_of_5, listed, plural(shownTotal, uiText(R.string.label_note_2)))
+    else -> uiText(R.string.label_linked_2, plural(listed, uiText(R.string.label_note_2)), linked)
 }
 
 @Composable
@@ -1090,18 +1092,18 @@ private fun NotesFirstUseHint(onClose: () -> Unit) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Your Boox notes, on the days you wrote them",
+                text = uiText(R.string.dialog_your_boox_notes_on_the_days_you_wrote),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary
             )
             Text(
-                text = "Link a note to an event and you can open it from your calendar.",
+                text = uiText(R.string.dialog_link_a_note_to_an_event_and_you),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.primary
             )
         }
-        EinkSecondaryButton(text = "Close", onClick = onClose)
+        EinkSecondaryButton(text = uiText(R.string.label_close), onClick = onClose)
     }
 }
 
@@ -1111,7 +1113,7 @@ internal fun NotesMoreMenu(onReview: () -> Unit, onCheck: () -> Unit, onSetup: (
     var open by remember { mutableStateOf(false) }
     val menuOffsetY = with(LocalDensity.current) { EInkTheme.Global.touchTarget.roundToPx() }
     Box {
-        EinkSecondaryButton(text = "More", onClick = { open = true }, width = 76.dp)
+        EinkSecondaryButton(text = uiText(R.string.label_more_5), onClick = { open = true }, width = 76.dp)
         if (open) {
             Popup(
                 alignment = Alignment.TopEnd,
@@ -1126,10 +1128,10 @@ internal fun NotesMoreMenu(onReview: () -> Unit, onCheck: () -> Unit, onSetup: (
                         .border(EInkTheme.PopupMenu.borderWidth, EInkTheme.PopupMenu.borderColor)
                 ) {
                     listOf(
-                        "Review Suggestions" to onReview,
-                        "Check for New Notes" to onCheck,
-                        "Boox Notes Setup" to onSetup,
-                        "Help" to onHelp
+                        uiText(R.string.label_review_suggestions) to onReview,
+                        uiText(R.string.dialog_check_for_new_notes) to onCheck,
+                        uiText(R.string.dialog_boox_notes_setup) to onSetup,
+                        uiText(R.string.label_help) to onHelp
                     ).forEach { (label, action) ->
                         FilterMenuItem(text = label, selected = false) {
                             open = false
@@ -1160,7 +1162,7 @@ internal fun BooxNotesHeader(
     val spacing = EInkTheme.BooxNotes.headerSpacing
     val title: @Composable () -> Unit = {
         Text(
-            text = "Boox Notes",
+            text = uiText(R.string.label_boox_notes),
             fontSize = EInkTheme.BooxNotes.titleFontSize,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary,
@@ -1169,7 +1171,7 @@ internal fun BooxNotesHeader(
     }
     val segmented: @Composable () -> Unit = {
         BooxNotesSegmented(
-            options = listOf("Day", "All notes"),
+            options = listOf(uiText(R.string.label_day_2), uiText(R.string.label_all_notes)),
             selectedIndex = if (showAll) 1 else 0,
             onSelect = { onShowAllChange(it == 1) }
         )
@@ -1248,7 +1250,7 @@ private fun BooxNotesDateControl(
         ) {
             DateArrow(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                description = "Earlier day with notes",
+                description = uiText(R.string.dialog_earlier_day_with_notes),
                 target = older,
                 onDateChange = onDateChange
             )
@@ -1271,13 +1273,13 @@ private fun BooxNotesDateControl(
                 )
                 Icon(
                     imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = "Days with notes",
+                    contentDescription = uiText(R.string.dialog_days_with_notes),
                     tint = EInkTheme.Colors.primary
                 )
             }
             DateArrow(
                 icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                description = "Later day with notes",
+                description = uiText(R.string.dialog_later_day_with_notes),
                 target = newer,
                 onDateChange = onDateChange
             )
@@ -1322,7 +1324,7 @@ private fun BooxNotesDateControl(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
-                                    text = plural(noteCountByDate[day] ?: 0, "note"),
+                                    text = plural(noteCountByDate[day] ?: 0, uiText(R.string.label_note_2)),
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     color = color
                                 )

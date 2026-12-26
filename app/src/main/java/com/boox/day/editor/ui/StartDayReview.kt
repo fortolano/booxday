@@ -48,6 +48,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.db.StrokeRepository
 import com.boox.day.data.db.Task
@@ -65,7 +68,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /*
@@ -212,14 +214,14 @@ fun StartDayReviewPopup(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = "Start your day",
+                    text = uiText(R.string.writing_start_your_day),
                     fontSize = EInkTheme.ModernDialog.titleFontSize,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = today.format(DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.getDefault())),
+                    text = today.format(DisplayDates.dateTime("EEEE, d MMM", Locale.getDefault())),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.primary
                 )
@@ -227,10 +229,10 @@ fun StartDayReviewPopup(
             }
             Text(
                 text = when {
-                    data.isEmpty && outcomes.isEmpty() -> "Nothing left over from earlier days."
+                    data.isEmpty && outcomes.isEmpty() -> uiText(R.string.writing_nothing_left_over_from_earlier_days)
                     shownUnfinished.isNotEmpty() ->
-                        "These tasks from earlier days aren't done yet. Choose what to do with each, or leave them where they are."
-                    else -> "These tasks are due today but were written on other days."
+                        uiText(R.string.writing_these_tasks_from_earlier_days_aren_t_done)
+                    else -> uiText(R.string.writing_these_tasks_are_due_today_but_were_written)
                 },
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.primary,
@@ -243,10 +245,10 @@ fun StartDayReviewPopup(
                     val stillOpen = data.unfinished
                     if (stillOpen.size >= 2) {
                         OutlinedChoice(
-                            text = "Move all to today (${stillOpen.size})",
+                            text = uiText(R.string.writing_move_all_to_today, stillOpen.size),
                             onClick = {
                                 stillOpen.forEach { task ->
-                                    record(task, "Moved to today")
+                                    record(task, uiText(R.string.writing_moved_to_today))
                                     onMove(task, today.toString())
                                 }
                             },
@@ -258,14 +260,14 @@ fun StartDayReviewPopup(
                             UnfinishedCard(
                                 task = task,
                                 inkFor = inkFor,
-                                onToday = { record(task, "Moved to today"); onMove(task, today.toString()) },
-                                onTomorrow = { record(task, "Moved to tomorrow"); onMove(task, today.plusDays(1).toString()) },
-                                onOtherDay = { record(task, "Moved to another day"); onPickDay(task) },
-                                onDone = { record(task, "Marked done"); onDone(task) },
-                                onDelete = { record(task, "Deleted"); onDelete(task) }
+                                onToday = { record(task, uiText(R.string.writing_moved_to_today)); onMove(task, today.toString()) },
+                                onTomorrow = { record(task, uiText(R.string.writing_moved_to_tomorrow)); onMove(task, today.plusDays(1).toString()) },
+                                onOtherDay = { record(task, uiText(R.string.writing_moved_to_another_day)); onPickDay(task) },
+                                onDone = { record(task, uiText(R.string.label_marked_done)); onDone(task) },
+                                onDelete = { record(task, uiText(R.string.label_deleted)); onDelete(task) }
                             )
                         } else {
-                            HandledLine(task = task, outcome = outcomes[task.id] ?: "Done", inkFor = inkFor)
+                            HandledLine(task = task, outcome = outcomes[task.id] ?: uiText(R.string.label_done), inkFor = inkFor)
                         }
                     }
                     if (firstDuePage > 0) {
@@ -277,7 +279,7 @@ fun StartDayReviewPopup(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Also due today: ${shownDue.size} written on other days",
+                                text = uiText(R.string.writing_also_due_today_written_on_other_days, shownDue.size),
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = EInkTheme.Colors.primary,
@@ -285,7 +287,7 @@ fun StartDayReviewPopup(
                             )
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Show them",
+                                contentDescription = uiText(R.string.label_show_them),
                                 tint = EInkTheme.Colors.primary,
                                 modifier = Modifier.size(28.dp)
                             )
@@ -293,7 +295,7 @@ fun StartDayReviewPopup(
                     }
                 }
                 is ReviewPage.Due -> {
-                    SectionTitle("Due today, written on other days (${shownDue.size})")
+                    SectionTitle(uiText(R.string.writing_due_today_written_on_other_days, shownDue.size))
                     page.tasks.forEach { task -> DueItem(task = task, onOpenTask = onOpenTask) }
                 }
             }
@@ -312,17 +314,17 @@ fun StartDayReviewPopup(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (data.isEmpty) {
                     Text(
-                        text = "All set for today.",
+                        text = uiText(R.string.writing_all_set_for_today),
                         fontSize = EInkTheme.Typography.bodyLarge,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary,
                         modifier = Modifier.weight(1f)
                     )
-                    ActionButton(text = "Close", onClick = onDismiss)
+                    ActionButton(text = uiText(R.string.label_close), onClick = onDismiss)
                 } else {
-                    OutlinedChoice(text = "Decide Later", onClick = onDismiss)
+                    OutlinedChoice(text = uiText(R.string.label_decide_later), onClick = onDismiss)
                     Text(
-                        text = "They stay on their day. Open this again from the task actions menu.",
+                        text = uiText(R.string.writing_they_stay_on_their_day_open_this_again),
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.primary,
                         modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
@@ -330,7 +332,7 @@ fun StartDayReviewPopup(
                     if (pages.size > 1) {
                         PagerArrow(left = true, enabled = shownIndex > 0) { pageIndex = shownIndex - 1 }
                         Text(
-                            text = "${shownIndex + 1} of ${pages.size}",
+                            text = uiText(R.string.label_of, shownIndex + 1, pages.size),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.primary
                         )
@@ -375,12 +377,12 @@ private fun UnfinishedCard(
         TaskContent(task = task, inkFor = inkFor)
         Text(
             text = buildString {
-                append("From ${dayLabel(task.dayDate)}")
-                TaskDueDates.toLocalDate(task.dueDay)?.let { append(" · due ${it.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()))}") }
+                append(uiText(R.string.label_from_2, dayLabel(task.dayDate)))
+                TaskDueDates.toLocalDate(task.dueDay)?.let { append(uiText(R.string.label_due_2, it.format(DisplayDates.dateTime("EEE d MMM", Locale.getDefault())))) }
                 when (task.migrationCount) {
                     0 -> Unit
-                    1 -> append(" · put off once")
-                    else -> append(" · put off ${task.migrationCount} times")
+                    1 -> append(uiText(R.string.writing_put_off_once))
+                    else -> append(uiText(R.string.writing_put_off_times, task.migrationCount))
                 }
             },
             fontSize = EInkTheme.Typography.bodySmall,
@@ -391,9 +393,9 @@ private fun UnfinishedCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ActionButton(text = "Move to Today", onClick = onToday, modifier = Modifier.weight(1.4f))
-            OutlinedChoice(text = "Tomorrow", onClick = onTomorrow, modifier = Modifier.weight(1f))
-            OutlinedChoice(text = "Other day…", onClick = onOtherDay, modifier = Modifier.weight(1f))
+            ActionButton(text = uiText(R.string.writing_move_to_today), onClick = onToday, modifier = Modifier.weight(1.4f))
+            OutlinedChoice(text = uiText(R.string.label_tomorrow), onClick = onTomorrow, modifier = Modifier.weight(1f))
+            OutlinedChoice(text = uiText(R.string.label_other_day), onClick = onOtherDay, modifier = Modifier.weight(1f))
             Box(
                 modifier = Modifier
                     .padding(horizontal = 2.dp)
@@ -401,8 +403,8 @@ private fun UnfinishedCard(
                     .height(EInkTheme.Button.height)
                     .background(EInkTheme.Colors.primary)
             )
-            IconChoice(icon = Icons.Default.Check, label = "Done", onClick = onDone)
-            IconChoice(icon = Icons.Default.Delete, label = "Delete", onClick = onDelete)
+            IconChoice(icon = Icons.Default.Check, label = uiText(R.string.label_done), onClick = onDone)
+            IconChoice(icon = Icons.Default.Delete, label = uiText(R.string.label_delete), onClick = onDelete)
         }
     }
 }
@@ -441,7 +443,7 @@ private fun HandledLine(task: Task, outcome: String, inkFor: suspend (Task) -> B
                 ink?.let {
                     Image(
                         bitmap = it.asImageBitmap(),
-                        contentDescription = "Handwritten task",
+                        contentDescription = uiText(R.string.label_handwritten_task),
                         contentScale = ContentScale.Fit,
                         alignment = Alignment.CenterStart,
                         modifier = Modifier.fillMaxWidth().height(28.dp)
@@ -518,14 +520,14 @@ private fun TaskContent(task: Task, inkFor: suspend (Task) -> Bitmap?) {
     if (bitmap != null) {
         Image(
             bitmap = bitmap.asImageBitmap(),
-            contentDescription = fallback ?: "Handwritten task",
+            contentDescription = fallback ?: uiText(R.string.label_handwritten_task),
             contentScale = ContentScale.Fit,
             alignment = Alignment.CenterStart,
             modifier = Modifier.fillMaxWidth().height(56.dp)
         )
     } else {
         Text(
-            text = fallback ?: "Handwritten task",
+            text = fallback ?: uiText(R.string.label_handwritten_task),
             fontSize = EInkTheme.Typography.bodyLarge,
             fontStyle = if (fallback == null) FontStyle.Italic else FontStyle.Normal,
             color = EInkTheme.Colors.primary,
@@ -549,20 +551,20 @@ private fun DueItem(task: Task, onOpenTask: (Task) -> Unit) {
                 text = task.typedText?.takeIf { it.isNotBlank() }
                     ?: task.convertedText?.takeIf { it.isNotBlank() }
                     ?: task.recognizedText?.takeIf { it.isNotBlank() }
-                    ?: "Handwritten task",
+                    ?: uiText(R.string.label_handwritten_task),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
-                text = "Written ${dayLabel(task.dayDate)}",
+                text = uiText(R.string.label_written, dayLabel(task.dayDate)),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.primary
             )
         }
         Text(
-            text = "Go to task",
+            text = uiText(R.string.writing_go_to_task),
             fontSize = EInkTheme.Typography.bodySmall,
             color = EInkTheme.Colors.primary
         )
@@ -585,7 +587,7 @@ private fun PagerArrow(left: Boolean, enabled: Boolean, onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = if (left) Icons.AutoMirrored.Filled.KeyboardArrowLeft else Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = if (left) "Previous page" else "Next page",
+            contentDescription = if (left) uiText(R.string.label_previous_page) else uiText(R.string.label_next_page),
             tint = if (enabled) EInkTheme.Colors.primary else EInkTheme.Colors.lightGray,
             modifier = Modifier.size(32.dp)
         )
@@ -593,5 +595,5 @@ private fun PagerArrow(left: Boolean, enabled: Boolean, onClick: () -> Unit) {
 }
 
 private fun dayLabel(dayDate: String): String =
-    runCatching { LocalDate.parse(dayDate).format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault())) }
+    runCatching { LocalDate.parse(dayDate).format(DisplayDates.dateTime("EEE d MMM", Locale.getDefault())) }
         .getOrDefault(dayDate)

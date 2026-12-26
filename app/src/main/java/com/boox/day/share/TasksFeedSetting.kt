@@ -12,6 +12,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.KvProxy
 import com.boox.day.ui.components.EInkToggle
@@ -29,9 +31,9 @@ fun TasksFeedSetting() {
     var enabled by remember { mutableStateOf(GlobalAppSettings.current.tasksFeedEnabled) }
 
     SettingCard(
-        title = "Tasks feed for other apps",
-        description = "Let launchers, widgets and other apps on this tablet read your task text and " +
-            "due dates (read-only). Off by default; BooxDay's sleep screen and daily notes always work."
+        title = uiText(R.string.writing_tasks_feed_for_other_apps),
+        description = uiText(R.string.writing_let_launchers_widgets_and_other_apps_on_this) +
+            uiText(R.string.writing_due_dates_read_only_off_by_default_booxday)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -39,7 +41,7 @@ fun TasksFeedSetting() {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = if (enabled) "Shared (read-only)" else "Off",
+                text = if (enabled) uiText(R.string.writing_shared_read_only) else uiText(R.string.label_off),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray
             )

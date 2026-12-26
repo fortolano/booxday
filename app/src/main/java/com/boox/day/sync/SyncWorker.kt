@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.CalendarEventRepository
@@ -87,13 +89,13 @@ class SyncWorker(
         // holds defaults (Private Mode), and the push skipped until BooxDay was opened (Oct 2026).
         if (workerAppSettings(applicationContext).syncMode != AppSettings.SyncMode.HYBRID) {
             Log.d(TAG, "Not in HYBRID mode, skipping sync")
-            return Result.success(workDataOf(KEY_RESULT_MESSAGE to "Skipped: standalone mode"))
+            return Result.success(workDataOf(KEY_RESULT_MESSAGE to uiText(R.string.message_skipped_standalone_mode)))
         }
 
         // Check if any accounts are connected
         if (!multiAccountSyncManager.hasAnyAccounts()) {
             Log.d(TAG, "No connected accounts, skipping sync")
-            return Result.success(workDataOf(KEY_RESULT_MESSAGE to "Skipped: no connected accounts"))
+            return Result.success(workDataOf(KEY_RESULT_MESSAGE to uiText(R.string.message_skipped_no_connected_accounts)))
         }
 
         // Get sync type from input
@@ -121,7 +123,7 @@ class SyncWorker(
                 errors.addAll(pushResult.errors)
                 if (pushResult.errors.any(::isNetworkRelatedSyncError)) {
                     retryDueToNetwork = true
-                    retryMessage = "Sync delayed: no internet connection while uploading changes"
+                    retryMessage = uiText(R.string.message_sync_delayed_no_internet_connection_while_uploading_changes)
                 }
                 Log.d(TAG, "Push complete: $pushedCount synced, ${pushResult.errors.size} errors")
             }
@@ -177,7 +179,7 @@ class SyncWorker(
 
             // A network-blocked run should retry instead of pretending sync succeeded.
             if (retryDueToNetwork) {
-                val message = retryMessage ?: "Sync delayed: no internet connection"
+                val message = retryMessage ?: uiText(R.string.message_sync_delayed_no_internet_connection)
                 Log.w(TAG, "$message - requesting retry")
                 return Result.retry()
             }
@@ -188,13 +190,13 @@ class SyncWorker(
 
             // Build result message
             val message = buildString {
-                append("Sync complete: ")
-                if (pushedCount > 0) append("$pushedCount pushed, ")
-                if (pulledCount > 0) append("$pulledCount pulled, ")
-                if (conflictCount > 0) append("$conflictCount conflicts, ")
-                if (errorCount > 0) append("$errorCount errors")
-                if (isEmpty() || endsWith(": ")) append("no changes")
-            }
+                append(uiText(R.string.label_sync_complete))
+                if (pushedCount > 0) append(uiText(R.string.label_pushed, pushedCount))
+                if (pulledCount > 0) append(uiText(R.string.label_pulled, pulledCount))
+                if (conflictCount > 0) append(uiText(R.string.label_conflicts, conflictCount))
+                if (errorCount > 0) append(uiText(R.string.sync_result_errors_count, errorCount))
+                if (pushedCount == 0 && pulledCount == 0 && conflictCount == 0 && errorCount == 0) append(uiText(R.string.label_no_changes))
+            }.trimEnd('，')
 
             Log.i(TAG, message)
 
@@ -212,7 +214,7 @@ class SyncWorker(
             Log.e(TAG, "Sync failed with exception", e)
             return Result.failure(
                 workDataOf(
-                    KEY_RESULT_MESSAGE to "Sync failed: ${e.message}",
+                    KEY_RESULT_MESSAGE to uiText(R.string.label_sync_failed_2, e.message),
                     KEY_RESULT_ERRORS to 1
                 )
             )
@@ -222,6 +224,11 @@ class SyncWorker(
     private fun isNetworkRelatedSyncError(message: String): Boolean {
         return message.contains("no network", ignoreCase = true) ||
             message.contains("no internet", ignoreCase = true) ||
-            message.contains("network error", ignoreCase = true)
+            message.contains("network error", ignoreCase = true) ||
+            (com.boox.day.i18n.isSimplifiedChinese() && (
+                message.contains(uiText(R.string.label_no_network)) ||
+                    message.contains(uiText(R.string.message_no_internet_connection)) ||
+                    message.contains(uiText(R.string.label_network_error))
+            ))
     }
 }

@@ -27,11 +27,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.sync.DriveBackupService
 import com.boox.day.sync.FullDatabaseBackupMetadata
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -53,12 +55,12 @@ fun FullRestoreConfirmationPopup(
     onCancel: () -> Unit
 ) {
     val metadata = backup.metadata
-    val dateFormat = remember { SimpleDateFormat("MMMM d, yyyy 'at' h:mm a", Locale.getDefault()) }
+    val dateFormat = remember { DisplayDates.simple("MMMM d, yyyy 'at' h:mm a", Locale.getDefault()) }
     val formattedDate = remember(backup.createdTime) {
         if (backup.createdTime > 0) {
             dateFormat.format(Date(backup.createdTime))
         } else {
-            "Unknown date"
+            uiText(R.string.label_unknown_date)
         }
     }
 
@@ -89,7 +91,7 @@ fun FullRestoreConfirmationPopup(
                 // Restore icon
                 Icon(
                     imageVector = Icons.Default.Refresh,
-                    contentDescription = "Restore",
+                    contentDescription = uiText(R.string.label_restore),
                     modifier = Modifier.size(48.dp),
                     tint = EInkTheme.Colors.primary
                 )
@@ -98,7 +100,7 @@ fun FullRestoreConfirmationPopup(
 
                 // Title
                 Text(
-                    text = "Restore Full Backup?",
+                    text = uiText(R.string.dialog_restore_full_backup),
                     fontSize = EInkTheme.Typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = EInkTheme.Colors.primary,
@@ -133,7 +135,7 @@ fun FullRestoreConfirmationPopup(
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "FULL",
+                                text = uiText(R.string.label_full_2),
                                 fontSize = EInkTheme.Typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = EInkTheme.Colors.white
@@ -144,7 +146,7 @@ fun FullRestoreConfirmationPopup(
                     // Size
                     val sizeStr = formatFileSize(backup.databaseSizeBytes)
                     Text(
-                        text = "Size: $sizeStr",
+                        text = uiText(R.string.label_size_2, sizeStr),
                         fontSize = EInkTheme.Typography.bodySmall,
                         color = EInkTheme.Colors.darkGray
                     )
@@ -153,34 +155,34 @@ fun FullRestoreConfirmationPopup(
                     if (metadata != null) {
                         metadata.tableCounts["Page"]?.let { count ->
                             Text(
-                                text = "\u2022 $count memo pages",
+                                text = uiText(R.string.planner_u2022_memo_pages, count),
                                 fontSize = EInkTheme.Typography.bodySmall,
                                 color = EInkTheme.Colors.darkGray
                             )
                         }
                         metadata.tableCounts["Task"]?.let { count ->
                             Text(
-                                text = "\u2022 $count tasks",
+                                text = uiText(R.string.label_u2022_tasks, count),
                                 fontSize = EInkTheme.Typography.bodySmall,
                                 color = EInkTheme.Colors.darkGray
                             )
                         }
                         metadata.tableCounts["Stroke"]?.let { count ->
                             Text(
-                                text = "\u2022 $count strokes",
+                                text = uiText(R.string.label_u2022_strokes, count),
                                 fontSize = EInkTheme.Typography.bodySmall,
                                 color = EInkTheme.Colors.darkGray
                             )
                         }
                         if (metadata.ocrPagesIndexed > 0) {
                             Text(
-                                text = "\u2022 ${metadata.ocrPagesIndexed} OCR-indexed pages",
+                                text = uiText(R.string.dialog_u2022_ocr_indexed_pages, metadata.ocrPagesIndexed),
                                 fontSize = EInkTheme.Typography.bodySmall,
                                 color = EInkTheme.Colors.darkGray
                             )
                         }
                         Text(
-                            text = "Database v${metadata.databaseVersion}",
+                            text = uiText(R.string.label_database_v, metadata.databaseVersion),
                             fontSize = EInkTheme.Typography.labelSmall,
                             color = EInkTheme.Colors.gray
                         )
@@ -207,14 +209,14 @@ fun FullRestoreConfirmationPopup(
                     )
                     Column {
                         Text(
-                            text = "This will REPLACE all current data with the backup.",
+                            text = uiText(R.string.dialog_this_will_replace_all_current_data_with_the),
                             fontSize = EInkTheme.Typography.bodySmall,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.primary
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "The app will need to restart after restore.",
+                            text = uiText(R.string.dialog_the_app_will_need_to_restart_after_restore),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -238,7 +240,7 @@ fun FullRestoreConfirmationPopup(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = uiText(R.string.label_cancel),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.primary
@@ -255,7 +257,7 @@ fun FullRestoreConfirmationPopup(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Restore & Restart",
+                            text = uiText(R.string.label_restore_restart),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.white
@@ -275,6 +277,6 @@ private fun formatFileSize(bytes: Long): String {
         bytes >= 1_000_000_000 -> String.format("%.1f GB", bytes / 1_000_000_000.0)
         bytes >= 1_000_000 -> String.format("%.1f MB", bytes / 1_000_000.0)
         bytes >= 1_000 -> String.format("%.1f KB", bytes / 1_000.0)
-        else -> "$bytes bytes"
+        else -> uiText(R.string.label_bytes, bytes)
     }
 }

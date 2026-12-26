@@ -7,6 +7,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.ShareCompat
 import androidx.core.content.FileProvider
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.data.AppRepository
 import com.boox.day.data.db.AppDatabase
 import com.boox.day.data.db.Task
@@ -79,7 +82,7 @@ class TaskExportService(private val context: Context) {
             return ExportResult(
                 success = false,
                 taskCount = 0,
-                message = "No tasks to export"
+                message = uiText(R.string.message_no_tasks_to_export)
             )
         }
 
@@ -150,18 +153,18 @@ class TaskExportService(private val context: Context) {
 
         // Header based on scope
         val header = when (scope) {
-            TaskExportScope.CURRENT_PAGE -> "Tasks - Current Page"
+            TaskExportScope.CURRENT_PAGE -> uiText(R.string.message_tasks_current_page)
             TaskExportScope.TODAY -> {
                 val today = LocalDate.now()
-                val formatted = today.format(DateTimeFormatter.ofPattern("MMMM d, yyyy"))
-                "Tasks - $formatted"
+                val formatted = today.format(DisplayDates.dateTime("MMMM d, yyyy"))
+                uiText(R.string.label_tasks_5, formatted)
             }
             TaskExportScope.THIS_MONTH -> {
                 val today = LocalDate.now()
-                val formatted = today.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
-                "Tasks - $formatted"
+                val formatted = today.format(DisplayDates.dateTime("MMMM yyyy"))
+                uiText(R.string.label_tasks_5, formatted)
             }
-            TaskExportScope.ALL_TASKS -> "All Tasks"
+            TaskExportScope.ALL_TASKS -> uiText(R.string.label_all_tasks)
         }
 
         sb.appendLine(header)
@@ -180,7 +183,7 @@ class TaskExportService(private val context: Context) {
 
                 // Date subheader
                 val localDate = LocalDate.parse(date)
-                val formattedDate = localDate.format(DateTimeFormatter.ofPattern("EEEE, MMMM d"))
+                val formattedDate = localDate.format(DisplayDates.dateTime("EEEE, MMMM d"))
                 sb.appendLine("## $formattedDate")
 
                 for (task in dateTasks) {
@@ -210,7 +213,7 @@ class TaskExportService(private val context: Context) {
     /** The task's words, or a mark for handwriting with none. An empty typed text doesn't count. */
     private fun taskText(task: Task): String =
         listOf(task.typedText, task.convertedText, task.recognizedText).firstOrNull { !it.isNullOrBlank() }?.trim()
-            ?: "[Handwritten task]"
+            ?: uiText(R.string.label_handwritten_task_2)
 
     /**
      * Generate CSV format with headers.
@@ -254,21 +257,21 @@ class TaskExportService(private val context: Context) {
     private fun copyToClipboard(content: String, taskCount: Int): ExportResult {
         return try {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val clip = ClipData.newPlainText("Tasks", content)
+            val clip = ClipData.newPlainText(uiText(R.string.label_tasks_2), content)
             clipboard.setPrimaryClip(clip)
 
             Log.i(TAG, "Copied $taskCount tasks to clipboard")
             ExportResult(
                 success = true,
                 taskCount = taskCount,
-                message = "Copied $taskCount task(s) to clipboard"
+                message = uiText(R.string.message_copied_task_s_to_clipboard, taskCount)
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to copy to clipboard: ${e.message}", e)
             ExportResult(
                 success = false,
                 taskCount = 0,
-                message = "Failed to copy: ${e.message}"
+                message = uiText(R.string.message_failed_to_copy, e.message)
             )
         }
     }
@@ -322,20 +325,20 @@ class TaskExportService(private val context: Context) {
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
 
-            context.startActivity(Intent.createChooser(shareIntent, "Share Tasks"))
+            context.startActivity(Intent.createChooser(shareIntent, uiText(R.string.label_share_tasks)))
 
             Log.i(TAG, "Shared $taskCount tasks as $fileExtension")
             ExportResult(
                 success = true,
                 taskCount = taskCount,
-                message = "Shared $taskCount task(s)"
+                message = uiText(R.string.message_shared_task_s, taskCount)
             )
         } catch (e: Exception) {
             Log.e(TAG, "Failed to share: ${e.message}", e)
             ExportResult(
                 success = false,
                 taskCount = 0,
-                message = "Failed to share: ${e.message}"
+                message = uiText(R.string.message_failed_to_share, e.message)
             )
         }
     }

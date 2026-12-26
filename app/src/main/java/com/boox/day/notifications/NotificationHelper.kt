@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -60,10 +61,10 @@ class NotificationHelper(private val appContext: Context) {
 
         val notification = if (tasks.size == 1) {
             // Single task - show details
-            buildSingleTaskNotification(tasks[0], "Task due today")
+            buildSingleTaskNotification(tasks[0], uiText(R.string.writing_task_due_today))
         } else {
             // Multiple tasks - grouped summary
-            buildGroupedTaskNotification(tasks, "tasks due today")
+            buildGroupedTaskNotification(tasks, uiText(R.string.writing_tasks_due_today))
         }
 
         notificationManager.notify(NOTIFICATION_ID_DUE_TODAY, notification)
@@ -84,9 +85,9 @@ class NotificationHelper(private val appContext: Context) {
         }
 
         val notification = if (tasks.size == 1) {
-            buildSingleTaskNotification(tasks[0], "Task overdue")
+            buildSingleTaskNotification(tasks[0], uiText(R.string.label_task_overdue))
         } else {
-            buildGroupedTaskNotification(tasks, "overdue tasks")
+            buildGroupedTaskNotification(tasks, uiText(R.string.label_overdue_tasks))
         }
 
         notificationManager.notify(NOTIFICATION_ID_OVERDUE, notification)
@@ -103,7 +104,7 @@ class NotificationHelper(private val appContext: Context) {
             Log.w(TAG, "Task notification channel disabled, skipping reminder for task ${task.id}")
             return
         }
-        val notification = buildSingleTaskNotification(task, "Task reminder")
+        val notification = buildSingleTaskNotification(task, uiText(R.string.label_task_reminder))
         // Use unique ID per task so multiple reminders can coexist
         val notificationId = NOTIFICATION_ID_DUE_TODAY + task.id.hashCode()
         notificationManager.notify(notificationId, notification)
@@ -138,7 +139,7 @@ class NotificationHelper(private val appContext: Context) {
         val taskText = task.typedText?.take(100)
             ?: task.convertedText?.take(100)
             ?: task.recognizedText?.take(100)
-            ?: "Task"
+            ?: uiText(R.string.label_task_3)
 
         return NotificationCompat.Builder(appContext, NotificationChannelManager.CHANNEL_ID_DUE_TASKS)
             .setSmallIcon(R.drawable.ic_notification)
@@ -165,13 +166,13 @@ class NotificationHelper(private val appContext: Context) {
             val taskText = task.typedText?.take(50)
                 ?: task.convertedText?.take(50)
                 ?: task.recognizedText?.take(50)
-                ?: "Task"
+                ?: uiText(R.string.label_task_3)
             inboxStyle.addLine(taskText)
         }
 
         // Add summary if more than 5
         if (tasks.size > 5) {
-            inboxStyle.setSummaryText("+${tasks.size - 5} more")
+            inboxStyle.setSummaryText(uiText(R.string.label_more_2, tasks.size - 5))
         }
 
         // Use first task's date for navigation (most relevant)
@@ -185,7 +186,7 @@ class NotificationHelper(private val appContext: Context) {
                     task.typedText?.take(30)
                         ?: task.convertedText?.take(30)
                         ?: task.recognizedText?.take(30)
-                        ?: "Task"
+                        ?: uiText(R.string.label_task_3)
                 }
             )
             .setStyle(inboxStyle)
@@ -241,12 +242,12 @@ class NotificationHelper(private val appContext: Context) {
             return
         }
         val timeText = when {
-            minutesBefore <= 0 -> "Starting now"
-            minutesBefore == 1 -> "In 1 minute"
-            minutesBefore < 60 -> "In $minutesBefore minutes"
-            minutesBefore == 60 -> "In 1 hour"
-            minutesBefore == 1440 -> "Tomorrow"
-            else -> "In ${minutesBefore / 60} hours"
+            minutesBefore <= 0 -> uiText(R.string.label_starting_now)
+            minutesBefore == 1 -> uiText(R.string.writing_in_1_minute)
+            minutesBefore < 60 -> uiText(R.string.label_in_minutes, minutesBefore)
+            minutesBefore == 60 -> uiText(R.string.writing_in_1_hour)
+            minutesBefore == 1440 -> uiText(R.string.label_tomorrow)
+            else -> uiText(R.string.label_in_hours, minutesBefore / 60)
         }
 
         val notification = NotificationCompat.Builder(

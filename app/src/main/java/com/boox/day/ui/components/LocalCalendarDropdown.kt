@@ -3,6 +3,9 @@ package com.boox.day.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import com.boox.day.R
+import com.boox.day.i18n.isSimplifiedChinese
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.noRippleClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,15 +97,15 @@ fun LocalCalendarDropdown(
                     }
 
                     Text(
-                        text = selectedCalendar?.name ?: "Select calendar",
+                        text = selectedCalendar?.displayName ?: uiText(R.string.label_select_calendar),
                         fontSize = 16.sp,
                         color = if (enabled) EInkTheme.Colors.primary else EInkTheme.Colors.gray
                     )
 
                     // Show "(default)" label
-                    if (selectedCalendar?.isDefault == true) {
+                    if (selectedCalendar?.isDefault == true && !selectedCalendar.useDefaultLabel) {
                         Text(
-                            text = "(default)",
+                            text = uiText(R.string.label_default),
                             fontSize = EInkTheme.Typography.labelSmall,
                             color = EInkTheme.Colors.gray
                         )
@@ -111,7 +114,7 @@ fun LocalCalendarDropdown(
 
                 Icon(
                     imageVector = Icons.Default.ArrowDropDown,
-                    contentDescription = "Select",
+                    contentDescription = uiText(R.string.label_select),
                     modifier = Modifier.size(24.dp),
                     tint = if (enabled) EInkTheme.Colors.primary else EInkTheme.Colors.gray
                 )
@@ -150,15 +153,15 @@ fun LocalCalendarDropdown(
                         )
 
                         Text(
-                            text = calendar.name,
+                            text = calendar.displayName,
                             fontSize = EInkTheme.Typography.bodyLarge,
                             fontWeight = if (calendar.id == selectedCalendarId) FontWeight.Bold else FontWeight.Normal,
                             color = EInkTheme.Colors.primary
                         )
 
-                        if (calendar.isDefault) {
+                        if (calendar.isDefault && !calendar.useDefaultLabel) {
                             Text(
-                                text = "(default)",
+                                text = uiText(R.string.label_default),
                                 fontSize = EInkTheme.Typography.labelSmall,
                                 color = EInkTheme.Colors.gray
                             )
@@ -214,14 +217,14 @@ fun LocalCalendarDropdownCompact(
             }
 
             Text(
-                text = selectedCalendar?.name ?: "Calendar",
+                text = selectedCalendar?.displayName ?: uiText(R.string.label_calendar),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.primary
             )
 
             Icon(
                 imageVector = Icons.Default.ArrowDropDown,
-                contentDescription = "Select",
+                contentDescription = uiText(R.string.label_select),
                 modifier = Modifier.size(16.dp),
                 tint = EInkTheme.Colors.darkGray
             )
@@ -255,7 +258,7 @@ fun LocalCalendarDropdownCompact(
                                 )
                         )
                         Text(
-                            text = calendar.name,
+                            text = calendar.displayName,
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.primary
                         )
@@ -277,3 +280,10 @@ private fun parseColorHex(hex: String): Color {
         Color.Gray
     }
 }
+
+// The built-in name is stored and validated as "Default". Leave user-named calendars alone.
+internal val LocalCalendar.useDefaultLabel: Boolean
+    get() = isDefault && name == "Default" && isSimplifiedChinese()
+
+internal val LocalCalendar.displayName: String
+    get() = if (useDefaultLabel) uiText(R.string.label_default_calendar) else name

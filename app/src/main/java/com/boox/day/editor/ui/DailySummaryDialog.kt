@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ai.TaskAiService
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.data.db.Task
@@ -88,7 +90,7 @@ fun DailySummaryDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Daily Summary",
+                        text = uiText(R.string.label_daily_summary),
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.ModernDialog.titleColor
@@ -105,7 +107,7 @@ fun DailySummaryDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
+                                contentDescription = uiText(R.string.label_close),
                                 tint = EInkTheme.Colors.primary,
                                 modifier = Modifier.size(EInkTheme.Global.iconSize)
                             )
@@ -153,7 +155,7 @@ fun DailySummaryDialog(
                             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                         ) {
                             Text(
-                                text = "Could not generate summary",
+                                text = uiText(R.string.writing_could_not_generate_summary),
                                 fontSize = EInkTheme.Typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = EInkTheme.Colors.primary
@@ -178,7 +180,7 @@ fun DailySummaryDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "Close",
+                                    text = uiText(R.string.label_close),
                                     color = EInkTheme.Button.textColor,
                                     fontSize = EInkTheme.Typography.labelLarge,
                                     fontWeight = FontWeight.Medium
@@ -197,7 +199,7 @@ fun DailySummaryDialog(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "No tasks for this day",
+                                    text = uiText(R.string.writing_no_tasks_for_this_day),
                                     fontSize = EInkTheme.Typography.bodyLarge,
                                     color = EInkTheme.Colors.darkGray
                                 )
@@ -214,7 +216,7 @@ fun DailySummaryDialog(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "Close",
+                                        text = uiText(R.string.label_close),
                                         color = EInkTheme.Button.textColor,
                                         fontSize = EInkTheme.Typography.labelLarge,
                                         fontWeight = FontWeight.Medium
@@ -243,17 +245,17 @@ fun DailySummaryDialog(
 private fun getStageHint(stageMessage: String): String {
     return when {
         stageMessage.contains("Gathering", ignoreCase = true) ->
-            "Collecting tasks and their completion status..."
+            uiText(R.string.writing_collecting_tasks_and_their_completion_status)
         stageMessage.contains("Detecting", ignoreCase = true) ->
-            "Looking for handwritten content..."
+            uiText(R.string.writing_looking_for_handwritten_content)
         stageMessage.contains("Recognizing", ignoreCase = true) || stageMessage.contains("handwritten", ignoreCase = true) ->
-            "Converting handwriting to text..."
+            uiText(R.string.writing_converting_handwriting_to_text)
         stageMessage.contains("Analyzing", ignoreCase = true) ->
-            "Reviewing your task completion..."
+            uiText(R.string.writing_reviewing_your_task_completion)
         stageMessage.contains("Generating", ignoreCase = true) || stageMessage.contains("insights", ignoreCase = true) ->
-            "AI is crafting personalized feedback..."
+            uiText(R.string.writing_ai_is_crafting_personalized_feedback)
         else ->
-            "Preparing your daily review..."
+            uiText(R.string.writing_preparing_your_daily_review)
     }
 }
 
@@ -311,7 +313,7 @@ private fun DailySummaryContent(
                     item {
                         Spacer(Modifier.height(EInkTheme.Global.spacing))
                         SectionHeader(
-                            title = "Completed",
+                            title = uiText(R.string.label_completed),
                             count = summary.completedTasks.size,
                             color = EInkTheme.Colors.primary
                         )
@@ -338,7 +340,7 @@ private fun DailySummaryContent(
                     item {
                         Spacer(Modifier.height(EInkTheme.Global.spacing))
                         SectionHeader(
-                            title = "Still Open",
+                            title = uiText(R.string.label_still_open),
                             count = summary.incompleteTasks.size,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -376,7 +378,7 @@ private fun DailySummaryContent(
                     item {
                         Spacer(Modifier.height(EInkTheme.Global.spacing))
                         Text(
-                            text = "Insights",
+                            text = uiText(R.string.label_insights),
                             fontSize = EInkTheme.Typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.primary
@@ -418,7 +420,7 @@ private fun DailySummaryContent(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "more",
+                            text = uiText(R.string.label_more),
                             fontSize = EInkTheme.Typography.labelSmall,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -440,7 +442,7 @@ private fun DailySummaryContent(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Close",
+                text = uiText(R.string.label_close),
                 color = EInkTheme.Button.primaryTextColor,
                 fontSize = EInkTheme.Typography.labelLarge,
                 fontWeight = FontWeight.Medium
@@ -476,7 +478,7 @@ private fun SummaryStatsBar(summary: TaskAiService.DailySummary) {
                 )
                 Spacer(Modifier.height(EInkTheme.Global.spacingSmall))
                 Text(
-                    text = "$completedCount of $totalCount completed",
+                    text = uiText(R.string.label_of_completed, completedCount, totalCount),
                     fontSize = EInkTheme.Typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
@@ -485,7 +487,7 @@ private fun SummaryStatsBar(summary: TaskAiService.DailySummary) {
                 if (isPerfect) {
                     Spacer(Modifier.height(EInkTheme.Global.spacingSmall))
                     Text(
-                        text = "Perfect day!",
+                        text = uiText(R.string.label_perfect_day),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.Colors.primary
@@ -507,7 +509,7 @@ private fun SummaryStatsBar(summary: TaskAiService.DailySummary) {
                     // Star icon for perfect score
                     Icon(
                         imageVector = Icons.Default.Star,
-                        contentDescription = "Perfect score",
+                        contentDescription = uiText(R.string.label_perfect_score),
                         tint = EInkTheme.Colors.white,
                         modifier = Modifier.size(28.dp)
                     )
@@ -562,7 +564,7 @@ private fun CompletedTaskItem(
     isExpanded: Boolean,
     onToggleExpand: () -> Unit
 ) {
-    val displayText = ocrText ?: task.typedText ?: "[No text]"
+    val displayText = ocrText ?: task.typedText ?: uiText(R.string.label_no_text)
     val isHandwritten = ocrText != null
 
     Row(
@@ -578,7 +580,7 @@ private fun CompletedTaskItem(
         // Checkmark icon - E-Ink friendly vector
         Icon(
             imageVector = Icons.Default.Check,
-            contentDescription = "Completed",
+            contentDescription = uiText(R.string.label_completed),
             tint = EInkTheme.Colors.primary,
             modifier = Modifier.size(EInkTheme.Global.iconSize)
         )
@@ -604,7 +606,7 @@ private fun CompletedTaskItem(
         if (isHandwritten) {
             Icon(
                 imageVector = Icons.Default.Edit,
-                contentDescription = "Handwritten",
+                contentDescription = uiText(R.string.label_handwritten),
                 tint = EInkTheme.Colors.darkGray,
                 modifier = Modifier.size(18.dp)
             )
@@ -633,7 +635,7 @@ private fun IncompleteTaskItem(
     onBreakDown: () -> Unit,
     onToggleExpand: () -> Unit
 ) {
-    val displayText = ocrText ?: task.typedText ?: "[No text]"
+    val displayText = ocrText ?: task.typedText ?: uiText(R.string.label_no_text)
     val isHandwritten = ocrText != null
 
     Column(
@@ -654,7 +656,7 @@ private fun IncompleteTaskItem(
             // Empty circle icon - incomplete task indicator
             Icon(
                 imageVector = Icons.Default.RadioButtonUnchecked,
-                contentDescription = "Incomplete",
+                contentDescription = uiText(R.string.label_incomplete),
                 tint = EInkTheme.Colors.darkGray,
                 modifier = Modifier.size(20.dp)
             )
@@ -680,7 +682,7 @@ private fun IncompleteTaskItem(
             if (isHandwritten) {
                 Icon(
                     imageVector = Icons.Default.Edit,
-                    contentDescription = "Handwritten",
+                    contentDescription = uiText(R.string.label_handwritten),
                     tint = EInkTheme.Colors.darkGray,
                     modifier = Modifier.size(18.dp)
                 )
@@ -706,14 +708,14 @@ private fun IncompleteTaskItem(
         ) {
             if (isMigrated) {
                 Text(
-                    text = "Moved to tomorrow",
+                    text = uiText(R.string.writing_moved_to_tomorrow),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.darkGray
                 )
             } else {
                 // Tomorrow button - proper touch target (E-Ink: icon)
                 EInkActionButton(
-                    text = "Tomorrow",
+                    text = uiText(R.string.label_tomorrow),
                     icon = Icons.AutoMirrored.Filled.ArrowForward,
                     onClick = onMigrate
                 )
@@ -722,7 +724,7 @@ private fun IncompleteTaskItem(
                 if (showBreakDown) {
                     Spacer(Modifier.width(EInkTheme.Global.spacing))
                     EInkActionButton(
-                        text = "Break Down",
+                        text = uiText(R.string.label_break_down_2),
                         icon = null,
                         onClick = onBreakDown
                     )
@@ -799,7 +801,7 @@ sealed class DailySummaryProcessingState {
      * Processing with detailed stage message for user feedback.
      * @param stageMessage Human-readable message about current stage
      */
-    data class Processing(val stageMessage: String = "Gathering your tasks...") : DailySummaryProcessingState()
+    data class Processing(val stageMessage: String = uiText(R.string.message_gathering_your_tasks)) : DailySummaryProcessingState()
     data object Ready : DailySummaryProcessingState()
     data class Error(val message: String) : DailySummaryProcessingState()
 }

@@ -1,5 +1,7 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -45,7 +47,6 @@ import com.boox.day.ui.theme.EInkTheme
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * Dialog for viewing event details.
@@ -108,9 +109,9 @@ fun EventDetailsDialog(
         } else {
             val durationMinutes = (event.endTime - event.startTime) / (1000 * 60)
             when {
-                durationMinutes < 60 -> "${durationMinutes}min"
-                durationMinutes % 60 == 0L -> "${durationMinutes / 60}h"
-                else -> "${durationMinutes / 60}h ${durationMinutes % 60}min"
+                durationMinutes < 60 -> uiText(R.string.label_min_2, durationMinutes)
+                durationMinutes % 60 == 0L -> uiText(R.string.label_h, durationMinutes / 60)
+                else -> uiText(R.string.label_h_min_2, durationMinutes / 60, durationMinutes % 60)
             }
         }
     }
@@ -184,7 +185,7 @@ fun EventDetailsDialog(
                                 if (isStandaloneMode) {
                                     // STANDALONE MODE: "Local Event • Calendar: X"
                                     Text(
-                                        text = "Local Event",
+                                        text = uiText(R.string.label_local_event),
                                         fontSize = EInkTheme.Typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = EInkTheme.Colors.secondary
@@ -195,7 +196,7 @@ fun EventDetailsDialog(
                                         color = EInkTheme.Colors.disabled
                                     )
                                     Text(
-                                        text = localCalendarName ?: "Default",
+                                        text = localCalendarName ?: uiText(R.string.label_default_2),
                                         fontSize = EInkTheme.Typography.bodyMedium,
                                         color = EInkTheme.Colors.secondary
                                     )
@@ -203,7 +204,7 @@ fun EventDetailsDialog(
                                     // HYBRID MODE: Show Google Calendar name or "Local Event"
                                     if (isLocalEvent) {
                                         Text(
-                                            text = "Local Event",
+                                            text = uiText(R.string.label_local_event),
                                             fontSize = EInkTheme.Typography.bodyMedium,
                                             fontWeight = FontWeight.Medium,
                                             color = EInkTheme.Colors.secondary
@@ -243,7 +244,7 @@ fun EventDetailsDialog(
                                                 SyncStatus.LOCAL_ONLY -> R.drawable.mobile_40px
                                             }
                                         ),
-                                        contentDescription = "Sync status",
+                                        contentDescription = uiText(R.string.label_sync_status_2),
                                         modifier = Modifier.size(18.dp),
                                         tint = when (syncStatus) {
                                             SyncStatus.CONFLICT -> EInkTheme.Colors.primary
@@ -262,12 +263,12 @@ fun EventDetailsDialog(
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.lock_40px),
-                                        contentDescription = "Read only",
+                                        contentDescription = uiText(R.string.label_read_only),
                                         modifier = Modifier.size(14.dp),
                                         tint = EInkTheme.Colors.disabled
                                     )
                                     Text(
-                                        text = "View only",
+                                        text = uiText(R.string.label_view_only_2),
                                         fontSize = EInkTheme.Typography.bodySmall,
                                         color = EInkTheme.Colors.disabled
                                     )
@@ -284,7 +285,7 @@ fun EventDetailsDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
+                                contentDescription = uiText(R.string.label_close),
                                 modifier = Modifier.size(24.dp),
                                 tint = EInkTheme.Colors.primary
                             )
@@ -299,15 +300,15 @@ fun EventDetailsDialog(
                     // Date and time in a cleaner layout
                     DetailRow(
                         iconResId = R.drawable.calendar_today_40px,
-                        label = "Date",
+                        label = uiText(R.string.label_date),
                         value = formatDate(event.dayId)
                     )
 
                     if (event.isAllDay) {
                         DetailRow(
                             iconResId = R.drawable.nest_clock_farsight_analog_40px,
-                            label = "Time",
-                            value = "All day"
+                            label = uiText(R.string.label_time),
+                            value = uiText(R.string.label_all_day)
                         )
                     } else {
                         // Time with duration badge
@@ -320,13 +321,13 @@ fun EventDetailsDialog(
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.nest_clock_farsight_analog_40px),
-                                contentDescription = "Time",
+                                contentDescription = uiText(R.string.label_time),
                                 modifier = Modifier.size(20.dp),
                                 tint = EInkTheme.Colors.secondary
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Time",
+                                    text = uiText(R.string.label_time),
                                     fontSize = EInkTheme.Typography.bodySmall,
                                     color = EInkTheme.Colors.secondary
                                 )
@@ -369,7 +370,7 @@ fun EventDetailsDialog(
                             onToggleUrl = { showFullUrl = !showFullUrl },
                             onCopyUrl = {
                                 copyToClipboard(context, meetingInfo.url)
-                                Toast.makeText(context, "Meeting link copied", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, uiText(R.string.dialog_meeting_link_copied), Toast.LENGTH_SHORT).show()
                             }
                         )
                     }
@@ -385,11 +386,11 @@ fun EventDetailsDialog(
                         if (cleanLocation.isNotBlank() && !isJustUrl(cleanLocation)) {
                             DetailRowWithCopy(
                                 iconResId = R.drawable.location_on_40px,
-                                label = "Location",
+                                label = uiText(R.string.label_location),
                                 value = cleanLocation,
                                 onCopy = {
                                     copyToClipboard(context, cleanLocation)
-                                    Toast.makeText(context, "Location copied", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, uiText(R.string.label_location_copied), Toast.LENGTH_SHORT).show()
                                 }
                             )
                         }
@@ -404,7 +405,7 @@ fun EventDetailsDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Description",
+                                text = uiText(R.string.label_description),
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = EInkTheme.Colors.secondary
@@ -415,13 +416,13 @@ fun EventDetailsDialog(
                                     .size(EInkTheme.Global.touchTarget)
                                     .noRippleClickable {
                                         copyToClipboard(context, cleanDescription)
-                                        Toast.makeText(context, "Description copied", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, uiText(R.string.label_description_copied), Toast.LENGTH_SHORT).show()
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.content_copy_40px),
-                                    contentDescription = "Copy description",
+                                    contentDescription = uiText(R.string.label_copy_description),
                                     modifier = Modifier.size(28.dp),
                                     tint = EInkTheme.Colors.primary
                                 )
@@ -454,7 +455,7 @@ fun EventDetailsDialog(
                         if (attendees.isNotBlank()) {
                             Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
                             Text(
-                                text = "Attendees (tap to copy)",
+                                text = uiText(R.string.dialog_attendees_tap_to_copy),
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = EInkTheme.Colors.secondary
@@ -471,7 +472,7 @@ fun EventDetailsDialog(
                                             .border(1.dp, EInkTheme.Colors.borderStrong, RoundedCornerShape(EInkTheme.ModernDialog.OptionCard.cornerRadius))
                                             .noRippleClickable {
                                                 copyToClipboard(context, attendee)
-                                                Toast.makeText(context, "Email copied: $attendee", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, uiText(R.string.label_email_copied, attendee), Toast.LENGTH_SHORT).show()
                                             }
                                             .padding(horizontal = EInkTheme.Global.paddingMedium),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -479,7 +480,7 @@ fun EventDetailsDialog(
                                     ) {
                                         Icon(
                                             painter = painterResource(R.drawable.person_40px),
-                                            contentDescription = "Attendee",
+                                            contentDescription = uiText(R.string.label_attendee),
                                             modifier = Modifier.size(18.dp),
                                             tint = EInkTheme.Colors.secondary
                                         )
@@ -491,7 +492,7 @@ fun EventDetailsDialog(
                                         )
                                         Icon(
                                             painter = painterResource(R.drawable.content_copy_40px),
-                                            contentDescription = "Copy email",
+                                            contentDescription = uiText(R.string.label_copy_email),
                                             modifier = Modifier.size(24.dp),
                                             tint = EInkTheme.Colors.primary
                                         )
@@ -533,19 +534,19 @@ fun EventDetailsDialog(
                                                 else -> R.drawable.cloud_off_40px
                                             }
                                         ),
-                                        contentDescription = "Sync status",
+                                        contentDescription = uiText(R.string.label_sync_status_2),
                                         modifier = Modifier.size(24.dp),
                                         tint = if (syncEnabled) EInkTheme.Colors.primary else EInkTheme.Colors.disabled
                                     )
                                     Column {
                                         Text(
                                             text = when {
-                                                syncStatus == SyncStatus.SYNCED -> "Synced with ${com.boox.day.data.model.AccountServiceNames.of(event.providerId, event.accountId)}"
-                                                syncStatus == SyncStatus.PENDING_CREATE -> "Pending upload"
-                                                syncStatus == SyncStatus.PENDING_UPDATE -> "Changes pending"
-                                                syncStatus == SyncStatus.CONFLICT -> "Sync conflict"
-                                                !syncEnabled -> "Local only"
-                                                else -> "Not synced"
+                                                syncStatus == SyncStatus.SYNCED -> uiText(R.string.label_synced_with_2, com.boox.day.data.model.AccountServiceNames.of(event.providerId, event.accountId))
+                                                syncStatus == SyncStatus.PENDING_CREATE -> uiText(R.string.label_pending_upload_2)
+                                                syncStatus == SyncStatus.PENDING_UPDATE -> uiText(R.string.label_changes_pending)
+                                                syncStatus == SyncStatus.CONFLICT -> uiText(R.string.label_sync_conflict_2)
+                                                !syncEnabled -> uiText(R.string.label_local_only_2)
+                                                else -> uiText(R.string.label_not_synced)
                                             },
                                             fontSize = EInkTheme.Typography.bodyMedium,
                                             fontWeight = FontWeight.Medium,
@@ -553,7 +554,7 @@ fun EventDetailsDialog(
                                         )
                                         if (lastSyncedAt != null && syncStatus == SyncStatus.SYNCED) {
                                             Text(
-                                                text = "Last synced: ${formatLastSync(lastSyncedAt)}",
+                                                text = uiText(R.string.label_last_synced_2, formatLastSync(lastSyncedAt)),
                                                 fontSize = EInkTheme.Typography.bodySmall,
                                                 color = EInkTheme.Colors.disabled
                                             )
@@ -598,7 +599,7 @@ fun EventDetailsDialog(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.delete_40px),
-                                    contentDescription = "Delete",
+                                    contentDescription = uiText(R.string.label_delete),
                                     modifier = Modifier.size(20.dp),
                                     tint = EInkTheme.Colors.primary
                                 )
@@ -615,7 +616,7 @@ fun EventDetailsDialog(
                                     putExtra(Intent.EXTRA_SUBJECT, event.title)
                                     type = "text/plain"
                                 }
-                                val shareIntent = Intent.createChooser(sendIntent, "Share event")
+                                val shareIntent = Intent.createChooser(sendIntent, uiText(R.string.label_share_event))
                                 context.startActivity(shareIntent)
                             },
                             modifier = Modifier.height(EInkTheme.Global.touchTarget),
@@ -636,7 +637,7 @@ fun EventDetailsDialog(
                                     tint = EInkTheme.Colors.primary
                                 )
                                 Text(
-                                    text = "Share",
+                                    text = uiText(R.string.label_share),
                                     fontSize = EInkTheme.Typography.bodyMedium
                                 )
                             }
@@ -671,7 +672,7 @@ fun EventDetailsDialog(
                                         modifier = Modifier.size(16.dp),
                                         tint = EInkTheme.Colors.background
                                     )
-                                    Text(text = "Edit", fontSize = EInkTheme.Typography.bodyMedium)
+                                    Text(text = uiText(R.string.label_edit), fontSize = EInkTheme.Typography.bodyMedium)
                                 }
                             }
                         }
@@ -693,12 +694,12 @@ fun EventDetailsDialog(
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.lock_40px),
-                                    contentDescription = "Read only",
+                                    contentDescription = uiText(R.string.label_read_only),
                                     modifier = Modifier.size(18.dp),
                                     tint = EInkTheme.Colors.disabled
                                 )
                                 Text(
-                                    text = "This event is from a shared calendar and cannot be edited",
+                                    text = uiText(R.string.dialog_this_event_is_from_a_shared_calendar_and),
                                     fontSize = EInkTheme.Typography.bodySmall,
                                     color = EInkTheme.Colors.disabled
                                 )
@@ -742,12 +743,12 @@ fun EventDetailsDialog(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.warning_40px),
-                            contentDescription = "Warning",
+                            contentDescription = uiText(R.string.label_warning),
                             modifier = Modifier.size(24.dp),
                             tint = EInkTheme.PopupOverlay.titleColor
                         )
                         Text(
-                            text = if (isSyncedEvent) "Delete Synced Event" else "Delete Event",
+                            text = if (isSyncedEvent) uiText(R.string.dialog_delete_synced_event) else uiText(R.string.label_delete_event),
                             fontWeight = FontWeight.Bold,
                             fontSize = EInkTheme.PopupOverlay.titleFontSize,
                             color = EInkTheme.PopupOverlay.titleColor
@@ -756,9 +757,9 @@ fun EventDetailsDialog(
                     Spacer(modifier = Modifier.height(EInkTheme.PopupOverlay.titlePaddingBottom))
                     Text(
                         text = if (isSyncedEvent) {
-                            "Are you sure you want to delete \"${event.title}\"?\n\nThis event will also be deleted from ${com.boox.day.data.model.AccountServiceNames.of(event.providerId, event.accountId)}."
+                            uiText(R.string.dialog_are_you_sure_you_want_to_delete_n, event.title, com.boox.day.data.model.AccountServiceNames.of(event.providerId, event.accountId))
                         } else {
-                            "Are you sure you want to delete \"${event.title}\"? This cannot be undone."
+                            uiText(R.string.dialog_are_you_sure_you_want_to_delete_this_2, event.title)
                         },
                         fontSize = EInkTheme.Typography.bodyLarge,
                         color = EInkTheme.Colors.primary
@@ -775,7 +776,7 @@ fun EventDetailsDialog(
                             border = BorderStroke(EInkTheme.Global.borderWidth, EInkTheme.Colors.primary),
                             shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius)
                         ) {
-                            Text("Cancel", fontSize = EInkTheme.Typography.bodyLarge)
+                            Text(uiText(R.string.label_cancel), fontSize = EInkTheme.Typography.bodyLarge)
                         }
                         Button(
                             onClick = {
@@ -790,7 +791,7 @@ fun EventDetailsDialog(
                             shape = RoundedCornerShape(EInkTheme.ModernDialog.PrimaryButton.cornerRadius),
                             elevation = ButtonDefaults.elevation(0.dp)
                         ) {
-                            Text("Delete", fontSize = EInkTheme.Typography.bodyLarge)
+                            Text(uiText(R.string.label_delete), fontSize = EInkTheme.Typography.bodyLarge)
                         }
                     }
                 }
@@ -831,7 +832,7 @@ private fun MeetingLinkSection(
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.hangout_video_40px),
-                        contentDescription = "Video meeting",
+                        contentDescription = uiText(R.string.label_video_meeting),
                         modifier = Modifier.size(24.dp),
                         tint = EInkTheme.Colors.primary
                     )
@@ -865,7 +866,7 @@ private fun MeetingLinkSection(
                             tint = EInkTheme.Colors.primary
                         )
                         Text(
-                            text = "Copy",
+                            text = uiText(R.string.label_copy),
                             fontSize = EInkTheme.Typography.bodyMedium
                         )
                     }
@@ -902,7 +903,7 @@ private fun MeetingLinkSection(
                     painter = painterResource(
                         id = if (showFullUrl) R.drawable.expand_circle_up_40px else R.drawable.expand_circle_down_40px
                     ),
-                    contentDescription = if (showFullUrl) "Collapse" else "Expand",
+                    contentDescription = if (showFullUrl) uiText(R.string.label_collapse) else uiText(R.string.label_expand),
                     modifier = Modifier.size(18.dp),
                     tint = EInkTheme.Colors.disabled
                 )
@@ -970,8 +971,8 @@ private fun extractMeetingInfo(location: String?, description: String?): Meeting
         Regex("""(https://teams\.microsoft\.com/l/meetup-join/[^\s<>"]+)""", RegexOption.IGNORE_CASE) to "Microsoft Teams",
         Regex("""(https://[a-z0-9-]+\.teams\.microsoft\.com/[^\s<>"]+)""", RegexOption.IGNORE_CASE) to "Microsoft Teams",
         // Zoom
-        Regex("""(https://[a-z0-9-]*\.?zoom\.us/j/[^\s<>"]+)""", RegexOption.IGNORE_CASE) to "Zoom Meeting",
-        Regex("""(https://[a-z0-9-]*\.?zoom\.us/my/[^\s<>"]+)""", RegexOption.IGNORE_CASE) to "Zoom Meeting",
+        Regex("""(https://[a-z0-9-]*\.?zoom\.us/j/[^\s<>"]+)""", RegexOption.IGNORE_CASE) to uiText(R.string.label_zoom_meeting),
+        Regex("""(https://[a-z0-9-]*\.?zoom\.us/my/[^\s<>"]+)""", RegexOption.IGNORE_CASE) to uiText(R.string.label_zoom_meeting),
         // Google Meet
         Regex("""(https://meet\.google\.com/[a-z-]+)""", RegexOption.IGNORE_CASE) to "Google Meet",
         // WebEx
@@ -979,7 +980,7 @@ private fun extractMeetingInfo(location: String?, description: String?): Meeting
         // GoToMeeting
         Regex("""(https://[a-z0-9-]+\.gotomeeting\.com/[^\s<>"]+)""", RegexOption.IGNORE_CASE) to "GoToMeeting",
         // Skype
-        Regex("""(https://join\.skype\.com/[^\s<>"]+)""", RegexOption.IGNORE_CASE) to "Skype Meeting"
+        Regex("""(https://join\.skype\.com/[^\s<>"]+)""", RegexOption.IGNORE_CASE) to uiText(R.string.label_skype_meeting)
     )
 
     for ((pattern, platformName) in patterns) {
@@ -1052,7 +1053,7 @@ private fun isJustUrl(text: String): Boolean {
  */
 private fun copyToClipboard(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clip = ClipData.newPlainText("Meeting Link", text)
+    val clip = ClipData.newPlainText(uiText(R.string.label_meeting_link), text)
     clipboard.setPrimaryClip(clip)
 }
 
@@ -1116,7 +1117,7 @@ private fun DetailRowWithCopy(
         ) {
             Icon(
                 painter = painterResource(R.drawable.content_copy_40px),
-                contentDescription = "Copy",
+                contentDescription = uiText(R.string.label_copy),
                 modifier = Modifier.size(28.dp),
                 tint = EInkTheme.Colors.primary
             )
@@ -1137,7 +1138,7 @@ private fun formatEventForSharing(event: CalendarEvent, cleanDescription: String
     // Date and time
     sb.appendLine("🗓 ${formatDate(event.dayId)}")
     if (event.isAllDay) {
-        sb.appendLine("⏰ All day")
+        sb.appendLine(uiText(R.string.label_all_day_3))
     } else {
         sb.appendLine("⏰ ${formatTimeRange(event.startTime, event.endTime)}")
     }
@@ -1152,7 +1153,7 @@ private fun formatEventForSharing(event: CalendarEvent, cleanDescription: String
     // Description
     if (cleanDescription.isNotBlank()) {
         sb.appendLine()
-        sb.appendLine("📝 Description:")
+        sb.appendLine(uiText(R.string.label_description_2))
         sb.appendLine(cleanDescription)
     }
 
@@ -1160,7 +1161,7 @@ private fun formatEventForSharing(event: CalendarEvent, cleanDescription: String
     event.attendees?.let { attendees ->
         if (attendees.isNotBlank()) {
             sb.appendLine()
-            sb.appendLine("👥 Attendees:")
+            sb.appendLine(uiText(R.string.label_attendees_2))
             attendees.split(",").map { it.trim() }.forEach { attendee ->
                 sb.appendLine("  • $attendee")
             }
@@ -1169,7 +1170,10 @@ private fun formatEventForSharing(event: CalendarEvent, cleanDescription: String
 
     // Calendar source
     sb.appendLine()
-    sb.appendLine("From: ${event.calendarName}")
+    val source = if (event.calendarId == "local" && event.calendarName == "Local Events") {
+        uiText(R.string.dialog_local_events)
+    } else event.calendarName
+    sb.appendLine(uiText(R.string.label_from_4, source))
 
     return sb.toString()
 }
@@ -1185,14 +1189,14 @@ private fun formatLastSync(timestamp: Long): String {
     val diffDays = diffHours / 24
 
     return when {
-        diffMinutes < 1 -> "just now"
-        diffMinutes < 60 -> "${diffMinutes}m ago"
-        diffHours < 24 -> "${diffHours}h ago"
-        diffDays < 7 -> "${diffDays}d ago"
+        diffMinutes < 1 -> uiText(R.string.label_just_now)
+        diffMinutes < 60 -> uiText(R.string.label_m_ago, diffMinutes)
+        diffHours < 24 -> uiText(R.string.label_h_ago, diffHours)
+        diffDays < 7 -> uiText(R.string.label_d_ago, diffDays)
         else -> {
             val instant = Instant.ofEpochMilli(timestamp)
             val date = instant.atZone(ZoneId.systemDefault()).toLocalDate()
-            date.format(DateTimeFormatter.ofPattern("MMM d"))
+            date.format(DisplayDates.dateTime("MMM d"))
         }
     }
 }
@@ -1204,8 +1208,9 @@ private fun formatNoteTime(timestamp: Long): String {
     val instant = Instant.ofEpochMilli(timestamp)
     val time = instant.atZone(ZoneId.systemDefault()).toLocalTime()
     val hour = if (time.hour == 0) 12 else if (time.hour > 12) time.hour - 12 else time.hour
-    val amPm = if (time.hour < 12) "AM" else "PM"
-    return String.format("%d:%02d %s", hour, time.minute, amPm)
+    val amPm = if (time.hour < 12) uiText(R.string.label_am) else uiText(R.string.label_pm)
+    return if (DisplayDates.chinese) String.format("%s%d:%02d", amPm, hour, time.minute)
+    else String.format("%d:%02d %s", hour, time.minute, amPm)
 }
 
 /** The event's notes, each opening its Note place, and the ways to add one */
@@ -1219,7 +1224,7 @@ internal fun EventNotesSection(
 ) {
     Spacer(modifier = Modifier.height(EInkTheme.Global.paddingMedium))
     Text(
-        text = if (linkedBooxNotes.isEmpty()) "Notes" else "Notes (${linkedBooxNotes.size})",
+        text = if (linkedBooxNotes.isEmpty()) uiText(R.string.label_notes_2) else uiText(R.string.label_notes_3, linkedBooxNotes.size),
         fontSize = EInkTheme.Typography.bodyMedium,
         fontWeight = FontWeight.Bold,
         color = EInkTheme.Colors.primary
@@ -1255,7 +1260,7 @@ internal fun EventNotesSection(
                     )
                 }
                 if (onBooxNoteClick != null) {
-                    EinkSecondaryButton(text = "Open", onClick = { onBooxNoteClick(note) })
+                    EinkSecondaryButton(text = uiText(R.string.label_open), onClick = { onBooxNoteClick(note) })
                 }
             }
         }
@@ -1265,10 +1270,10 @@ internal fun EventNotesSection(
                 horizontalArrangement = Arrangement.spacedBy(EInkTheme.Button.spacing)
             ) {
                 if (onLinkANote != null) {
-                    EinkSecondaryButton(text = "Link a Note…", onClick = onLinkANote, modifier = Modifier.weight(1f))
+                    EinkSecondaryButton(text = uiText(R.string.dialog_link_a_note_2), onClick = onLinkANote, modifier = Modifier.weight(1f))
                 }
                 if (onCreateBooxNote != null) {
-                    EinkSecondaryButton(text = "Write a New Note", onClick = onCreateBooxNote, modifier = Modifier.weight(1f))
+                    EinkSecondaryButton(text = uiText(R.string.dialog_write_a_new_note), onClick = onCreateBooxNote, modifier = Modifier.weight(1f))
                 }
             }
         }

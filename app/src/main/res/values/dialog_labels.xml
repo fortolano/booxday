@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dialog_background_mode_cover">Cover</string>
+    <string name="dialog_background_mode_image">Image</string>
+    <string name="dialog_background_mode_native">Native</string>
+    <string name="dialog_backup_frequency_daily">Daily</string>
+    <string name="dialog_backup_frequency_monthly">Monthly</string>
+    <string name="dialog_backup_frequency_weekly">Weekly</string>
+    <string name="dialog_language_arabic">Arabic</string>
+    <string name="dialog_language_cantonese">Cantonese</string>
+    <string name="dialog_language_danish">Danish</string>
+    <string name="dialog_language_dutch">Dutch</string>
+    <string name="dialog_language_english">English</string>
+    <string name="dialog_language_french">French</string>
+    <string name="dialog_language_german">German</string>
+    <string name="dialog_language_greek">Greek</string>
+    <string name="dialog_language_hebrew">Hebrew</string>
+    <string name="dialog_language_hindi">Hindi</string>
+    <string name="dialog_language_indonesian">Indonesian</string>
+    <string name="dialog_language_italian">Italian</string>
+    <string name="dialog_language_japanese">Japanese</string>
+    <string name="dialog_language_korean">Korean</string>
+    <string name="dialog_language_mandarin">Mandarin</string>
+    <string name="dialog_language_norwegian">Norwegian</string>
+    <string name="dialog_language_polish">Polish</string>
+    <string name="dialog_language_portuguese">Portuguese</string>
+    <string name="dialog_language_romanian">Romanian</string>
+    <string name="dialog_language_russian">Russian</string>
+    <string name="dialog_language_spanish">Spanish</string>
+    <string name="dialog_language_swedish">Swedish</string>
+    <string name="dialog_language_tagalog">Tagalog</string>
+    <string name="dialog_language_thai">Thai</string>
+    <string name="dialog_language_turkish">Turkish</string>
+    <string name="dialog_language_ukrainian">Ukrainian</string>
+    <string name="dialog_language_vietnamese">Vietnamese</string>
+    <string name="dialog_frequency_one_hour">1 hour</string>
+    <string name="dialog_frequency_two_hours">2 hours</string>
+    <string name="dialog_frequency_four_hours">4 hours</string>
+    <string name="dialog_frequency_eight_hours">8 hours</string>
+    <string name="dialog_backup_frequency_manual">Manual</string>
+    <string name="dialog_local_events">Local Events</string>
+    <string name="dialog_date_mdy">MM/DD/YYYY</string>
+    <string name="dialog_date_dmy">DD/MM/YYYY</string>
+</resources>

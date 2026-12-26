@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.booxnotes.BooxNoteIndexer
 import com.boox.day.data.db.BooxNoteIndex
 import com.boox.day.data.db.CalendarEvent
@@ -82,7 +84,7 @@ internal fun BooxNoteEventPicker(
     }
 
     PickerSurface(
-        title = "Choose Event",
+        title = uiText(R.string.label_choose_event_2),
         onBack = { if (currentStep == PickerStep.Nearby) onBack() else step = PickerStep.Nearby },
         onClose = onClose,
         onChooseDate = if (currentStep == PickerStep.Calendar) null else ({ step = PickerStep.Calendar }),
@@ -95,7 +97,7 @@ internal fun BooxNoteEventPicker(
             PickerStep.Nearby -> {
                 val events = nearby
                 if (events == null) {
-                    PickerNote("Loading events…")
+                    PickerNote(uiText(R.string.label_loading_events))
                 } else {
                     val sameDay = events
                         .filter { it.dayId == note.originalDate }
@@ -106,13 +108,13 @@ internal fun BooxNoteEventPicker(
                     val around = events
                         .filter { it.dayId != note.originalDate }
                         .sortedWith(compareBy<CalendarEvent> { it.dayId }.thenBy { it.isAllDay }.thenBy { it.startTime })
-                    PickerSection("Same day · ${formatDayShort(note.originalDate)}")
-                    if (sameDay.isEmpty()) PickerNote("No events on this day")
+                    PickerSection(uiText(R.string.label_same_day_2, formatDayShort(note.originalDate)))
+                    if (sameDay.isEmpty()) PickerNote(uiText(R.string.dialog_no_events_on_this_day))
                     sameDay.forEach { event ->
                         PickerEventRow(note, event, showDay = false, linkedEventId, suggestedEventId) { onPick(event) }
                     }
-                    PickerSection("Within ${BooxNoteIndexer.DAY_MODE_SEARCH_DAYS} days")
-                    if (around.isEmpty()) PickerNote("No events in the days around it")
+                    PickerSection(uiText(R.string.label_within_days, BooxNoteIndexer.DAY_MODE_SEARCH_DAYS))
+                    if (around.isEmpty()) PickerNote(uiText(R.string.dialog_no_events_in_the_days_around_it))
                     around.forEach { event ->
                         PickerEventRow(note, event, showDay = true, linkedEventId, suggestedEventId) { onPick(event) }
                     }
@@ -126,11 +128,11 @@ internal fun BooxNoteEventPicker(
             )
 
             is PickerStep.Day -> {
-                PickerSection("Events on ${formatDayShort(currentStep.date)}")
+                PickerSection(uiText(R.string.label_events_on, formatDayShort(currentStep.date)))
                 val events = dayEvents
                 when {
-                    events == null -> PickerNote("Loading events…")
-                    events.isEmpty() -> PickerNote("No events on this day")
+                    events == null -> PickerNote(uiText(R.string.label_loading_events))
+                    events.isEmpty() -> PickerNote(uiText(R.string.dialog_no_events_on_this_day))
                     else -> events
                         .sortedWith(compareBy<CalendarEvent> { it.isAllDay }.thenBy { it.startTime })
                         .forEach { event ->
@@ -160,7 +162,7 @@ internal fun BooxNoteNotePicker(
     val byTime = compareBy<BooxNoteIndex> { it.originalTimestamp }
 
     PickerSurface(
-        title = "Link a Note",
+        title = uiText(R.string.dialog_link_a_note),
         onBack = { if (currentStep == PickerStep.Nearby) onBack() else step = PickerStep.Nearby },
         onClose = onClose,
         onChooseDate = if (currentStep == PickerStep.Calendar) null else ({ step = PickerStep.Calendar }),
@@ -192,13 +194,13 @@ internal fun BooxNoteNotePicker(
                     note.originalDate != event.dayId && day != null && eventDay != null &&
                         abs(java.time.temporal.ChronoUnit.DAYS.between(eventDay, day)) <= searchDays
                 }.sortedWith(byTime)
-                PickerSection("Same day · ${formatDayShort(event.dayId)}")
-                if (sameDay.isEmpty()) PickerNote("No notes on this day")
+                PickerSection(uiText(R.string.label_same_day_2, formatDayShort(event.dayId)))
+                if (sameDay.isEmpty()) PickerNote(uiText(R.string.dialog_no_notes_on_this_day))
                 sameDay.forEach { note ->
                     PickerNoteRow(note, showDay = false, linkedHere = linkedEventOf(note) == event.id) { onPick(note) }
                 }
-                PickerSection("Within ${BooxNoteIndexer.DAY_MODE_SEARCH_DAYS} days")
-                if (around.isEmpty()) PickerNote("No notes in the days around it")
+                PickerSection(uiText(R.string.label_within_days, BooxNoteIndexer.DAY_MODE_SEARCH_DAYS))
+                if (around.isEmpty()) PickerNote(uiText(R.string.dialog_no_notes_in_the_days_around_it))
                 around.forEach { note ->
                     PickerNoteRow(note, showDay = true, linkedHere = linkedEventOf(note) == event.id) { onPick(note) }
                 }
@@ -211,9 +213,9 @@ internal fun BooxNoteNotePicker(
             )
 
             is PickerStep.Day -> {
-                PickerSection("Notes on ${formatDayShort(currentStep.date)}")
+                PickerSection(uiText(R.string.label_notes_on, formatDayShort(currentStep.date)))
                 val dayNotes = notes.filter { it.originalDate == currentStep.date }.sortedWith(byTime)
-                if (dayNotes.isEmpty()) PickerNote("No notes on this day")
+                if (dayNotes.isEmpty()) PickerNote(uiText(R.string.dialog_no_notes_on_this_day))
                 dayNotes.forEach { note ->
                     PickerNoteRow(note, showDay = false, linkedHere = linkedEventOf(note) == event.id) { onPick(note) }
                 }
@@ -244,7 +246,7 @@ private fun PickerSurface(
         header()
         // At the top: under a busy week's events it took a long scroll to reach
         if (onChooseDate != null) {
-            EinkSecondaryButton(text = "Choose a Date…", onClick = onChooseDate, modifier = Modifier.fillMaxWidth())
+            EinkSecondaryButton(text = uiText(R.string.dialog_choose_a_date), onClick = onChooseDate, modifier = Modifier.fillMaxWidth())
         }
         Divider(color = EInkTheme.Colors.primary, thickness = EInkTheme.Global.borderWidth)
         val pickerScroll = rememberScrollState()
@@ -275,7 +277,7 @@ private fun NoteThumbnailRow(note: BooxNoteIndex) {
         NotePageThumbnail(note = note, width = 45.dp, height = 60.dp)
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = note.title.ifBlank { "Untitled note" },
+                text = note.title.ifBlank { uiText(R.string.label_untitled_note_2) },
                 fontSize = EInkTheme.Typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary,
@@ -373,8 +375,8 @@ private fun PickerEventRow(
                 )
                 val detail = listOfNotNull(
                     when {
-                        isLinked -> "Linked now"
-                        isSuggested -> "Suggested"
+                        isLinked -> uiText(R.string.label_linked_now)
+                        isSuggested -> uiText(R.string.label_suggested_3)
                         else -> null
                     },
                     eventRelationToNote(note, event)
@@ -408,7 +410,7 @@ private fun PickerNoteRow(note: BooxNoteIndex, showDay: Boolean, linkedHere: Boo
             NotePageThumbnail(note = note)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = note.title.ifBlank { "Untitled note" },
+                    text = note.title.ifBlank { uiText(R.string.label_untitled_note_2) },
                     fontSize = EInkTheme.Typography.bodyLarge,
                     fontWeight = if (linkedHere) FontWeight.Bold else FontWeight.Normal,
                     color = EInkTheme.Colors.primary,
@@ -417,7 +419,7 @@ private fun PickerNoteRow(note: BooxNoteIndex, showDay: Boolean, linkedHere: Boo
                 )
                 Text(
                     text = listOfNotNull(
-                        if (linkedHere) "Linked now" else null,
+                        if (linkedHere) uiText(R.string.label_linked_now) else null,
                         noteMetaLine(note, withDay = showDay)
                     ).joinToString(" · "),
                     fontSize = EInkTheme.Typography.bodyMedium,

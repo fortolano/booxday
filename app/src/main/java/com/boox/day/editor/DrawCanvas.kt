@@ -1,5 +1,6 @@
 package com.boox.day.editor
 
+
 /**
  * ⚠️ PERFORMANCE-CRITICAL FILE - READ BEFORE MODIFYING ⚠️
  *
@@ -27,6 +28,8 @@ package com.boox.day.editor
  * If unsure: ASK before changing.
  */
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.editor.state.TextBoxState
 
 import android.content.Context
@@ -740,7 +743,7 @@ class DrawCanvas(
 
         suspend fun waitForDrawingWithSnack() {
             if (drawingInProgress.isLocked) {
-                val snack = SnackConf(text = "Waiting for drawing to finish…", duration = 60000)
+                val snack = SnackConf(text = uiText(R.string.writing_waiting_for_drawing_to_finish), duration = 60000)
                 SnackState.globalSnackFlow.emit(snack)
                 waitForDrawing()
                 SnackState.cancelGlobalSnack.emit(snack.id)
@@ -1751,7 +1754,7 @@ class DrawCanvas(
             StartupDiagnostics.reportFatal(
                 StartupStage.CANVAS_INIT,
                 t,
-                "Failed to initialize the drawing surface."
+                uiText(R.string.writing_failed_to_initialize_the_drawing_surface)
             )
             false
         }
@@ -2313,14 +2316,14 @@ class DrawCanvas(
                 com.boox.day.editor.utils.AnimationModeOwners.release(com.boox.day.editor.state.GESTURE_OWNER)
                 SnackState.globalSnackFlow.emit(
                     SnackConf(
-                        text = "No items in the selected area.",
+                        text = uiText(R.string.writing_no_items_in_the_selected_area),
                         duration = SnackConf.DURATION_QUICK,
                     )
                 )
             }
         } else SnackState.globalSnackFlow.emit(
             SnackConf(
-                text = "Page is empty!",
+                text = uiText(R.string.writing_page_is_empty),
                 duration = SnackConf.DURATION_QUICK,
             )
         )
@@ -2420,7 +2423,7 @@ class DrawCanvas(
         val bounds = com.boox.day.io.decodeImageBounds(context, imageUri)
         if (bounds == null) {
             addImageByUri.value = null
-            showHint("There was an error during image processing.", coroutineScope)
+            showHint(uiText(R.string.writing_there_was_an_error_during_image_processing), coroutineScope)
             Log.e("ImageProcessing", "Failed to read image bounds from URI.")
             return
         }
@@ -2452,7 +2455,7 @@ class DrawCanvas(
         )
         addImageByUri.value = null
         if (!drawImage(context, page.windowedCanvas, imageToSave, -page.scroll)) {
-            showHint("There was an error during image processing.", coroutineScope)
+            showHint(uiText(R.string.writing_there_was_an_error_during_image_processing), coroutineScope)
             Log.e("ImageProcessing", "Failed to decode image from URI.")
             return
         }
@@ -2987,7 +2990,7 @@ class DrawCanvas(
                     StartupDiagnostics.reportFatal(
                         StartupStage.CANVAS_SURFACE,
                         t,
-                        "Failed to activate the first drawing surface."
+                        uiText(R.string.writing_failed_to_activate_the_first_drawing_surface)
                     )
                 } else {
                     log.e("updateActiveSurface failed after startup: ${t.message}", t)

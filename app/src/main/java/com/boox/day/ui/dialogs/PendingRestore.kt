@@ -3,6 +3,8 @@ package com.boox.day.ui.dialogs
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.sync.DriveBackupService
 import com.boox.day.sync.ImportService
 import com.boox.day.sync.LocalBackupService
@@ -36,7 +38,7 @@ internal class PendingRestore {
     ): String? {
         val got = download()
         if (got !is DriveBackupService.FileDownloadResult.Success) {
-            return "Download failed: ${(got as DriveBackupService.FileDownloadResult.Error).message}"
+            return uiText(R.string.label_download_failed, (got as DriveBackupService.FileDownloadResult.Error).message)
         }
         var handedOver = false
         try {
@@ -46,7 +48,7 @@ internal class PendingRestore {
                     handedOver = true
                     null
                 }
-                is LocalBackupService.PreviewResult.Error -> "Cannot open backup: ${seen.message}"
+                is LocalBackupService.PreviewResult.Error -> uiText(R.string.dialog_cannot_open_backup, seen.message)
             }
         } finally {
             if (!handedOver) got.file.delete()

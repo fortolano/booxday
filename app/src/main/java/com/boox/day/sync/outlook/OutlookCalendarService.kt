@@ -1,5 +1,7 @@
 package com.boox.day.sync.outlook
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.model.ProviderCalendar
 import com.boox.day.data.model.ProviderEvent
 import com.boox.day.sync.NewEventData
@@ -105,13 +107,13 @@ class OutlookCalendarService(
                 val response = executeRequest(accessToken, nextPageUrl)
                 val jsonResponse = gson.fromJson(response, JsonObject::class.java)
                 val values = jsonResponse?.getAsJsonArray("value")
-                    ?: throw IllegalStateException("Outlook calendar list response missing 'value' array")
+                    ?: throw IllegalStateException(uiText(R.string.message_outlook_calendar_list_response_missing_value_array))
 
                 for (element in values) {
                     val calObj = element.asJsonObject
                     val id = calObj.get("id")?.asString
-                        ?: throw IllegalStateException("Outlook calendar entry missing id")
-                    val name = calObj.get("name")?.asString ?: "Unknown"
+                        ?: throw IllegalStateException(uiText(R.string.message_outlook_calendar_entry_missing_id))
+                    val name = calObj.get("name")?.asString ?: uiText(R.string.label_unknown)
                     val color = calObj.get("hexColor")?.asString
                     val isDefault = calObj.get("isDefaultCalendar")?.asBoolean ?: false
                     val canEdit = calObj.get("canEdit")?.asBoolean ?: true
@@ -234,12 +236,12 @@ class OutlookCalendarService(
             val response = executeRequest(accessToken, nextPageUrl)
             val jsonResponse = gson.fromJson(response, JsonObject::class.java)
             val values = jsonResponse?.getAsJsonArray("value")
-                ?: throw IllegalStateException("Outlook calendarView response missing 'value' array")
+                ?: throw IllegalStateException(uiText(R.string.message_outlook_calendarview_response_missing_value_array))
 
             for (element in values) {
                 val eventObj = element.asJsonObject
                 val event = parseEvent(eventObj, calendarId)
-                    ?: throw IllegalStateException("Malformed Outlook event in calendar $calendarId")
+                    ?: throw IllegalStateException(uiText(R.string.message_malformed_outlook_event_in_calendar, calendarId))
                 events.add(event)
             }
 
@@ -721,7 +723,7 @@ data class CalendarFetchFailure(
     val error: Throwable
 ) {
     val message: String
-        get() = error.message ?: "Unknown error"
+        get() = error.message ?: uiText(R.string.label_unknown_error)
 }
 
 class PartialCalendarFetchException(

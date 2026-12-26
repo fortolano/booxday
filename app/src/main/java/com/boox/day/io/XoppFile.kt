@@ -7,6 +7,8 @@ import android.util.Base64
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.net.toUri
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.BuildConfig
 import com.boox.day.SCREEN_HEIGHT
 import com.boox.day.SCREEN_WIDTH
@@ -57,7 +59,7 @@ class XoppFile(
             context.cacheDir, when (target) {
                 is ExportTarget.Book -> "booxday_xopp_book.xml"
                 is ExportTarget.Page -> "booxday_xopp_page.xml"
-                is ExportTarget.DayPages, is ExportTarget.Days -> throw IOException("XOPP export not supported for day pages")
+                is ExportTarget.DayPages, is ExportTarget.Days -> throw IOException(uiText(R.string.message_xopp_export_not_supported_for_day_pages))
             }
         )
 
@@ -67,7 +69,7 @@ class XoppFile(
             when (target) {
                 is ExportTarget.Book -> {
                     val book = BookRepository(context).getById(target.bookId)
-                        ?: throw IOException("Book not found: ${target.bookId}")
+                        ?: throw IOException(uiText(R.string.message_book_not_found, target.bookId))
                     book.pageIds.forEach { pageId ->
                         writePage(pageId, writer)
                     }
@@ -77,7 +79,7 @@ class XoppFile(
                     writePage(target.pageId, writer)
                 }
 
-                is ExportTarget.DayPages, is ExportTarget.Days -> throw IOException("XOPP export not supported for day pages")
+                is ExportTarget.DayPages, is ExportTarget.Days -> throw IOException(uiText(R.string.message_xopp_export_not_supported_for_day_pages))
             }
             writer.write("</xournal>\n")
         }
@@ -163,7 +165,7 @@ class XoppFile(
                 imgElement.textContent = convertImageToBase64(image.uri, context)
             }
             if (imgElement.textContent.isNotBlank()) layer.appendChild(imgElement)
-            else showHint("Image cannot be loaded.")
+            else showHint(uiText(R.string.message_image_cannot_be_loaded))
         }
 
         val xmlString = convertXmlToString(doc)

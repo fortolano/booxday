@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.painterResource
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.data.PageDataManager
 import com.boox.day.data.db.Task
@@ -242,7 +243,7 @@ private fun TaskTypedTextRow(
                 if (recurringState != null) {
                     Icon(
                         painter = painterResource(R.drawable.refresh_40px),
-                        contentDescription = if (recurringState) "Recurring task" else "Paused recurring task",
+                        contentDescription = if (recurringState) uiText(R.string.label_recurring_task) else uiText(R.string.writing_paused_recurring_task),
                         tint = when {
                             isCompleted -> EInkTheme.TasksTab.completedTypedTextColor
                             recurringState -> EInkTheme.TasksTab.typedTextColor

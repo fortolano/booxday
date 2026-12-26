@@ -8,6 +8,8 @@ import android.graphics.Typeface
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.A4_WIDTH
 import kotlin.math.ceil
 
@@ -65,8 +67,8 @@ internal class DayInfoBlock(
     private val tasks: List<TextRow>,
     override val startsSheet: Boolean = false
 ) : SheetBlock {
-    private val left = PdfText.column("Events", events)
-    private val right = PdfText.column("Tasks", tasks)
+    private val left = PdfText.column(uiText(R.string.label_events_2), events)
+    private val right = PdfText.column(uiText(R.string.label_tasks_2), tasks)
 
     override val height: Int = ceil(maxOf(left.height, right.height) + PdfText.BLOCK_PADDING).toInt()
     override val keepWithNext: Boolean get() = true

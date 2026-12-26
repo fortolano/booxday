@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.BooxNoteRepository
@@ -88,19 +90,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Calendar
 import java.util.Locale
 
 private val SHORT_MONTH_NAMES = listOf(
-    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+    uiText(R.string.label_jan_2), uiText(R.string.label_feb_2), uiText(R.string.label_mar_2), uiText(R.string.label_apr_2), uiText(R.string.label_may), uiText(R.string.label_jun_2),
+    uiText(R.string.label_jul_2), uiText(R.string.label_aug_2), uiText(R.string.label_sep_2), uiText(R.string.label_oct_2), uiText(R.string.label_nov_2), uiText(R.string.label_dec_2)
 )
 
 private val FULL_MONTH_NAMES = listOf(
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December"
+    uiText(R.string.label_january), uiText(R.string.label_february), uiText(R.string.label_march), uiText(R.string.label_april), uiText(R.string.label_may), uiText(R.string.label_june),
+    uiText(R.string.label_july), uiText(R.string.label_august), uiText(R.string.label_september), uiText(R.string.label_october), uiText(R.string.label_november), uiText(R.string.label_december)
 )
 
 /**
@@ -177,10 +178,10 @@ internal fun PalmaPlannerSection(
     }
 
     val syncLabel = when {
-        isSyncing -> "Syncing..."
-        hasSyncError -> "Sync failed (retry)"
-        pendingSyncCount > 0 -> "Sync now ($pendingSyncCount pending)"
-        else -> "Sync now"
+        isSyncing -> uiText(R.string.label_syncing)
+        hasSyncError -> uiText(R.string.planner_sync_failed_retry)
+        pendingSyncCount > 0 -> uiText(R.string.planner_sync_now_pending, pendingSyncCount)
+        else -> uiText(R.string.label_sync_now)
     }
 
     Column(
@@ -314,7 +315,7 @@ internal fun PalmaTopBar(
     settingsPopup: @Composable () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val monthLabel = "${SHORT_MONTH_NAMES.getOrElse(month) { "" }} $year"
+    val monthLabel = uiText(R.string.label_month_year, SHORT_MONTH_NAMES.getOrElse(month) { "" }, year)
 
     Row(
         modifier = modifier
@@ -333,7 +334,7 @@ internal fun PalmaTopBar(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                contentDescription = "Previous month",
+                contentDescription = uiText(R.string.label_previous_month),
                 tint = EInkTheme.Colors.primary,
                 modifier = Modifier.size(30.dp)
             )
@@ -366,7 +367,7 @@ internal fun PalmaTopBar(
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Next month",
+                contentDescription = uiText(R.string.label_next_month),
                 tint = EInkTheme.Colors.primary,
                 modifier = Modifier.size(30.dp)
             )
@@ -382,7 +383,7 @@ internal fun PalmaTopBar(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Week",
+                text = uiText(R.string.label_week),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary,
@@ -404,7 +405,7 @@ internal fun PalmaTopBar(
         ) {
             Icon(
                 painter = painterResource(R.drawable.calendar_today_thin),
-                contentDescription = "Go to today",
+                contentDescription = uiText(R.string.planner_go_to_today),
                 tint = EInkTheme.Colors.primary,
                 modifier = Modifier.size(29.dp)
             )
@@ -428,7 +429,7 @@ internal fun PalmaTopBar(
         ) {
             Icon(
                 imageVector = Icons.Filled.Add,
-                contentDescription = "Add event",
+                contentDescription = uiText(R.string.label_add_event_2),
                 tint = EInkTheme.Colors.primary,
                 modifier = Modifier.size(30.dp)
             )
@@ -446,7 +447,7 @@ internal fun PalmaTopBar(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Settings,
-                    contentDescription = "Settings",
+                    contentDescription = uiText(R.string.label_settings),
                     tint = EInkTheme.Colors.primary,
                     modifier = Modifier.size(28.dp)
                 )
@@ -582,7 +583,7 @@ internal fun PalmaTwoWeekStrip(
         ) {
             row1Dates.forEachIndexed { colIndex, date ->
                 val isSelectedCol = colIndex == selectedColIndex
-                val dowLabel = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(3)
+                val dowLabel = date.dayOfWeek.getDisplayName(TextStyle.SHORT, DisplayDates.locale(Locale.getDefault())).take(3)
                 Text(
                     text = dowLabel,
                     fontSize = 12.sp,
@@ -640,13 +641,13 @@ internal fun PalmaTwoWeekStrip(
             ) {
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Expand to full month",
+                    contentDescription = uiText(R.string.planner_expand_to_full_month),
                     tint = EInkTheme.Colors.primary,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(3.dp))
                 Text(
-                    text = "Month",
+                    text = uiText(R.string.label_month),
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary,
@@ -721,7 +722,7 @@ private fun PalmaTwoWeekDayRow(
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.boox_b_letter_tiny),
-                            contentDescription = "Has BOOX Notes",
+                            contentDescription = uiText(R.string.planner_has_boox_notes_2),
                             tint = if (isSelected) EInkTheme.Colors.primary else EInkTheme.Colors.white,
                             modifier = Modifier.size(EInkTheme.CalendarGrid.booxNoteIconSize)
                         )
@@ -828,12 +829,12 @@ internal fun PalmaSlimAgendaSummaryBar(
     val countSummary = remember(events.size, dueTasksData.totalCount) {
         when {
             events.isNotEmpty() && dueTasksData.totalCount > 0 ->
-                "${events.size} ev · ${dueTasksData.totalCount} due"
+                uiText(R.string.label_ev_due, events.size, dueTasksData.totalCount)
             events.isNotEmpty() ->
-                if (events.size == 1) "1 event" else "${events.size} events"
+                if (events.size == 1) uiText(R.string.label_1_event) else uiText(R.string.label_events_3, events.size)
             dueTasksData.totalCount > 0 ->
-                "${dueTasksData.totalCount} due"
-            else -> "Agenda"
+                uiText(R.string.label_due_6, dueTasksData.totalCount)
+            else -> uiText(R.string.label_agenda)
         }
     }
 
@@ -852,7 +853,7 @@ internal fun PalmaSlimAgendaSummaryBar(
         ) {
             if (featuredEvent != null) {
                 val timeLabel = if (featuredEvent.isAllDay) {
-                    "All day"
+                    uiText(R.string.label_all_day)
                 } else {
                     DateTimeFormatUtils.formatTimeFromMillis(featuredEvent.startTime)
                 }
@@ -889,7 +890,7 @@ internal fun PalmaSlimAgendaSummaryBar(
                 if (firstDue != null) {
                     val isOverdue = firstDue in dueTasksData.overdueTasks
                     Text(
-                        text = if (isOverdue) "Overdue" else "Due",
+                        text = if (isOverdue) uiText(R.string.label_overdue_2) else uiText(R.string.label_due_3),
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (isOverdue) EInkTheme.Colors.white else EInkTheme.Colors.primary,
@@ -905,7 +906,7 @@ internal fun PalmaSlimAgendaSummaryBar(
                     Text(
                         text = firstDue.typedText?.ifBlank { null }
                             ?: firstDue.recognizedText?.ifBlank { null }
-                            ?: "Task on row ${firstDue.rowIndex + 1}",
+                            ?: uiText(R.string.planner_task_on_row, firstDue.rowIndex + 1),
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = EInkTheme.Colors.primary,
@@ -916,9 +917,9 @@ internal fun PalmaSlimAgendaSummaryBar(
                 } else {
                     Text(
                         text = when {
-                            isSyncing -> "Syncing calendar..."
-                            isToday -> "No events today"
-                            else -> "No events"
+                            isSyncing -> uiText(R.string.label_syncing_calendar_2)
+                            isToday -> uiText(R.string.planner_no_events_today_2)
+                            else -> uiText(R.string.label_no_events_2)
                         },
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Medium,
@@ -950,7 +951,7 @@ internal fun PalmaSlimAgendaSummaryBar(
             Spacer(modifier = Modifier.width(2.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Open full agenda",
+                contentDescription = uiText(R.string.planner_open_full_agenda),
                 tint = EInkTheme.Colors.primary,
                 modifier = Modifier.size(22.dp)
             )
@@ -1065,7 +1066,7 @@ internal fun PalmaMonthAgendaOverlay(
                 )
             ) {
                 EventNotesPopup(
-                    eventTitle = dayPanel.notesPopupEventTitle ?: "Notes",
+                    eventTitle = dayPanel.notesPopupEventTitle ?: uiText(R.string.label_notes_2),
                     notes = dayPanel.notesPopupNotes,
                     onNoteClick = { note ->
                         com.boox.day.ui.dialogs.BooxNotesPlaces.openNote(note.uniqueId)
@@ -1118,7 +1119,7 @@ internal fun PalmaMonthAgendaContent(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val monthTitle = "${FULL_MONTH_NAMES.getOrElse(month) { "" }} $year"
+    val monthTitle = uiText(R.string.label_month_year, FULL_MONTH_NAMES.getOrElse(month) { "" }, year)
     val todayDayOfMonth = remember(today) {
         runCatching { LocalDate.parse(today).dayOfMonth }
             .getOrElse { Calendar.getInstance().get(Calendar.DAY_OF_MONTH) }
@@ -1126,8 +1127,8 @@ internal fun PalmaMonthAgendaContent(
     val formattedSelectedDay = remember(selectedDate) {
         runCatching {
             val d = LocalDate.parse(selectedDate)
-            val wd = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
-            "$wd, ${d.format(DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()))}"
+            val wd = d.dayOfWeek.getDisplayName(TextStyle.SHORT, DisplayDates.locale(Locale.getDefault()))
+            uiText(R.string.label_weekday_date, wd, d.format(DisplayDates.dateTime("MMM d", Locale.getDefault())))
         }.getOrDefault(selectedDate)
     }
 
@@ -1156,7 +1157,7 @@ internal fun PalmaMonthAgendaContent(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                        contentDescription = "Previous month",
+                        contentDescription = uiText(R.string.label_previous_month),
                         tint = EInkTheme.Colors.primary,
                         modifier = Modifier.size(30.dp)
                     )
@@ -1178,7 +1179,7 @@ internal fun PalmaMonthAgendaContent(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Next month",
+                        contentDescription = uiText(R.string.label_next_month),
                         tint = EInkTheme.Colors.primary,
                         modifier = Modifier.size(30.dp)
                     )
@@ -1192,7 +1193,7 @@ internal fun PalmaMonthAgendaContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Week",
+                    text = uiText(R.string.label_week),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary,
@@ -1213,7 +1214,7 @@ internal fun PalmaMonthAgendaContent(
             ) {
                 Icon(
                     painter = painterResource(R.drawable.calendar_today_thin),
-                    contentDescription = "Go to today",
+                    contentDescription = uiText(R.string.planner_go_to_today),
                     tint = EInkTheme.Colors.primary,
                     modifier = Modifier.size(29.dp)
                 )
@@ -1236,7 +1237,7 @@ internal fun PalmaMonthAgendaContent(
             ) {
                 Icon(
                     imageVector = Icons.Filled.Add,
-                    contentDescription = "Add event",
+                    contentDescription = uiText(R.string.label_add_event_2),
                     tint = EInkTheme.Colors.primary,
                     modifier = Modifier.size(30.dp)
                 )
@@ -1252,7 +1253,7 @@ internal fun PalmaMonthAgendaContent(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Close month view",
+                    contentDescription = uiText(R.string.planner_close_month_view),
                     tint = EInkTheme.Colors.primary,
                     modifier = Modifier.size(30.dp)
                 )
@@ -1339,7 +1340,7 @@ internal fun PalmaMonthAgendaContent(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "No events on $formattedSelectedDay",
+                                text = uiText(R.string.planner_no_events_on, formattedSelectedDay),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = EInkTheme.Colors.darkGray,
@@ -1396,7 +1397,7 @@ internal fun PalmaMonthAgendaContent(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "No tasks due",
+                                    text = uiText(R.string.planner_no_tasks_due),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = EInkTheme.Colors.darkGray
@@ -1413,7 +1414,7 @@ internal fun PalmaMonthAgendaContent(
                             if (dueTasksData.dueTodayTasks.isNotEmpty()) {
                                 item(key = "palma-header-due-today") {
                                     DueTaskSectionHeader(
-                                        title = "Due Today",
+                                        title = uiText(R.string.label_due_today),
                                         count = dueTasksData.dueTodayTasks.size
                                     )
                                 }
@@ -1431,7 +1432,7 @@ internal fun PalmaMonthAgendaContent(
                                 }
                                 item(key = "palma-header-overdue") {
                                     DueTaskSectionHeader(
-                                        title = "Overdue",
+                                        title = uiText(R.string.label_overdue_2),
                                         count = dueTasksData.overdueTasks.size
                                     )
                                 }
@@ -1470,7 +1471,7 @@ internal fun PalmaMonthAgendaContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Write Memos",
+                    text = uiText(R.string.label_write_memos),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary,
@@ -1487,7 +1488,7 @@ internal fun PalmaMonthAgendaContent(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Write Tasks",
+                    text = uiText(R.string.label_write_tasks),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.white,

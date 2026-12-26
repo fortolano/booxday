@@ -36,6 +36,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.ai.ConvertedTask
 import com.boox.day.data.datastore.GlobalAppSettings
 import com.boox.day.data.db.TaskDueDates
@@ -50,7 +53,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -132,7 +134,7 @@ private fun ActionItemsPopup(request: ActionItemsUi.Request, onDismiss: () -> Un
                 mark(item, ActionItemsMemory.ADDED)
                 ActionItemsUi.onTasksAdded()
             } else {
-                SnackState.globalSnackFlow.tryEmit(SnackConf(text = "Couldn't add it to Tasks", duration = SnackConf.DURATION_STANDARD))
+                SnackState.globalSnackFlow.tryEmit(SnackConf(text = uiText(R.string.writing_couldn_t_add_it_to_tasks), duration = SnackConf.DURATION_STANDARD))
             }
         }
     }
@@ -158,9 +160,9 @@ private fun ActionItemsPopup(request: ActionItemsUi.Request, onDismiss: () -> Un
                     .noRippleClickable { }  // taps inside don't dismiss
                     .padding(EInkTheme.ModernDialog.padding)
             ) {
-                Text("Action items", fontSize = EInkTheme.ModernDialog.titleFontSize, fontWeight = FontWeight.Bold, color = EInkTheme.ModernDialog.titleColor)
+                Text(uiText(R.string.label_action_items), fontSize = EInkTheme.ModernDialog.titleFontSize, fontWeight = FontWeight.Bold, color = EInkTheme.ModernDialog.titleColor)
                 Text(
-                    text = request.title ?: "From your memos · ${dayLabel(request.date)}",
+                    text = request.title ?: uiText(R.string.writing_from_your_memos, dayLabel(request.date)),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.gray
                 )
@@ -173,14 +175,14 @@ private fun ActionItemsPopup(request: ActionItemsUi.Request, onDismiss: () -> Un
                     val read = result
                     val shown = read?.items?.filter { hidden[it.key] != true }.orEmpty()
                     when {
-                        read == null -> Message("Reading your handwriting…", italic = true)
+                        read == null -> Message(uiText(R.string.writing_reading_your_handwriting), italic = true)
                         shown.isEmpty() -> {
                             Message(
                                 when {
-                                    read.handwritingUnavailable -> "Handwriting recognition is still downloading on this tablet (it needs Wi-Fi). Try again in a few minutes."
-                                    read.pagesRead == 0 -> "No memos on this day yet."
-                                    alreadyHandled > 0 -> "Nothing new on this day's memos."
-                                    else -> "No action items found. Lines that start with a doing word (“call Mike”), an empty box or “TODO:” show up here."
+                                    read.handwritingUnavailable -> uiText(R.string.writing_handwriting_recognition_is_still_downloading_on_this_tablet)
+                                    read.pagesRead == 0 -> uiText(R.string.writing_no_memos_on_this_day_yet)
+                                    alreadyHandled > 0 -> uiText(R.string.writing_nothing_new_on_this_day_s_memos)
+                                    else -> uiText(R.string.writing_no_action_items_found_lines_that_start_with)
                                 }
                             )
                         }
@@ -196,13 +198,13 @@ private fun ActionItemsPopup(request: ActionItemsUi.Request, onDismiss: () -> Un
                         }
                     }
                     if (read != null && alreadyHandled > 0) {
-                        Message("$alreadyHandled already added or hidden.")
+                        Message(uiText(R.string.writing_already_added_or_hidden, alreadyHandled))
                     }
                 }
                 Spacer(Modifier.height(12.dp))
                 Divider(color = EInkTheme.Colors.borderStrong, thickness = 0.5.dp)
                 Spacer(Modifier.height(12.dp))
-                EinkSecondaryButton(text = "Close", onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+                EinkSecondaryButton(text = uiText(R.string.label_close), onClick = onDismiss, modifier = Modifier.fillMaxWidth())
             }
         }
     }
@@ -219,8 +221,8 @@ private fun ItemRow(
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Text(item.text, fontSize = EInkTheme.Typography.bodyLarge, color = EInkTheme.Colors.primary)
         val details = listOfNotNull(
-            "Page ${item.pageNumber}".takeIf { showPage },
-            item.dueDay?.let { "Due ${dayLabel(it)}" }
+            uiText(R.string.label_page, item.pageNumber).takeIf { showPage },
+            item.dueDay?.let { uiText(R.string.label_due, dayLabel(it)) }
         )
         if (details.isNotEmpty()) {
             Text(details.joinToString(" · "), fontSize = EInkTheme.Typography.bodySmall, color = EInkTheme.Colors.darkGray)
@@ -228,15 +230,15 @@ private fun ItemRow(
         Spacer(Modifier.height(6.dp))
         if (state != null) {
             Text(
-                text = "Added to Tasks",
+                text = uiText(R.string.writing_added_to_tasks),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontStyle = FontStyle.Italic,
                 color = EInkTheme.Colors.darkGray
             )
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                EinkSecondaryButton(text = "Hide", onClick = onHide, modifier = Modifier.weight(0.8f))
-                EinkSecondaryButton(text = "Add to Tasks", onClick = onAddToTasks, modifier = Modifier.weight(1.2f))
+                EinkSecondaryButton(text = uiText(R.string.label_hide), onClick = onHide, modifier = Modifier.weight(0.8f))
+                EinkSecondaryButton(text = uiText(R.string.writing_add_to_tasks), onClick = onAddToTasks, modifier = Modifier.weight(1.2f))
             }
         }
     }
@@ -262,4 +264,4 @@ private fun taskTitle(text: String): String {
 }
 
 private fun dayLabel(date: String): String =
-    runCatching { LocalDate.parse(date).format(DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())) }.getOrDefault(date)
+    runCatching { LocalDate.parse(date).format(DisplayDates.dateTime("EEE, MMM d", Locale.getDefault())) }.getOrDefault(date)

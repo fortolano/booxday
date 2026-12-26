@@ -15,6 +15,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.actionitems.ActionItemsUi
 import com.boox.day.ai.MeetingRecap
 import com.boox.day.ai.MeetingRecapResult
@@ -39,7 +42,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Meeting Recap (Nov 2026): opened from the Meeting notes card. */
@@ -72,10 +74,10 @@ private sealed interface RecapScreen {
     data object AskUpdate : RecapScreen
 }
 
-private const val AI_OFF = "Recap needs your AI, and AI is off in Settings. Your notes are safe, and Action Items and Export work without it."
-private const val OFFLINE = "Recap needs a connection. Your notes are safe, and Action Items and Export work without it."
-private const val NO_NOTES = "There's nothing in these notes to read yet."
-private const val UPDATE_ASK = "Update Recap writes a new recap. If you saved this one and changed it by hand, your changes will be replaced."
+private val AI_OFF: String get() = uiText(R.string.writing_recap_needs_your_ai_and_ai_is_off)
+private val OFFLINE: String get() = uiText(R.string.writing_recap_needs_a_connection_your_notes_are_safe)
+private val NO_NOTES: String get() = uiText(R.string.writing_there_s_nothing_in_these_notes_to_read)
+private val UPDATE_ASK: String get() = uiText(R.string.writing_update_recap_writes_a_new_recap_if_you)
 
 /** Rows of the sheet that fit on a page, in rough units of one text line. */
 internal fun recapPages(recap: MeetingRecap, capacity: Int): List<RecapPageUi> {
@@ -114,11 +116,11 @@ internal fun recapPages(recap: MeetingRecap, capacity: Int): List<RecapPageUi> {
 }
 
 private fun shortDay(day: String): String =
-    runCatching { DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()).format(LocalDate.parse(day)) }.getOrDefault(day)
+    runCatching { DisplayDates.dateTime("EEE, MMM d", Locale.getDefault()).format(LocalDate.parse(day)) }.getOrDefault(day)
 
 internal fun meetingLine(event: CalendarEvent): String {
-    val day = runCatching { DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()).format(LocalDate.parse(event.dayId)) }.getOrDefault(event.dayId)
-    val time = if (event.isAllDay) "All day" else DateTimeFormatUtils.formatTimeRange(event.startTime, event.endTime)
+    val day = runCatching { DisplayDates.dateTime("EEE, MMM d", Locale.getDefault()).format(LocalDate.parse(event.dayId)) }.getOrDefault(event.dayId)
+    val time = if (event.isAllDay) uiText(R.string.label_all_day) else DateTimeFormatUtils.formatTimeRange(event.startTime, event.endTime)
     return listOfNotNull(day, time, event.location?.takeIf { it.isNotBlank() }).joinToString(" · ")
 }
 
@@ -205,8 +207,8 @@ private fun RecapFlow(event: CalendarEvent) {
         when (val now = screen) {
             RecapScreen.Loading -> Unit
             is RecapScreen.Reading -> MeetingReadingCard(
-                "Recap · $title",
-                "Your AI is reading ${now.pages} ${if (now.pages == 1) "page" else "pages"} of notes…",
+                uiText(R.string.label_recap_2, title),
+                uiText(R.string.writing_your_ai_is_reading_of_notes, now.pages, if (now.pages == 1) "page" else "pages"),
                 width,
                 onCancel = MeetingRecapUi::close
             )
@@ -222,14 +224,14 @@ private fun RecapFlow(event: CalendarEvent) {
                 onActionItems = {
                     scope.launch {
                         MeetingPages.of(context, event.id)?.let { pages ->
-                            ActionItemsUi.open(pages.date, pages.notes, title = "From your notes · $title")
+                            ActionItemsUi.open(pages.date, pages.notes, title = uiText(R.string.writing_from_your_notes, title))
                         }
                         MeetingRecapUi.close()
                     }
                 }
             )
             RecapScreen.AskUpdate -> MeetingAskCard(
-                "Update Recap?", UPDATE_ASK, width,
+                uiText(R.string.label_update_recap), UPDATE_ASK, width,
                 onCancel = { attempt++ },
                 onUpdate = {
                     force = true
@@ -245,11 +247,11 @@ private fun RecapFlow(event: CalendarEvent) {
                 val skippedCount = now.recap.skippedPages ?: skipped
                 val line = when {
                     readCount != null && skippedCount > 0 ->
-                        "$baseMeeting · from first $readCount of ${readCount + skippedCount} pages"
+                        uiText(R.string.writing_from_first_of_pages, baseMeeting, readCount, readCount + skippedCount)
                     readCount != null ->
-                        "$baseMeeting · from $readCount ${if (readCount == 1) "page" else "pages"}"
+                        uiText(R.string.label_from_3, baseMeeting, readCount, if (readCount == 1) "page" else "pages")
                     else ->
-                        "$baseMeeting · $noteCount ${if (noteCount == 1) "page" else "pages"} of notes"
+                        uiText(R.string.label_of_notes, baseMeeting, noteCount, if (noteCount == 1) "page" else "pages")
                 }
                 MeetingRecapCard(
                     title = title,
@@ -279,7 +281,7 @@ private fun RecapFlow(event: CalendarEvent) {
                             MeetingPages.of(context, event.id)?.let { MeetingRecapSaver.save(context, event.id, title, it, now.recap) }
                             saved = true
                             com.boox.day.ui.MainScreenRequests.request(com.boox.day.ui.MainScreenRequest.ReloadMemoPages)
-                            SnackState.globalSnackFlow.tryEmit(SnackConf(text = "Saved after your notes", duration = SnackConf.DURATION_STANDARD))
+                            SnackState.globalSnackFlow.tryEmit(SnackConf(text = uiText(R.string.writing_saved_after_your_notes), duration = SnackConf.DURATION_STANDARD))
                         }
                     }
                 )
@@ -293,7 +295,7 @@ internal suspend fun exportNow(context: android.content.Context, meeting: Meetin
     val saved = runCatching { MeetingExport.save(context, meeting) }
     SnackState.globalSnackFlow.tryEmit(
         SnackConf(
-            text = if (saved.isSuccess) "Saved to Documents/BooxDay/Meetings" else "Couldn't save the PDF",
+            text = if (saved.isSuccess) uiText(R.string.writing_saved_to_documents_booxday_meetings) else uiText(R.string.writing_couldn_t_save_the_pdf),
             duration = SnackConf.DURATION_STANDARD
         )
     )

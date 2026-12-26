@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.BooxNoteIndex
 import com.boox.day.data.db.UnifiedOcrRepository
 import com.boox.day.ocr.model.Domain
@@ -172,10 +174,10 @@ internal fun BooxNoteCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        NoteThumbnailSheet(thumbnail, "First page of ${note.title}")
+        NoteThumbnailSheet(thumbnail, uiText(R.string.dialog_first_page_of, note.title))
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
-                text = note.title.ifBlank { "Untitled note" },
+                text = note.title.ifBlank { uiText(R.string.label_untitled_note_2) },
                 fontSize = theme.rowTitleFontSize,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary,
@@ -190,13 +192,13 @@ internal fun BooxNoteCard(
                 overflow = TextOverflow.Ellipsis
             )
             when {
-                state.isLinked -> CardStateLine(Icons.Default.Link, EInkTheme.Colors.primary, state.linkedLine ?: "Linked event", bold = false)
-                state.suggestedLine != null -> CardStateLine(Icons.Default.Star, ScreenColour.starTint, "Suggested: ${state.suggestedLine}", bold = true)
-                else -> Text(text = "Not linked", fontSize = theme.rowMetaFontSize, color = theme.rowMetaColor, maxLines = 1)
+                state.isLinked -> CardStateLine(Icons.Default.Link, EInkTheme.Colors.primary, state.linkedLine ?: uiText(R.string.label_linked_event), bold = false)
+                state.suggestedLine != null -> CardStateLine(Icons.Default.Star, ScreenColour.starTint, uiText(R.string.label_suggested_2, state.suggestedLine), bold = true)
+                else -> Text(text = uiText(R.string.label_not_linked), fontSize = theme.rowMetaFontSize, color = theme.rowMetaColor, maxLines = 1)
             }
         }
         if (onLink != null) {
-            ActionButton(text = "Link", onClick = onLink, modifier = Modifier.width(72.dp))
+            ActionButton(text = uiText(R.string.label_link_2), onClick = onLink, modifier = Modifier.width(72.dp))
         }
     }
 }
@@ -231,7 +233,7 @@ private fun EmptyNotesRow(count: Int, showing: Boolean, onChange: (Boolean) -> U
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = if (showing) "Hide ${plural(count, "empty note")}" else plural(count, "empty note"),
+            text = if (showing) uiText(R.string.label_hide_2, plural(count, uiText(R.string.label_empty_note))) else plural(count, uiText(R.string.label_empty_note)),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.darkGray,
             modifier = Modifier.weight(1f)
@@ -279,7 +281,7 @@ internal fun NotesCaptionRow(caption: String, reviewCount: Int, shortLabel: Bool
             ) {
                 Icon(Icons.Default.Star, contentDescription = null, tint = ScreenColour.starTint, modifier = Modifier.size(18.dp))
                 Text(
-                    text = if (shortLabel) "Review $reviewCount" else "Review ${plural(reviewCount, "Suggestion")}",
+                    text = if (shortLabel) uiText(R.string.label_review_2, reviewCount) else uiText(R.string.label_review_3, plural(reviewCount, uiText(R.string.label_suggestion))),
                     fontSize = EInkTheme.Button.fontSize,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary,
@@ -398,7 +400,7 @@ private fun NotesPager(pages: List<List<NoteListEntry>>, current: Int, onPageCha
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        PagerArrow(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Previous notes", current > 0) { onPageChange(current - 1) }
+        PagerArrow(Icons.AutoMirrored.Filled.KeyboardArrowLeft, uiText(R.string.label_previous_notes), current > 0) { onPageChange(current - 1) }
         Box {
             Row(
                 modifier = Modifier
@@ -408,12 +410,12 @@ private fun NotesPager(pages: List<List<NoteListEntry>>, current: Int, onPageCha
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (first == last) "$first of $total" else "$first–$last of $total",
+                    text = if (first == last) uiText(R.string.label_of_6, first, total) else uiText(R.string.label_of_7, first, last, total),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     color = EInkTheme.Colors.primary,
                     maxLines = 1
                 )
-                if (months.size > 1) Icon(Icons.Default.ArrowDropDown, contentDescription = "Jump to a month", tint = EInkTheme.Colors.primary)
+                if (months.size > 1) Icon(Icons.Default.ArrowDropDown, contentDescription = uiText(R.string.dialog_jump_to_a_month), tint = EInkTheme.Colors.primary)
             }
             if (open) {
                 Popup(
@@ -442,7 +444,7 @@ private fun NotesPager(pages: List<List<NoteListEntry>>, current: Int, onPageCha
                 }
             }
         }
-        PagerArrow(Icons.AutoMirrored.Filled.KeyboardArrowRight, "More notes", current < pages.lastIndex) { onPageChange(current + 1) }
+        PagerArrow(Icons.AutoMirrored.Filled.KeyboardArrowRight, uiText(R.string.label_more_notes), current < pages.lastIndex) { onPageChange(current + 1) }
     }
 }
 
@@ -530,7 +532,7 @@ internal fun NotesSearchField(
             ) {
                 Icon(
                     imageVector = Icons.Default.Close,
-                    contentDescription = "Clear search",
+                    contentDescription = uiText(R.string.label_clear_search),
                     tint = EInkTheme.Colors.primary,
                     modifier = Modifier.size(EInkTheme.Global.iconSizeSmall)
                 )
@@ -697,24 +699,24 @@ internal fun BooxNotesFilterScreen(
         verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingSmall)
     ) {
         Text(
-            text = "Filter Notes",
+            text = uiText(R.string.label_filter_notes),
             fontSize = EInkTheme.BooxNotes.titleFontSize,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
         )
         Text(
-            text = "Choose which notes All notes shows. Each choice narrows the list further.",
+            text = uiText(R.string.dialog_choose_which_notes_all_notes_shows_each_choice),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
         )
-        FilterHeading("Show")
-        FilterCheck("Has a suggestion", draft.hasSuggestion) { draft = draft.copy(hasSuggestion = it) }
-        FilterCheck("Empty notes", draft.emptyNotes) { draft = draft.copy(emptyNotes = it) }
+        FilterHeading(uiText(R.string.label_show))
+        FilterCheck(uiText(R.string.dialog_has_a_suggestion), draft.hasSuggestion) { draft = draft.copy(hasSuggestion = it) }
+        FilterCheck(uiText(R.string.label_empty_notes), draft.emptyNotes) { draft = draft.copy(emptyNotes = it) }
         if (semantics != null && semantics.domainCounts.isNotEmpty()) {
-            FilterHeading("Topic")
+            FilterHeading(uiText(R.string.label_topic))
             FilterMenu(
-                label = draft.domain?.let { formatDomainLabel(it) } ?: "All topics",
-                allLabel = "All topics",
+                label = draft.domain?.let { formatDomainLabel(it) } ?: uiText(R.string.label_all_topics),
+                allLabel = uiText(R.string.label_all_topics),
                 options = semantics.domainCounts.entries
                     .sortedByDescending { it.value }
                     .map { (domain, count) -> domain to "${formatDomainLabel(domain)} ($count)" },
@@ -724,10 +726,10 @@ internal fun BooxNotesFilterScreen(
             )
         }
         if (semantics != null && semantics.intentCounts.isNotEmpty()) {
-            FilterHeading("Kind of note")
+            FilterHeading(uiText(R.string.dialog_kind_of_note))
             FilterMenu(
-                label = draft.intent?.let { formatIntentLabel(it) } ?: "All kinds",
-                allLabel = "All kinds",
+                label = draft.intent?.let { formatIntentLabel(it) } ?: uiText(R.string.label_all_kinds),
+                allLabel = uiText(R.string.label_all_kinds),
                 options = semantics.intentCounts.entries
                     .sortedByDescending { it.value }
                     .map { (intent, count) -> intent to "${formatIntentLabel(intent)} ($count)" },
@@ -738,7 +740,7 @@ internal fun BooxNotesFilterScreen(
         }
         if (semantics == null || (semantics.domainCounts.isEmpty() && semantics.intentCounts.isEmpty())) {
             Text(
-                text = "Topic and kind of note appear here once your handwriting is read (Settings → BOOX Notes & Search → Handwriting Search).",
+                text = uiText(R.string.dialog_topic_and_kind_of_note_appear_here_once),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray
             )
@@ -749,10 +751,10 @@ internal fun BooxNotesFilterScreen(
                 .padding(top = EInkTheme.Global.paddingSmall),
             horizontalArrangement = Arrangement.spacedBy(EInkTheme.Button.spacing)
         ) {
-            EinkSecondaryButton(text = "Cancel", onClick = onCancel, modifier = Modifier.weight(1f))
-            EinkSecondaryButton(text = "Clear", onClick = { draft = NoteFilters() }, modifier = Modifier.weight(1f))
+            EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel, modifier = Modifier.weight(1f))
+            EinkSecondaryButton(text = uiText(R.string.label_clear_2), onClick = { draft = NoteFilters() }, modifier = Modifier.weight(1f))
             ActionButton(
-                text = "Show ${plural(matchCount(draft), "Note")}",
+                text = uiText(R.string.label_show_2, plural(matchCount(draft), uiText(R.string.label_note_3))),
                 onClick = { onShow(draft) },
                 modifier = Modifier.weight(1.4f)
             )

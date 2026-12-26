@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="export_page_count">
+        <item quantity="other">%1$d 页</item>
+    </plurals>
+    <plurals name="export_note_count">
+        <item quantity="other">%1$d 篇笔记</item>
+    </plurals>
+    <plurals name="export_picture_count">
+        <item quantity="other">%1$d 张图片</item>
+    </plurals>
+    <string name="sync_result_errors_count">%1$d 个错误</string>
+</resources>

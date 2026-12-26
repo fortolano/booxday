@@ -2,6 +2,8 @@ package com.boox.day.sync
 
 import android.content.Context
 import android.net.Uri
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -107,7 +109,7 @@ class LocalBackupService(private val context: Context) {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to save backup to URI: ${e.javaClass.simpleName}")
-            SaveResult.Error(e.message ?: "Unknown error while saving backup")
+            SaveResult.Error(e.message ?: uiText(R.string.message_unknown_error_while_saving_backup))
         }
     }
 
@@ -123,7 +125,7 @@ class LocalBackupService(private val context: Context) {
             preview { openUri(uri) }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to preview backup from URI: ${e.javaClass.simpleName}")
-            PreviewResult.Error(e.message ?: "Unknown error while reading backup")
+            PreviewResult.Error(e.message ?: uiText(R.string.message_unknown_error_while_reading_backup))
         }
     }
 
@@ -143,7 +145,7 @@ class LocalBackupService(private val context: Context) {
             restore(clearExisting) { openUri(uri) }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to restore backup from URI: ${e.javaClass.simpleName}")
-            RestoreResult.Error(e.message ?: "Unknown error while restoring backup")
+            RestoreResult.Error(e.message ?: uiText(R.string.message_unknown_error_while_restoring_backup))
         }
     }
 
@@ -156,7 +158,7 @@ class LocalBackupService(private val context: Context) {
             preview { file.inputStream() }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to preview backup from file: ${e.javaClass.simpleName}")
-            PreviewResult.Error(e.message ?: "Unknown error while reading backup")
+            PreviewResult.Error(e.message ?: uiText(R.string.message_unknown_error_while_reading_backup))
         }
     }
 
@@ -172,7 +174,7 @@ class LocalBackupService(private val context: Context) {
             restore(clearExisting) { file.inputStream() }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to restore backup from file: ${e.javaClass.simpleName}")
-            RestoreResult.Error(e.message ?: "Unknown error while restoring backup")
+            RestoreResult.Error(e.message ?: uiText(R.string.message_unknown_error_while_restoring_backup))
         }
     }
 
@@ -187,7 +189,7 @@ class LocalBackupService(private val context: Context) {
             },
             onFailure = { error ->
                 Log.e(TAG, "Preview failed")
-                PreviewResult.Error(error.message ?: "Failed to parse backup file")
+                PreviewResult.Error(error.message ?: uiText(R.string.message_failed_to_parse_backup_file))
             }
         )
 

@@ -1,5 +1,7 @@
 package com.boox.day.editor.ui
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.SnackState
 import com.boox.day.editor.DrawCanvas
 import androidx.compose.runtime.collectAsState
@@ -160,7 +162,7 @@ private fun MemoOverlapOffer(aboveHint: Boolean) {
             .padding(start = 6.dp, end = 6.dp, bottom = if (aboveHint) 52.dp else 6.dp)
             .background(Color.Black)
             .padding(15.dp, 5.dp)
-        val words = "Notes from two tablets overlap in this memo."
+        val words = uiText(R.string.writing_notes_from_two_tablets_overlap_in_this_memo)
         if (maxWidth >= ONE_LINE_OFFER_MIN_WIDTH) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = bar) {
                 Text(text = words, color = Color.White, modifier = Modifier.weight(1f, fill = false))
@@ -181,8 +183,8 @@ private val ONE_LINE_OFFER_MIN_WIDTH = 540.dp
 
 @Composable
 private fun OfferActions() {
-    OfferAction("Leave It") { MemoNavigator.current?.leaveOverlap() }
-    OfferAction("Move It Below") { MemoNavigator.current?.moveOverlapBelow() }
+    OfferAction(uiText(R.string.label_leave_it)) { MemoNavigator.current?.leaveOverlap() }
+    OfferAction(uiText(R.string.writing_move_it_below)) { MemoNavigator.current?.moveOverlapBelow() }
 }
 
 @Composable
@@ -257,7 +259,7 @@ private fun WholePagePicture() {
         if (state.hint && !windowOpen && !toolbarOpen && !hostOpen && !eventsOpen && !state.coveredByMenu && !messageShowing) {
             // The look of the app's own toast (ui/SnackBar.kt), but it stays until the page is moved
             Text(
-                text = "Drag with two fingers to see more",
+                text = uiText(R.string.writing_drag_with_two_fingers_to_see_more),
                 color = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)

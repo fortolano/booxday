@@ -2,6 +2,7 @@ package com.boox.day.editor.ui.toolbar
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import com.boox.day.i18n.uiText
 import com.boox.day.R
 
 /**
@@ -21,7 +22,7 @@ fun SelectionButton(
         iconId = R.drawable.lasso_select_40px,
         isSelected = isSelectionActive,
         onSelect = onLassoSelect,
-        contentDescription = "Lasso selection",
+        contentDescription = uiText(R.string.label_lasso_selection),
         modifier = modifier
     )
 }

@@ -11,6 +11,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.booxnotes.BooxNotesIntegration
 import com.boox.day.data.datastore.AppSettings
 import com.boox.day.data.db.BooxNoteIndex
@@ -18,6 +20,7 @@ import com.boox.day.data.db.BooxNoteRepository
 import com.boox.day.data.db.CalendarEvent
 import com.boox.day.data.db.CalendarEventRepository
 import com.boox.day.data.db.LocalCalendar
+import com.boox.day.ui.components.displayName
 import com.boox.day.data.db.LocalEvent
 import com.boox.day.data.db.LocalEventRepository
 import com.boox.day.data.model.ParsedEventData
@@ -257,7 +260,7 @@ internal fun EventDraftHost(
                             is EventOperationResult.Success -> {
                                 state.closeAddEvent()
                                 SnackState.globalSnackFlow.tryEmit(
-                                    SnackConf(text = "Event updated", duration = SnackConf.DURATION_STANDARD)
+                                    SnackConf(text = uiText(R.string.label_event_updated), duration = SnackConf.DURATION_STANDARD)
                                 )
                             }
                             is EventOperationResult.Error -> {
@@ -267,7 +270,7 @@ internal fun EventDraftHost(
                                 )
                             }
                             else -> {
-                                val errorMessage = eventsViewModel.lastOperationMessage.value ?: "Operation failed"
+                                val errorMessage = eventsViewModel.lastOperationMessage.value ?: uiText(R.string.label_operation_failed)
                                 SnackState.globalSnackFlow.tryEmit(
                                     SnackConf(text = errorMessage, duration = SnackConf.DURATION_ERROR)
                                 )
@@ -293,12 +296,12 @@ internal fun EventDraftHost(
                             state.closeAddEvent()
                             state.selectedEventForDetailsState.value = localEvent.toCalendarEvent()
                             SnackState.globalSnackFlow.tryEmit(
-                                SnackConf(text = "Event moved to local only", duration = SnackConf.DURATION_STANDARD)
+                                SnackConf(text = uiText(R.string.planner_event_moved_to_local_only), duration = SnackConf.DURATION_STANDARD)
                             )
                         },
                         onFailure = { e ->
                             SnackState.globalSnackFlow.tryEmit(
-                                SnackConf(text = e.message ?: "Failed to move event", duration = SnackConf.DURATION_STANDARD)
+                                SnackConf(text = e.message ?: uiText(R.string.planner_failed_to_move_event), duration = SnackConf.DURATION_STANDARD)
                             )
                         }
                     )
@@ -374,13 +377,13 @@ internal fun EventDraftHost(
                             is EventOperationResult.Success -> {
                                 state.showEventDetailsState.value = false
                                 state.selectedEventForDetailsState.value = null
-                                val message = eventsViewModel.lastOperationMessage.value ?: "Event deleted"
+                                val message = eventsViewModel.lastOperationMessage.value ?: uiText(R.string.label_event_deleted)
                                 SnackState.globalSnackFlow.tryEmit(
                                     SnackConf(text = message, duration = SnackConf.DURATION_STANDARD)
                                 )
                             }
                             else -> {
-                                val errorMessage = eventsViewModel.lastOperationMessage.value ?: "Delete failed"
+                                val errorMessage = eventsViewModel.lastOperationMessage.value ?: uiText(R.string.label_delete_failed_2)
                                 SnackState.globalSnackFlow.tryEmit(
                                     SnackConf(text = errorMessage, duration = SnackConf.DURATION_STANDARD)
                                 )
@@ -401,7 +404,7 @@ internal fun EventDraftHost(
             syncStatus = null,
             lastSyncedAt = event.syncedAt,
             onToggleSync = null,
-            localCalendarName = localCalendars.find { it.isDefault }?.name,
+            localCalendarName = localCalendars.find { it.isDefault }?.displayName,
             localCalendarColorHex = localCalendars.find { it.isDefault }?.colorHex
         )
     }

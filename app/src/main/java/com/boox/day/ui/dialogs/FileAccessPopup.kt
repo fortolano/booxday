@@ -32,14 +32,18 @@ import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.permissions.FileAccess
 import com.boox.day.ui.theme.EInkTheme
 
 /** What the files are for: the one sentence of why. */
-enum class FileAccessPurpose(val why: String) {
-    INSERT_IMAGE("To insert pictures, BooxDay needs to see the tablet's files (Pictures, Downloads, Documents, Camera)."),
-    LINK_FILE("To link files to your notes, BooxDay needs to see the tablet's files (Library, Books, Documents, Downloads).")
+enum class FileAccessPurpose(private val whyRes: Int) {
+    INSERT_IMAGE(R.string.dialog_to_insert_pictures_booxday_needs_to_see_the),
+    LINK_FILE(R.string.dialog_to_link_files_to_your_notes_booxday_needs);
+
+    val why: String get() = uiText(whyRes)
 }
 
 /**
@@ -87,7 +91,7 @@ internal fun FileAccessCard(purpose: FileAccessPurpose, onNotNow: () -> Unit, on
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
             Icon(Icons.Default.FolderOpen, contentDescription = null, tint = EInkTheme.Colors.primary, modifier = Modifier.size(24.dp))
             Text(
-                text = "Allow file access",
+                text = uiText(R.string.dialog_allow_file_access),
                 fontSize = EInkTheme.PopupOverlay.titleFontSize,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.PopupOverlay.titleColor
@@ -95,13 +99,13 @@ internal fun FileAccessCard(purpose: FileAccessPurpose, onNotNow: () -> Unit, on
         }
         Text(text = purpose.why, fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary)
         Text(
-            text = "On the next screen, turn on Allow access to manage all files, then come back. You only do this once.",
+            text = uiText(R.string.dialog_on_the_next_screen_turn_on_allow_access),
             fontSize = EInkTheme.Typography.bodyMedium,
             color = EInkTheme.Colors.primary
         )
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)) {
-            EinkSecondaryButton(text = "Not Now", onClick = onNotNow, modifier = Modifier.weight(0.35f))
-            ActionButton(text = "Open Android Settings", onClick = onOpenSettings, modifier = Modifier.weight(0.65f))
+            EinkSecondaryButton(text = uiText(R.string.label_not_now), onClick = onNotNow, modifier = Modifier.weight(0.35f))
+            ActionButton(text = uiText(R.string.dialog_open_android_settings), onClick = onOpenSettings, modifier = Modifier.weight(0.65f))
         }
     }
 }

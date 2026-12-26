@@ -20,6 +20,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.api.AiJob
 import com.boox.day.api.AiPickStatus
 import com.boox.day.api.ModelConfigProvider
@@ -33,21 +35,21 @@ import com.boox.day.ui.theme.EInkTheme
 /** The job's name in AI Settings (Oct 2026). */
 val AiJob.label: String
     get() = when (this) {
-        AiJob.HANDWRITING -> "Reading handwriting"
-        AiJob.VOICE -> "Voice"
-        AiJob.WRITING -> "Writing and summaries"
-        AiJob.PLANNING -> "Planning and suggestions"
-        AiJob.SEARCH_INDEXING -> "Search indexing"
+        AiJob.HANDWRITING -> uiText(R.string.label_reading_handwriting_2)
+        AiJob.VOICE -> uiText(R.string.label_voice)
+        AiJob.WRITING -> uiText(R.string.planner_writing_and_summaries)
+        AiJob.PLANNING -> uiText(R.string.planner_planning_and_suggestions)
+        AiJob.SEARCH_INDEXING -> uiText(R.string.label_search_indexing)
     }
 
 /** What the job covers, at the top of its model list. */
 val AiJob.description: String
     get() = when (this) {
-        AiJob.HANDWRITING -> "Reads your ink for Recognize Handwriting, Summarize, Translate and Convert Memo to Tasks."
-        AiJob.VOICE -> "Turns your speech into text for voice notes, events, tasks and preferences."
-        AiJob.WRITING -> "Formats, summarizes and translates text, and turns memos into tasks."
-        AiJob.PLANNING -> "Task suggestions and breakdowns, planning, voice events, and linking notes to events."
-        AiJob.SEARCH_INDEXING -> "Reads pages in the background so search can find them. Only providers that keep no copy of your pages."
+        AiJob.HANDWRITING -> uiText(R.string.planner_reads_your_ink_for_recognize_handwriting_summarize_translate)
+        AiJob.VOICE -> uiText(R.string.planner_turns_your_speech_into_text_for_voice_notes)
+        AiJob.WRITING -> uiText(R.string.planner_formats_summarizes_and_translates_text_and_turns_memos)
+        AiJob.PLANNING -> uiText(R.string.planner_task_suggestions_and_breakdowns_planning_voice_events_and)
+        AiJob.SEARCH_INDEXING -> uiText(R.string.planner_reads_pages_in_the_background_so_search_can)
     }
 
 /**
@@ -67,21 +69,21 @@ fun AiModelsCard(aiEnabled: Boolean, modifier: Modifier = Modifier) {
     openJob?.let { job -> ModelPickerPopup(job = job, onDismiss = { openJob = null }) }
 
     SettingCard(
-        title = "AI Models",
-        description = "Choose the model for each job. If it fails, BooxDay uses its own.",
+        title = uiText(R.string.label_ai_models),
+        description = uiText(R.string.planner_choose_the_model_for_each_job_if_it),
         modifier = modifier
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)) {
             // Oct 2026 (owner): picking is allowed, results are not promised
             Text(
-                text = "You can pick any model in the list, but BooxDay is tested with its own choices. " +
-                    "Another model may give different or weaker results, or no answer at all.",
+                text = uiText(R.string.planner_you_can_pick_any_model_in_the_list) +
+                    uiText(R.string.planner_another_model_may_give_different_or_weaker_results),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 color = EInkTheme.Colors.darkGray
             )
             if (OpenRouterAccount.isFreeOnly()) {
                 Text(
-                    text = "No credit: BooxDay's choice uses free models.",
+                    text = uiText(R.string.planner_no_credit_booxday_s_choice_uses_free_models),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = textColor
@@ -90,9 +92,9 @@ fun AiModelsCard(aiEnabled: Boolean, modifier: Modifier = Modifier) {
             for (job in AiJob.entries) {
                 val inUse = ModelConfigProvider.modelInUse(job)
                 val source = when {
-                    inUse.waitsForCredit -> "waits for credit"
-                    inUse.isUserChoice -> "Your choice"
-                    else -> "BooxDay's choice"
+                    inUse.waitsForCredit -> uiText(R.string.planner_waits_for_credit)
+                    inUse.isUserChoice -> uiText(R.string.label_your_choice)
+                    else -> uiText(R.string.planner_booxday_s_choice)
                 }
                 Row(
                     modifier = Modifier
@@ -119,10 +121,10 @@ fun AiModelsCard(aiEnabled: Boolean, modifier: Modifier = Modifier) {
                                 // settings block said "no longer available")
                                 text = when (inUse.unavailableReason) {
                                     ModelConfigProvider.PickProblem.BLOCKED ->
-                                        "Your OpenRouter privacy settings block $pick, so BooxDay's choice is used."
+                                        uiText(R.string.planner_your_openrouter_privacy_settings_block_so_booxday_s, pick)
                                     ModelConfigProvider.PickProblem.CANT_DO_JOB ->
-                                        "$pick can't do this job, so BooxDay's choice is used."
-                                    else -> "$pick is no longer on OpenRouter, so BooxDay's choice is used."
+                                        uiText(R.string.planner_can_t_do_this_job_so_booxday_s, pick)
+                                    else -> uiText(R.string.planner_is_no_longer_on_openrouter_so_booxday_s, pick)
                                 },
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
@@ -135,7 +137,7 @@ fun AiModelsCard(aiEnabled: Boolean, modifier: Modifier = Modifier) {
                         } else null
                         failure?.let {
                             Text(
-                                text = "Didn't answer last time (${it.reason}), so BooxDay's choice was used.",
+                                text = uiText(R.string.planner_didn_t_answer_last_time_so_booxday_s, it.reason),
                                 fontSize = EInkTheme.Typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = textColor
@@ -144,7 +146,7 @@ fun AiModelsCard(aiEnabled: Boolean, modifier: Modifier = Modifier) {
                     }
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = "Choose the model for ${job.label}",
+                        contentDescription = uiText(R.string.planner_choose_the_model_for, job.label),
                         tint = modelColor,
                         modifier = Modifier.size(24.dp)
                     )
@@ -161,7 +163,7 @@ private fun LastAiProblemRow(problem: LastAiProblem.Problem) {
     val context = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacingSmall)) {
         Text(
-            text = "Last AI problem",
+            text = uiText(R.string.planner_last_ai_problem),
             fontSize = EInkTheme.Typography.bodyLarge,
             fontWeight = FontWeight.Medium,
             color = EInkTheme.Colors.primary
@@ -172,7 +174,7 @@ private fun LastAiProblemRow(problem: LastAiProblem.Problem) {
             color = EInkTheme.Colors.darkGray
         )
         EinkSecondaryButton(
-            text = "Copy Details",
+            text = uiText(R.string.label_copy_details),
             onClick = { LastAiProblem.copy(context, problem) },
             modifier = Modifier.fillMaxWidth(0.5f)
         )

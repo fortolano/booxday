@@ -26,11 +26,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.sync.BackupType
 import com.boox.day.sync.DriveBackupService
 import com.boox.day.ui.noRippleClickable
 import com.boox.day.ui.theme.EInkTheme
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -48,12 +50,12 @@ fun OverwriteBackupConfirmationPopup(
     onConfirm: () -> Unit,
     onCancel: () -> Unit
 ) {
-    val dateFormat = remember { SimpleDateFormat("MMMM d, yyyy", Locale.getDefault()) }
+    val dateFormat = remember { DisplayDates.simple("MMMM d, yyyy", Locale.getDefault()) }
     val formattedDate = remember(existingBackupInfo.newestBackupDate) {
         if (existingBackupInfo.newestBackupDate > 0) {
             dateFormat.format(Date(existingBackupInfo.newestBackupDate))
         } else {
-            "Unknown date"
+            uiText(R.string.label_unknown_date)
         }
     }
 
@@ -84,7 +86,7 @@ fun OverwriteBackupConfirmationPopup(
                 // Warning icon
                 Icon(
                     imageVector = Icons.Default.Warning,
-                    contentDescription = "Warning",
+                    contentDescription = uiText(R.string.label_warning),
                     modifier = Modifier.size(48.dp),
                     tint = EInkTheme.Colors.primary
                 )
@@ -93,7 +95,7 @@ fun OverwriteBackupConfirmationPopup(
 
                 // Title
                 Text(
-                    text = "Delete Existing Backups?",
+                    text = uiText(R.string.dialog_delete_existing_backups),
                     fontSize = EInkTheme.Typography.titleMedium,
                     fontWeight = FontWeight.ExtraBold,
                     color = EInkTheme.Colors.primary,
@@ -112,7 +114,7 @@ fun OverwriteBackupConfirmationPopup(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "The following will be permanently deleted:",
+                        text = uiText(R.string.dialog_the_following_will_be_permanently_deleted),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = EInkTheme.Colors.primary
@@ -129,7 +131,7 @@ fun OverwriteBackupConfirmationPopup(
                             color = EInkTheme.Colors.darkGray
                         )
                         Text(
-                            text = "Backup from $formattedDate",
+                            text = uiText(R.string.label_backup_from, formattedDate),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -147,7 +149,7 @@ fun OverwriteBackupConfirmationPopup(
                         ) {
                             Text(
                                 text = if (existingBackupInfo.newestBackupType == BackupType.FULL_DATABASE)
-                                    "FULL" else "JSON",
+                                    uiText(R.string.label_full_2) else "JSON",
                                 fontSize = EInkTheme.Typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (existingBackupInfo.newestBackupType == BackupType.FULL_DATABASE)
@@ -161,14 +163,14 @@ fun OverwriteBackupConfirmationPopup(
                     // Stats if available
                     existingBackupInfo.memoPageCount?.let { count ->
                         Text(
-                            text = "\u2022 $count memo pages",
+                            text = uiText(R.string.planner_u2022_memo_pages, count),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.darkGray
                         )
                     }
                     existingBackupInfo.taskCount?.let { count ->
                         Text(
-                            text = "\u2022 $count tasks",
+                            text = uiText(R.string.label_u2022_tasks, count),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -176,7 +178,7 @@ fun OverwriteBackupConfirmationPopup(
                     existingBackupInfo.ocrPageCount?.let { count ->
                         if (count > 0) {
                             Text(
-                                text = "\u2022 $count OCR-indexed pages",
+                                text = uiText(R.string.dialog_u2022_ocr_indexed_pages, count),
                                 fontSize = EInkTheme.Typography.bodySmall,
                                 color = EInkTheme.Colors.darkGray
                             )
@@ -186,7 +188,7 @@ fun OverwriteBackupConfirmationPopup(
                     // Total backup count
                     if (existingBackupInfo.totalBackupCount > 1) {
                         Text(
-                            text = "\u2022 ${existingBackupInfo.totalBackupCount} total backup files",
+                            text = uiText(R.string.dialog_u2022_total_backup_files, existingBackupInfo.totalBackupCount),
                             fontSize = EInkTheme.Typography.bodySmall,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -197,7 +199,7 @@ fun OverwriteBackupConfirmationPopup(
 
                 // Warning text
                 Text(
-                    text = "This action CANNOT be undone.",
+                    text = uiText(R.string.dialog_this_action_cannot_be_undone),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary,
@@ -221,7 +223,7 @@ fun OverwriteBackupConfirmationPopup(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Cancel",
+                            text = uiText(R.string.label_cancel),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.white
@@ -238,7 +240,7 @@ fun OverwriteBackupConfirmationPopup(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Delete & Continue",
+                            text = uiText(R.string.label_delete_continue),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                             color = EInkTheme.Colors.primary

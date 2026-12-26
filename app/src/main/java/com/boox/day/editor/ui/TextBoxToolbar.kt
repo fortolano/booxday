@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.TextAnnotation
 
 /**
@@ -85,7 +87,7 @@ fun TextBoxToolbar(
                         )
                         Icon(
                             Icons.Default.ArrowDropDown,
-                            contentDescription = "Font size",
+                            contentDescription = uiText(R.string.label_font_size),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -108,9 +110,9 @@ fun TextBoxToolbar(
                             Text(
                                 text = "${option.label} - ${option.label.let {
                                     when(it) {
-                                        "S" -> "Small"
-                                        "M" -> "Medium"
-                                        "L" -> "Large"
+                                        "S" -> uiText(R.string.label_small)
+                                        "M" -> uiText(R.string.label_medium_2)
+                                        "L" -> uiText(R.string.label_large)
                                         else -> it
                                     }
                                 }}",
@@ -163,7 +165,7 @@ fun TextBoxToolbar(
             ) {
                 Icon(
                     Icons.Default.Delete,
-                    contentDescription = "Delete",
+                    contentDescription = uiText(R.string.label_delete),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -175,7 +177,7 @@ fun TextBoxToolbar(
             ) {
                 Icon(
                     Icons.Default.ContentCopy,
-                    contentDescription = "Duplicate",
+                    contentDescription = uiText(R.string.label_duplicate),
                     modifier = Modifier.size(20.dp)
                 )
             }

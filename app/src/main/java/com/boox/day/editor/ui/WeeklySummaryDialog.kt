@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ai.TaskAiService
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.ui.components.EinkLoadingDotsInline
@@ -84,7 +86,7 @@ fun WeeklySummaryDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Weekly Summary",
+                        text = uiText(R.string.label_weekly_summary),
                         fontSize = EInkTheme.Typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.PopupOverlay.titleColor
@@ -105,7 +107,7 @@ fun WeeklySummaryDialog(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "Refresh",
+                                        text = uiText(R.string.label_refresh),
                                         fontSize = EInkTheme.Typography.bodyMedium,
                                         fontWeight = FontWeight.Medium,
                                         color = EInkTheme.Colors.primary
@@ -123,7 +125,7 @@ fun WeeklySummaryDialog(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Close",
+                                    contentDescription = uiText(R.string.label_close),
                                     tint = EInkTheme.Colors.primary,
                                     modifier = Modifier.size(EInkTheme.Global.iconSize)
                                 )
@@ -171,7 +173,7 @@ fun WeeklySummaryDialog(
                             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                         ) {
                             Text(
-                                text = "Could not generate weekly summary",
+                                text = uiText(R.string.writing_could_not_generate_weekly_summary),
                                 fontSize = EInkTheme.Typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = EInkTheme.Colors.primary
@@ -195,7 +197,7 @@ fun WeeklySummaryDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "Close",
+                                    text = uiText(R.string.label_close),
                                     color = EInkTheme.Button.textColor,
                                     fontSize = EInkTheme.Typography.labelLarge,
                                     fontWeight = FontWeight.Medium
@@ -213,7 +215,7 @@ fun WeeklySummaryDialog(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "No tasks in the past 7 days",
+                                    text = uiText(R.string.writing_no_tasks_in_the_past_7_days),
                                     fontSize = EInkTheme.Typography.bodyLarge,
                                     color = EInkTheme.Colors.darkGray
                                 )
@@ -230,7 +232,7 @@ fun WeeklySummaryDialog(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = "Close",
+                                        text = uiText(R.string.label_close),
                                         color = EInkTheme.Button.textColor,
                                         fontSize = EInkTheme.Typography.labelLarge,
                                         fontWeight = FontWeight.Medium
@@ -256,15 +258,15 @@ fun WeeklySummaryDialog(
 private fun getStageHint(stageMessage: String): String {
     return when {
         stageMessage.contains("Gathering", ignoreCase = true) ->
-            "Loading tasks from the past week..."
+            uiText(R.string.writing_loading_tasks_from_the_past_week)
         stageMessage.contains("Analyzing", ignoreCase = true) ->
-            "Calculating completion rates per day..."
+            uiText(R.string.writing_calculating_completion_rates_per_day)
         stageMessage.contains("Detecting", ignoreCase = true) || stageMessage.contains("recurring", ignoreCase = true) ->
-            "Finding tasks that keep appearing..."
+            uiText(R.string.writing_finding_tasks_that_keep_appearing)
         stageMessage.contains("Generating", ignoreCase = true) || stageMessage.contains("insights", ignoreCase = true) ->
-            "AI is analyzing patterns and trends..."
+            uiText(R.string.writing_ai_is_analyzing_patterns_and_trends)
         else ->
-            "Preparing your weekly review..."
+            uiText(R.string.writing_preparing_your_weekly_review)
     }
 }
 
@@ -321,7 +323,7 @@ private fun WeeklySummaryContent(
                 if (summary.dailyStats.isNotEmpty()) {
                     item {
                         Spacer(Modifier.height(EInkTheme.Global.spacingSmall))
-                        CollapsibleSection(title = "Daily Breakdown") {
+                        CollapsibleSection(title = uiText(R.string.label_daily_breakdown)) {
                             DailyBreakdownContent(summary.dailyStats)
                         }
                     }
@@ -332,8 +334,8 @@ private fun WeeklySummaryContent(
                     item {
                         Spacer(Modifier.height(EInkTheme.Global.spacingSmall))
                         CollapsibleSection(
-                            title = "Needs Attention",
-                            subtitle = "${summary.recurringIncompleteTasks.size} recurring"
+                            title = uiText(R.string.label_needs_attention),
+                            subtitle = uiText(R.string.label_recurring, summary.recurringIncompleteTasks.size)
                         ) {
                             RecurringTasksContent(summary.recurringIncompleteTasks, onBreakDownTask)
                         }
@@ -344,7 +346,7 @@ private fun WeeklySummaryContent(
                 if (summary.categoryBreakdown.isNotEmpty()) {
                     item {
                         Spacer(Modifier.height(EInkTheme.Global.spacingSmall))
-                        CollapsibleSection(title = "Work-Life Balance") {
+                        CollapsibleSection(title = uiText(R.string.writing_work_life_balance)) {
                             CategoryBreakdownContent(summary.categoryBreakdown)
                         }
                     }
@@ -355,7 +357,7 @@ private fun WeeklySummaryContent(
                     item {
                         Spacer(Modifier.height(EInkTheme.Global.spacing))
                         Text(
-                            text = "Insights",
+                            text = uiText(R.string.label_insights),
                             fontSize = EInkTheme.Typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = EInkTheme.Colors.primary
@@ -397,7 +399,7 @@ private fun WeeklySummaryContent(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = "more",
+                            text = uiText(R.string.label_more),
                             fontSize = EInkTheme.Typography.labelSmall,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -419,7 +421,7 @@ private fun WeeklySummaryContent(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "Close",
+                text = uiText(R.string.label_close),
                 color = EInkTheme.Button.primaryTextColor,
                 fontSize = EInkTheme.Typography.labelLarge,
                 fontWeight = FontWeight.Medium
@@ -435,11 +437,11 @@ private fun WeeklyStatsBar(
 ) {
     val percentage = (summary.completionRate * 100).toInt()
     val cacheLabel = cacheInfo?.let {
-        val base = if (it.isCached) "Cached" else "Generated"
+        val base = if (it.isCached) uiText(R.string.label_cached) else uiText(R.string.label_generated)
         "$base ${formatTimeAgo(it.generatedAt)}"
     }
     val dataLabel = cacheInfo?.lastUpdatedAt?.let {
-        "Data updated ${formatTimeAgo(it)}"
+        uiText(R.string.label_data_updated, formatTimeAgo(it))
     }
 
     Box(
@@ -478,7 +480,7 @@ private fun WeeklyStatsBar(
                 }
                 Spacer(Modifier.height(EInkTheme.Global.spacingSmall))
                 Text(
-                    text = "${summary.totalCompleted} of ${summary.totalTasks} completed",
+                    text = uiText(R.string.label_of_completed, summary.totalCompleted, summary.totalTasks),
                     fontSize = EInkTheme.Typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
@@ -528,12 +530,12 @@ private fun BestWorstDayRow(summary: TaskAiService.WeeklySummary) {
                     ) {
                         Icon(
                             imageVector = Icons.Default.ArrowUpward,
-                            contentDescription = "Best",
+                            contentDescription = uiText(R.string.label_best),
                             tint = EInkTheme.Colors.primary,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Best Day",
+                            text = uiText(R.string.label_best_day),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -570,12 +572,12 @@ private fun BestWorstDayRow(summary: TaskAiService.WeeklySummary) {
                     ) {
                         Icon(
                             imageVector = Icons.Default.ArrowDownward,
-                            contentDescription = "Toughest",
+                            contentDescription = uiText(R.string.label_toughest),
                             tint = EInkTheme.Colors.darkGray,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Toughest Day",
+                            text = uiText(R.string.label_toughest_day),
                             fontSize = EInkTheme.Typography.bodyMedium,
                             color = EInkTheme.Colors.darkGray
                         )
@@ -644,7 +646,7 @@ private fun CollapsibleSection(
 
             Icon(
                 if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
-                contentDescription = if (expanded) "Collapse" else "Expand",
+                contentDescription = if (expanded) uiText(R.string.label_collapse) else uiText(R.string.label_expand),
                 modifier = Modifier.size(EInkTheme.Global.iconSize),
                 tint = EInkTheme.Colors.darkGray
             )
@@ -746,7 +748,7 @@ private fun RecurringTasksContent(
                     )
                     Spacer(Modifier.height(EInkTheme.Global.spacingSmall))
                     Text(
-                        text = "Incomplete ${task.occurrences} times",
+                        text = uiText(R.string.label_incomplete_times, task.occurrences),
                         fontSize = EInkTheme.Typography.bodyMedium,
                         color = EInkTheme.Colors.darkGray
                     )
@@ -765,7 +767,7 @@ private fun RecurringTasksContent(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Break Down",
+                            text = uiText(R.string.label_break_down_2),
                             fontSize = EInkTheme.Typography.labelLarge,
                             color = EInkTheme.Colors.primary,
                             fontWeight = FontWeight.Medium
@@ -882,19 +884,19 @@ data class WeeklySummaryCacheInfo(
 private fun formatTimeAgo(timestampMs: Long): String {
     val deltaMs = (System.currentTimeMillis() - timestampMs).coerceAtLeast(0L)
     val minutes = deltaMs / 60_000L
-    if (minutes < 1) return "just now"
-    if (minutes < 60) return "${minutes}m ago"
+    if (minutes < 1) return uiText(R.string.label_just_now)
+    if (minutes < 60) return uiText(R.string.label_m_ago, minutes)
     val hours = minutes / 60
-    if (hours < 24) return "${hours}h ago"
+    if (hours < 24) return uiText(R.string.label_h_ago, hours)
     val days = hours / 24
-    return "${days}d ago"
+    return uiText(R.string.label_d_ago, days)
 }
 
 /**
  * Processing state for the weekly summary dialog.
  */
 sealed class WeeklySummaryProcessingState {
-    data class Processing(val stageMessage: String = "Gathering 7 days of tasks...") : WeeklySummaryProcessingState()
+    data class Processing(val stageMessage: String = uiText(R.string.message_gathering_7_days_of_tasks)) : WeeklySummaryProcessingState()
     data object Ready : WeeklySummaryProcessingState()
     data class Error(val message: String) : WeeklySummaryProcessingState()
 }

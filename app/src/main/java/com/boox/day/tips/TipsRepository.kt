@@ -1,5 +1,8 @@
 package com.boox.day.tips
 
+import com.boox.day.R
+import com.boox.day.i18n.uiText
+
 /**
  * Repository of all tips in the app.
  *
@@ -26,92 +29,92 @@ object TipsRepository {
     private val memosTips = listOf(
         Tip(
             id = "memos_pens",
-            message = "Tap the pen again to choose Pen, Fountain Pen, Marker, Pencil or Brush, and its size and color.",
+            message = uiText(R.string.planner_tap_the_pen_again_to_choose_pen_fountain),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_eraser",
-            message = "Tap the eraser again for Standard Eraser, Stroke Eraser or Scribble to Erase.",
+            message = uiText(R.string.planner_tap_the_eraser_again_for_standard_eraser_stroke),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_eraser_end",
-            message = "Turn the pen around: its eraser end erases too.",
+            message = uiText(R.string.planner_turn_the_pen_around_its_eraser_end_erases),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_undo",
-            message = "Made a mistake? Tap undo in the toolbar.",
+            message = uiText(R.string.planner_made_a_mistake_tap_undo_in_the_toolbar),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_selection",
-            message = "Long-press an empty spot to select an area, or use Lasso select. Then move, copy or delete it.",
+            message = uiText(R.string.planner_long_press_an_empty_spot_to_select_an),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_select_objects",
-            message = "Long-press an image or a text box to select it. Tap inside a selected text box to edit it.",
+            message = uiText(R.string.planner_long_press_an_image_or_a_text_box),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_insert",
-            message = "Insert adds an image, a background, a table, a text box or a link to a file on the tablet.",
+            message = uiText(R.string.planner_insert_adds_an_image_a_background_a_table),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_pages",
-            message = "Need another page? The forward arrow on the last memo page adds one.",
+            message = uiText(R.string.planner_need_another_page_the_forward_arrow_on_the),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_full_screen",
-            message = "Need more room? The full screen switch, just before ≡ or inside it, hides the calendar.",
+            message = uiText(R.string.planner_need_more_room_the_full_screen_switch_just),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_more_below",
-            message = "A small arrow on the full screen switch means there is ink lower on the page.",
+            message = uiText(R.string.planner_a_small_arrow_on_the_full_screen_switch),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_two_finger_move",
-            message = "Slide two fingers on a memo page to move it and see the rest of your ink.",
+            message = uiText(R.string.planner_slide_two_fingers_on_a_memo_page_to),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_paste",
-            message = "Two-finger tap pastes ink or an image copied in BooxDay, or text copied in another app.",
+            message = uiText(R.string.planner_two_finger_tap_pastes_ink_or_an_image),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_export",
-            message = "≡ → Export Pages saves a page, a day or a week as a PDF, pictures or Markdown for Obsidian, or shares it.",
+            message = uiText(R.string.planner_export_pages_saves_a_page_a_day_or),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_boox_notes_button",
-            message = "The B on the Memos toolbar opens your Boox Notes.",
+            message = uiText(R.string.planner_the_b_on_the_memos_toolbar_opens_your),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_ocr",
-            message = "Recognize Handwriting (the AI button) reads a page's ink: copy the text or put it in place of the ink.",
+            message = uiText(R.string.planner_recognize_handwriting_the_ai_button_reads_a_page),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_voice_to_text",
-            message = "Voice to Text (the AI button) turns what you say into a typed note, with punctuation.",
+            message = uiText(R.string.planner_voice_to_text_the_ai_button_turns_what),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "memos_summarize_translate",
-            message = "Summarize and Translate (the AI button) work on this page or every page of the day.",
+            message = uiText(R.string.planner_summarize_and_translate_the_ai_button_work_on),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "ai_memo_to_tasks",
-            message = "Convert Memo to Tasks finds tasks in your notes. Tick the ones to add.",
+            message = uiText(R.string.planner_convert_memo_to_tasks_finds_tasks_in_your),
             contexts = setOf(TipContext.MEMOS)
         ),
     )
@@ -122,107 +125,107 @@ object TipsRepository {
     private val tasksTips = listOf(
         Tip(
             id = "tasks_handwriting",
-            message = "Write a task by hand on a row, or tap › on an empty row to type it.",
+            message = uiText(R.string.planner_write_a_task_by_hand_on_a_row),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_cross_out",
-            message = "Draw a line through a task to tick it. Cross out = done in the task actions menu turns this off.",
+            message = uiText(R.string.planner_draw_a_line_through_a_task_to_tick),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_checkbox",
-            message = "Tick a checkbox to mark a task done. Long-press a checkbox to tick the whole page.",
+            message = uiText(R.string.planner_tick_a_checkbox_to_mark_a_task_done),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_priority",
-            message = "Tap a task's priority button to pick A (High), B (Medium), C (Low) or None.",
+            message = uiText(R.string.planner_tap_a_task_s_priority_button_to_pick),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_card",
-            message = "Tap › on a task for its card: Move or Copy, Repeat, Reminder and Break Down.",
+            message = uiText(R.string.planner_tap_on_a_task_for_its_card_move),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_edit_text",
-            message = "Long-press › to edit a task's text straight away.",
+            message = uiText(R.string.planner_long_press_to_edit_a_task_s_text),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_clear",
-            message = "Long-press a task row to clear it.",
+            message = uiText(R.string.planner_long_press_a_task_row_to_clear_it),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_pages",
-            message = "A task page has 10 rows. The forward arrow on the last page adds another page.",
+            message = uiText(R.string.planner_a_task_page_has_10_rows_the_forward),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_full_screen",
-            message = "In full screen a task page shows about 17 rows.",
+            message = uiText(R.string.planner_in_full_screen_a_task_page_shows_about),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_bulk_actions",
-            message = "The task actions menu moves, copies or deletes the tasks of this page or the whole day.",
+            message = uiText(R.string.planner_the_task_actions_menu_moves_copies_or_deletes),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_convert_handwriting",
-            message = "Convert handwriting… in the task actions menu turns written tasks into typed text.",
+            message = uiText(R.string.planner_convert_handwriting_in_the_task_actions_menu_turns),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_start_day",
-            message = "Unfinished tasks from earlier days? Start-the-day review in the task actions menu lists them.",
+            message = uiText(R.string.planner_unfinished_tasks_from_earlier_days_start_the_day),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_per_day",
-            message = "Each day has its own task list. Tap a date in the calendar to see that day's tasks.",
+            message = uiText(R.string.planner_each_day_has_its_own_task_list_tap),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_streak",
-            message = "The flame counts the days in a row you finished a task. Tap it for your stats.",
+            message = uiText(R.string.planner_the_flame_counts_the_days_in_a_row),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_handwriting_language",
-            message = "Task Handwriting in Settings → Preferences sets the language for reading written tasks.",
+            message = uiText(R.string.planner_task_handwriting_in_settings_preferences_sets_the_language),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_smart_suggestions",
-            message = "Smart Suggestions offers task ideas from your calendar, memos and recent tasks, not ones already on your list.",
+            message = uiText(R.string.planner_smart_suggestions_offers_task_ideas_from_your_calendar),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_plan_my_day",
-            message = "Optimize My Day proposes changes to your day. Nothing changes until you tap a proposal.",
+            message = uiText(R.string.planner_optimize_my_day_proposes_changes_to_your_day),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_sort_by_priority",
-            message = "Sort by Priority orders this page or the whole day. Check the order, then tap Apply Order.",
+            message = uiText(R.string.planner_sort_by_priority_orders_this_page_or_the),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_breakdown",
-            message = "Big task? Break Down Task splits it into smaller ones.",
+            message = uiText(R.string.planner_big_task_break_down_task_splits_it_into),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_daily_summary",
-            message = "End your day with Daily Summary: see what you finished and move the rest to tomorrow.",
+            message = uiText(R.string.planner_end_your_day_with_daily_summary_see_what),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "tasks_weekly_summary",
-            message = "Weekly Summary shows the week's totals, your best day and tasks left undone again and again.",
+            message = uiText(R.string.planner_weekly_summary_shows_the_week_s_totals_your),
             contexts = setOf(TipContext.TASKS)
         ),
     )
@@ -233,62 +236,62 @@ object TipsRepository {
     private val calendarTips = listOf(
         Tip(
             id = "calendar_select_date",
-            message = "Tap a date to open that day's memos, tasks and events.",
+            message = uiText(R.string.planner_tap_a_date_to_open_that_day_s),
             contexts = setOf(TipContext.CALENDAR)
         ),
         Tip(
             id = "events_recap",
-            message = "After a meeting, open the event and tap Recap to turn your notes into action items.",
+            message = uiText(R.string.planner_after_a_meeting_open_the_event_and_tap),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "general_share_in",
-            message = "In another app, tap Share, then Add to BooxDay to keep text or a picture here.",
+            message = uiText(R.string.planner_in_another_app_tap_share_then_add_to),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "memos_schedule",
-            message = "Lasso a note like \"Lunch Tue 1pm\" and tap the calendar with a plus to add it to your calendar.",
+            message = uiText(R.string.planner_lasso_a_note_like_lunch_tue_1pm_and),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "calendar_week",
-            message = "Tap Week beside the date to plan the whole week, and place what's overdue.",
+            message = uiText(R.string.planner_tap_week_beside_the_date_to_plan_the),
             contexts = setOf(TipContext.CALENDAR)
         ),
         Tip(
             id = "calendar_preview",
-            message = "Long-press a date for a short preview of that day.",
+            message = uiText(R.string.planner_long_press_a_date_for_a_short_preview),
             contexts = setOf(TipContext.CALENDAR)
         ),
         Tip(
             id = "calendar_nav",
-            message = "The arrows next to the month name go to the previous or next month.",
+            message = uiText(R.string.planner_the_arrows_next_to_the_month_name_go),
             contexts = setOf(TipContext.CALENDAR)
         ),
         Tip(
             id = "calendar_today",
-            message = "Today has a black ring. The today button in the calendar header jumps back to it.",
+            message = uiText(R.string.planner_today_has_a_black_ring_the_today_button),
             contexts = setOf(TipContext.CALENDAR)
         ),
         Tip(
             id = "calendar_marks",
-            message = "A small mark under a date means events; a B means Boox Notes. The day header shows memos and tasks.",
+            message = uiText(R.string.planner_a_small_mark_under_a_date_means_events),
             contexts = setOf(TipContext.CALENDAR)
         ),
         Tip(
             id = "calendar_search",
-            message = "Tap the magnifier in the calendar header to search your memos, tasks, events and Boox Notes.",
+            message = uiText(R.string.planner_tap_the_magnifier_in_the_calendar_header_to),
             contexts = setOf(TipContext.CALENDAR)
         ),
         Tip(
             id = "calendar_first_day",
-            message = "Start the week on Sunday, Monday or Saturday: Settings → Calendar & Sync → First Day of Week.",
+            message = uiText(R.string.planner_start_the_week_on_sunday_monday_or_saturday),
             contexts = setOf(TipContext.CALENDAR)
         ),
         Tip(
             id = "calendar_week_numbers",
-            message = "On larger tablets, Show Week Numbers is in Settings → Calendar & Sync.",
+            message = uiText(R.string.planner_on_larger_tablets_show_week_numbers_is_in),
             contexts = setOf(TipContext.CALENDAR)
         ),
     )
@@ -299,37 +302,37 @@ object TipsRepository {
     private val eventsTips = listOf(
         Tip(
             id = "events_add",
-            message = "Tap + to add an event.",
+            message = uiText(R.string.planner_tap_to_add_an_event),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "events_voice",
-            message = "Tap the mic in the calendar header and say an event, like 'Lunch with Sarah Friday at noon'.",
+            message = uiText(R.string.planner_tap_the_mic_in_the_calendar_header_and),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "events_details",
-            message = "Tap an event to see its details, edit it, or open its linked Boox Notes.",
+            message = uiText(R.string.planner_tap_an_event_to_see_its_details_edit),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "events_sync",
-            message = "Add your Google, Outlook or iCloud account in Settings → Calendar Accounts to see its events here.",
+            message = uiText(R.string.planner_add_your_google_outlook_or_icloud_account_in),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "events_sync_now",
-            message = "Tap the cloud icon in the calendar header to sync now. A number means changes are waiting to be sent.",
+            message = uiText(R.string.planner_tap_the_cloud_icon_in_the_calendar_header),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "events_local",
-            message = "Keep an event out of Google or Outlook? Under Save to, pick This device only.",
+            message = uiText(R.string.planner_keep_an_event_out_of_google_or_outlook),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "events_reminders",
-            message = "Set how early event reminders come in Settings → Preferences → Event Reminders.",
+            message = uiText(R.string.planner_set_how_early_event_reminders_come_in_settings),
             contexts = setOf(TipContext.EVENTS)
         ),
     )
@@ -340,42 +343,42 @@ object TipsRepository {
     private val booxNotesTips = listOf(
         Tip(
             id = "boox_notes_day_header",
-            message = "Tap the B in the day header to see that day's Boox Notes.",
+            message = uiText(R.string.planner_tap_the_b_in_the_day_header_to),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "boox_notes_badge",
-            message = "A B on an event means linked Boox Notes; a number shows how many.",
+            message = uiText(R.string.planner_a_b_on_an_event_means_linked_boox),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "boox_notes_suggestions",
-            message = "Review Suggestions in Boox Notes shows the events your notes likely belong to, one note at a time.",
+            message = uiText(R.string.planner_review_suggestions_in_boox_notes_shows_the_events),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "boox_notes_unlinked",
-            message = "Tap Not Linked in Boox Notes → All notes to find notes without an event.",
+            message = uiText(R.string.planner_tap_not_linked_in_boox_notes_all_notes),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "boox_notes_date_title",
-            message = "Put a date in a Boox note's title to set its day.",
+            message = uiText(R.string.planner_put_a_date_in_a_boox_note_s),
             contexts = setOf(TipContext.EVENTS)
         ),
         Tip(
             id = "boox_notes_titles",
-            message = "Names and topics in a note's title help match it to the right event.",
+            message = uiText(R.string.planner_names_and_topics_in_a_note_s_title),
             contexts = setOf(TipContext.MEMOS)
         ),
         Tip(
             id = "boox_notes_indexing",
-            message = "Settings → BOOX Notes & Search → Handwriting Search makes your handwritten memos and notebooks searchable.",
+            message = uiText(R.string.planner_settings_boox_notes_search_handwriting_search_makes_your),
             contexts = setOf(TipContext.MEMOS, TipContext.EVENTS)
         ),
         Tip(
             id = "boox_notes_action_items",
-            message = "In an event's Meeting notes, Action items lists the to-dos from that day's memos.",
+            message = uiText(R.string.planner_in_an_event_s_meeting_notes_action_items),
             contexts = setOf(TipContext.MEMOS)
         ),
     )
@@ -386,67 +389,67 @@ object TipsRepository {
     private val generalTips = listOf(
         Tip(
             id = "general_settings",
-            message = "Find more options in the Settings menu (the gear in the calendar header).",
+            message = uiText(R.string.planner_find_more_options_in_the_settings_menu_the),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_help",
-            message = "Settings → Help explains every feature. Key Legends shows what the marks mean.",
+            message = uiText(R.string.planner_settings_help_explains_every_feature_key_legends_shows),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_screen_refresh",
-            message = "Traces of earlier screens? ≡ → Screen Refresh cleans up the display.",
+            message = uiText(R.string.planner_traces_of_earlier_screens_screen_refresh_cleans_up),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_sleep_screen",
-            message = "Your day on the sleep screen: Settings → Preferences → My Day on your sleep screen. Pick what it shows.",
+            message = uiText(R.string.planner_your_day_on_the_sleep_screen_settings_preferences),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_home_widget",
-            message = "Add My Day to your BOOX home screen: hold an empty spot, tap Widgets, then pick My Day under BooxDay.",
+            message = uiText(R.string.planner_add_my_day_to_your_boox_home_screen),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_daily_notes",
-            message = "Use Obsidian? Daily notes (Markdown) in Settings → Preferences writes each day to a Markdown file.",
+            message = uiText(R.string.planner_use_obsidian_daily_notes_markdown_in_settings_preferences),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_daily_notes_folder",
-            message = "Daily notes → Choose Folder can point at your Obsidian vault. Write Today's Note saves it now.",
+            message = uiText(R.string.planner_daily_notes_choose_folder_can_point_at_your),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_daily_notes_kept",
-            message = "Daily notes keep what you write around BooxDay's part of the file, so you can add to them in Obsidian.",
+            message = uiText(R.string.planner_daily_notes_keep_what_you_write_around_booxday),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_backup",
-            message = "Settings → Data & Backup saves a backup to Google Drive, OneDrive or the tablet. Auto Backup does it for you.",
+            message = uiText(R.string.planner_settings_data_backup_saves_a_backup_to_google),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_updates",
-            message = "BooxDay checks for new versions itself. Settings → About → Check for Updates looks now.",
+            message = uiText(R.string.planner_booxday_checks_for_new_versions_itself_settings_about),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_date_format",
-            message = "Change the date and time format in Settings → Preferences.",
+            message = uiText(R.string.planner_change_the_date_and_time_format_in_settings),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_tips_toggle",
-            message = "Show Tips in Settings → Preferences turns these tips off or shows them less often.",
+            message = uiText(R.string.planner_show_tips_in_settings_preferences_turns_these_tips),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "general_voice",
-            message = "Voice uses Google's free speech recognition when the tablet has it. See Settings → Voice-to-Text.",
+            message = uiText(R.string.planner_voice_uses_google_s_free_speech_recognition_when),
             contexts = setOf(TipContext.GENERAL)
         ),
     )
@@ -457,32 +460,32 @@ object TipsRepository {
     private val aiTips = listOf(
         Tip(
             id = "ai_connect_openrouter",
-            message = "AI runs on your own OpenRouter account. Settings → AI Settings → Connect OpenRouter signs you in.",
+            message = uiText(R.string.planner_ai_runs_on_your_own_openrouter_account_settings),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "ai_models",
-            message = "Pick the model for each AI job in Settings → AI Settings → AI Models, or keep BooxDay's choice.",
+            message = uiText(R.string.planner_pick_the_model_for_each_ai_job_in),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "ai_off",
-            message = "Turn AI Features off in Settings → AI Settings and none of your data goes to OpenRouter.",
+            message = uiText(R.string.planner_turn_ai_features_off_in_settings_ai_settings),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "ai_privacy",
-            message = "More privacy with AI: use paid models and turn on Zero Data Retention in your OpenRouter account.",
+            message = uiText(R.string.planner_more_privacy_with_ai_use_paid_models_and),
             contexts = setOf(TipContext.GENERAL)
         ),
         Tip(
             id = "ai_options_vacation",
-            message = "Going away? Turn on Vacation mode (Settings → AI Settings → AI options) for lighter plans and suggestions.",
+            message = uiText(R.string.planner_going_away_turn_on_vacation_mode_settings_ai),
             contexts = setOf(TipContext.TASKS)
         ),
         Tip(
             id = "ai_options_count",
-            message = "Too many or too few Smart Suggestions? Pick Fewer, Normal or More in AI Settings → AI options.",
+            message = uiText(R.string.planner_too_many_or_too_few_smart_suggestions_pick),
             contexts = setOf(TipContext.TASKS)
         ),
     )
@@ -493,55 +496,55 @@ object TipsRepository {
     private val discoveryTips = listOf(
         Tip(
             id = "discover_tasks_from_memos",
-            message = "Try the Tasks tab: rows for your to-dos, with checkboxes and A/B/C priorities.",
+            message = uiText(R.string.planner_try_the_tasks_tab_rows_for_your_to),
             contexts = setOf(TipContext.MEMOS),  // Show when on Memos to promote Tasks
             isDiscovery = true
         ),
         Tip(
             id = "discover_memos_from_tasks",
-            message = "Need free-form notes? The Memos tab gives you pages to write and draw on.",
+            message = uiText(R.string.planner_need_free_form_notes_the_memos_tab_gives),
             contexts = setOf(TipContext.TASKS),  // Show when on Tasks to promote Memos
             isDiscovery = true
         ),
         Tip(
             id = "discover_smart_suggestions",
-            message = "Need ideas? Smart Suggestions in the Tasks tab reads your calendar and memos.",
+            message = uiText(R.string.planner_need_ideas_smart_suggestions_in_the_tasks_tab),
             contexts = setOf(TipContext.MEMOS),
             isDiscovery = true
         ),
         Tip(
             id = "discover_plan_my_day",
-            message = "Busy day? Optimize My Day in the Tasks tab looks at your events and tasks and proposes a plan.",
+            message = uiText(R.string.planner_busy_day_optimize_my_day_in_the_tasks),
             contexts = setOf(TipContext.MEMOS),
             isDiscovery = true
         ),
         Tip(
             id = "discover_daily_summary",
-            message = "Daily Summary in the Tasks tab shows what you finished today.",
+            message = uiText(R.string.planner_daily_summary_in_the_tasks_tab_shows_what),
             contexts = setOf(TipContext.MEMOS),
             isDiscovery = true
         ),
         Tip(
             id = "discover_ai_ocr",
-            message = "Recognize Handwriting in the Memos tab turns your notes into typed text.",
+            message = uiText(R.string.planner_recognize_handwriting_in_the_memos_tab_turns_your),
             contexts = setOf(TipContext.TASKS),
             isDiscovery = true
         ),
         Tip(
             id = "discover_memo_to_tasks",
-            message = "Wrote a to-do in your memos? Convert Memo to Tasks in the Memos tab adds it to your list.",
+            message = uiText(R.string.planner_wrote_a_to_do_in_your_memos_convert),
             contexts = setOf(TipContext.TASKS),
             isDiscovery = true
         ),
         Tip(
             id = "discover_ai_options",
-            message = "No health or social ideas wanted? Turn them off in Settings → AI Settings → AI options.",
+            message = uiText(R.string.planner_no_health_or_social_ideas_wanted_turn_them),
             contexts = setOf(TipContext.MEMOS, TipContext.TASKS),
             isDiscovery = true
         ),
         Tip(
             id = "discover_boox_notes",
-            message = "Your Boox Notes can be linked to calendar events, so meeting notes are one tap away.",
+            message = uiText(R.string.planner_your_boox_notes_can_be_linked_to_calendar),
             contexts = setOf(TipContext.TASKS),
             isDiscovery = true
         ),

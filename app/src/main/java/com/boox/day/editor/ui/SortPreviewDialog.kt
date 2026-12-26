@@ -25,10 +25,15 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
+import com.boox.day.R
+import com.boox.day.i18n.isSimplifiedChinese
+import com.boox.day.i18n.uiText
 import com.boox.day.ai.TaskAiService
 import com.boox.day.data.ai.ScoredContext
 import com.boox.day.data.ai.ScoredItem
 import com.boox.day.data.ai.ScorerIds
+import com.boox.day.ocr.model.Domain
+import com.boox.day.ui.components.formatDomainLabel
 import com.boox.day.ui.theme.EInkTheme
 import com.boox.day.ui.components.EinkLoadingDotsInline
 import com.boox.day.ui.components.EinkPrimaryButton
@@ -107,7 +112,7 @@ fun SortPreviewDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Smart Prioritization",
+                        text = uiText(R.string.label_smart_prioritization),
                         fontSize = EInkTheme.PopupOverlay.titleFontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.PopupOverlay.titleColor
@@ -120,7 +125,7 @@ fun SortPreviewDialog(
                         ) {
                             Icon(
                                 Icons.Default.Close,
-                                contentDescription = "Close",
+                                contentDescription = uiText(R.string.label_close),
                                 tint = EInkTheme.Colors.primary
                             )
                         }
@@ -165,7 +170,7 @@ fun SortPreviewDialog(
 
                             // Cancel button during processing
                             EinkSecondaryButton(
-                                text = "Cancel",
+                                text = uiText(R.string.label_cancel),
                                 onClick = onDismiss
                             )
                         }
@@ -181,7 +186,7 @@ fun SortPreviewDialog(
                             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing)
                         ) {
                             Text(
-                                text = "Could not sort tasks",
+                                text = uiText(R.string.writing_could_not_sort_tasks),
                                 fontSize = EInkTheme.Typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = EInkTheme.Colors.darkGray
@@ -196,7 +201,7 @@ fun SortPreviewDialog(
                             Spacer(Modifier.height(EInkTheme.Global.spacing))
 
                             EinkSecondaryButton(
-                                text = "Close",
+                                text = uiText(R.string.label_close),
                                 onClick = onDismiss,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -213,7 +218,7 @@ fun SortPreviewDialog(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
-                                    text = "No tasks to sort",
+                                    text = uiText(R.string.writing_no_tasks_to_sort),
                                     fontSize = EInkTheme.Typography.bodyLarge,
                                     color = EInkTheme.Colors.gray
                                 )
@@ -221,7 +226,7 @@ fun SortPreviewDialog(
                                 Spacer(Modifier.height(EInkTheme.Global.spacingLarge))
 
                                 EinkSecondaryButton(
-                                    text = "Close",
+                                    text = uiText(R.string.label_close),
                                     onClick = onDismiss,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -250,15 +255,15 @@ fun SortPreviewDialog(
 private fun getStageHint(stageMessage: String): String {
     return when {
         stageMessage.contains("Reading", ignoreCase = true) ->
-            "Gathering your tasks and their current priorities..."
+            uiText(R.string.writing_gathering_your_tasks_and_their_current_priorities)
         stageMessage.contains("handwriting", ignoreCase = true) || stageMessage.contains("OCR", ignoreCase = true) ->
-            "Converting handwritten tasks to text..."
+            uiText(R.string.writing_converting_handwritten_tasks_to_text)
         stageMessage.contains("Analyzing", ignoreCase = true) || stageMessage.contains("prioritizing", ignoreCase = true) ->
-            "Evaluating urgency, deadlines, and dependencies..."
+            uiText(R.string.writing_evaluating_urgency_deadlines_and_dependencies)
         stageMessage.contains("Organizing", ignoreCase = true) ->
-            "Building the optimal task order..."
+            uiText(R.string.writing_building_the_optimal_task_order)
         else ->
-            "AI is analyzing by urgency and importance"
+            uiText(R.string.writing_ai_is_analyzing_by_urgency_and_importance)
     }
 }
 
@@ -316,13 +321,13 @@ private fun SortPreviewContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Proposed New Order:",
+                    text = uiText(R.string.writing_proposed_new_order),
                     fontSize = 17.sp, // Larger for e-ink
                     fontWeight = FontWeight.Bold,
                     color = EInkTheme.Colors.primary
                 )
                 Text(
-                    text = "$totalTasks task${if (totalTasks != 1) "s" else ""}",
+                    text = uiText(R.string.label_task, totalTasks, if (totalTasks != 1) "s" else ""),
                     fontSize = 15.sp, // Larger for e-ink
                     color = EInkTheme.Colors.darkGray
                 )
@@ -356,14 +361,14 @@ private fun SortPreviewContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             EinkSecondaryButton(
-                text = "Cancel",
+                text = uiText(R.string.label_cancel),
                 onClick = onCancel
             )
 
             Spacer(Modifier.width(EInkTheme.Button.spacing))
 
             EinkPrimaryButton(
-                text = "Apply Order",
+                text = uiText(R.string.label_apply_order),
                 onClick = onApply
             )
         }
@@ -398,7 +403,7 @@ private fun IntelligenceSummaryCard(
     ) {
         // Header
         Text(
-            text = "Intelligence Analysis",
+            text = uiText(R.string.label_intelligence_analysis),
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.primary
@@ -412,7 +417,7 @@ private fun IntelligenceSummaryCard(
             // Priority distribution
             Column {
                 Text(
-                    text = "Priority Distribution",
+                    text = uiText(R.string.label_priority_distribution),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.darkGray
@@ -423,21 +428,21 @@ private fun IntelligenceSummaryCard(
                 ) {
                     if (distribution.high > 0) {
                         PriorityBadge(
-                            label = "High",
+                            label = uiText(R.string.label_high),
                             count = distribution.high,
                             isHighPriority = true
                         )
                     }
                     if (distribution.medium > 0) {
                         PriorityBadge(
-                            label = "Med",
+                            label = uiText(R.string.label_med),
                             count = distribution.medium,
                             isHighPriority = false
                         )
                     }
                     if (distribution.low > 0) {
                         PriorityBadge(
-                            label = "Low",
+                            label = uiText(R.string.label_low),
                             count = distribution.low,
                             isHighPriority = false
                         )
@@ -454,7 +459,7 @@ private fun IntelligenceSummaryCard(
                 modifier = Modifier.padding(vertical = 4.dp)
             )
             Text(
-                text = "Key Factors Detected:",
+                text = uiText(R.string.writing_key_factors_detected),
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.darkGray
@@ -479,7 +484,7 @@ private fun IntelligenceSummaryCard(
                         )
                         if (signalCount.count > 1) {
                             Text(
-                                text = "(${signalCount.count} tasks)",
+                                text = uiText(R.string.label_tasks_3, signalCount.count),
                                 fontSize = 12.sp,
                                 color = EInkTheme.Colors.gray
                             )
@@ -495,21 +500,105 @@ private fun IntelligenceSummaryCard(
  * Format a signal string for user-friendly display.
  */
 private fun formatSignalForDisplay(signal: String): String {
+    if (isSimplifiedChinese()) translatedSortSignal(signal)?.let { return it }
     return when {
         signal.contains("OVERDUE", ignoreCase = true) -> signal
-        signal.contains("Due TODAY", ignoreCase = true) -> "Due today - highest urgency"
-        signal.contains("Due tomorrow", ignoreCase = true) -> "Due tomorrow"
-        signal.contains("Priority A", ignoreCase = true) -> "User-marked high priority (A)"
-        signal.contains("Priority B", ignoreCase = true) -> "User-marked medium priority (B)"
-        signal.contains("CRUNCH MODE", ignoreCase = true) -> "Crunch mode: work tasks boosted"
-        signal.contains("VACATION MODE", ignoreCase = true) -> "Vacation mode: work deprioritized"
-        signal.contains("HOLIDAY MODE", ignoreCase = true) -> "Holiday mode: family tasks boosted"
-        signal.contains("Zombie", ignoreCase = true) -> "Zombie task (repeatedly postponed)"
-        signal.contains("Prep for", ignoreCase = true) -> signal.replace("Prep for", "Prepare for")
+        signal.contains("Due TODAY", ignoreCase = true) -> uiText(R.string.writing_due_today_highest_urgency)
+        signal.contains("Due tomorrow", ignoreCase = true) -> uiText(R.string.label_due_tomorrow)
+        signal.contains("Priority A", ignoreCase = true) -> uiText(R.string.writing_user_marked_high_priority_a)
+        signal.contains("Priority B", ignoreCase = true) -> uiText(R.string.writing_user_marked_medium_priority_b)
+        signal.contains("CRUNCH MODE", ignoreCase = true) -> uiText(R.string.writing_crunch_mode_work_tasks_boosted)
+        signal.contains("VACATION MODE", ignoreCase = true) -> uiText(R.string.writing_vacation_mode_work_deprioritized)
+        signal.contains("HOLIDAY MODE", ignoreCase = true) -> uiText(R.string.writing_holiday_mode_family_tasks_boosted)
+        signal.contains("Zombie", ignoreCase = true) -> uiText(R.string.writing_zombie_task_repeatedly_postponed)
+        signal.contains("Prep for", ignoreCase = true) -> signal.replace("Prep for", uiText(R.string.label_prepare_for))
         signal.contains("Follow-up", ignoreCase = true) -> signal
-        signal.contains("urgent", ignoreCase = true) -> "Contains urgency keywords"
+        signal.contains("urgent", ignoreCase = true) -> uiText(R.string.writing_contains_urgency_keywords)
         else -> signal.take(50)
     }
+}
+
+// Scorer output is also used for ranking and AI context. Translate it only in this preview.
+private val sortSignalPatterns = listOf(
+    Regex("""(?i)Overdue by (\d+) days?""") to R.string.sort_signal_overdue,
+    Regex("""Due in (\d+) days""") to R.string.sort_signal_due_in,
+    Regex("""Event in (\d+) days""") to R.string.sort_signal_event_in,
+    Regex("""Maintain (\d+)-day streak""") to R.string.sort_signal_streak,
+    Regex("""Multiple actions detected \((\d+) verbs\)""") to R.string.sort_signal_actions,
+    Regex("""Matches (\d+) semantic keywords""") to R.string.sort_signal_keywords,
+    Regex("""Mentions known entity: (.+)""") to R.string.sort_signal_entity,
+    Regex("""Contains priority keyword: '(.+)'""") to R.string.sort_signal_priority_word,
+    Regex("""Follow-up from '(.+)' \((\d+) days? ago\)""") to R.string.sort_signal_follow_up
+)
+private val prepSignal = Regex("""Prep for '(.+)'(?: at (.+))? \((TODAY|tomorrow|in (\d+) days)\)""")
+private val deadlineSignal = Regex("""Matches deadline: '(.+)' \((CRITICAL|HIGH|MEDIUM|LOW)\)""")
+
+private fun translatedSortSignal(signal: String): String? {
+    val label = when (signal) {
+        "No specific signals" -> R.string.sort_signal_none
+        "Due this week" -> R.string.sort_signal_due_week
+        "Due next week" -> R.string.sort_signal_due_next_week
+        "Priority C task" -> R.string.sort_signal_priority_c
+        "Health suggestions are off" -> R.string.sort_signal_health_off
+        "Social suggestions are off" -> R.string.sort_signal_social_off
+        "Today is typically a busy day" -> R.string.sort_signal_busy_day
+        "Balance suggestion: you've been work-heavy" -> R.string.sort_signal_work_heavy
+        "Balance suggestion: catch up on work tasks" -> R.string.sort_signal_work_behind
+        "Quick win helps rebuild momentum" -> R.string.sort_signal_quick_win
+        "Quick task - fits short gaps" -> R.string.sort_signal_quick_task
+        "Long task - best in morning focus time" -> R.string.sort_signal_morning
+        "Long task - limited evening time" -> R.string.sort_signal_evening
+        "Matches energy pattern timing" -> R.string.sort_signal_energy
+        "Light workload - capacity available" -> R.string.sort_signal_light
+        "Heavy workload - consider quick wins" -> R.string.sort_signal_heavy
+        "Good fit for late-night quick task" -> R.string.sort_signal_night
+        "Aligns with action item from notes" -> R.string.sort_signal_note
+        "Two-step task detected" -> R.string.sort_signal_two_steps
+        "Broad scope indicated" -> R.string.sort_signal_broad
+        "Multiple steps connected by 'and'/'then'" -> R.string.sort_signal_linked_steps
+        "Contains vague terms needing clarification" -> R.string.sort_signal_vague
+        "Long description suggests complexity" -> R.string.sort_signal_long
+        "Project-level task detected" -> R.string.sort_signal_project
+        "Addresses neglected area: work" -> R.string.sort_signal_work
+        "Addresses neglected area: health" -> R.string.sort_signal_health
+        "Addresses neglected area: family" -> R.string.sort_signal_family
+        "Addresses neglected area: social" -> R.string.sort_signal_social
+        "Addresses neglected area: hobby" -> R.string.sort_signal_hobby
+        "Event is TODAY" -> R.string.sort_signal_event_today
+        "Event is tomorrow" -> R.string.sort_signal_event_tomorrow
+        "Event this week" -> R.string.sort_signal_event_week
+        else -> null
+    }
+    if (label != null) return uiText(label)
+
+    for ((pattern, id) in sortSignalPatterns) {
+        val match = pattern.matchEntire(signal) ?: continue
+        return uiText(id, *match.destructured.toList().toTypedArray())
+    }
+    if (signal.startsWith("Matches active domain: ")) {
+        val domain = Domain.fromString(signal.substringAfter(": ")) ?: return null
+        return uiText(R.string.sort_signal_domain, formatDomainLabel(domain))
+    }
+    prepSignal.matchEntire(signal)?.let { match ->
+        val (title, time, day, days) = match.destructured
+        val whenLabel = when (day) {
+            "TODAY" -> uiText(R.string.label_today)
+            "tomorrow" -> uiText(R.string.label_tomorrow)
+            else -> uiText(R.string.sort_signal_in_days, days)
+        }
+        return uiText(R.string.sort_signal_prepare, title, whenLabel, if (time.isEmpty()) "" else " $time")
+    }
+    deadlineSignal.matchEntire(signal)?.let { match ->
+        val (title, urgency) = match.destructured
+        val level = when (urgency) {
+            "CRITICAL" -> R.string.sort_signal_critical
+            "HIGH" -> R.string.label_high
+            "MEDIUM" -> R.string.label_medium_2
+            else -> R.string.label_low
+        }
+        return uiText(R.string.sort_signal_deadline, title, uiText(level))
+    }
+    return null
 }
 
 @Composable
@@ -561,14 +650,14 @@ private fun PriorityLegend() {
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
-            text = "How Ranking Works",
+            text = uiText(R.string.writing_how_ranking_works),
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
             color = EInkTheme.Colors.darkGray
         )
         Text(
-            text = "Tasks are ranked #1, #2, #3... by urgency. Lower number = do first. " +
-                   "Factors: due dates, your A/B/C priorities, calendar events, keywords, and patterns.",
+            text = uiText(R.string.writing_tasks_are_ranked_1_2_3_by_urgency) +
+                   uiText(R.string.writing_factors_due_dates_your_a_b_c_priorities),
             fontSize = 12.sp,
             color = EInkTheme.Colors.gray,
             lineHeight = 16.sp
@@ -729,7 +818,7 @@ sealed class SortProcessingState {
      * Processing with detailed stage message for user feedback.
      * @param stageMessage Human-readable message about current stage
      */
-    data class Processing(val stageMessage: String = "Reading your task list...") : SortProcessingState()
+    data class Processing(val stageMessage: String = uiText(R.string.writing_reading_your_task_list)) : SortProcessingState()
     data object Ready : SortProcessingState()
     data class Error(val message: String) : SortProcessingState()
 }
@@ -753,7 +842,7 @@ private fun HandwritingSummary(stats: TaskAiService.OcrStats) {
                 modifier = Modifier.padding(end = 8.dp)
             )
             Text(
-                text = "Handwriting:",
+                text = uiText(R.string.label_handwriting),
                 fontSize = EInkTheme.Typography.bodySmall,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.darkGray
@@ -762,7 +851,7 @@ private fun HandwritingSummary(stats: TaskAiService.OcrStats) {
         
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "${stats.detected} found",
+                text = uiText(R.string.label_found, stats.detected),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
@@ -772,7 +861,7 @@ private fun HandwritingSummary(stats: TaskAiService.OcrStats) {
                 color = EInkTheme.Colors.gray
             )
             Text(
-                text = "${stats.recognized} read",
+                text = uiText(R.string.label_read_2, stats.recognized),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.primary
             )
@@ -784,7 +873,7 @@ private fun HandwritingSummary(stats: TaskAiService.OcrStats) {
                     color = EInkTheme.Colors.gray
                 )
                 Text(
-                    text = "${stats.skipped} skipped",
+                    text = uiText(R.string.label_skipped, stats.skipped),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.gray, // Can use warning color if available, but stick to E-Ink theme
                     fontWeight = FontWeight.Bold

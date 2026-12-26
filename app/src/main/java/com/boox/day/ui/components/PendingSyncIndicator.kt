@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.db.SyncStatus
 import com.boox.day.ui.theme.EInkTheme
 
@@ -48,37 +50,37 @@ fun EventSyncBadge(
         !syncEnabled -> Triple(
             Icons.Filled.CloudOff,
             EInkTheme.Colors.gray,
-            "Local only"
+            uiText(R.string.label_local_only)
         )
         syncStatus == SyncStatus.SYNCED -> Triple(
             Icons.Filled.CloudDone,
             EInkTheme.Colors.gray,
-            "Synced"
+            uiText(R.string.label_synced)
         )
         syncStatus == SyncStatus.PENDING_CREATE -> Triple(
             Icons.Filled.CloudUpload,
             EInkTheme.Colors.primary,
-            "Pending upload"
+            uiText(R.string.label_pending_upload)
         )
         syncStatus == SyncStatus.PENDING_UPDATE -> Triple(
             Icons.Filled.CloudUpload,
             EInkTheme.Colors.primary,
-            "Pending update"
+            uiText(R.string.label_pending_update)
         )
         syncStatus == SyncStatus.PENDING_DELETE -> Triple(
             Icons.Filled.CloudUpload,
             EInkTheme.Colors.darkGray,
-            "Pending delete"
+            uiText(R.string.label_pending_delete)
         )
         syncStatus == SyncStatus.CONFLICT -> Triple(
             Icons.Filled.Error,
             EInkTheme.Colors.primary,
-            "Conflict"
+            uiText(R.string.label_conflict_2)
         )
         else -> Triple(
             Icons.Filled.CloudQueue,
             EInkTheme.Colors.gray,
-            "Local"
+            uiText(R.string.label_local)
         )
     }
 
@@ -117,7 +119,7 @@ fun PendingSyncCounter(
         ) {
             Icon(
                 imageVector = if (isSyncing) Icons.Filled.Sync else Icons.Filled.CloudUpload,
-                contentDescription = if (isSyncing) "Syncing" else "$pendingCount pending",
+                contentDescription = if (isSyncing) uiText(R.string.label_syncing_3) else uiText(R.string.label_pending, pendingCount),
                 tint = EInkTheme.Colors.primary,
                 modifier = Modifier.size(EInkTheme.Global.iconSizeSmall)
             )
@@ -167,7 +169,7 @@ fun SyncStatusRow(
             )
 
             Text(
-                text = "Sync Status",
+                text = uiText(R.string.label_sync_status),
                 fontSize = EInkTheme.Typography.labelLarge,
                 fontWeight = FontWeight.Bold,
                 color = EInkTheme.Colors.primary,
@@ -181,7 +183,7 @@ fun SyncStatusRow(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = if (syncEnabled) "On" else "Off",
+                        text = if (syncEnabled) uiText(R.string.label_on_4) else uiText(R.string.label_off_2),
                         fontSize = EInkTheme.Typography.labelMedium,
                         color = EInkTheme.Colors.darkGray
                     )
@@ -203,7 +205,7 @@ fun SyncStatusRow(
         // Sync now button for pending changes
         if (syncEnabled && onSyncNow != null && syncStatus.isPending()) {
             EinkSecondaryButton(
-                text = "Sync Now",
+                text = uiText(R.string.label_sync_now_2),
                 onClick = onSyncNow,
                 width = 90.dp,
                 height = 32.dp,
@@ -224,17 +226,17 @@ private fun getSyncStatusDescription(
     lastSyncedAt: Long?
 ): String {
     return when {
-        !syncEnabled -> "This event is local only and won't sync with Google Calendar."
+        !syncEnabled -> uiText(R.string.planner_this_event_is_local_only_and_won_t)
         syncStatus == SyncStatus.SYNCED -> {
-            val lastSync = lastSyncedAt?.let { formatLastSyncTime(it) } ?: "unknown"
-            "Synced with Google Calendar. Last sync: $lastSync"
+            val lastSync = lastSyncedAt?.let { formatLastSyncTime(it) } ?: uiText(R.string.label_unknown_2)
+            uiText(R.string.planner_synced_with_google_calendar_last_sync, lastSync)
         }
-        syncStatus == SyncStatus.PENDING_CREATE -> "Will be created on Google Calendar on next sync."
-        syncStatus == SyncStatus.PENDING_UPDATE -> "Changes will be uploaded on next sync."
-        syncStatus == SyncStatus.PENDING_DELETE -> "Will be deleted from Google Calendar on next sync."
-        syncStatus == SyncStatus.CONFLICT -> "This event has conflicting changes. Please resolve the conflict."
-        syncStatus == SyncStatus.LOCAL_ONLY -> "Enable sync to upload this event to Google Calendar."
-        else -> "Status unknown"
+        syncStatus == SyncStatus.PENDING_CREATE -> uiText(R.string.planner_will_be_created_on_google_calendar_on_next)
+        syncStatus == SyncStatus.PENDING_UPDATE -> uiText(R.string.planner_changes_will_be_uploaded_on_next_sync)
+        syncStatus == SyncStatus.PENDING_DELETE -> uiText(R.string.planner_will_be_deleted_from_google_calendar_on_next)
+        syncStatus == SyncStatus.CONFLICT -> uiText(R.string.planner_this_event_has_conflicting_changes_please_resolve_the)
+        syncStatus == SyncStatus.LOCAL_ONLY -> uiText(R.string.planner_enable_sync_to_upload_this_event_to_google)
+        else -> uiText(R.string.label_status_unknown)
     }
 }
 
@@ -243,10 +245,10 @@ private fun formatLastSyncTime(timestamp: Long): String {
     val diff = now - timestamp
 
     return when {
-        diff < 60_000 -> "just now"
-        diff < 3600_000 -> "${diff / 60_000} min ago"
-        diff < 86400_000 -> "${diff / 3600_000} hours ago"
-        else -> "${diff / 86400_000} days ago"
+        diff < 60_000 -> uiText(R.string.label_just_now)
+        diff < 3600_000 -> uiText(R.string.label_min_ago, diff / 60_000)
+        diff < 86400_000 -> uiText(R.string.label_hours_ago, diff / 3600_000)
+        else -> uiText(R.string.label_days_ago, diff / 86400_000)
     }
 }
 

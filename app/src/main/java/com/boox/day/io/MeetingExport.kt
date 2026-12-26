@@ -11,6 +11,8 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.core.net.toUri
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ai.MeetingRecap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -88,11 +90,11 @@ object MeetingExport {
             items.forEach { text("•  $it", 13f, gap = 4f) }
             y += 10f
         }
-        text("Summary", 15f, bold = true)
+        text(uiText(R.string.label_summary), 15f, bold = true)
         text(recap.summary, 13f, gap = 14f)
-        section("Decisions", recap.decisions)
-        section("Action items", recap.actionItems.map { action -> listOf(action.text, action.owner, action.dueDate).filter { it.isNotBlank() }.joinToString(" · ") })
-        section("Follow-ups", recap.followUps)
-        section("Open questions", recap.openQuestions)
+        section(uiText(R.string.label_decisions), recap.decisions)
+        section(uiText(R.string.label_action_items), recap.actionItems.map { action -> listOf(action.text, action.owner, action.dueDate).filter { it.isNotBlank() }.joinToString(" · ") })
+        section(uiText(R.string.label_follow_ups), recap.followUps)
+        section(uiText(R.string.label_open_questions), recap.openQuestions)
     }
 }

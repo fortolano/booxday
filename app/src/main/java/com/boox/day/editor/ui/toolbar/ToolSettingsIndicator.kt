@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.data.datastore.BUTTON_SIZE
 import com.boox.day.editor.utils.Pen
 import com.boox.day.editor.utils.PenSetting
@@ -93,10 +95,10 @@ fun ToolSettingsIndicator(
  */
 private fun getPenDisplayName(pen: Pen): String {
     return when (pen) {
-        Pen.BALLPEN, Pen.REDBALLPEN, Pen.GREENBALLPEN, Pen.BLUEBALLPEN -> "Pen"
-        Pen.FOUNTAIN -> "Fnt."
-        Pen.MARKER -> "Mark."
-        Pen.PENCIL -> "Penc."
-        Pen.BRUSH -> "Brush"
+        Pen.BALLPEN, Pen.REDBALLPEN, Pen.GREENBALLPEN, Pen.BLUEBALLPEN -> uiText(R.string.label_pen)
+        Pen.FOUNTAIN -> uiText(R.string.label_fnt)
+        Pen.MARKER -> uiText(R.string.label_mark)
+        Pen.PENCIL -> uiText(R.string.label_penc)
+        Pen.BRUSH -> uiText(R.string.label_brush)
     }
 }

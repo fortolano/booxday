@@ -101,6 +101,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import com.boox.day.i18n.uiText
 import com.boox.day.PERF_LOGS
 import com.boox.day.R
 import androidx.compose.ui.res.painterResource
@@ -641,7 +642,7 @@ fun MainScreen(
 
     // Agentic Plan ("Plan My Day") dialog state
     var showAgenticPlanDialog by remember { mutableStateOf(false) }
-    var agenticPlanProcessingState by remember { mutableStateOf<com.boox.day.data.ai.AgenticPlanProcessingState>(com.boox.day.data.ai.AgenticPlanProcessingState.Processing("Initializing...")) }
+    var agenticPlanProcessingState by remember { mutableStateOf<com.boox.day.data.ai.AgenticPlanProcessingState>(com.boox.day.data.ai.AgenticPlanProcessingState.Processing(uiText(R.string.label_initializing))) }
     var agenticPlanResult by remember { mutableStateOf<com.boox.day.data.ai.AgenticPlanResult?>(null) }
     var agenticCompletedProposalIds by remember { mutableStateOf(setOf<String>()) }
     var agenticInFlightProposalIds by remember { mutableStateOf(setOf<String>()) }
@@ -686,7 +687,7 @@ fun MainScreen(
     var showPartialInsertDialog by remember { mutableStateOf(false) }
     var partialInsertDialogSelectedCount by remember { mutableStateOf(0) }
     var partialInsertDialogAvailableSlots by remember { mutableStateOf(0) }
-    var partialInsertDialogItemName by remember { mutableStateOf("tasks") }
+    var partialInsertDialogItemName by remember { mutableStateOf(uiText(R.string.label_tasks)) }
     var partialInsertDialogOnConfirm by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     // Delete Task Page confirmation dialog state
@@ -870,7 +871,7 @@ fun MainScreen(
     }
 
     fun launchWeeklySummary(forceRefresh: Boolean) {
-        weeklySummaryProcessingState = WeeklySummaryProcessingState.Processing("Checking cache...")
+        weeklySummaryProcessingState = WeeklySummaryProcessingState.Processing(uiText(R.string.label_checking_cache))
         weeklySummaryResult = null
         weeklySummaryCacheInfo = null
         showWeeklySummaryDialog = true
@@ -882,7 +883,7 @@ fun MainScreen(
             val endDate = startDate.plusDays(6)
             val cacheId = SummaryCache.weeklyId(startDate.toString(), endDate.toString())
 
-            weeklySummaryProcessingState = WeeklySummaryProcessingState.Processing("Gathering 7 days of tasks...")
+            weeklySummaryProcessingState = WeeklySummaryProcessingState.Processing(uiText(R.string.planner_gathering_7_days_of_tasks))
             val snapshot = collectWeeklySummarySnapshot(startDate, endDate, actualCanvasHeight)
 
             val cachedEntry = if (!forceRefresh) {
@@ -892,7 +893,7 @@ fun MainScreen(
             } else null
 
             if (cachedEntry != null) {
-                weeklySummaryProcessingState = WeeklySummaryProcessingState.Processing("Loading cached summary...")
+                weeklySummaryProcessingState = WeeklySummaryProcessingState.Processing(uiText(R.string.planner_loading_cached_summary))
                 val cached = TaskAiService.deserializeWeeklySummary(cachedEntry.resultJson)
                 if (cached != null) {
                     weeklySummaryResult = cached
@@ -920,7 +921,7 @@ fun MainScreen(
             }
 
 
-            weeklySummaryProcessingState = WeeklySummaryProcessingState.Processing("Analyzing patterns...")
+            weeklySummaryProcessingState = WeeklySummaryProcessingState.Processing(uiText(R.string.label_analyzing_patterns))
             val intelligenceEngine = IntelligenceEngine(context)
             val scoredContext = intelligenceEngine.getScoredContext(
                 feature = IntelligenceFeature.WEEKLY_SUMMARY,
@@ -990,7 +991,7 @@ fun MainScreen(
         if (selectedTaskForBreakdown !== choice || !showTaskBreakdownDialog) return false
         if (edit == null) {
             taskBreakdownProcessingState = TaskBreakdownProcessingState.Error(
-                "The task changed or is still saving. Please reopen it."
+                uiText(R.string.planner_the_task_changed_or_is_still_saving_please)
             )
             return false
         }
@@ -1137,7 +1138,7 @@ fun MainScreen(
                 appRepository.taskRepository.recordTaskMigration(result.movedTaskId ?: task.id, task.dayDate)
             } else {
                 withContext(Dispatchers.Main) {
-                    snackManager.displaySnack(SnackConf(text = "Couldn't move the task", duration = SnackConf.DURATION_ERROR))
+                    snackManager.displaySnack(SnackConf(text = uiText(R.string.planner_couldn_t_move_the_task), duration = SnackConf.DURATION_ERROR))
                 }
             }
         }
@@ -1421,7 +1422,7 @@ fun MainScreen(
                 // Suppress UnsatisfiedLinkError - native library functions not available
                 if (scanResult.error != null && !scanResult.error.contains("UnsatisfiedLinkError")) {
                     SnackState.globalSnackFlow.tryEmit(
-                        SnackConf(key = "boox-scan", text = "Boox Notes scan failed: ${scanResult.error}", duration = SnackConf.DURATION_ERROR)
+                        SnackConf(key = "boox-scan", text = uiText(R.string.planner_boox_notes_scan_failed, scanResult.error), duration = SnackConf.DURATION_ERROR)
                     )
                 }
                 // Note: Success is silent on startup. Manual "Refresh All Notes" still shows results.
@@ -1441,7 +1442,7 @@ fun MainScreen(
                     GlobalAppSettings.setBooxNotesScanning(true)
                     try {
                         SnackState.globalSnackFlow.tryEmit(
-                            SnackConf(key = "boox-scan", text = "Scanning Boox Notes...", duration = SnackConf.DURATION_ERROR)
+                            SnackConf(key = "boox-scan", text = uiText(R.string.planner_scanning_boox_notes), duration = SnackConf.DURATION_ERROR)
                         )
 
                         val (scanResult, booxNoteDates) = withContext(Dispatchers.IO) {
@@ -1458,12 +1459,12 @@ fun MainScreen(
                         // Show completion message
                         if (scanResult.error != null && !scanResult.error.contains("UnsatisfiedLinkError")) {
                             SnackState.globalSnackFlow.tryEmit(
-                                SnackConf(key = "boox-scan", text = "Boox Notes scan failed: ${scanResult.error}", duration = SnackConf.DURATION_ERROR)
+                                SnackConf(key = "boox-scan", text = uiText(R.string.planner_boox_notes_scan_failed, scanResult.error), duration = SnackConf.DURATION_ERROR)
                             )
                         } else {
                             val totalFound = scanResult.newNotes + scanResult.updatedNotes
                             SnackState.globalSnackFlow.tryEmit(
-                                SnackConf(key = "boox-scan", text = "Boox Notes ready! Found $totalFound notes.", duration = SnackConf.DURATION_ERROR)
+                                SnackConf(key = "boox-scan", text = uiText(R.string.planner_boox_notes_ready_found_notes, totalFound), duration = SnackConf.DURATION_ERROR)
                             )
                         }
                         noteLinkRefreshTrigger++
@@ -1510,7 +1511,7 @@ fun MainScreen(
                         GlobalAppSettings.setBooxNotesScanning(true)
                         try {
                             SnackState.globalSnackFlow.tryEmit(
-                                SnackConf(key = "boox-scan", text = "Scanning Boox Notes...", duration = SnackConf.DURATION_ERROR)
+                                SnackConf(key = "boox-scan", text = uiText(R.string.planner_scanning_boox_notes), duration = SnackConf.DURATION_ERROR)
                             )
 
                             val (scanResult, booxNoteDates) = withContext(Dispatchers.IO) {
@@ -1529,12 +1530,12 @@ fun MainScreen(
                             // Show completion message (replaces "Scanning..." message with same key)
                             if (scanResult.error != null && !scanResult.error.contains("UnsatisfiedLinkError")) {
                                 SnackState.globalSnackFlow.tryEmit(
-                                    SnackConf(key = "boox-scan", text = "Boox Notes scan failed: ${scanResult.error}", duration = SnackConf.DURATION_ERROR)
+                                    SnackConf(key = "boox-scan", text = uiText(R.string.planner_boox_notes_scan_failed, scanResult.error), duration = SnackConf.DURATION_ERROR)
                                 )
                             } else {
                                 val totalFound = scanResult.newNotes + scanResult.updatedNotes
                                 SnackState.globalSnackFlow.tryEmit(
-                                    SnackConf(key = "boox-scan", text = "Boox Notes ready! Found $totalFound notes.", duration = SnackConf.DURATION_ERROR)
+                                    SnackConf(key = "boox-scan", text = uiText(R.string.planner_boox_notes_ready_found_notes, totalFound), duration = SnackConf.DURATION_ERROR)
                                 )
                             }
                             noteLinkRefreshTrigger++
@@ -1743,9 +1744,9 @@ fun MainScreen(
             datesWithBooxNotes = dates
             // Show result (on Main thread - correct for UI)
             val message = if (result.error != null) {
-                "Could not check for new notes: ${result.error}"
+                uiText(R.string.planner_could_not_check_for_new_notes, result.error)
             } else {
-                "Checked ${result.totalScanned} notes (${result.newNotes} new)"
+                uiText(R.string.planner_checked_notes_new, result.totalScanned, result.newNotes)
             }
             com.boox.day.ui.dialogs.BooxNotesPlaces.checkCount++
             SnackState.globalSnackFlow.tryEmit(SnackConf(text = message, duration = SnackConf.DURATION_QUICK))
@@ -1756,11 +1757,7 @@ fun MainScreen(
     // Show sync errors as brief banners while keeping user in the main screen
     LaunchedEffect(lastSyncMessage) {
         val msg = lastSyncMessage ?: return@LaunchedEffect
-        if (msg.contains("failed", ignoreCase = true) ||
-            msg.contains("error", ignoreCase = true) ||
-            msg.contains("offline", ignoreCase = true) ||
-            msg.contains("no internet", ignoreCase = true) ||
-            msg.contains("no network", ignoreCase = true)
+        if (hasSyncFailure(msg)
         ) {
             SnackState.globalSnackFlow.tryEmit(
                 SnackConf(text = msg, duration = SnackConf.DURATION_ERROR)
@@ -1833,11 +1830,7 @@ fun MainScreen(
             // Hidden in full screen (Oct 2026); its own lambda also keeps this block out of the root lambda
             CalendarSection {
             if (LayoutProfiles.isPalmaScreen) {
-                val hasSyncError = lastSyncMessage?.contains("failed", ignoreCase = true) == true ||
-                    lastSyncMessage?.contains("error", ignoreCase = true) == true ||
-                    lastSyncMessage?.contains("offline", ignoreCase = true) == true ||
-                    lastSyncMessage?.contains("no internet", ignoreCase = true) == true ||
-                    lastSyncMessage?.contains("no network", ignoreCase = true) == true
+                val hasSyncError = hasSyncFailure(lastSyncMessage)
                 val palmaStepMonth: (Int) -> Unit = { delta ->
                     DrawCanvas.flushUIUpdates()
                     val anchor = runCatching { java.time.LocalDate.parse(selectedDate) }
@@ -1878,7 +1871,7 @@ fun MainScreen(
                         val nowCal = Calendar.getInstance()
                         showMonthAndSync(nowCal.get(Calendar.YEAR), nowCal.get(Calendar.MONTH))
                         SnackState.tryEmitRateLimited(
-                            SnackConf(key = "nav-today", text = "Jumped to today", duration = SnackConf.DURATION_QUICK)
+                            SnackConf(key = "nav-today", text = uiText(R.string.planner_jumped_to_today), duration = SnackConf.DURATION_QUICK)
                         )
                     },
                     onAddEventClick = { eventDraftState.openNewEvent() },
@@ -1886,7 +1879,7 @@ fun MainScreen(
                         val hasAccounts = isSignedIn || hasAnyExternalAccount
                         if (hasAccounts) {
                             SnackState.tryEmitRateLimited(
-                                SnackConf(key = "sync-calendars", text = "Syncing...", duration = SnackConf.DURATION_QUICK)
+                                SnackConf(key = "sync-calendars", text = uiText(R.string.label_syncing), duration = SnackConf.DURATION_QUICK)
                             )
                             multiAccountSyncViewModel.syncAllAccounts()
                             com.boox.day.tasksync.TaskSyncTriggers.syncNow(context)
@@ -1954,7 +1947,7 @@ fun MainScreen(
                         }
                     }
                     SnackState.tryEmitRateLimited(
-                        SnackConf(key = "nav-today", text = "Jumped to today", duration = SnackConf.DURATION_QUICK)
+                        SnackConf(key = "nav-today", text = uiText(R.string.planner_jumped_to_today), duration = SnackConf.DURATION_QUICK)
                     )
                 }
 
@@ -2013,7 +2006,7 @@ fun MainScreen(
                             SnackState.tryEmitRateLimited(
                                 SnackConf(
                                     key = "sync-calendars",
-                                    text = "Syncing...",
+                                    text = uiText(R.string.label_syncing),
                                     duration = SnackConf.DURATION_QUICK
                                 )
                             )
@@ -2061,11 +2054,7 @@ fun MainScreen(
                     // Sync status indicators
                     isSignedIn = isSignedIn || hasAnyExternalAccount,
                     pendingSyncCount = pendingSyncCount, // Local events pending sync to cloud
-                    hasSyncError = lastSyncMessage?.contains("failed", ignoreCase = true) == true ||
-                                   lastSyncMessage?.contains("error", ignoreCase = true) == true ||
-                                   lastSyncMessage?.contains("offline", ignoreCase = true) == true ||
-                                   lastSyncMessage?.contains("no internet", ignoreCase = true) == true ||
-                                   lastSyncMessage?.contains("no network", ignoreCase = true) == true,
+                    hasSyncError = hasSyncFailure(lastSyncMessage),
                     // Disable "Calendar Accounts" menu when in Standalone mode
                     isStandaloneMode = syncModeSetting == AppSettings.SyncMode.STANDALONE,
                     // What needs the user's action in Settings: the gear's number and the menu dots
@@ -2197,7 +2186,7 @@ fun MainScreen(
                                         onToggleSource = { source ->
                                             val success = eventsViewModel.toggleSource(source)
                                             if (!success) {
-                                                showHint("At least one calendar must be selected", scope)
+                                                showHint(uiText(R.string.planner_at_least_one_calendar_must_be_selected), scope)
                                             }
                                             success
                                         },
@@ -2213,8 +2202,8 @@ fun MainScreen(
                                         text = remember(selectedDate) {
                                             try {
                                                 val parts = selectedDate.split("-")
-                                                val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-                                                "${months[parts[1].toInt() - 1]} ${parts[2].toInt()}, ${parts[0]}"
+                                                val months = listOf(uiText(R.string.label_jan_2), uiText(R.string.label_feb_2), uiText(R.string.label_mar_2), uiText(R.string.label_apr_2), uiText(R.string.label_may), uiText(R.string.label_jun_2), uiText(R.string.label_jul_2), uiText(R.string.label_aug_2), uiText(R.string.label_sep_2), uiText(R.string.label_oct_2), uiText(R.string.label_nov_2), uiText(R.string.label_dec_2))
+                                                uiText(R.string.label_calendar_date, months[parts[1].toInt() - 1], parts[2].toInt(), parts[0])
                                             } catch (e: Exception) { selectedDate }
                                         },
                                         fontSize = EInkTheme.EventsPanel.timeFontSize,
@@ -2276,7 +2265,7 @@ fun MainScreen(
                 fun launchDailySummary() {
                     // Full screen (Oct 2026): this tool runs in the normal view (ui/FullScreenState)
                     com.boox.day.ui.FullScreenState.exitThen {
-                        dailySummaryProcessingState = DailySummaryProcessingState.Processing("Checking cache...")
+                        dailySummaryProcessingState = DailySummaryProcessingState.Processing(uiText(R.string.label_checking_cache))
                         dailySummaryResult = null
                         showDailySummaryDialog = true
 
@@ -2296,7 +2285,7 @@ fun MainScreen(
 
                             if (cachedEntry != null) {
                                 // Cache hit - deserialize and show
-                                dailySummaryProcessingState = DailySummaryProcessingState.Processing("Loading cached summary...")
+                                dailySummaryProcessingState = DailySummaryProcessingState.Processing(uiText(R.string.planner_loading_cached_summary))
                                 val cached = TaskAiService.deserializeDailySummary(
                                     json = cachedEntry.resultJson,
                                     taskLookup = { taskIds ->
@@ -2323,7 +2312,7 @@ fun MainScreen(
                             }
 
                             // Generate fresh summary using Intelligence Engine V3
-                            dailySummaryProcessingState = DailySummaryProcessingState.Processing("Analyzing your day...")
+                            dailySummaryProcessingState = DailySummaryProcessingState.Processing(uiText(R.string.planner_analyzing_your_day))
 
                             // Get scored context from Intelligence Engine
                             val intelligenceEngine = IntelligenceEngine(context)
@@ -2530,7 +2519,7 @@ fun MainScreen(
                                 }
 
                                 // Initialize dialog state
-                                smartSuggestionsProcessingState = SmartSuggestionsProcessingState.Processing("Gathering context...")
+                                smartSuggestionsProcessingState = SmartSuggestionsProcessingState.Processing(uiText(R.string.label_gathering_context))
                                 smartSuggestionsResult = null
                                 showSmartSuggestionsDialog = true
                                 val currentDate = LocalDate.parse(selectedDate)
@@ -2538,7 +2527,7 @@ fun MainScreen(
                                 // ─────────────────────────────────────────────────────────────────
                                 // STAGE 1: Build OCR results for handwritten tasks (Digital Ink API)
                                 // ─────────────────────────────────────────────────────────────────
-                                smartSuggestionsProcessingState = SmartSuggestionsProcessingState.Processing("Reading handwritten tasks...")
+                                smartSuggestionsProcessingState = SmartSuggestionsProcessingState.Processing(uiText(R.string.message_reading_handwritten_tasks))
 
                                 // Ticked tasks too, as Daily Summary does (29 Oct 2026: they had no
                                 // words, so suggestions repeated them; ai/SuggestionDuplicates)
@@ -2573,7 +2562,7 @@ fun MainScreen(
                                 // ─────────────────────────────────────────────────────────────────
                                 // STAGE 2.5: Get scored context from Intelligence Engine
                                 // ─────────────────────────────────────────────────────────────────
-                                smartSuggestionsProcessingState = SmartSuggestionsProcessingState.Processing("Analyzing priorities...")
+                                smartSuggestionsProcessingState = SmartSuggestionsProcessingState.Processing(uiText(R.string.label_analyzing_priorities))
                                 val intelligenceEngine = IntelligenceEngine(context)
                                 val scoredContext = intelligenceEngine.getScoredContextFromExisting(
                                     feature = IntelligenceFeature.SMART_SUGGESTIONS,
@@ -2664,7 +2653,7 @@ fun MainScreen(
                                 // Reset state and show scope selection first
                                 memoToTasksTargetDate = selectedDate
                                 memoToTasksResult = null
-                                memoToTasksProcessingState = MemoToTasksProcessingState.Processing("Starting...")
+                                memoToTasksProcessingState = MemoToTasksProcessingState.Processing(uiText(R.string.label_starting))
                                 memoToTasksSelectionRun = null  // Show scope selection for toolbar trigger
                                 showMemoToTasksDialog = true
                             }
@@ -2676,7 +2665,7 @@ fun MainScreen(
                         // Needs the user's own OpenRouter key; after Connect OpenRouter it goes on (ui/AiKeyGate)
                         com.boox.day.ui.AiKeyGate.withKey { com.boox.day.ui.FullScreenState.exitThen {
                             com.boox.day.ui.CalendarAiNotice.afterNotice {  // sends events: notice once (Oct 2026)
-                                agenticPlanProcessingState = com.boox.day.data.ai.AgenticPlanProcessingState.Processing("Initializing...")
+                                agenticPlanProcessingState = com.boox.day.data.ai.AgenticPlanProcessingState.Processing(uiText(R.string.label_initializing))
                                 agenticPlanResult = null
                                 agenticPendingTaskRefreshTarget = null
                                 agenticNeedsVisibleTaskFlush = false
@@ -2693,7 +2682,7 @@ fun MainScreen(
                                 )
 
                                 // Get scored context from Intelligence Engine
-                                agenticPlanProcessingState = com.boox.day.data.ai.AgenticPlanProcessingState.Processing("Analyzing priorities...")
+                                agenticPlanProcessingState = com.boox.day.data.ai.AgenticPlanProcessingState.Processing(uiText(R.string.label_analyzing_priorities))
                                 val allPlanningTasks = planningContext.todayTasks + planningContext.overdueTasks + planningContext.zombieTasks
                                 val intelligenceEngine = IntelligenceEngine(context)
                                 val scoredContext = intelligenceEngine.getScoredContext(
@@ -2846,7 +2835,7 @@ fun MainScreen(
                                             }
                                             snackManager.displaySnack(
                                                 SnackConf(
-                                                    text = "Child due date cannot be later than parent's due date",
+                                                    text = uiText(R.string.planner_child_due_date_cannot_be_later_than_parent),
                                                     duration = SnackConf.DURATION_ERROR
                                                 )
                                             )
@@ -2948,7 +2937,7 @@ fun MainScreen(
                             // 2 Nov 2026: the selection is read by the AI handwriting models, like a page
                             // and AI Recognize (ML Kit read it as one line), and Retry runs this again
                             val run: () -> Unit = { scope.launch {
-                                memoToTasksProcessingState = MemoToTasksProcessingState.Processing("Starting...")
+                                memoToTasksProcessingState = MemoToTasksProcessingState.Processing(uiText(R.string.label_starting))
 
                                 // Fetch semantic context for prompt enrichment (tasks + memos only; never calendar events or BOOX notes)
                                 val dayContext = withContext(Dispatchers.IO) {
@@ -2988,7 +2977,7 @@ fun MainScreen(
                         memoLookup.retry()
                         taskLookup.retry()
                     }, contentAlignment = Alignment.Center) {
-                        Text("Couldn’t load this page. Tap to retry.", color = Color.Black)
+                        Text(uiText(R.string.planner_couldn_t_load_this_page_tap_to_retry), color = Color.Black)
                     }
                 }
                 }  // Close canvas Box
@@ -3023,7 +3012,7 @@ fun MainScreen(
                             onToggleSource = { source ->
                                 val success = eventsViewModel.toggleSource(source)
                                 if (!success) {
-                                    showHint("At least one calendar must be selected", scope)
+                                    showHint(uiText(R.string.planner_at_least_one_calendar_must_be_selected), scope)
                                 }
                                 success
                             },
@@ -3170,7 +3159,7 @@ fun MainScreen(
                         onToggleSource = { source ->
                             val success = eventsViewModel.toggleSource(source)
                             if (!success) {
-                                showHint("At least one calendar must be selected", scope)
+                                showHint(uiText(R.string.planner_at_least_one_calendar_must_be_selected), scope)
                             }
                             success
                         },
@@ -3320,11 +3309,11 @@ fun MainScreen(
                                         currentTaskPageId = tasks.firstOrNull()?.pageId
                                         TasksCanvasRefresh.request()  // coalesced with the task op's own refresh (plan §13.4)
                                         SnackState.globalSnackFlow.tryEmit(
-                                            SnackConf(text = "Moved ${result.getOrNull() ?: 0} tasks to $targetDate", duration = SnackConf.DURATION_STANDARD)
+                                            SnackConf(text = uiText(R.string.planner_moved_tasks_to, result.getOrNull() ?: 0, targetDate), duration = SnackConf.DURATION_STANDARD)
                                         )
                                     } else {
                                         SnackState.globalSnackFlow.tryEmit(
-                                            SnackConf(text = "Failed to move tasks: ${result.exceptionOrNull()?.message}", duration = SnackConf.DURATION_ERROR)
+                                            SnackConf(text = uiText(R.string.planner_failed_to_move_tasks, result.exceptionOrNull()?.message), duration = SnackConf.DURATION_ERROR)
                                         )
                                     }
                                 }
@@ -3349,29 +3338,29 @@ fun MainScreen(
                                     if (result.isSuccess) {
                                         val copyResult = result.getOrNull()
                                         val message = if (copyResult != null) {
-                                            val baseMsg = "Copied ${copyResult.copiedCount} tasks to $targetDate"
+                                            val baseMsg = uiText(R.string.planner_copied_tasks_to, copyResult.copiedCount, targetDate)
                                             // Add due date info if any were affected
                                             if (copyResult.dueDatesPreserved > 0 || copyResult.dueDatesCleared > 0) {
                                                 val parts = mutableListOf<String>()
                                                 if (copyResult.dueDatesPreserved > 0) {
-                                                    parts.add("${copyResult.dueDatesPreserved} due dates kept")
+                                                    parts.add(uiText(R.string.planner_due_dates_kept, copyResult.dueDatesPreserved))
                                                 }
                                                 if (copyResult.dueDatesCleared > 0) {
-                                                    parts.add("${copyResult.dueDatesCleared} cleared")
+                                                    parts.add(uiText(R.string.label_cleared, copyResult.dueDatesCleared))
                                                 }
-                                                "$baseMsg (${parts.joinToString(", ")})"
+                                                uiText(R.string.label_title_with_detail, baseMsg, parts.joinToString(", "))
                                             } else {
                                                 baseMsg
                                             }
                                         } else {
-                                            "Copied 0 tasks to $targetDate"
+                                            uiText(R.string.planner_copied_0_tasks_to, targetDate)
                                         }
                                         SnackState.globalSnackFlow.tryEmit(
                                             SnackConf(text = message, duration = SnackConf.DURATION_STANDARD)
                                         )
                                     } else {
                                         SnackState.globalSnackFlow.tryEmit(
-                                            SnackConf(text = "Failed to copy tasks: ${result.exceptionOrNull()?.message}", duration = SnackConf.DURATION_ERROR)
+                                            SnackConf(text = uiText(R.string.planner_failed_to_copy_tasks, result.exceptionOrNull()?.message), duration = SnackConf.DURATION_ERROR)
                                         )
                                     }
                                 }
@@ -3401,16 +3390,16 @@ fun MainScreen(
                                         TasksCanvasRefresh.request()  // coalesced with the task op's own refresh (plan §13.4)
                                         val message = when (selectedScope) {
                                             com.boox.day.editor.ui.TaskOperationScope.CURRENT_PAGE ->
-                                                "Deleted tasks on page ${capturedPageIndex + 1}"
+                                                uiText(R.string.planner_deleted_tasks_on_page, capturedPageIndex + 1)
                                             com.boox.day.editor.ui.TaskOperationScope.ALL_PAGES ->
-                                                "Deleted all tasks for $capturedDate"
+                                                uiText(R.string.planner_deleted_all_tasks_for, capturedDate)
                                         }
                                         SnackState.globalSnackFlow.tryEmit(
                                             SnackConf(text = message, duration = SnackConf.DURATION_STANDARD)
                                         )
                                     } else {
                                         SnackState.globalSnackFlow.tryEmit(
-                                            SnackConf(text = "Failed to delete tasks: ${result.exceptionOrNull()?.message}", duration = SnackConf.DURATION_ERROR)
+                                            SnackConf(text = uiText(R.string.planner_failed_to_delete_tasks, result.exceptionOrNull()?.message), duration = SnackConf.DURATION_ERROR)
                                         )
                                     }
                                 }
@@ -3468,9 +3457,9 @@ fun MainScreen(
 
                             // Build result message
                             val msg = if (result.convertedCount > 0) {
-                                "Converted ${result.convertedCount} task${if (result.convertedCount != 1) "s" else ""}"
+                                uiText(R.string.label_converted_task, result.convertedCount, if (result.convertedCount != 1) "s" else "")
                             } else {
-                                "No handwritten tasks to convert"
+                                uiText(R.string.planner_no_handwritten_tasks_to_convert)
                             }
 
                             withContext(Dispatchers.Main) {
@@ -3495,7 +3484,7 @@ fun MainScreen(
                             Log.e("MainScreen", "Convert handwriting failed", e)
                             withContext(Dispatchers.Main) {
                                 SnackState.globalSnackFlow.tryEmit(
-                                    SnackConf(text = "Conversion failed: ${e.message}", duration = SnackConf.DURATION_ERROR)
+                                    SnackConf(text = uiText(R.string.label_conversion_failed_2, e.message), duration = SnackConf.DURATION_ERROR)
                                 )
                             }
                         }
@@ -3550,9 +3539,9 @@ fun MainScreen(
         }
         reviewPickDayTask?.let { task ->
             com.boox.day.editor.ui.TaskDatePickerDialog(
-                title = "Move to day",
+                title = uiText(R.string.planner_move_to_day),
                 currentDate = today,
-                actionButtonLabel = "Move",
+                actionButtonLabel = uiText(R.string.label_move),
                 onDateSelected = { date ->
                     reviewPickDayTask = null
                     reviewMove(task, date)
@@ -3562,9 +3551,9 @@ fun MainScreen(
         }
         reviewDeleteTask?.let { task ->
             com.boox.day.editor.ui.ConfirmationDialog(
-                title = "Delete this task?",
-                message = "Its handwriting, text, due date and reminder are removed.",
-                confirmText = "Delete Task",
+                title = uiText(R.string.planner_delete_this_task),
+                message = uiText(R.string.planner_its_handwriting_text_due_date_and_reminder_are),
+                confirmText = uiText(R.string.label_delete_task_2),
                 isDestructive = true,
                 onConfirm = {
                     reviewDeleteTask = null
@@ -3581,10 +3570,10 @@ fun MainScreen(
             val capturedDate = selectedDate
 
             ShowSimpleConfirmationDialog(
-                title = "Delete Task Page",
-                message = "Delete this task page? This will permanently delete all tasks and handwritten content on page ${capturedPageIndex + 1}.",
-                confirmButtonText = "Delete",
-                cancelButtonText = "Cancel",
+                title = uiText(R.string.planner_delete_task_page),
+                message = uiText(R.string.planner_delete_this_task_page_this_will_permanently_delete, capturedPageIndex + 1),
+                confirmButtonText = uiText(R.string.label_delete),
+                cancelButtonText = uiText(R.string.label_cancel),
                 onConfirm = {
                     showDeleteTaskPageConfirmation = false
                     scope.launch(Dispatchers.IO) {
@@ -3604,7 +3593,7 @@ fun MainScreen(
                                 currentTaskPageId = tasks.firstOrNull()?.pageId
                                 TasksCanvasRefresh.request()  // coalesced with the task op's own refresh (plan §13.4)
                                 SnackState.globalSnackFlow.tryEmit(
-                                    SnackConf(text = "Deleted page ${capturedPageIndex + 1}", duration = SnackConf.DURATION_STANDARD)
+                                    SnackConf(text = uiText(R.string.label_deleted_page, capturedPageIndex + 1), duration = SnackConf.DURATION_STANDARD)
                                 )
                             }
                         } else {
@@ -3621,7 +3610,7 @@ fun MainScreen(
                                 currentTaskPageId = refreshedTasks.firstOrNull()?.pageId
                                 TasksCanvasRefresh.request()  // coalesced with the task op's own refresh (plan §13.4)
                                 SnackState.globalSnackFlow.tryEmit(
-                                    SnackConf(text = "Cleared page content", duration = SnackConf.DURATION_STANDARD)
+                                    SnackConf(text = uiText(R.string.planner_cleared_page_content), duration = SnackConf.DURATION_STANDARD)
                                 )
                             }
                         }
@@ -3692,7 +3681,7 @@ fun MainScreen(
                             currentTasks = tasks
                             currentTaskPageInfo = pageInfo
                             SnackState.globalSnackFlow.tryEmit(
-                                SnackConf(text = "Created $createdCount task(s)", duration = SnackConf.DURATION_STANDARD)
+                                SnackConf(text = uiText(R.string.planner_created_task_s, createdCount), duration = SnackConf.DURATION_STANDARD)
                             )
                         }
                     }
@@ -3711,7 +3700,7 @@ fun MainScreen(
                 onDismiss = { showSortScopePopup = false },
                 onScopeSelected = { sortScope ->
                     showSortScopePopup = false
-                    sortProcessingState = SortProcessingState.Processing("Reading your task list...")
+                    sortProcessingState = SortProcessingState.Processing(uiText(R.string.planner_reading_your_task_list))
                     sortResult = null
                     sortPlan = null
                     showSortPreviewDialog = true
@@ -3758,7 +3747,7 @@ fun MainScreen(
                         }
 
                         if (tasksWithContent.isEmpty()) {
-                            sortProcessingState = SortProcessingState.Error("No tasks with content to sort")
+                            sortProcessingState = SortProcessingState.Error(uiText(R.string.planner_no_tasks_with_content_to_sort))
                             return@launch
                         }
 
@@ -3771,12 +3760,12 @@ fun MainScreen(
                             tasksWithContent.mapNotNull { edits.read(it) }.associateBy { it.task.id }
                         }
                         if (sources.size != tasksWithContent.size) {
-                            sortProcessingState = SortProcessingState.Error("Tasks changed or are still saving. Reopen the sort.")
+                            sortProcessingState = SortProcessingState.Error(uiText(R.string.planner_tasks_changed_or_are_still_saving_reopen_the))
                             return@launch
                         }
 
                         // 2. Run AI Sort using Intelligence Engine V3
-                        sortProcessingState = SortProcessingState.Processing("Analyzing priorities...")
+                        sortProcessingState = SortProcessingState.Processing(uiText(R.string.label_analyzing_priorities))
 
                         // Get scored context from Intelligence Engine (only content tasks)
                         val planningDate = LocalDate.parse(selectedDate)
@@ -3800,7 +3789,7 @@ fun MainScreen(
                             "C: ${sortPriorityAssignments.count { it.value == "C" }}")
 
                         // Sort tasks by pre-computed scores WITH parent-child grouping
-                        sortProcessingState = SortProcessingState.Processing("Ranking tasks...")
+                        sortProcessingState = SortProcessingState.Processing(uiText(R.string.label_ranking_tasks))
                         val v3SortedTasks = TaskAiService.sortTasksByPriorityV3WithGrouping(
                             tasks = tasksWithContent,
                             scoredContext = scoredContext
@@ -3809,7 +3798,7 @@ fun MainScreen(
                         // Build SortResult for UI compatibility
                         val sortedTasksList = v3SortedTasks.mapIndexed { index, task ->
                             val scoredItem = scoredContext.scoredItems.find { it.itemId == task.id }
-                            val reason = scoredItem?.primarySignal ?: "Ranked by Intelligence Engine"
+                            val reason = scoredItem?.primarySignal ?: uiText(R.string.planner_ranked_by_intelligence_engine)
                             TaskAiService.SortedTask(
                                 originalIndex = task.rowIndex,
                                 originalPage = task.taskPageIndex,
@@ -3836,7 +3825,7 @@ fun MainScreen(
 
                         // 3. Pre-calculate Placement Plan - CONTIGUOUS placement
                         // Tasks are placed at rows 0, 1, 2, 3... with NO gaps
-                        sortProcessingState = SortProcessingState.Processing("Calculating new order...")
+                        sortProcessingState = SortProcessingState.Processing(uiText(R.string.planner_calculating_new_order))
 
                         val sortedTasks = result.sortedTasks.sortedBy { it.suggestedPriority }
 
@@ -3893,7 +3882,7 @@ fun MainScreen(
                             TaskRepository.TaskReorderItem(source, placed.targetPage, placed.targetRow, placed.targetTaskId)
                         }
                         if (items.size != sources.size || items.size != placements.size) {
-                            sortProcessingState = SortProcessingState.Error("Couldn’t place every task. Reopen the sort.")
+                            sortProcessingState = SortProcessingState.Error(uiText(R.string.planner_couldn_t_place_every_task_reopen_the_sort))
                             return@launch
                         }
                         sortPlan = TaskSortPlan(sortDate, sortHeight, placements, items)
@@ -3919,7 +3908,7 @@ fun MainScreen(
                     sortPlan = null
                     scope.launch {
                         SnackState.globalSnackFlow.tryEmit(
-                            SnackConf(text = "Applying new order...", duration = SnackConf.DURATION_STANDARD)
+                            SnackConf(text = uiText(R.string.planner_applying_new_order), duration = SnackConf.DURATION_STANDARD)
                         )
                         val success = selectedDate == plan.date && actualCanvasHeight == plan.height &&
                             withContext(Dispatchers.IO) {
@@ -3929,7 +3918,7 @@ fun MainScreen(
                             }
                         if (!success) {
                             SnackState.globalSnackFlow.tryEmit(SnackConf(
-                                text = "Couldn’t reorder tasks. Reopen the sort and try again.",
+                                text = uiText(R.string.planner_couldn_t_reorder_tasks_reopen_the_sort_and),
                                 duration = SnackConf.DURATION_ERROR
                             ))
                             return@launch
@@ -3948,7 +3937,7 @@ fun MainScreen(
                         currentTaskPageId = tasks.firstOrNull()?.pageId
                         TasksCanvasRefresh.request()
                         SnackState.globalSnackFlow.tryEmit(
-                            SnackConf(text = "Tasks reordered. Priority #1 is on Page ${firstTargetPage + 1}.",
+                            SnackConf(text = uiText(R.string.planner_tasks_reordered_priority_1_is_on_page, firstTargetPage + 1),
                                 duration = SnackConf.DURATION_STANDARD)
                         )
                     }
@@ -3989,7 +3978,7 @@ fun MainScreen(
 
                     if (result.success) {
                         SnackState.globalSnackFlow.tryEmit(
-                            SnackConf(text = "Task moved to tomorrow", duration = SnackConf.DURATION_STANDARD)
+                            SnackConf(text = uiText(R.string.planner_task_moved_to_tomorrow), duration = SnackConf.DURATION_STANDARD)
                         )
 
                         val (tasks, pageInfo) = withContext(Dispatchers.IO) {
@@ -4000,12 +3989,12 @@ fun MainScreen(
                         true
                     } else {
                         val errorMessage = when (result.errorReason) {
-                            MoveTaskError.TARGET_PAGE_FULL -> "Target page is full"
-                            MoveTaskError.INK_NOT_READY -> "Ink is still saving. Try moving the task again."
-                            MoveTaskError.SOURCE_PAGE_NOT_LOADED -> "Source page not loaded"
-                            MoveTaskError.DATABASE_ERROR -> "Task move failed"
-                            MoveTaskError.SAME_LOCATION -> "Task already on target day"
-                            null -> "Task move failed"
+                            MoveTaskError.TARGET_PAGE_FULL -> uiText(R.string.planner_target_page_is_full)
+                            MoveTaskError.INK_NOT_READY -> uiText(R.string.planner_ink_is_still_saving_try_moving_the_task)
+                            MoveTaskError.SOURCE_PAGE_NOT_LOADED -> uiText(R.string.planner_source_page_not_loaded)
+                            MoveTaskError.DATABASE_ERROR -> uiText(R.string.planner_task_move_failed)
+                            MoveTaskError.SAME_LOCATION -> uiText(R.string.planner_task_already_on_target_day)
+                            null -> uiText(R.string.planner_task_move_failed)
                         }
                         SnackState.globalSnackFlow.tryEmit(
                             SnackConf(text = errorMessage, duration = SnackConf.DURATION_ERROR)
@@ -4315,16 +4304,16 @@ fun MainScreen(
                             }
                             showHint(result.message, scope)
                         } else {
-                            showHint(result.error ?: "Action failed", scope)
+                            showHint(result.error ?: uiText(R.string.label_action_failed), scope)
                         }
                     }
                 },
                 onSkipProposal = { proposal ->
                     agenticCompletedProposalIds = agenticCompletedProposalIds + proposal.id
                     val message = when (proposal.action) {
-                        com.boox.day.data.ai.ProposalAction.FLAG_ZOMBIE -> "Skipped zombie - consider addressing soon"
-                        com.boox.day.data.ai.ProposalAction.DELEGATE_OR_DROP -> "Noted - task kept for now"
-                        else -> "Skipped - will reconsider tomorrow"
+                        com.boox.day.data.ai.ProposalAction.FLAG_ZOMBIE -> uiText(R.string.planner_skipped_zombie_consider_addressing_soon)
+                        com.boox.day.data.ai.ProposalAction.DELEGATE_OR_DROP -> uiText(R.string.planner_noted_task_kept_for_now)
+                        else -> uiText(R.string.planner_skipped_will_reconsider_tomorrow)
                     }
                     showHint(message, scope)
                 },
@@ -4334,7 +4323,7 @@ fun MainScreen(
                 },
                 onRetry = {
                     // Re-trigger the plan generation using Intelligence Engine V3
-                    agenticPlanProcessingState = com.boox.day.data.ai.AgenticPlanProcessingState.Processing("Retrying...")
+                    agenticPlanProcessingState = com.boox.day.data.ai.AgenticPlanProcessingState.Processing(uiText(R.string.label_retrying))
                     agenticPlanResult = null
 
                     scope.launch {
@@ -4347,7 +4336,7 @@ fun MainScreen(
                         )
 
                         // Get scored context from Intelligence Engine
-                        agenticPlanProcessingState = com.boox.day.data.ai.AgenticPlanProcessingState.Processing("Analyzing priorities...")
+                        agenticPlanProcessingState = com.boox.day.data.ai.AgenticPlanProcessingState.Processing(uiText(R.string.label_analyzing_priorities))
                         val allPlanningTasks = planningContext.todayTasks + planningContext.overdueTasks + planningContext.zombieTasks
                         val intelligenceEngine = IntelligenceEngine(context)
                         val scoredContext = intelligenceEngine.getScoredContext(
@@ -4397,12 +4386,12 @@ fun MainScreen(
                             appRepository.taskRepository.setTypedText(slot.task.id, suggestion.text)
                             refreshPageIndex = slot.pageIndex
                             SnackState.globalSnackFlow.tryEmit(
-                                SnackConf(text = "Task added", duration = SnackConf.DURATION_QUICK)
+                                SnackConf(text = uiText(R.string.label_task_added), duration = SnackConf.DURATION_QUICK)
                             )
                         } else {
                             refreshPageIndex = currentTaskPageIndex
                             SnackState.globalSnackFlow.tryEmit(
-                                SnackConf(text = "No empty slots available", duration = SnackConf.DURATION_STANDARD)
+                                SnackConf(text = uiText(R.string.planner_no_empty_slots_available), duration = SnackConf.DURATION_STANDARD)
                             )
                         }
 
@@ -4436,10 +4425,10 @@ fun MainScreen(
 
                         // Show confirmation with detail
                         val message = when {
-                            skippedCount > 0 && addedCount > 0 -> "$addedCount added, $skippedCount skipped (no slots)"
-                            skippedCount > 0 -> "No empty slots available"
-                            addedCount == 1 -> "Task added"
-                            else -> "$addedCount tasks added"
+                            skippedCount > 0 && addedCount > 0 -> uiText(R.string.planner_added_skipped_no_slots, addedCount, skippedCount)
+                            skippedCount > 0 -> uiText(R.string.planner_no_empty_slots_available)
+                            addedCount == 1 -> uiText(R.string.label_task_added)
+                            else -> uiText(R.string.label_tasks_added, addedCount)
                         }
                         SnackState.globalSnackFlow.tryEmit(
                             SnackConf(text = message, duration = SnackConf.DURATION_STANDARD)
@@ -4529,8 +4518,8 @@ fun MainScreen(
                             -1
                         }
                         if (placementPageIndex == null || placementPageIndex < 0) {
-                            val message = if (placementPageIndex == null) "Not enough space for breakdown"
-                                else "Couldn’t apply the breakdown. Reopen the task and try again."
+                            val message = if (placementPageIndex == null) uiText(R.string.planner_not_enough_space_for_breakdown)
+                                else uiText(R.string.planner_couldn_t_apply_the_breakdown_reopen_the_task)
                             SnackState.globalSnackFlow.tryEmit(SnackConf(text = message, duration = SnackConf.DURATION_ERROR))
                             return@launch
                         }
@@ -4540,9 +4529,9 @@ fun MainScreen(
                         val subtaskCount = result.subtasks.size
                         val pageNum = placementPageIndex + 1
                         val message = if (movedToNewPage) {
-                            "Break down complete! $subtaskCount subtasks placed on page $pageNum"
+                            uiText(R.string.planner_break_down_complete_subtasks_placed_on_page, subtaskCount, pageNum)
                         } else {
-                            "Break down complete! $subtaskCount subtasks added"
+                            uiText(R.string.planner_break_down_complete_subtasks_added, subtaskCount)
                         }
                         SnackState.globalSnackFlow.tryEmit(
                             SnackConf(text = message, duration = SnackConf.DURATION_STANDARD)
@@ -4572,7 +4561,7 @@ fun MainScreen(
         }
 
         val onMemoToTasksScopeSelected: (AiScope) -> Unit = { scopeSelection ->
-            memoToTasksProcessingState = MemoToTasksProcessingState.Processing("Starting...")
+            memoToTasksProcessingState = MemoToTasksProcessingState.Processing(uiText(R.string.label_starting))
 
             scope.launch {
                 // Fetch semantic context for prompt enrichment (tasks + memos only; never calendar events or BOOX notes)
@@ -4604,14 +4593,14 @@ fun MainScreen(
                         val pageId = tabManager.activeEditorState?.pageView?.currentPageId
                         if (pageId == null) {
                             memoToTasksProcessingState = MemoToTasksProcessingState.Error(
-                                "Could not read the memo page. Please try again."
+                                uiText(R.string.planner_could_not_read_the_memo_page_please_try)
                             )
                             return@launch
                         }
                         val bitmap = com.boox.day.ai.MemoPageContent.renderWholePage(context, pageId)
                         if (bitmap == null) {
                             memoToTasksProcessingState = MemoToTasksProcessingState.Error(
-                                "There is nothing on this memo page to turn into tasks."
+                                uiText(R.string.planner_there_is_nothing_on_this_memo_page_to)
                             )
                             return@launch
                         }
@@ -4633,7 +4622,7 @@ fun MainScreen(
                         val pages = com.boox.day.ai.MemoPageContent.loadAll(context, pageIds).filterNot { it.isEmpty }
                         if (pages.isEmpty()) {
                             memoToTasksProcessingState = MemoToTasksProcessingState.Error(
-                                "There is nothing on this day's memo pages to turn into tasks."
+                                uiText(R.string.planner_there_is_nothing_on_this_day_s_memo)
                             )
                             return@launch
                         }
@@ -4647,7 +4636,7 @@ fun MainScreen(
                             existingTasks = existingTasks,
                             onPageProgress = { current, total ->
                                 memoToTasksProcessingState = MemoToTasksProcessingState.Processing(
-                                    "Processing page $current of $total..."
+                                    uiText(R.string.planner_processing_page_of, current, total)
                                 )
                             },
                             onStageChange = { stage ->
@@ -4751,15 +4740,15 @@ fun MainScreen(
                             val toastText = if (addResult.targetDates.size == 1) {
                                 val targetDate = addResult.targetDates.first()
                                 if (addedCount < requestedCount) {
-                                    "Added $addedCount of $requestedCount tasks to $targetDate"
+                                    uiText(R.string.planner_added_of_tasks_to, addedCount, requestedCount, targetDate)
                                 } else {
-                                    "Added $addedCount task${if (addedCount != 1) "s" else ""} to $targetDate"
+                                    uiText(R.string.planner_added_task_to, addedCount, if (addedCount != 1) "s" else "", targetDate)
                                 }
                             } else {
                                 if (addedCount < requestedCount) {
-                                    "Added $addedCount of $requestedCount tasks across ${addResult.targetDates.size} dates"
+                                    uiText(R.string.planner_added_of_tasks_across_dates, addedCount, requestedCount, addResult.targetDates.size)
                                 } else {
-                                    "Added $addedCount task${if (addedCount != 1) "s" else ""} across ${addResult.targetDates.size} dates"
+                                    uiText(R.string.planner_added_task_across_dates, addedCount, if (addedCount != 1) "s" else "", addResult.targetDates.size)
                                 }
                             }
                             SnackState.globalSnackFlow.tryEmit(
@@ -4817,7 +4806,7 @@ fun MainScreen(
                             } else {
                                 SnackState.globalSnackFlow.tryEmit(
                                     SnackConf(
-                                        text = "No empty task slots are available on the selected dates",
+                                        text = uiText(R.string.planner_no_empty_task_slots_are_available_on_the),
                                         duration = SnackConf.DURATION_ERROR
                                     )
                                 )
@@ -4828,7 +4817,7 @@ fun MainScreen(
                         if (insertPlan.totalAvailableCount < insertPlan.totalSelectedCount) {
                             partialInsertDialogSelectedCount = insertPlan.totalSelectedCount
                             partialInsertDialogAvailableSlots = insertPlan.totalAvailableCount
-                            partialInsertDialogItemName = "tasks"
+                            partialInsertDialogItemName = uiText(R.string.label_tasks)
                             partialInsertDialogOnConfirm = {
                                 scope.launch {
                                     performMemoToTasksInsert(insertPlan.tasksToInsert)
@@ -5026,7 +5015,7 @@ private fun PersistentCanvasHost(
                         fullScreen.hintedPages.add(memosPageId)
                     ) {
                         snackManager.displaySnack(
-                            SnackConf(text = "More of this page is below. Use Full screen to see it all.", duration = SnackConf.DURATION_STANDARD)
+                            SnackConf(text = uiText(R.string.planner_more_of_this_page_is_below_use_full), duration = SnackConf.DURATION_STANDARD)
                         )
                     }
                 }
@@ -5195,7 +5184,7 @@ private fun PersistentCanvasHost(
                     template = fresh.templateId?.let { repo.getRecurringTemplateById(it) },
                     repeatBlockedReason = repo.getRecurringSeriesBlockedReason(fresh),
                     subtasks = repo.getChildTasks(fresh.id).sortedWith(compareBy({ it.taskPageIndex }, { it.rowIndex }))
-                        .map { com.boox.day.editor.ui.TaskCardSubtask(words(it) ?: "Handwritten subtask", it.isCompleted) },
+                        .map { com.boox.day.editor.ui.TaskCardSubtask(words(it) ?: uiText(R.string.label_handwritten_subtask), it.isCompleted) },
                     parentWords = fresh.parentTaskId?.let { repo.getTaskById(it) }?.let { words(it) },
                     startScreen = startScreen,
                     list = com.boox.day.tasksync.TaskSync.cardList(context, fresh)
@@ -5805,7 +5794,7 @@ private fun PersistentCanvasHost(
                                 scope.launch(Dispatchers.IO) {
                                     appRepository.taskRepository.clearTaskSlot(task, tasksNormalHeight)
                                     withContext(Dispatchers.Main) {
-                                        snackManager.displaySnack(SnackConf(text = "Task cleared successfully", duration = SnackConf.DURATION_STANDARD))
+                                        snackManager.displaySnack(SnackConf(text = uiText(R.string.planner_task_cleared_successfully), duration = SnackConf.DURATION_STANDARD))
                                     }
                                 }
                             }
@@ -5855,12 +5844,12 @@ private fun PersistentCanvasHost(
                     if (waitingForPen) {
                         Box(Modifier.fillMaxSize().background(Color.White).noRippleClickable { penAttempt++ },
                             contentAlignment = Alignment.Center) {
-                            Text("Lift the pen to continue. Tap to retry.", color = Color.Black)
+                            Text(uiText(R.string.planner_lift_the_pen_to_continue_tap_to_retry), color = Color.Black)
                         }
                     } else if (hasTarget && activePage.loadState == PageView.LoadState.Failed) {
                         Box(Modifier.fillMaxSize().background(Color.White).noRippleClickable { activePage.retryLoad() },
                             contentAlignment = Alignment.Center) {
-                            Text("Couldn’t load this page. Tap to retry.", color = Color.Black)
+                            Text(uiText(R.string.planner_couldn_t_load_this_page_tap_to_retry), color = Color.Black)
                         }
                     } else {
                         Box(Modifier.fillMaxSize()
@@ -5884,9 +5873,9 @@ private fun PersistentCanvasHost(
 
             recurringSeriesDeleteTask?.let { recurringTask ->
                 com.boox.day.editor.ui.ConfirmationDialog(
-                    title = "Delete Series",
-                    message = "Stop future repeats and keep current tasks as one-off items?",
-                    confirmText = "Delete Series",
+                    title = uiText(R.string.label_delete_series),
+                    message = uiText(R.string.planner_stop_future_repeats_and_keep_current_tasks_as),
+                    confirmText = uiText(R.string.label_delete_series),
                     isDestructive = true,
                     onConfirm = {
                         val templateId = recurringTask.templateId
@@ -5898,7 +5887,7 @@ private fun PersistentCanvasHost(
                                     onTasksNeedRefresh?.invoke(null)
                                     snackManager.displaySnack(
                                         SnackConf(
-                                            text = "Series deleted",
+                                            text = uiText(R.string.label_series_deleted),
                                             duration = SnackConf.DURATION_STANDARD
                                         )
                                     )
@@ -5978,14 +5967,14 @@ private fun PersistentCanvasHost(
                                         refreshTaskCard(cardTask)
                                         snackManager.displaySnack(
                                             SnackConf(
-                                                text = if (cardTemplate != null) "Series updated" else "Series saved",
+                                                text = if (cardTemplate != null) uiText(R.string.label_series_updated) else uiText(R.string.label_series_saved),
                                                 duration = SnackConf.DURATION_STANDARD
                                             )
                                         )
                                     } else {
                                         snackManager.displaySnack(
                                             SnackConf(
-                                                text = result.blockedReason ?: "Could not save repeating task",
+                                                text = result.blockedReason ?: uiText(R.string.planner_could_not_save_repeating_task),
                                                 duration = SnackConf.DURATION_ERROR
                                             )
                                         )
@@ -6002,7 +5991,7 @@ private fun PersistentCanvasHost(
                                         refreshTaskCard(cardTask)
                                         snackManager.displaySnack(
                                             SnackConf(
-                                                text = if (template.isActive) "Series paused" else "Series resumed",
+                                                text = if (template.isActive) uiText(R.string.label_series_paused) else uiText(R.string.label_series_resumed),
                                                 duration = SnackConf.DURATION_STANDARD
                                             )
                                         )
@@ -6055,7 +6044,7 @@ private fun PersistentCanvasHost(
                             }
                         },
                         onDismiss = { taskCard = null },
-                        moveLabel = if (cardTask.parentTaskId != null) "Copy" else "Move",
+                        moveLabel = if (cardTask.parentTaskId != null) uiText(R.string.label_copy) else uiText(R.string.label_move),
                         // Task sync (owner decisions 47, 57): moves at once in Google, then the card shows where it is
                         onListChange = card.list?.let { list ->
                             { listId: String ->
@@ -6073,9 +6062,9 @@ private fun PersistentCanvasHost(
 
             taskPendingDelete?.let { toDelete ->
                 com.boox.day.editor.ui.ConfirmationDialog(
-                    title = "Delete this task?",
-                    message = "Its handwriting, text, due date and reminder are removed.",
-                    confirmText = "Delete Task",
+                    title = uiText(R.string.planner_delete_this_task),
+                    message = uiText(R.string.planner_its_handwriting_text_due_date_and_reminder_are),
+                    confirmText = uiText(R.string.label_delete_task_2),
                     isDestructive = true,
                     onConfirm = {
                         taskPendingDelete = null
@@ -6089,7 +6078,7 @@ private fun PersistentCanvasHost(
                                 TaskTextIndexer.getInstanceOrNull()?.indexNow(dayDate, pageIndex, pageId)
                                 withContext(Dispatchers.Main) {
                                     onTasksNeedRefresh?.invoke(null)
-                                    snackManager.displaySnack(SnackConf(text = "Subtask deleted", duration = SnackConf.DURATION_STANDARD))
+                                    snackManager.displaySnack(SnackConf(text = uiText(R.string.label_subtask_deleted), duration = SnackConf.DURATION_STANDARD))
                                 }
                             }
                         } else {
@@ -6099,7 +6088,7 @@ private fun PersistentCanvasHost(
                                 appRepository.taskRepository.clearTaskSlot(toDelete, tasksNormalHeight)
                                 TaskTextIndexer.getInstanceOrNull()?.indexNow(dayDate, pageIndex, pageId)
                                 withContext(Dispatchers.Main) {
-                                    snackManager.displaySnack(SnackConf(text = "Task deleted", duration = SnackConf.DURATION_STANDARD))
+                                    snackManager.displaySnack(SnackConf(text = uiText(R.string.label_task_deleted), duration = SnackConf.DURATION_STANDARD))
                                 }
                             }
                         }
@@ -6130,7 +6119,7 @@ private fun PersistentCanvasHost(
                                 withContext(Dispatchers.Main) {
                                     // Refresh task list to show compacted siblings (null = current page)
                                     onTasksNeedRefresh?.invoke(null)
-                                    snackManager.displaySnack(SnackConf(text = "Subtask deleted", duration = SnackConf.DURATION_STANDARD))
+                                    snackManager.displaySnack(SnackConf(text = uiText(R.string.label_subtask_deleted), duration = SnackConf.DURATION_STANDARD))
                                 }
                             }
                             taskBeingMoved = null
@@ -6195,20 +6184,20 @@ private fun PersistentCanvasHost(
                                             // Source page is empty and not page 0 - navigate to page 0
                                             Log.i(TAG, "Source page $sourcePageIndex is now empty, navigating to page 0")
                                             onTasksNeedRefresh?.invoke(0)
-                                            snackManager.displaySnack(SnackConf(text = "Task moved, empty page cleaned up", duration = SnackConf.DURATION_STANDARD))
+                                            snackManager.displaySnack(SnackConf(text = uiText(R.string.planner_task_moved_empty_page_cleaned_up), duration = SnackConf.DURATION_STANDARD))
                                         } else {
                                             // Source page still has content or is page 0 - just refresh current page
                                             onTasksNeedRefresh?.invoke(null)
-                                            snackManager.displaySnack(SnackConf(text = "Task moved", duration = SnackConf.DURATION_STANDARD))
+                                            snackManager.displaySnack(SnackConf(text = uiText(R.string.label_task_moved), duration = SnackConf.DURATION_STANDARD))
                                         }
                                     }
                                 } else {
                                     Log.e(TAG, "Task move failed: ${result.errorReason}")
                                     val errorMessage = when (result.errorReason) {
-                                        MoveTaskError.TARGET_PAGE_FULL -> "Target page is full"
-                                        MoveTaskError.INK_NOT_READY -> "Ink is still saving. Try moving the task again."
-                                        MoveTaskError.SOURCE_PAGE_NOT_LOADED -> "Source page not loaded"
-                                        else -> "Move failed"
+                                        MoveTaskError.TARGET_PAGE_FULL -> uiText(R.string.planner_target_page_is_full)
+                                        MoveTaskError.INK_NOT_READY -> uiText(R.string.planner_ink_is_still_saving_try_moving_the_task)
+                                        MoveTaskError.SOURCE_PAGE_NOT_LOADED -> uiText(R.string.planner_source_page_not_loaded)
+                                        else -> uiText(R.string.label_move_failed)
                                     }
                                     withContext(Dispatchers.Main) {
                                         snackManager.displaySnack(SnackConf(text = errorMessage, duration = SnackConf.DURATION_ERROR))
@@ -6230,16 +6219,16 @@ private fun PersistentCanvasHost(
                                         val copyResult = result.getOrNull()
                                         val count = copyResult?.copiedCount ?: 0
                                         val msg = buildString {
-                                            append("Copied $count task(s)")
+                                            append(uiText(R.string.planner_copied_task_s, count))
                                             copyResult?.let {
                                                 if (it.dueDatesPreserved > 0 || it.dueDatesCleared > 0) {
-                                                    append(" (${it.dueDatesPreserved} due dates kept, ${it.dueDatesCleared} cleared)")
+                                                    append(uiText(R.string.planner_due_dates_kept_cleared, it.dueDatesPreserved, it.dueDatesCleared))
                                                 }
                                             }
                                         }
                                         snackManager.displaySnack(SnackConf(text = msg, duration = SnackConf.DURATION_STANDARD))
                                     } else {
-                                        val errorMsg = result.exceptionOrNull()?.message ?: "Copy failed"
+                                        val errorMsg = result.exceptionOrNull()?.message ?: uiText(R.string.label_copy_failed)
                                         snackManager.displaySnack(SnackConf(text = errorMsg, duration = SnackConf.DURATION_ERROR))
                                     }
                                 }
@@ -6256,9 +6245,9 @@ private fun PersistentCanvasHost(
             // Show date picker for child task copy (two-step flow: ChildTaskDialog → date picker)
             childTaskBeingCopied?.let { childTask ->
                 com.boox.day.editor.ui.TaskDatePickerDialog(
-                    title = "Copy Subtask",
+                    title = uiText(R.string.label_copy_subtask),
                     currentDate = selectedDate,
-                    actionButtonLabel = "Copy",
+                    actionButtonLabel = uiText(R.string.label_copy),
                     onDateSelected = { targetDate ->
                         scope.launch(Dispatchers.IO) {
                             val result = appRepository.taskRepository.copySingleTask(
@@ -6270,11 +6259,11 @@ private fun PersistentCanvasHost(
                             withContext(Dispatchers.Main) {
                                 if (result.isSuccess) {
                                     snackManager.displaySnack(
-                                        SnackConf(text = "Subtask copied", duration = SnackConf.DURATION_STANDARD)
+                                        SnackConf(text = uiText(R.string.label_subtask_copied), duration = SnackConf.DURATION_STANDARD)
                                     )
                                 } else {
                                     snackManager.displaySnack(
-                                        SnackConf(text = "Copy failed", duration = SnackConf.DURATION_ERROR)
+                                        SnackConf(text = uiText(R.string.label_copy_failed), duration = SnackConf.DURATION_ERROR)
                                     )
                                 }
                             }
@@ -6642,7 +6631,7 @@ private fun EventsGrid(
             // Header - only show if requested
             if (showHeader) {
                 Text(
-                    text = "Events",
+                    text = uiText(R.string.label_events_2),
                     fontSize = EInkTheme.EventsPanel.headerFontSize,
                     fontWeight = FontWeight.SemiBold,  // Match expanded state
                     color = EInkTheme.EventsPanel.headerColor,
@@ -6664,7 +6653,7 @@ private fun EventsGrid(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = if (isSyncing) "Syncing..." else "No events",
+                                text = if (isSyncing) uiText(R.string.label_syncing) else uiText(R.string.label_no_events_2),
                                 fontSize = EInkTheme.EventsPanel.emptyStateTextSize,
                                 color = EInkTheme.EventsPanel.emptyStateColor,
                                 textAlign = TextAlign.Center
@@ -6730,7 +6719,7 @@ private fun EventsGrid(
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    text = "No tasks due",
+                                    text = uiText(R.string.planner_no_tasks_due),
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     color = EInkTheme.Colors.gray
                                 )
@@ -6748,7 +6737,7 @@ private fun EventsGrid(
                             pageDueTasks.forEachIndexed { index, (task, isOverdue) ->
                                 // Show "Due Today" header at the start of that section
                                 if (index == 0 && showDueTodayHeader && !isOverdue) {
-                                    DueTaskSectionHeader(title = "Due Today", count = dueTodayCount)
+                                    DueTaskSectionHeader(title = uiText(R.string.label_due_today), count = dueTodayCount)
                                 }
 
                                 // Show "Overdue" header at the transition point
@@ -6757,7 +6746,7 @@ private fun EventsGrid(
                                         // Add spacing before overdue section if not first item
                                         Spacer(Modifier.height(4.dp))
                                     }
-                                    DueTaskSectionHeader(title = "Overdue", count = overdueCount)
+                                    DueTaskSectionHeader(title = uiText(R.string.label_overdue_2), count = overdueCount)
                                     overdueHeaderShown = true
                                 }
 
@@ -6784,7 +6773,7 @@ private fun EventsGrid(
             ) {
                 // Left side: event count
                 Text(
-                    text = "${sortedEvents.size} event${if (sortedEvents.size > 1) "s" else ""}",
+                    text = uiText(R.string.label_event_3, sortedEvents.size, if (sortedEvents.size > 1) "s" else ""),
                     fontSize = EInkTheme.EventsPanel.timeFontSize,
                     color = EInkTheme.EventsPanel.timeColor,
                     modifier = Modifier.padding(start = 4.dp)
@@ -6803,7 +6792,7 @@ private fun EventsGrid(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = "Previous page",
+                                contentDescription = uiText(R.string.label_previous_page),
                                 tint = if (currentPage > 0) EInkTheme.Colors.primary else EInkTheme.Colors.lightGray,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -6811,7 +6800,7 @@ private fun EventsGrid(
 
                         // Page indicator
                         Text(
-                            text = "${currentPage + 1} of $totalPages",
+                            text = uiText(R.string.label_of, currentPage + 1, totalPages),
                             fontSize = 14.sp,
                             color = EInkTheme.EventsPanel.timeColor,
                             modifier = Modifier.padding(horizontal = 6.dp)
@@ -6825,7 +6814,7 @@ private fun EventsGrid(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Next page",
+                                contentDescription = uiText(R.string.label_next_page),
                                 tint = if (currentPage < totalPages - 1) EInkTheme.Colors.primary else EInkTheme.Colors.lightGray,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -6844,7 +6833,7 @@ private fun EventsGrid(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.UnfoldMore,
-                            contentDescription = "Expand events list",
+                            contentDescription = uiText(R.string.planner_expand_events_list),
                             tint = EInkTheme.EventsPanel.timeColor,
                             modifier = Modifier.size(EInkTheme.Global.iconSize)
                         )
@@ -6864,7 +6853,7 @@ private fun EventsGrid(
             ) {
                 // Left side: task count
                 Text(
-                    text = "${allDueTasks.size} task${if (allDueTasks.size > 1) "s" else ""}",
+                    text = uiText(R.string.label_task_4, allDueTasks.size, if (allDueTasks.size > 1) "s" else ""),
                     fontSize = EInkTheme.EventsPanel.timeFontSize,
                     color = EInkTheme.EventsPanel.timeColor,
                     modifier = Modifier.padding(start = 4.dp)
@@ -6883,7 +6872,7 @@ private fun EventsGrid(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                contentDescription = "Previous page",
+                                contentDescription = uiText(R.string.label_previous_page),
                                 tint = if (dueTasksCurrentPage > 0) EInkTheme.Colors.primary else EInkTheme.Colors.lightGray,
                                 modifier = Modifier.size(EInkTheme.Global.iconSizeSmall)
                             )
@@ -6891,7 +6880,7 @@ private fun EventsGrid(
 
                         // Page indicator
                         Text(
-                            text = "${dueTasksCurrentPage + 1} of $dueTasksTotalPages",
+                            text = uiText(R.string.label_of, dueTasksCurrentPage + 1, dueTasksTotalPages),
                             fontSize = EInkTheme.EventsPanel.timeFontSize,
                             color = EInkTheme.EventsPanel.timeColor,
                             modifier = Modifier.padding(horizontal = 6.dp)
@@ -6905,7 +6894,7 @@ private fun EventsGrid(
                         ) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = "Next page",
+                                contentDescription = uiText(R.string.label_next_page),
                                 tint = if (dueTasksCurrentPage < dueTasksTotalPages - 1) EInkTheme.Colors.primary else EInkTheme.Colors.lightGray,
                                 modifier = Modifier.size(EInkTheme.Global.iconSizeSmall)
                             )
@@ -6924,7 +6913,7 @@ private fun EventsGrid(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.UnfoldMore,
-                            contentDescription = "Expand tasks list",
+                            contentDescription = uiText(R.string.planner_expand_tasks_list),
                             tint = EInkTheme.EventsPanel.timeColor,
                             modifier = Modifier.size(EInkTheme.Global.iconSize)
                         )
@@ -6953,7 +6942,7 @@ private fun EventsGrid(
             )
         ) {
             EventNotesPopup(
-                eventTitle = dayPanel.notesPopupEventTitle ?: "Notes",
+                eventTitle = dayPanel.notesPopupEventTitle ?: uiText(R.string.label_notes_2),
                 notes = dayPanel.notesPopupNotes,
                 onNoteClick = { note ->
                     com.boox.day.ui.dialogs.BooxNotesPlaces.openNote(note.uniqueId)
@@ -7003,7 +6992,7 @@ internal fun EventNotesPopup(
             )
             Icon(
                 imageVector = Icons.Default.Close,
-                contentDescription = "Close",
+                contentDescription = uiText(R.string.label_close),
                 tint = EInkTheme.Colors.white,
                 modifier = Modifier
                     .size(18.dp)
@@ -7035,7 +7024,7 @@ internal fun EventNotesPopup(
                     )
                     // Page count badge
                     Text(
-                        text = "${note.pageCount}p",
+                        text = uiText(R.string.label_p, note.pageCount),
                         fontSize = 11.sp,
                         color = EInkTheme.Colors.gray,
                         modifier = Modifier.padding(start = 8.dp)
@@ -7141,8 +7130,8 @@ private fun ExpandedEventsList(
                         text = remember(selectedDate) {
                             try {
                                 val parts = selectedDate.split("-")
-                                val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-                                "${months[parts[1].toInt() - 1]} ${parts[2].toInt()}, ${parts[0]}"
+                                val months = listOf(uiText(R.string.label_jan_2), uiText(R.string.label_feb_2), uiText(R.string.label_mar_2), uiText(R.string.label_apr_2), uiText(R.string.label_may), uiText(R.string.label_jun_2), uiText(R.string.label_jul_2), uiText(R.string.label_aug_2), uiText(R.string.label_sep_2), uiText(R.string.label_oct_2), uiText(R.string.label_nov_2), uiText(R.string.label_dec_2))
+                                uiText(R.string.label_calendar_date, months[parts[1].toInt() - 1], parts[2].toInt(), parts[0])
                             } catch (e: Exception) { selectedDate }
                         },
                         fontSize = EInkTheme.EventsPanel.timeFontSize,
@@ -7166,7 +7155,7 @@ private fun ExpandedEventsList(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "No events",
+                                text = uiText(R.string.label_no_events_2),
                                 fontSize = 15.sp,
                                 color = Color.Gray,
                                 textAlign = TextAlign.Center
@@ -7239,7 +7228,7 @@ private fun ExpandedEventsList(
                                 )
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    text = "No tasks due",
+                                    text = uiText(R.string.planner_no_tasks_due),
                                     fontSize = 15.sp,
                                     color = Color.Gray
                                 )
@@ -7258,7 +7247,7 @@ private fun ExpandedEventsList(
                             val overdueTotal = dueTasksData.overdueTasks.size
                             if (dueTodayTotal > 0) {
                                 item(key = "header-due-today") {
-                                    DueTaskSectionHeader(title = "Due Today", count = dueTodayTotal)
+                                    DueTaskSectionHeader(title = uiText(R.string.label_due_today), count = dueTodayTotal)
                                 }
                                 items(dueTasksData.dueTodayTasks, key = { "due-${it.id}" }) { task ->
                                     DueTaskRow(task = task, isOverdue = false, onClick = { onDueTaskClick?.invoke(task) })
@@ -7270,7 +7259,7 @@ private fun ExpandedEventsList(
                                     item(key = "spacer-overdue") { Spacer(Modifier.height(8.dp)) }
                                 }
                                 item(key = "header-overdue") {
-                                    DueTaskSectionHeader(title = "Overdue", count = overdueTotal)
+                                    DueTaskSectionHeader(title = uiText(R.string.label_overdue_2), count = overdueTotal)
                                 }
                                 items(dueTasksData.overdueTasks, key = { "overdue-${it.id}" }) { task ->
                                     DueTaskRow(task = task, isOverdue = true, onClick = { onDueTaskClick?.invoke(task) })
@@ -7300,7 +7289,7 @@ private fun ExpandedEventsList(
                         painter = androidx.compose.ui.res.painterResource(
                             id = if (isPinned) R.drawable.keep_40px else R.drawable.keep_off_40px
                         ),
-                        contentDescription = if (isPinned) "Unpin events list" else "Pin events list",
+                        contentDescription = if (isPinned) uiText(R.string.planner_unpin_events_list) else uiText(R.string.planner_pin_events_list),
                         tint = if (isPinned) Color.Black else Color.Gray,
                         modifier = Modifier.size(28.dp)
                     )
@@ -7309,8 +7298,8 @@ private fun ExpandedEventsList(
                 // Item count in the center (shows events or due tasks count based on tab)
                 Text(
                     text = when (selectedEventsTab) {
-                        "events" -> if (!dayPanel.eventsReady) "" else "${sortedEvents.size} event${if (sortedEvents.size != 1) "s" else ""}"
-                        "due" -> if (!dayPanel.dueTasksReady) "" else "${dueTasksData.totalCount} due task${if (dueTasksData.totalCount != 1) "s" else ""}"
+                        "events" -> if (!dayPanel.eventsReady) "" else uiText(R.string.label_event_3, sortedEvents.size, if (sortedEvents.size != 1) "s" else "")
+                        "due" -> if (!dayPanel.dueTasksReady) "" else uiText(R.string.label_due_task, dueTasksData.totalCount, if (dueTasksData.totalCount != 1) "s" else "")
                         else -> ""
                     },
                     fontSize = 14.sp,
@@ -7326,7 +7315,7 @@ private fun ExpandedEventsList(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.UnfoldLess,
-                        contentDescription = if (isPinned) "Unpin to collapse" else "Collapse events list",
+                        contentDescription = if (isPinned) uiText(R.string.planner_unpin_to_collapse) else uiText(R.string.planner_collapse_events_list),
                         tint = if (isPinned) Color.LightGray else Color.DarkGray,
                         modifier = Modifier.size(28.dp)
                     )
@@ -7353,7 +7342,7 @@ private fun ExpandedEventsList(
             )
         ) {
             EventNotesPopup(
-                eventTitle = dayPanel.notesPopupEventTitle ?: "Notes",
+                eventTitle = dayPanel.notesPopupEventTitle ?: uiText(R.string.label_notes_2),
                 notes = dayPanel.notesPopupNotes,
                 onNoteClick = { note ->
                     com.boox.day.ui.dialogs.BooxNotesPlaces.openNote(note.uniqueId)
@@ -7400,7 +7389,7 @@ internal fun EventItem(
                 val current = java.time.LocalDate.parse(selectedDate)
                 val totalDays = java.time.temporal.ChronoUnit.DAYS.between(start, end) + 1
                 val currentDay = java.time.temporal.ChronoUnit.DAYS.between(start, current) + 1
-                "Day $currentDay/$totalDays"
+                uiText(R.string.label_day_3, currentDay, totalDays)
             } catch (_: Exception) {
                 null
             }
@@ -7440,7 +7429,7 @@ internal fun EventItem(
         ) {
             // Time
             Text(
-                text = if (event.isAllDay) "All day" else formatEventTime(event.startTime),
+                text = if (event.isAllDay) uiText(R.string.label_all_day) else formatEventTime(event.startTime),
                 fontSize = EInkTheme.EventsPanel.eventItemTimeFontSize,
                 fontWeight = FontWeight.Medium,
                 color = timeColor
@@ -7505,7 +7494,7 @@ internal fun EventItem(
                                 // Single note - show B+Link icon (already white, no tint needed)
                                 Image(
                                     painter = androidx.compose.ui.res.painterResource(R.drawable.boox_note_linked),
-                                    contentDescription = "Linked Boox Note - tap to preview",
+                                    contentDescription = uiText(R.string.planner_linked_boox_note_tap_to_preview),
                                     modifier = Modifier.size(if (isPalma) 21.dp else 18.dp)
                                 )
                             }
@@ -7528,7 +7517,7 @@ internal fun EventItem(
                 if (isVirtualMeeting) {
                     Icon(
                         imageVector = Icons.Default.Videocam,
-                        contentDescription = "Virtual meeting",
+                        contentDescription = uiText(R.string.label_virtual_meeting),
                         modifier = Modifier.size(if (isPalma) 21.dp else 15.5.dp),
                         tint = iconColor
                     )
@@ -7538,7 +7527,7 @@ internal fun EventItem(
                 if (event.isReadOnly) {
                     Icon(
                         imageVector = Icons.Default.Lock,
-                        contentDescription = "Read only",
+                        contentDescription = uiText(R.string.label_read_only),
                         modifier = Modifier.size(if (isPalma) 19.dp else 14.dp),
                         tint = if (isPast) EInkTheme.Colors.pastGray else EInkTheme.Colors.darkGray
                     )
@@ -7555,11 +7544,11 @@ internal fun EventItem(
                             SyncStatus.LOCAL_ONLY -> if (syncEnabled) Icons.Default.CloudOff else Icons.Default.PhoneAndroid
                         },
                         contentDescription = when (syncStatus) {
-                            SyncStatus.SYNCED -> "Synced"
-                            SyncStatus.PENDING_CREATE, SyncStatus.PENDING_UPDATE -> "Pending sync"
-                            SyncStatus.PENDING_DELETE -> "Pending delete"
-                            SyncStatus.CONFLICT -> "Sync conflict"
-                            SyncStatus.LOCAL_ONLY -> if (syncEnabled) "Sync disabled" else "Local only"
+                            SyncStatus.SYNCED -> uiText(R.string.label_synced)
+                            SyncStatus.PENDING_CREATE, SyncStatus.PENDING_UPDATE -> uiText(R.string.label_pending_sync)
+                            SyncStatus.PENDING_DELETE -> uiText(R.string.label_pending_delete)
+                            SyncStatus.CONFLICT -> uiText(R.string.label_sync_conflict_2)
+                            SyncStatus.LOCAL_ONLY -> if (syncEnabled) uiText(R.string.label_sync_disabled) else uiText(R.string.label_local_only)
                         },
                         modifier = Modifier.size(if (isPalma) 18.dp else 13.dp),
                         tint = when (syncStatus) {
@@ -7582,7 +7571,7 @@ internal fun EventItem(
                             else if (event.isOutlookEvent) R.drawable.ic_outlook
                             else R.drawable.ic_google_calendar // fallback
                         ),
-                        contentDescription = if (event.isGoogleEvent) "Google Calendar" else "Outlook",
+                        contentDescription = if (event.isGoogleEvent) uiText(R.string.label_google_calendar) else "Outlook",
                         modifier = Modifier.size(providerIconSize),
                         tint = Color.Unspecified
                     )
@@ -7634,9 +7623,9 @@ private fun formatDuration(startMillis: Long, endMillis: Long?, isAllDay: Boolea
     return try {
         val durationMinutes = (endMillis - startMillis) / (1000 * 60)
         when {
-            durationMinutes < 60 -> "${durationMinutes}m"
-            durationMinutes % 60 == 0L -> "${durationMinutes / 60}h"
-            else -> "${durationMinutes / 60}h ${durationMinutes % 60}m"
+            durationMinutes < 60 -> uiText(R.string.label_m, durationMinutes)
+            durationMinutes % 60 == 0L -> uiText(R.string.label_h, durationMinutes / 60)
+            else -> uiText(R.string.label_h_m, durationMinutes / 60, durationMinutes % 60)
         }
     } catch (e: Exception) {
         ""
@@ -7665,17 +7654,17 @@ internal fun DueTaskSectionHeader(title: String, count: Int) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = if (title == "Overdue") Icons.Default.Warning else Icons.Default.Schedule,
+            imageVector = if (title == uiText(R.string.label_overdue_2)) Icons.Default.Warning else Icons.Default.Schedule,
             contentDescription = null,
             modifier = Modifier.size(14.dp),
-            tint = if (title == "Overdue") EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
+            tint = if (title == uiText(R.string.label_overdue_2)) EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
         )
         Spacer(Modifier.width(4.dp))
         Text(
-            text = "$title ($count)",
+            text = uiText(R.string.label_title_with_detail, title, count),
             fontSize = EInkTheme.Typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
-            color = if (title == "Overdue") EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
+            color = if (title == uiText(R.string.label_overdue_2)) EInkTheme.Colors.primary else EInkTheme.Colors.darkGray
         )
     }
 }
@@ -7712,7 +7701,7 @@ internal fun DueTaskRow(
             Text(
                 text = task.typedText?.take(40)
                     ?: task.recognizedText?.take(40)
-                    ?: "Task on row ${task.rowIndex + 1}",
+                    ?: uiText(R.string.planner_task_on_row, task.rowIndex + 1),
                 fontSize = EInkTheme.Typography.bodyMedium,
                 fontWeight = if (LayoutProfiles.isPalmaScreen) FontWeight.Medium else FontWeight.Normal,
                 maxLines = 1,
@@ -7720,7 +7709,7 @@ internal fun DueTaskRow(
                 color = EInkTheme.Colors.primary
             )
             Text(
-                text = "From: ${task.dayDate}",
+                text = uiText(R.string.label_from_6, task.dayDate),
                 fontSize = EInkTheme.Typography.bodySmall,
                 color = EInkTheme.Colors.darkGray
             )
@@ -7729,7 +7718,7 @@ internal fun DueTaskRow(
         // Navigate arrow
         Icon(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = "Go to task",
+            contentDescription = uiText(R.string.writing_go_to_task),
             modifier = Modifier.size(22.dp),
             tint = EInkTheme.Colors.darkGray
         )
@@ -7773,7 +7762,7 @@ internal fun EventsPanelTabs(
         // Events tab with stable key
         key("events") {
             EventsPanelTabButton(
-                label = "Events",
+                label = uiText(R.string.label_events_2),
                 count = eventsCount,
                 isSelected = isEventsSelected,
                 tabShape = tabShape,
@@ -7785,7 +7774,7 @@ internal fun EventsPanelTabs(
         // Due tab with stable key
         key("due") {
             EventsPanelTabButton(
-                label = "Due",
+                label = uiText(R.string.label_due_3),
                 count = dueCount,
                 isSelected = isDueSelected,
                 tabShape = tabShape,
@@ -7866,7 +7855,7 @@ private fun EventsPanelTabButton(
                     modifier = Modifier.size(18.dp)
                 )
                 if (count > 0) {
-                    Text(text = " ($count)", fontSize = countSize, fontWeight = fontWeight, color = textColor)
+                    Text(text = uiText(R.string.label_count_in_parentheses, count), fontSize = countSize, fontWeight = fontWeight, color = textColor)
                 }
             }
         } else Text(
@@ -7878,7 +7867,7 @@ private fun EventsPanelTabButton(
                 // Count part (e.g., " (3)") - slightly smaller font
                 if (count > 0) {
                     withStyle(SpanStyle(fontSize = countSize, fontWeight = fontWeight)) {
-                        append(" ($count)")
+                        append(uiText(R.string.label_count_in_parentheses, count))
                     }
                 }
             },
@@ -7927,5 +7916,15 @@ private fun CalendarMarks(
         } catch (e: Exception) {
             Log.w(TAG, "Calendar cache warmup failed: ${e.message}")
         }
+    }
+}
+
+// Keep the banner and the two calendar headers consistent for both server
+// messages (which can arrive in English) and translated local errors.
+private fun hasSyncFailure(message: String?): Boolean {
+    if (message == null) return false
+    return listOf("failed", "error", "offline", "no internet", "no network",
+        "失败", "错误", "离线", "无网络", "未连接", "无法联网").any {
+        message.contains(it, ignoreCase = true)
     }
 }

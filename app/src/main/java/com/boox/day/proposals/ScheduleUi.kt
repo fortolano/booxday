@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.boox.day.R
+import com.boox.day.i18n.DisplayDates
+import com.boox.day.i18n.uiText
 import com.boox.day.ai.ScheduleItemsService
 import com.boox.day.ai.ScheduleResult
 import com.boox.day.data.datastore.AppSettings
@@ -61,7 +64,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /** Write It, Schedule It (Nov 2026): the selection bar's calendar button starts here. */
@@ -117,9 +119,9 @@ private sealed interface Screen {
 /** Marks a draft for Add Event's "check the details" line. */
 const val FROM_HANDWRITING = "handwriting"
 
-private const val NO_DATE = "No date or time found."
-private const val OFFLINE = "BooxDay needs a connection to read this. Your notes are safe."
-private const val NO_STROKES = "Select some handwriting first."
+private val NO_DATE: String get() = uiText(R.string.writing_no_date_or_time_found)
+private val OFFLINE: String get() = uiText(R.string.writing_booxday_needs_a_connection_to_read_this_your)
+private val NO_STROKES: String get() = uiText(R.string.writing_select_some_handwriting_first)
 
 @Composable
 private fun ScheduleFlow(job: ScheduleUi.Job) {
@@ -207,12 +209,12 @@ private fun ScheduleFlow(job: ScheduleUi.Job) {
 
                 if (outcome.allSucceeded) {
                     val openDay = outcome.firstSavedDay ?: memoDay
-                    val label = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()).format(LocalDate.parse(openDay))
+                    val label = DisplayDates.dateTime("EEE, MMM d", Locale.getDefault()).format(LocalDate.parse(openDay))
                     SnackState.globalSnackFlow.tryEmit(
                         SnackConf(
-                            text = if (outcome.succeededIds.size == 1) "Added to $label" else "Added ${outcome.succeededIds.size}",
+                            text = if (outcome.succeededIds.size == 1) uiText(R.string.label_added_to, label) else uiText(R.string.label_added_2, outcome.succeededIds.size),
                             duration = SnackConf.DURATION_STANDARD,
-                            actions = listOf("Open" to { MainScreenRequests.request(MainScreenRequest.ShowDay(openDay)) })
+                            actions = listOf(uiText(R.string.label_open) to { MainScreenRequests.request(MainScreenRequest.ShowDay(openDay)) })
                         )
                     )
                     job.shared?.done?.invoke()
@@ -228,9 +230,9 @@ private fun ScheduleFlow(job: ScheduleUi.Job) {
                     saving = false
                     val msg = when {
                         outcome.succeededIds.isNotEmpty() ->
-                            "Added ${outcome.succeededIds.size}; ${outcome.failedIds.size} couldn't be saved. Try again or untick them."
+                            uiText(R.string.writing_added_couldn_t_be_saved_try_again_or, outcome.succeededIds.size, outcome.failedIds.size)
                         !outcome.lastError.isNullOrBlank() -> outcome.lastError
-                        else -> "Couldn't save. Check your connection and try again."
+                        else -> uiText(R.string.writing_couldn_t_save_check_your_connection_and_try)
                     }
                     SnackState.globalSnackFlow.tryEmit(SnackConf(text = msg, duration = SnackConf.DURATION_ERROR))
                 }
@@ -243,7 +245,7 @@ private fun ScheduleFlow(job: ScheduleUi.Job) {
     Popup(popupPositionProvider = ScreenCentre, onDismissRequest = ScheduleUi::close, properties = PopupProperties(focusable = true)) {
         when (val now = screen) {
             Screen.Reading -> if (job.shared != null) {
-                ProposalReadingCard(frame, message = "Your AI is reading what you shared…", onCancel = ScheduleUi::close)
+                ProposalReadingCard(frame, message = uiText(R.string.writing_your_ai_is_reading_what_you_shared), onCancel = ScheduleUi::close)
             } else {
                 ProposalReadingCard(frame, onCancel = ScheduleUi::close)
             }
@@ -262,9 +264,9 @@ private fun ScheduleFlow(job: ScheduleUi.Job) {
                     page = page,
                     pages = pages,
                     mainLabel = when {
-                        single is Proposal.Event && !keepsNote -> "Add Event"
-                        single is Proposal.Task && !keepsNote -> "Add Task"
-                        else -> "Add $kept"
+                        single is Proposal.Event && !keepsNote -> uiText(R.string.label_add_event)
+                        single is Proposal.Task && !keepsNote -> uiText(R.string.label_add_task)
+                        else -> uiText(R.string.label_add_2, kept)
                     },
                     modifier = frame,
                     showMoreDetails = single is Proposal.Event,
@@ -306,9 +308,9 @@ private fun ScheduleFlow(job: ScheduleUi.Job) {
     pickingDate?.let { id ->
         val item = items[id]
         TaskDatePickerDialog(
-            title = "Pick the day",
+            title = uiText(R.string.writing_pick_the_day),
             currentDate = (item as? Proposal.Event)?.date ?: (item as? Proposal.Task)?.day ?: memoDay,
-            actionButtonLabel = "Use",
+            actionButtonLabel = uiText(R.string.label_use),
             onDateSelected = { date ->
                 items[id] = when (item) {
                     is Proposal.Event -> item.copy(date = date, needsCheck = null)
@@ -336,33 +338,33 @@ private fun parsedFor(event: Proposal.Event) = ParsedEventData(
 )
 
 private fun dayLabel(day: String?): String =
-    day?.let { runCatching { DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()).format(LocalDate.parse(it)) }.getOrNull() } ?: "No date"
+    day?.let { runCatching { DisplayDates.dateTime("EEE, MMM d", Locale.getDefault()).format(LocalDate.parse(it)) }.getOrNull() } ?: uiText(R.string.label_no_date)
 
 internal fun cardFor(item: Proposal, overlap: String?, targetLabel: String?): ProposalCardUi {
     val use24 = GlobalAppSettings.current.timeFormat == AppSettings.TimeFormat.TwentyFourHour
     fun time(minute: Int) = WeekLayoutSpec.timeText(minute, use24, compact = false)
     return when (item) {
         is Proposal.Event -> ProposalCardUi(
-            kind = "Event",
+            kind = uiText(R.string.label_event),
             title = item.title,
             whenLine = dayLabel(item.date) + when {
-                item.allDay -> " · All day"
+                item.allDay -> uiText(R.string.label_all_day_2)
                 item.startMinute != null && item.endMinute != null -> " · ${time(item.startMinute)} – ${time(item.endMinute)}"
                 else -> ""
             },
             target = targetLabel,
-            note = overlap?.let { "Overlaps $it" },
+            note = overlap?.let { uiText(R.string.label_overlaps, it) },
             check = item.needsCheck,
             ticked = item.accepted
         )
         is Proposal.Task -> ProposalCardUi(
-            kind = "Task",
+            kind = uiText(R.string.label_task_3),
             title = item.text,
-            whenLine = dayLabel(item.dueDay ?: item.day) + (item.reminderMinute?.let { " · reminder ${time(it)}" } ?: ""),
+            whenLine = dayLabel(item.dueDay ?: item.day) + (item.reminderMinute?.let { uiText(R.string.label_reminder_2, time(it)) } ?: ""),
             check = item.needsCheck,
             ticked = item.accepted
         )
-        is Proposal.Note -> ProposalCardUi(kind = "Note", title = "Everything you shared", whenLine = "In today's Memos", ticked = item.accepted)
+        is Proposal.Note -> ProposalCardUi(kind = uiText(R.string.label_note), title = uiText(R.string.writing_everything_you_shared), whenLine = uiText(R.string.writing_in_today_s_memos), ticked = item.accepted)
     }
 }
 
@@ -384,22 +386,22 @@ private fun ProposalEditPopup(item: Proposal, onDone: (Proposal) -> Unit, onCanc
                 .padding(EInkTheme.PopupOverlay.padding),
             verticalArrangement = Arrangement.spacedBy(EInkTheme.Global.paddingMedium)
         ) {
-            Text(text = "Change", fontSize = EInkTheme.Typography.titleMedium, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
+            Text(text = uiText(R.string.label_change), fontSize = EInkTheme.Typography.titleMedium, fontWeight = FontWeight.Bold, color = EInkTheme.Colors.primary)
             OutlinedTextField(value = title, onValueChange = { title = it }, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (event != null && !event.allDay) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(text = "Start", fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary, modifier = Modifier.width(44.dp))
+                    Text(text = uiText(R.string.label_start), fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary, modifier = Modifier.width(44.dp))
                     TimeSelector(start / 60, start % 60, { start = it * 60 + start % 60 }, { start = start / 60 * 60 + it }, compact = true)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(text = "End", fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary, modifier = Modifier.width(44.dp))
+                    Text(text = uiText(R.string.label_end), fontSize = EInkTheme.Typography.bodyMedium, color = EInkTheme.Colors.primary, modifier = Modifier.width(44.dp))
                     TimeSelector(end / 60, end % 60, { end = it * 60 + end % 60 }, { end = end / 60 * 60 + it }, compact = true)
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                EinkSecondaryButton(text = "Cancel", onClick = onCancel)
+                EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel)
                 Spacer(Modifier.weight(1f))
-                ActionButton(text = "Save", enabled = title.isNotBlank(), onClick = {
+                ActionButton(text = uiText(R.string.label_save), enabled = title.isNotBlank(), onClick = {
                     onDone(
                         when (item) {
                             is Proposal.Event -> item.copy(

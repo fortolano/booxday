@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.theme.EInkTheme
 
 /**
@@ -106,12 +108,12 @@ internal fun ScrollMoreIndicator() {
         ) {
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = "Scroll down",
+                contentDescription = uiText(R.string.label_scroll_down),
                 tint = EInkTheme.Colors.primary,
                 modifier = Modifier.size(20.dp)
             )
             Text(
-                text = "Scroll for more",
+                text = uiText(R.string.planner_scroll_for_more),
                 fontSize = EInkTheme.Typography.labelMedium,
                 fontWeight = FontWeight.Medium,
                 color = EInkTheme.Colors.primary,

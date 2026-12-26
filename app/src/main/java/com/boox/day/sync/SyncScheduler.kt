@@ -8,6 +8,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -204,7 +206,7 @@ class SyncScheduler(private val context: Context) {
                 )
             )
             WorkInfo.State.FAILED -> SyncJobStatus.Failed(
-                outputData.getString(SyncWorker.KEY_RESULT_MESSAGE) ?: "Unknown error"
+                outputData.getString(SyncWorker.KEY_RESULT_MESSAGE) ?: uiText(R.string.label_unknown_error)
             )
             WorkInfo.State.BLOCKED -> SyncJobStatus.Blocked
             WorkInfo.State.CANCELLED -> SyncJobStatus.Cancelled
@@ -245,10 +247,10 @@ data class SyncJobResult(
 
     fun toDisplayMessage(): String {
         return when {
-            hasErrors -> "Sync completed with $errors error(s)"
-            hasConflicts -> "Synced, $conflicts conflict(s) need resolution"
-            pushed == 0 && pulled == 0 -> "Already up to date"
-            else -> "Synced: $pushed uploaded, $pulled downloaded"
+            hasErrors -> uiText(R.string.message_sync_completed_with_error_s, errors)
+            hasConflicts -> uiText(R.string.message_synced_conflict_s_need_resolution, conflicts)
+            pushed == 0 && pulled == 0 -> uiText(R.string.message_already_up_to_date)
+            else -> uiText(R.string.message_synced_uploaded_downloaded, pushed, pulled)
         }
     }
 }

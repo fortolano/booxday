@@ -3,6 +3,7 @@ package com.boox.day.ui.dialogs
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import android.os.Environment
+import com.boox.day.i18n.uiText
 import com.boox.day.diagnostics.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,12 +76,14 @@ sealed class FileSystemItem {
     data class FolderItem(val path: String, val name: String) : FileSystemItem()
 }
 
-enum class AttachmentFolder(val displayName: String) {
-    LIBRARY("Library"),
-    BOOKS("Books"),
-    SHOP("Shop"),
-    DOCUMENTS("Documents"),
-    DOWNLOADS("Downloads")
+enum class AttachmentFolder(private val displayNameRes: Int) {
+    LIBRARY(R.string.label_library),
+    BOOKS(R.string.label_books),
+    SHOP(R.string.label_shop),
+    DOCUMENTS(R.string.label_documents),
+    DOWNLOADS(R.string.label_downloads);
+
+    val displayName: String get() = uiText(displayNameRes)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -190,7 +193,7 @@ fun AttachmentPickerDialog(
                     Spacer(modifier = Modifier.width(100.dp))
 
                     Text(
-                        "Link File",
+                        uiText(R.string.label_link_file_2),
                         fontWeight = FontWeight.SemiBold,
                         fontSize = EInkTheme.ModernDialog.titleFontSize,
                         color = EInkTheme.ModernDialog.titleColor
@@ -211,7 +214,7 @@ fun AttachmentPickerDialog(
                         ) {
                             Icon(
                                 imageVector = if (isGridView) Icons.AutoMirrored.Filled.ViewList else Icons.Default.GridView,
-                                contentDescription = if (isGridView) "Switch to list view" else "Switch to grid view",
+                                contentDescription = if (isGridView) uiText(R.string.dialog_switch_to_list_view) else uiText(R.string.dialog_switch_to_grid_view),
                                 modifier = Modifier.size(28.dp),
                                 tint = EInkTheme.Colors.darkGray
                             )
@@ -226,7 +229,7 @@ fun AttachmentPickerDialog(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,
-                                contentDescription = "Close",
+                                contentDescription = uiText(R.string.label_close),
                                 modifier = Modifier.size(28.dp),
                                 tint = EInkTheme.Colors.darkGray
                             )
@@ -334,9 +337,9 @@ fun AttachmentPickerDialog(
                             ) {
                                 Text(
                                     if (selectedFolder == AttachmentFolder.LIBRARY)
-                                        "Extracting book titles..."
+                                        uiText(R.string.dialog_extracting_book_titles)
                                     else
-                                        "Loading files...",
+                                        uiText(R.string.label_loading_files),
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     color = EInkTheme.Colors.darkGray
                                 )
@@ -348,7 +351,7 @@ fun AttachmentPickerDialog(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    "No files found in $currentFolderName",
+                                    uiText(R.string.dialog_no_files_found_in, currentFolderName),
                                     fontSize = EInkTheme.Typography.bodyMedium,
                                     color = EInkTheme.Colors.gray
                                 )
@@ -587,7 +590,7 @@ private fun BackNavigationRow(onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Go back",
+            contentDescription = uiText(R.string.label_go_back),
             modifier = Modifier.size(24.dp),
             tint = EInkTheme.Colors.darkGray
         )
@@ -628,7 +631,7 @@ private fun BackNavigationGridItem(onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Go back",
+            contentDescription = uiText(R.string.label_go_back),
             modifier = Modifier.size(44.dp),
             tint = EInkTheme.Colors.darkGray
         )
@@ -656,7 +659,7 @@ private fun FolderRow(name: String, onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Default.Folder,
-            contentDescription = "Folder",
+            contentDescription = uiText(R.string.label_folder_2),
             modifier = Modifier.size(24.dp),
             tint = EInkTheme.Colors.darkGray
         )
@@ -700,7 +703,7 @@ private fun FolderGridItem(name: String, onClick: () -> Unit) {
     ) {
         Icon(
             imageVector = Icons.Default.Folder,
-            contentDescription = "Folder",
+            contentDescription = uiText(R.string.label_folder_2),
             modifier = Modifier.size(44.dp),
             tint = EInkTheme.Colors.darkGray
         )

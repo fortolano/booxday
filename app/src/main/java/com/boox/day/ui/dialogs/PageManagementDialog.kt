@@ -1,5 +1,6 @@
 ﻿package com.boox.day.ui.dialogs
 
+import com.boox.day.i18n.uiText
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -151,13 +152,13 @@ fun PageManagementDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Manage Pages",
+                        text = uiText(R.string.label_manage_pages),
                         fontWeight = FontWeight.Bold,
                         fontSize = EInkTheme.PopupOverlay.titleFontSize,
                         color = EInkTheme.PopupOverlay.titleColor
                     )
                     EinkSecondaryButton(
-                        text = "Close",
+                        text = uiText(R.string.label_close),
                         onClick = onDismiss,
                         width = 80.dp,
                         height = 36.dp
@@ -199,7 +200,7 @@ fun PageManagementDialog(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "scroll up",
+                                text = uiText(R.string.label_scroll_up),
                                 fontSize = EInkTheme.Typography.bodySmall,
                                 color = EInkTheme.Colors.darkGray
                             )
@@ -257,7 +258,7 @@ fun PageManagementDialog(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = "scroll down",
+                                text = uiText(R.string.label_scroll_down_2),
                                 fontSize = EInkTheme.Typography.bodySmall,
                                 color = EInkTheme.Colors.darkGray
                             )
@@ -326,7 +327,7 @@ private fun PageManagementItem(
             if (thumbnail != null) {
                 Image(
                     bitmap = thumbnail.asImageBitmap(),
-                    contentDescription = "Page ${pageIndex + 1} thumbnail",
+                    contentDescription = uiText(R.string.label_page_thumbnail, pageIndex + 1),
                     modifier = Modifier.fillMaxSize(),
                     contentScale = ContentScale.Crop
                 )
@@ -355,14 +356,14 @@ private fun PageManagementItem(
         // Page info
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "Page ${pageIndex + 1}",
+                text = uiText(R.string.label_page, pageIndex + 1),
                 fontSize = EInkTheme.Typography.bodyLarge,
                 fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
                 color = EInkTheme.Colors.primary
             )
             if (isCurrent) {
                 Text(
-                    text = "current",
+                    text = uiText(R.string.label_current),
                     fontSize = EInkTheme.Typography.bodySmall,
                     color = EInkTheme.Colors.darkGray
                 )
@@ -381,7 +382,7 @@ private fun PageManagementItem(
                     iconRes = R.drawable.expand_circle_up_40px,
                     enabled = pageIndex > 0,
                     onClick = onMoveUp,
-                    contentDescription = "Move up"
+                    contentDescription = uiText(R.string.label_move_up)
                 )
 
                 // Move Down
@@ -389,7 +390,7 @@ private fun PageManagementItem(
                     iconRes = R.drawable.expand_circle_down_40px,
                     enabled = pageIndex < totalPages - 1,
                     onClick = onMoveDown,
-                    contentDescription = "Move down"
+                    contentDescription = uiText(R.string.label_move_down)
                 )
 
                 // Delete
@@ -397,7 +398,7 @@ private fun PageManagementItem(
                     iconRes = R.drawable.delete,
                     enabled = true,
                     onClick = onDeleteRequest,
-                    contentDescription = "Delete"
+                    contentDescription = uiText(R.string.label_delete)
                 )
             }
         } else {
@@ -407,7 +408,7 @@ private fun PageManagementItem(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Delete?",
+                    text = uiText(R.string.label_delete_4),
                     fontSize = EInkTheme.Typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
                     color = EInkTheme.Colors.primary
@@ -425,7 +426,7 @@ private fun PageManagementItem(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Delete Page",
+                        text = uiText(R.string.label_delete_page_2),
                         fontSize = EInkTheme.Button.fontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.Button.primaryTextColor
@@ -444,7 +445,7 @@ private fun PageManagementItem(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Cancel",
+                        text = uiText(R.string.label_cancel),
                         fontSize = EInkTheme.Button.fontSize,
                         fontWeight = FontWeight.Bold,
                         color = EInkTheme.Button.textColor

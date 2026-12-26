@@ -5,6 +5,8 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import androidx.room.withTransaction
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.SCREEN_HEIGHT
 import com.boox.day.SCREEN_WIDTH
 import com.boox.day.ai.MeetingRecap
@@ -23,16 +25,16 @@ object MeetingRecapSaver {
 
     /** The recap as plain text, the same in the saved page and the PDF. */
     fun text(title: String, recap: MeetingRecap): String = buildString {
-        appendLine("Recap · $title")
+        appendLine(uiText(R.string.label_recap_2, title))
         appendLine()
-        appendLine("Summary")
+        appendLine(uiText(R.string.label_summary))
         appendLine(recap.summary)
-        section("Decisions", recap.decisions)
-        section("Action items", recap.actionItems.map { action ->
+        section(uiText(R.string.label_decisions_2), recap.decisions)
+        section(uiText(R.string.label_action_items), recap.actionItems.map { action ->
             listOf(action.text, action.owner, action.dueDate).filter { it.isNotBlank() }.joinToString(" · ")
         })
-        section("Follow-ups", recap.followUps)
-        section("Open questions", recap.openQuestions)
+        section(uiText(R.string.label_follow_ups_2), recap.followUps)
+        section(uiText(R.string.label_open_questions), recap.openQuestions)
     }.trim()
 
     private fun StringBuilder.section(name: String, items: List<String>) {

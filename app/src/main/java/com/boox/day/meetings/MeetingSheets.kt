@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.boox.day.R
+import com.boox.day.i18n.uiText
 import com.boox.day.ui.components.EinkSecondaryButton
 import com.boox.day.ui.dialogs.ActionButton
 import com.boox.day.ui.noRippleClickable
@@ -82,7 +84,7 @@ private fun Bullet(text: String) {
 private fun Tick(text: String, note: String?, ticked: Boolean) {
     Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(24.dp).border(1.dp, Ink), contentAlignment = Alignment.Center) {
-            if (ticked) Icon(Icons.Default.Check, contentDescription = "Ticked", tint = Ink, modifier = Modifier.size(22.dp))
+            if (ticked) Icon(Icons.Default.Check, contentDescription = uiText(R.string.label_ticked), tint = Ink, modifier = Modifier.size(22.dp))
         }
         Text(text = text, fontSize = EInkTheme.Typography.bodyLarge, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         note?.let { Text(text = it, fontSize = EInkTheme.Typography.bodyMedium, color = Ink, maxLines = 1) }
@@ -93,9 +95,9 @@ private fun Tick(text: String, note: String?, ticked: Boolean) {
 private fun Pager(page: Int, pages: Int, onPage: (Int) -> Unit = {}) {
     if (pages <= 1) return
     Row(Modifier.fillMaxWidth().height(44.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(44.dp).noRippleClickable { onPage(page - 1) }, contentAlignment = Alignment.Center) { Icon(Icons.Default.ChevronLeft, contentDescription = "Previous page", tint = Ink) }
-        Text(text = "$page of $pages", fontSize = EInkTheme.Typography.bodyMedium, color = Ink)
-        Box(Modifier.size(44.dp).noRippleClickable { onPage(page + 1) }, contentAlignment = Alignment.Center) { Icon(Icons.Default.ChevronRight, contentDescription = "Next page", tint = Ink) }
+        Box(Modifier.size(44.dp).noRippleClickable { onPage(page - 1) }, contentAlignment = Alignment.Center) { Icon(Icons.Default.ChevronLeft, contentDescription = uiText(R.string.label_previous_page), tint = Ink) }
+        Text(text = uiText(R.string.label_of, page, pages), fontSize = EInkTheme.Typography.bodyMedium, color = Ink)
+        Box(Modifier.size(44.dp).noRippleClickable { onPage(page + 1) }, contentAlignment = Alignment.Center) { Icon(Icons.Default.ChevronRight, contentDescription = uiText(R.string.label_next_page), tint = Ink) }
     }
 }
 
@@ -137,36 +139,36 @@ fun MeetingRecapCard(
     onSave: () -> Unit = {}
 ) {
     Frame(modifier) {
-        Title("Recap · $title", line)
+        Title(uiText(R.string.label_recap_2, title), line)
         if (changedNotes) {
             Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(text = "Your notes changed since this recap.", fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
-                EinkSecondaryButton(text = "Update Recap", onClick = onUpdate, width = 140.dp)
+                Text(text = uiText(R.string.writing_your_notes_changed_since_this_recap), fontSize = EInkTheme.Typography.bodyMedium, fontWeight = FontWeight.Bold, color = Ink, modifier = Modifier.weight(1f))
+                EinkSecondaryButton(text = uiText(R.string.label_update_recap_2), onClick = onUpdate, width = 140.dp)
             }
         }
         content.summary?.let {
-            Heading("Summary")
+            Heading(uiText(R.string.label_summary))
             Text(text = it, fontSize = EInkTheme.Typography.bodyLarge, color = Ink)
         }
         if (content.decisions.isNotEmpty()) {
-            Heading("Decisions")
+            Heading(uiText(R.string.label_decisions_2))
             content.decisions.forEach { Bullet(it) }
         }
         if (content.actions.isNotEmpty()) {
             val count = content.actions.count { it.ticked }
-            Heading("Action items") { EinkSecondaryButton(text = "Add $count ${if (count == 1) "Task" else "Tasks"}", onClick = onAddTasks, width = 130.dp) }
+            Heading(uiText(R.string.label_action_items)) { EinkSecondaryButton(text = uiText(R.string.label_add, count, if (count == 1) uiText(R.string.label_task_3) else uiText(R.string.label_tasks_2)), onClick = onAddTasks, width = 130.dp) }
             content.actions.forEach { Tick(it.text, it.due, it.ticked) }
         }
         if (content.followUps.isNotEmpty()) {
-            Heading("Follow-ups")
+            Heading(uiText(R.string.label_follow_ups_2))
             content.followUps.forEach { Bullet(it) }
         }
         if (content.questions.isNotEmpty()) {
-            Heading("Open questions")
+            Heading(uiText(R.string.label_open_questions))
             content.questions.forEach { Bullet(it) }
         }
         Pager(page, pages, onPage)
-        Buttons("Close", "Share PDF", if (saved) null else "Save to Notes", rightWidth = 140, onLeft = onClose, onMiddle = onShare, onRight = onSave)
+        Buttons(uiText(R.string.label_close), uiText(R.string.label_share_pdf), if (saved) null else uiText(R.string.writing_save_to_notes), rightWidth = 140, onLeft = onClose, onMiddle = onShare, onRight = onSave)
     }
 }
 
@@ -174,9 +176,9 @@ fun MeetingRecapCard(
 @Composable
 fun MeetingRecapBlockedCard(title: String, message: String, modifier: Modifier = Modifier, onClose: () -> Unit = {}, onExport: () -> Unit = {}, onActionItems: () -> Unit = {}) {
     Frame(modifier) {
-        Title("Recap · $title", null)
+        Title(uiText(R.string.label_recap_2, title), null)
         Text(text = message, fontSize = EInkTheme.Typography.bodyLarge, color = Ink)
-        Buttons("Close", "Export", "Action Items", rightWidth = 130, onLeft = onClose, onMiddle = onExport, onRight = onActionItems)
+        Buttons(uiText(R.string.label_close), uiText(R.string.label_export), uiText(R.string.label_action_items_2), rightWidth = 130, onLeft = onClose, onMiddle = onExport, onRight = onActionItems)
     }
 }
 
@@ -186,7 +188,7 @@ fun MeetingAskCard(title: String, message: String, modifier: Modifier = Modifier
     Frame(modifier) {
         Title(title, null)
         Text(text = message, fontSize = EInkTheme.Typography.bodyLarge, color = Ink)
-        Buttons("Cancel", null, "Update Recap", rightWidth = 150, onLeft = onCancel, onRight = onUpdate)
+        Buttons(uiText(R.string.label_cancel), null, uiText(R.string.label_update_recap_2), rightWidth = 150, onLeft = onCancel, onRight = onUpdate)
     }
 }
 
@@ -195,7 +197,7 @@ fun MeetingReadingCard(title: String, message: String, modifier: Modifier = Modi
     Frame(modifier) {
         Title(title, null)
         Text(text = message, fontSize = EInkTheme.Typography.bodyLarge, color = Ink)
-        Buttons("Cancel", null, null, onLeft = onCancel)
+        Buttons(uiText(R.string.label_cancel), null, null, onLeft = onCancel)
     }
 }
 
@@ -207,7 +209,7 @@ data class PrepUi(
     val lastPoints: List<String> = emptyList(),
     val lastPicture: ImageBitmap? = null,
     val tasks: List<String> = emptyList(),
-    val tasksHeading: String = "May be related",
+    val tasksHeading: String = uiText(R.string.writing_may_be_related),
     val notes: List<String> = emptyList(),
     val brief: List<String> = emptyList(),
     val worthAsking: List<String> = emptyList(),
@@ -231,36 +233,36 @@ fun MeetingPrepCard(
     onTakeNotes: () -> Unit = {}
 ) {
     Frame(modifier) {
-        Title("Prepare · ${data.title}", data.line)
+        Title(uiText(R.string.label_prepare_2, data.title), data.line)
         data.people?.let { Text(text = it, fontSize = EInkTheme.Typography.bodyMedium, color = Ink) }
         if (data.brief.isNotEmpty()) {
-            Heading("Brief")
+            Heading(uiText(R.string.label_brief))
             data.brief.forEach { Bullet(it) }
             if (data.worthAsking.isNotEmpty()) {
-                Heading("Worth asking")
+                Heading(uiText(R.string.label_worth_asking))
                 data.worthAsking.forEach { Bullet(it) }
             }
         } else {
             data.lastTime?.let {
-                Heading("Last time · $it") { EinkSecondaryButton(text = "Open", onClick = onOpenLast, width = 80.dp) }
+                Heading(uiText(R.string.label_last_time, it)) { EinkSecondaryButton(text = uiText(R.string.label_open), onClick = onOpenLast, width = 80.dp) }
                 data.lastPoints.forEach { point -> Bullet(point) }
                 data.lastPicture?.let { picture ->
-                    Image(bitmap = picture, contentDescription = "Top of the last notes", modifier = Modifier.fillMaxWidth().border(1.dp, Ink))
+                    Image(bitmap = picture, contentDescription = uiText(R.string.writing_top_of_the_last_notes), modifier = Modifier.fillMaxWidth().border(1.dp, Ink))
                 }
             }
             if (data.lastTime == null && data.tasks.isEmpty() && data.notes.isEmpty() && pages == 1) {
-                Text(text = "No earlier notes for this meeting.", fontSize = EInkTheme.Typography.bodyLarge, color = Ink, modifier = Modifier.padding(vertical = 8.dp))
+                Text(text = uiText(R.string.writing_no_earlier_notes_for_this_meeting), fontSize = EInkTheme.Typography.bodyLarge, color = Ink, modifier = Modifier.padding(vertical = 8.dp))
             }
             if (data.tasks.isNotEmpty()) {
                 Heading(data.tasksHeading)
                 data.tasks.forEach { Tick(it, null, false) }
             }
             if (data.notes.isNotEmpty()) {
-                Heading("Related notes")
+                Heading(uiText(R.string.label_related_notes))
                 data.notes.forEachIndexed { index, note ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(text = note, fontSize = EInkTheme.Typography.bodyLarge, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                        EinkSecondaryButton(text = "Open", onClick = { onOpenNote(index) }, width = 80.dp)
+                        EinkSecondaryButton(text = uiText(R.string.label_open), onClick = { onOpenNote(index) }, width = 80.dp)
                     }
                 }
             }
@@ -268,15 +270,15 @@ fun MeetingPrepCard(
         Pager(page, pages, onPage)
         if (data.brief.isEmpty()) {
             Text(
-                text = data.briefStatus ?: "Brief Me uses your AI.",
+                text = data.briefStatus ?: uiText(R.string.writing_brief_me_uses_your_ai),
                 fontSize = if (data.briefStatus != null) EInkTheme.Typography.bodyMedium else EInkTheme.Typography.bodySmall,
                 color = Ink,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
             )
         }
         // No Brief Me while it works (a second tap would start it again)
-        val middle = if (data.brief.isEmpty() && !data.briefing) "Brief Me" else null
-        Buttons("Close", middle, "Take Notes", rightWidth = 130, onLeft = onClose, onMiddle = onBrief, onRight = onTakeNotes)
+        val middle = if (data.brief.isEmpty() && !data.briefing) uiText(R.string.label_brief_me) else null
+        Buttons(uiText(R.string.label_close), middle, uiText(R.string.label_take_notes), rightWidth = 130, onLeft = onClose, onMiddle = onBrief, onRight = onTakeNotes)
     }
 }
 
@@ -286,21 +288,21 @@ fun ShareCard(
     preview: String,
     modifier: Modifier = Modifier,
     picture: (@Composable () -> Unit)? = null,
-    findLabel: String = "Find Events and Tasks",
+    findLabel: String = uiText(R.string.writing_find_events_and_tasks),
     onCancel: () -> Unit = {},
     onSave: () -> Unit = {},
     onFind: () -> Unit = {}
 ) {
     Frame(modifier) {
-        Title("Add to BooxDay", null)
+        Title(uiText(R.string.writing_add_to_booxday), null)
         Box(Modifier.fillMaxWidth().border(1.dp, Ink, RoundedCornerShape(4.dp)).padding(12.dp)) {
             if (picture != null) picture() else Text(text = preview, fontSize = EInkTheme.Typography.bodyLarge, color = Ink, maxLines = 5, overflow = TextOverflow.Ellipsis)
         }
-        Text(text = "$findLabel uses your AI.", fontSize = EInkTheme.Typography.bodyMedium, color = Ink, modifier = Modifier.padding(top = 4.dp))
+        Text(text = uiText(R.string.writing_uses_your_ai, findLabel), fontSize = EInkTheme.Typography.bodyMedium, color = Ink, modifier = Modifier.padding(top = 4.dp))
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(EInkTheme.Global.spacing), verticalAlignment = Alignment.CenterVertically) {
-            EinkSecondaryButton(text = "Cancel", onClick = onCancel, width = 90.dp)
+            EinkSecondaryButton(text = uiText(R.string.label_cancel), onClick = onCancel, width = 90.dp)
             Spacer(Modifier.weight(1f))
-            EinkSecondaryButton(text = "Save as Note", onClick = onSave, width = 130.dp)
+            EinkSecondaryButton(text = uiText(R.string.writing_save_as_note), onClick = onSave, width = 130.dp)
             ActionButton(text = findLabel, modifier = Modifier.width(if (findLabel.length > 12) 210.dp else 130.dp), onClick = onFind)
         }
     }
